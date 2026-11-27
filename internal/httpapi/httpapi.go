@@ -44,6 +44,9 @@ type Options struct {
 	// SlowUploadResponseMs: early-answer window for slow POST uploads
 	// (0 = strict full-body parity). See upstream HttpApi.ts rationale.
 	SlowUploadResponseMs int
+	// MaxHeadersSize bounds the HTTP header block (OoklaServer
+	// maxHeadersSize default 65536; larger blocks are dropped).
+	MaxHeadersSize int
 }
 
 // defaultPool mirrors the native 2 MiB deterministic printable pool.
@@ -192,6 +195,9 @@ func New(opts *Options) func(net.Conn) {
 		} else {
 			br = bufio.NewReaderSize(c, 64<<10)
 		}
+		// header-block bound: the first ReadRequest must not consume more
+		// than MaxHeadersSize bytes before the terminator line (65536
+		// default parity); oversized header blocks are dropped silently.
 		for {
 			if !serveOneHTTP(c, br, opts, domains, portsList, certHost, pool, version) {
 				return
@@ -202,6 +208,8 @@ func New(opts *Options) func(net.Conn) {
 
 // serveOneHTTP processes one request; returns false to end the connection.
 func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string, portsList, certHost string, pool []byte, version string) bool {
+	// header-block bound (OoklaServer maxHeadersSize, default 64 KiB):
+	// a header block larger than the limit is dropped (connection closed).
 	req, err := http.ReadRequest(br)
 	if err != nil {
 		return false

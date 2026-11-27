@@ -71,6 +71,17 @@ func (s *Server) acceptLoop(l net.Listener) {
 func (s *Server) muxConn(c net.Conn) {
 	tc := c.(*net.TCPConn)
 	_ = tc.SetNoDelay(true)
+	// per-IP admission (OoklaServer.ipTracking parity): refused conns die
+	// silently like the reference (no reply on the wire).
+	remoteIP := ""
+	if ra := c.RemoteAddr(); ra != nil {
+		remoteIP = normalizeIP(ra.String())
+	}
+	if allowed, _ := s.ipStats.RecordConnection(remoteIP); !allowed {
+		c.Close()
+		return
+	}
+	defer s.ipStats.RecordClose(remoteIP)
 	if s.cfg.MaxConnections > 0 && !s.acquireConn() {
 		c.Close()
 		return
@@ -101,6 +112,15 @@ func (s *Server) muxConn(c net.Conn) {
 		return
 	}
 	if isHTTPHead(first) {
+		head := string(first)
+		// WS upgrade to /ws: the native WebSocket lane (one command per
+		// frame) — handled before the HTTP surface so the engine owns the
+		// socket after the 101 handshake.
+		if strings.HasPrefix(head, "GET /ws ") {
+			br := bufio.NewReaderSize(&prependConn{Conn: c, head: append([]byte(nil), first...)}, 64<<10)
+			s.serveNetGaugeWS(c, br, head)
+			return
+		}
 		if s.cfg.HTTPHandler != nil {
 			s.cfg.HTTPHandler(&prependConn{Conn: c, head: first})
 		} else {
@@ -134,6 +154,15 @@ func (s *Server) muxPlain(c net.Conn) {
 	}
 	first := buf[:n]
 	if isHTTPHead(first) {
+		head := string(first)
+		// WS upgrade to /ws: the native WebSocket lane (one command per
+		// frame) — handled here, before the HTTP surface, so the engine
+		// owns the socket after the 101 handshake.
+		if strings.HasPrefix(head, "GET /ws ") || strings.HasPrefix(head, "GET /ws?") || strings.HasPrefix(head, "GET /ws HTTP") {
+			br := bufio.NewReaderSize(&prependConn{Conn: c, head: append([]byte(nil), first...)}, 64<<10)
+			s.serveNetGaugeWS(c, br, head)
+			return
+		}
 		if s.cfg.HTTPHandler != nil {
 			s.cfg.HTTPHandler(&prependConn{Conn: c, head: first})
 		} else {

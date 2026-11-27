@@ -40,6 +40,9 @@ type Server struct {
 
 	// TLS identity for the multiplexer (optional: nil disables TLS path)
 	tlsConf *tls.Config
+
+	// per-IP admission + byte accounting (OoklaServer.ipTracking.* parity)
+	ipStats *IpStatsManager
 }
 
 // Config configures a native server instance.
@@ -64,6 +67,8 @@ type Config struct {
 	// HTTPHandler, if set, receives HTTP connections demultiplexed from
 	// NetGauge traffic (path parity lives in the httpapi subpackage).
 	HTTPHandler func(net.Conn)
+	// IpTracking mirrors OoklaServer.ipTracking.* (0 fields -> defaults).
+	IpTracking IpTrackingConfig
 }
 
 // DefaultVersion is the upstream-reported daemon version string.
@@ -111,6 +116,10 @@ func NewServer(cfg Config) (*Server, error) {
 	if cfg.MaxConnectionSeconds <= 0 {
 		cfg.MaxConnectionSeconds = 3600
 	}
+	ipCfg := cfg.IpTracking
+	if ipCfg.MaxConnPerIp <= 0 {
+		ipCfg = DefaultIpTracking()
+	}
 	s := &Server{
 		cfg:      cfg,
 		started:  time.Now(),
@@ -119,6 +128,7 @@ func NewServer(cfg Config) (*Server, error) {
 		ipOrder:  make(map[string][]time.Time),
 		closed:   make(chan struct{}),
 		tlsConf:  cfg.TLSCert,
+		ipStats:  NewIpStatsManager(ipCfg),
 	}
 	s.pool = makeDownloadPool()
 	return s, nil

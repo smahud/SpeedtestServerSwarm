@@ -115,12 +115,33 @@ func main() {
 		Ports:                  portList,
 		AllowedHosts:           certHosts,
 		CertPrimaryHost:        certPrimaryHost,
+		MaxHeadersSize:         int(propsInt(props, "OoklaServer.maxHeadersSize")),
+		SlowUploadResponseMs:   int(propsInt(props, "OoklaServer.slowUploadResponseMs")),
 	})
+
+	// OoklaServer.ipTracking.* (defaults: 500 / 5 / 35 / 5 / 20000)
+	ipTrack := native.DefaultIpTracking()
+	if v := propsInt(props, "OoklaServer.ipTracking.maxConnPerIp"); v > 0 {
+		ipTrack.MaxConnPerIp = v
+	}
+	if v := propsInt(props, "OoklaServer.ipTracking.gcIntervalMinutes"); v > 0 {
+		ipTrack.GcIntervalMinutes = v
+	}
+	if v := propsInt(props, "OoklaServer.ipTracking.maxIdleAgeMinutes"); v > 0 {
+		ipTrack.MaxIdleAgeMinutes = v
+	}
+	if v := propsInt(props, "OoklaServer.ipTracking.slidingWindowBucketLengthMinutes"); v > 0 {
+		ipTrack.SlidingWindowBucketMinutes = v
+	}
+	if v := propsInt(props, "OoklaServer.ipTracking.maxConnPerBucketPerIp"); v > 0 {
+		ipTrack.MaxConnPerBucketPerIp = v
+	}
 
 	cfg := native.Config{
 		Ports:       portList,
 		HTTPHandler: handler,
 		TLSCert:     tlsConf,
+		IpTracking:  ipTrack,
 	}
 	if *version != "" {
 		cfg.Version = *version
@@ -154,6 +175,18 @@ func hasPort(list []int, want int) bool {
 		}
 	}
 	return false
+}
+
+func propsInt(p *configfile.Properties, key string) int64 {
+	v := strings.TrimSpace(propsRaw(p, key))
+	if v == "" {
+		return 0
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil {
+		return 0
+	}
+	return n
 }
 
 func propsRaw(p *configfile.Properties, key string) string {

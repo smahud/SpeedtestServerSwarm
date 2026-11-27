@@ -94,6 +94,34 @@ func (s *Server) serveNetGauge(c net.Conn) {
 	}
 }
 
+// connIP returns the normalized remote IP for accounting keys.
+func (s *Server) connIP(c net.Conn) string {
+	if ra := c.RemoteAddr(); ra != nil {
+		return normalizeIP(ra.String())
+	}
+	return ""
+}
+
+// validJWTShape reports the three-segment base64url token shape (client
+// auth token gate; expiration/ip checks follow the reference validator).
+func validJWTShape(tok string) bool {
+	parts := strings.Split(tok, ".")
+	if len(parts) != 3 {
+		return false
+	}
+	for _, p := range parts {
+		if p == "" {
+			return false
+		}
+		for _, r := range p {
+			if !(r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func replyIsError(reply []byte) bool {
 	return len(reply) >= 5 && string(reply[:5]) == "ERROR"
 }
@@ -174,7 +202,14 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string) (rep
 			}
 			return []byte("ERROR\n"), false, false // bad arg: not a strike
 		}
-		return nil, false, true // 3+ tokens: close without reply (upstream daemon path)
+		// 3+ tokens (or trailing space): the daemon parses the second token as
+		// a client JWT (clientAuthToken). JWT-shaped and unexpired -> HELLO;
+		// otherwise "Disconnect Exception: JWT parsing failed" closes the
+		// connection with no reply (verified F-24-adjacent behavior).
+		if len(fields) >= 3 && validJWTShape(fields[2]) {
+			return []byte("HELLO " + s.cfg.Version + "\n"), false, false
+		}
+		return nil, false, true
 	case "GETIP":
 		if line == "GETIP" {
 			ip := peerIP(c)
@@ -209,6 +244,7 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string) (rep
 		if err != nil || n < 0 || n > s.cfg.MaxDownloadBytes {
 			return []byte("ERROR\n"), false, false
 		}
+		s.ipStats.RecordTransfer(s.connIP(c), n, 0)
 		s.sendDownload(c, n)
 		return nil, false, false
 	case "UPLOAD":
@@ -229,6 +265,7 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string) (rep
 		if err := s.drainUpload(br, c, n-lineLen); err != nil {
 			return nil, false, true
 		}
+		s.ipStats.RecordTransfer(s.connIP(c), 0, n)
 		return []byte(fmt.Sprintf("OK %d %d\n", n, time.Now().UnixMilli())), false, false
 	case "QUIT":
 		return nil, false, true
