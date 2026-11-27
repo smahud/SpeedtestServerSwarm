@@ -36,6 +36,12 @@ func writeRedirect307(c net.Conn, certHost string, port int, target string) {
 	io.WriteString(c, "HTTP/1.1 307 Temporary Redirect\r\nDate: "+utcDate()+"\r\nConnection: Close\r\nContent-Length: 0\r\nLocation: https://"+certHost+":"+strconv.Itoa(port)+target+"\r\n\r\n")
 }
 
+// writeEdgeRedirect307 answers the DIRECT EDGE handoff: same header shape,
+// Location is the ABSOLUTE worker URL (no port appended).
+func writeEdgeRedirect307(c net.Conn, absoluteURL string) {
+	io.WriteString(c, "HTTP/1.1 307 Temporary Redirect\r\nDate: "+utcDate()+"\r\nConnection: Close\r\nContent-Length: 0\r\nLocation: "+absoluteURL+"\r\n\r\n")
+}
+
 func utcDate() string {
 	return time.Now().UTC().Format("Mon, 02 Jan 2006 15:04:05 GMT")
 }

@@ -1,0 +1,11 @@
+{
+  "name": "speedtestserver-guest",
+  "private": true,
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "test": "echo guest tests run in CI via tsc only"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0"
+  }
+}

@@ -1,0 +1,10 @@
+# SpeedtestServerSwarm Guest Controller (Cloudflare Worker, Free tier)
+# Control-plane metadata ONLY per the Swarm contract (no OS access, no
+# enrollment authority, no payload relay through the Master).
+name = "speedtestserver-guest"
+main = "src/worker.ts"
+compatibility_date = "2026-11-20"
+
+[vars]
+# SWARM_ORIGIN points at the node's public control API (set at deploy time
+# via --var; the worker never holds secrets).

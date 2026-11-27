@@ -108,6 +108,16 @@ func main() {
 		// no certificate: properties allowedDomains stand in as the host list
 		certHosts = allowedDomains
 	}
+	// DIRECT EDGE lane (worker handoff): SPEEDTESTSERVER_EDGE_URL env or
+	// OoklaServer.edgeHandoffUrl property; empty keeps the node standalone.
+	edgeURL := os.Getenv("SPEEDTESTSERVER_EDGE_URL")
+	if edgeURL == "" {
+		edgeURL = propsRaw(props, "OoklaServer.edgeHandoffUrl")
+	}
+	if edgeURL != "" {
+		log.Printf("edge handoff: %s (GET /download + POST /upload -> 307)", edgeURL)
+	}
+
 	handler := httpapi.New(&httpapi.Options{
 		AllowedDomains:         allowedDomains,
 		ExcludeDefaultDomains:  strings.TrimSpace(propsRaw(props, "OoklaServer.excludeDefaultDomains")) == "true",
@@ -117,6 +127,7 @@ func main() {
 		CertPrimaryHost:        certPrimaryHost,
 		MaxHeadersSize:         int(propsInt(props, "OoklaServer.maxHeadersSize")),
 		SlowUploadResponseMs:   int(propsInt(props, "OoklaServer.slowUploadResponseMs")),
+		EdgeHandoffURL:         edgeURL,
 	})
 
 	// OoklaServer.ipTracking.* (defaults: 500 / 5 / 35 / 5 / 20000)

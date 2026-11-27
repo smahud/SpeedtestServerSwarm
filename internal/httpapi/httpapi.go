@@ -47,6 +47,11 @@ type Options struct {
 	// MaxHeadersSize bounds the HTTP header block (OoklaServer
 	// maxHeadersSize default 65536; larger blocks are dropped).
 	MaxHeadersSize int
+	// EdgeHandoffURL enables the DIRECT EDGE lane for the official web
+	// client: GET /download?size=N and POST /upload answer with a 307 to
+	// this base URL (worker __down/__up). The node NEVER relays payload
+	// bytes (LARANGAN RELAY contract). Empty disables the handoff.
+	EdgeHandoffURL string
 }
 
 // defaultPool mirrors the native 2 MiB deterministic printable pool.
@@ -251,6 +256,20 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 		return false
 	}
 
+	// DIRECT EDGE handoff (official web client XHR lanes): the node answers
+	// 307 to the worker; the payload then flows client <-> CF edge directly.
+	if opts.EdgeHandoffURL != "" {
+		method := req.Method
+		if method == "GET" && (path == "/download" || strings.HasPrefix(path, "/download?")) {
+			writeEdgeRedirect307(c, opts.EdgeHandoffURL+"/__down"+queryOf(req))
+			return false
+		}
+		if method == "POST" && (path == "/upload" || strings.HasPrefix(path, "/upload?")) {
+			writeEdgeRedirect307(c, opts.EdgeHandoffURL+"/__up"+queryOf(req))
+			return false
+		}
+	}
+
 	method := req.Method
 	switch {
 	case path == "/" && methodAllowed(method):
@@ -277,6 +296,19 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 
 func methodAllowed(m string) bool {
 	return m == "GET" || m == "HEAD" || m == "OPTIONS"
+}
+
+func queryOf(req *http.Request) string {
+	if req.URL.RawQuery != "" {
+		return "?" + req.URL.RawQuery
+	}
+	return ""
+}
+
+func edgeHost(base string) string {
+	u := strings.TrimPrefix(strings.TrimSuffix(base, "/"), "https://")
+	u = strings.TrimPrefix(u, "http://")
+	return u
 }
 
 func isUploadRequest(path string) bool {
