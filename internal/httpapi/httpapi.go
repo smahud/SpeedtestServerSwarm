@@ -47,6 +47,9 @@ type Options struct {
 	// MaxHeadersSize bounds the HTTP header block (OoklaServer
 	// maxHeadersSize default 65536; larger blocks are dropped).
 	MaxHeadersSize int
+	// ControlMux serves the isolated /swarm/v1 management namespace
+	// (http.ServeMux from internal/control). Nil disables the namespace.
+	ControlMux *http.ServeMux
 	// EdgeHandoffURL enables the DIRECT EDGE lane for the official web
 	// client: GET /download?size=N and POST /upload answer with a 307 to
 	// this base URL (worker __down/__up). The node NEVER relays payload
@@ -268,6 +271,13 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 			writeEdgeRedirect307(c, opts.EdgeHandoffURL+"/__up"+queryOf(req))
 			return false
 		}
+	}
+
+	// management namespace: /swarm/v1/* goes to the control mux (isolated
+	// from the speedtest surface; auth is enforced inside the mux).
+	if strings.HasPrefix(path, "/swarm/") && opts.ControlMux != nil {
+		serveControl(c, br, req, opts.ControlMux)
+		return false
 	}
 
 	method := req.Method

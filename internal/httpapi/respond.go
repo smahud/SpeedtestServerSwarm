@@ -42,6 +42,46 @@ func writeEdgeRedirect307(c net.Conn, absoluteURL string) {
 	io.WriteString(c, "HTTP/1.1 307 Temporary Redirect\r\nDate: "+utcDate()+"\r\nConnection: Close\r\nContent-Length: 0\r\nLocation: "+absoluteURL+"\r\n\r\n")
 }
 
+// serveControl pipes one control-plane request into the control mux and
+// writes the response back on the raw connection (the /swarm/v1 namespace
+// uses standard net/http semantics).
+func serveControl(c net.Conn, br *bufio.Reader, req *http.Request, mux *http.ServeMux) {
+	rec := newConnRecorder(c)
+	mux.ServeHTTP(rec, req)
+	rec.flush()
+}
+
+// connRecorder implements http.ResponseWriter over a raw net.Conn.
+type connRecorder struct {
+	c    net.Conn
+	hdrs []string
+	code int
+}
+
+func newConnRecorder(c net.Conn) *connRecorder { return &connRecorder{c: c} }
+
+func (r *connRecorder) Header() http.Header { return http.Header{} }
+
+func (r *connRecorder) WriteHeader(code int) {
+	r.code = code
+	var sb strings.Builder
+	sb.WriteString("HTTP/1.1 ")
+	sb.WriteString(strconv.Itoa(code))
+	sb.WriteString(" \r\nDate: ")
+	sb.WriteString(utcDate())
+	sb.WriteString("\r\nConnection: Close\r\nContent-Type: application/json\r\n\r\n")
+	io.WriteString(r.c, sb.String())
+}
+
+func (r *connRecorder) Write(b []byte) (int, error) {
+	if r.code == 0 {
+		r.WriteHeader(200)
+	}
+	return r.c.Write(b)
+}
+
+func (r *connRecorder) flush() {}
+
 func utcDate() string {
 	return time.Now().UTC().Format("Mon, 02 Jan 2006 15:04:05 GMT")
 }

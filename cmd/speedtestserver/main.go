@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/smahud/SpeedtestServerSwarm/internal/configfile"
+	"github.com/smahud/SpeedtestServerSwarm/internal/control"
 	"github.com/smahud/SpeedtestServerSwarm/internal/httpapi"
 	"github.com/smahud/SpeedtestServerSwarm/internal/native"
 )
@@ -118,6 +119,12 @@ func main() {
 		log.Printf("edge handoff: %s (GET /download + POST /upload -> 307)", edgeURL)
 	}
 
+	// control-plane namespace (management isolated from speedtest paths):
+	// role=master exposes enroll/members/manifest/challenge/health under
+	// /swarm/v1/*; nodes expose read-only health.
+	ctrl := control.NewAPIServer(nil, nil, "tos-2026-11-27")
+	ctrlMux := ctrl.Mux(nil)
+
 	handler := httpapi.New(&httpapi.Options{
 		AllowedDomains:         allowedDomains,
 		ExcludeDefaultDomains:  strings.TrimSpace(propsRaw(props, "OoklaServer.excludeDefaultDomains")) == "true",
@@ -128,6 +135,7 @@ func main() {
 		MaxHeadersSize:         int(propsInt(props, "OoklaServer.maxHeadersSize")),
 		SlowUploadResponseMs:   int(propsInt(props, "OoklaServer.slowUploadResponseMs")),
 		EdgeHandoffURL:         edgeURL,
+		ControlMux:            ctrlMux,
 	})
 
 	// OoklaServer.ipTracking.* (defaults: 500 / 5 / 35 / 5 / 20000)
