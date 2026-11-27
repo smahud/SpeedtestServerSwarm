@@ -230,4 +230,4 @@ func propsRaw(p *configfile.Properties, key string) string {
 }
 
 var _ = fmt.Sprintf
-var daemonVersion = "0.2.0"
+var daemonVersion = "1.0.0"
