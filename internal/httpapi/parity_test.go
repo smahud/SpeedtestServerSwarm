@@ -66,14 +66,16 @@ func baseOpts() *Options {
 	}
 }
 
-func TestMissingHostMinimal500(t *testing.T) {
-	// no Host header at all
+func TestMissingHostRedirect307(t *testing.T) {
+	// no Host header at all: upstream hostMatches(undefined) is false, so
+	// the daemon answers with the 307 redirect (NOT a 500 — the minimal-500
+	// form belongs to malformed requests the reference never reaches here).
 	res := roundtrip(t, baseOpts(), "GET /hi HTTP/1.1\r\nUser-Agent: x\r\n\r\n")
-	if !strings.HasPrefix(res, "HTTP/1.1 500 Internal Server Error\r\nConnection: Close\r\n\r\n") {
-		t.Fatalf("minimal 500 mismatch: %q", res[:min(len(res), 120)])
+	if !strings.HasPrefix(res, "HTTP/1.1 307 Temporary Redirect") {
+		t.Fatalf("missing Host must redirect 307: %q", res[:min(len(res), 120)])
 	}
-	if strings.Contains(res, "Date:") {
-		t.Fatalf("minimal 500 must not carry Date: %q", res)
+	if !strings.Contains(res, "Location: https://") {
+		t.Fatalf("307 without Location: %q", res[:min(len(res), 200)])
 	}
 }
 
@@ -324,7 +326,8 @@ func TestPathNormalization(t *testing.T) {
 func TestSecurityHeadersOrder(t *testing.T) {
 	res := roundtrip(t, baseOpts(), "GET /hi HTTP/1.1\r\nHost: localhost\r\nUser-Agent: x\r\n\r\n")
 	iDate := strings.Index(res, "Date:")
-	iConn := strings.Index(res, "Connection: Close")
+	// HTTP/1.1 without "Connection: close" keeps the socket alive (upstream parity)
+	iConn := strings.Index(res, "Connection: Keep-Alive")
 	iCache := strings.Index(res, "Cache-Control: no-store")
 	iXCTO := strings.Index(res, "X-Content-Type-Options: nosniff")
 	iXFO := strings.Index(res, "X-Frame-Options: DENY")

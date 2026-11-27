@@ -18,6 +18,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -90,6 +91,9 @@ func main() {
 		tlsConf = &tls.Config{
 			Certificates: []tls.Certificate{cert},
 			MinVersion:   tls.VersionTLS12, // daemon parity: minimumTLSProtocol default 1.2
+			// ALPN parity: the official hosted tester negotiates h2/http1.1
+			// over the same port (check #5, capture 23 Nov).
+			NextProtos: []string{"h2", "http/1.1"},
 		}
 		// Host-check parity: certificate SAN entries are the accepted Host
 		// list; the certificate CN is the 307 redirect target host.
@@ -125,6 +129,21 @@ func main() {
 	ctrl := control.NewAPIServer(nil, nil, "tos-2026-11-27")
 	ctrlMux := ctrl.Mux(nil)
 
+	// legacy assets (official http_legacy_fallback images, byte-exact):
+	// SPEEDTESTSERVER_LEGACY_ASSETS env or OoklaServer.legacyAssetsDir
+	legacyAssets := os.Getenv("SPEEDTESTSERVER_LEGACY_ASSETS")
+	if legacyAssets == "" {
+		legacyAssets = propsRaw(props, "OoklaServer.legacyAssetsDir")
+	}
+	if legacyAssets != "" {
+		if st, err := os.Stat(filepath.Join(legacyAssets, "speedtest")); err == nil && st.IsDir() {
+			log.Printf("legacy assets: %s (byte-exact random*.jpg)", legacyAssets)
+		} else {
+			log.Printf("legacy assets dir invalid (pool fallback): %s", legacyAssets)
+			legacyAssets = ""
+		}
+	}
+
 	handler := httpapi.New(&httpapi.Options{
 		AllowedDomains:         allowedDomains,
 		ExcludeDefaultDomains:  strings.TrimSpace(propsRaw(props, "OoklaServer.excludeDefaultDomains")) == "true",
@@ -136,6 +155,7 @@ func main() {
 		SlowUploadResponseMs:   int(propsInt(props, "OoklaServer.slowUploadResponseMs")),
 		EdgeHandoffURL:         edgeURL,
 		ControlMux:            ctrlMux,
+		LegacyAssetsDir:        legacyAssets,
 	})
 
 	// OoklaServer.ipTracking.* (defaults: 500 / 5 / 35 / 5 / 20000)
@@ -230,4 +250,4 @@ func propsRaw(p *configfile.Properties, key string) string {
 }
 
 var _ = fmt.Sprintf
-var daemonVersion = "1.0.0"
+var daemonVersion = "1.1.0"

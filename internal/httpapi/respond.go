@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"bufio"
+	"os"
+	"path/filepath"
 	"fmt"
 	"io"
 	"net"
@@ -102,19 +104,19 @@ func cspFor(domains string) string {
 // Content-Type, Content-Length. HEAD advertises the real length with no
 // body; OPTIONS advertises Content-Length: 0.
 func respondBytes(c net.Conn, method, contentType string, body []byte, kind string) {
+	// kind "keep" -> Connection: Keep-Alive (HTTP/1.1 default per upstream);
+	// anything else -> Close.
 	conn := "Close"
 	if kind == "keep" {
 		conn = "Keep-Alive"
 	}
-	// (connection mode is decided by shouldKeepAlive in serveOneHTTP)
-	_ = conn
 	length := len(body)
 	if method == "OPTIONS" {
 		length = 0
 	}
 	var sb strings.Builder
 	sb.WriteString("HTTP/1.1 200 OK\r\nDate: " + utcDate() + "\r\n")
-	sb.WriteString("Connection: Close\r\n")
+	sb.WriteString("Connection: " + conn + "\r\n")
 	sb.WriteString("Cache-Control: no-store\r\n")
 	sb.WriteString("X-Content-Type-Options: nosniff\r\n")
 	sb.WriteString("X-Frame-Options: DENY\r\n")
@@ -136,14 +138,14 @@ func setEffectiveCSP(domains []string) { currentCSP = cspFor(strings.Join(domain
 
 // respondCrossdomain writes crossdomain.xml: one allow-access-from entry
 // per effective domain, to-ports = all configured TCP ports.
-func respondCrossdomain(c net.Conn, method string, domains []string, portsList string) {
+func respondCrossdomain(c net.Conn, method string, domains []string, portsList string, kind string) {
 	var sb strings.Builder
 	sb.WriteString("<?xml version=\"1.0\"?>\n<cross-domain-policy>\n")
 	for _, d := range domains {
 		sb.WriteString(fmt.Sprintf("<allow-access-from domain=\"%s\" to-ports=\"%s\"/>\n", d, portsList))
 	}
 	sb.WriteString("</cross-domain-policy>\n")
-	respondBytes(c, method, "text/xml", []byte(sb.String()), "")
+	respondBytes(c, method, "text/xml", []byte(sb.String()), kind)
 }
 
 func joinPorts(ports []int) string {
@@ -169,6 +171,13 @@ var imageSizes = map[int]int{
 var imageReqRe = regexp.MustCompile(`random(\d+)x(\d+)\.jpg$`)
 
 func serveImage(c net.Conn, method, path string, pool []byte) {
+	serveImageFrom(c, method, path, pool, "")
+}
+
+// serveImageFrom: when assetsDir is set and the official file exists, the
+// response is byte-exact (real JPEG incl. ff d8 magic); otherwise the
+// deterministic pool serves the verified size table.
+func serveImageFrom(c net.Conn, method, path string, pool []byte, assetsDir string) {
 	m := imageReqRe.FindStringSubmatch(path)
 	if m == nil || m[1] != m[2] {
 		writeParity404(c)
@@ -184,6 +193,13 @@ func serveImage(c net.Conn, method, path string, pool []byte) {
 		writeParity404(c)
 		return
 	}
+	var fileData []byte
+	if assetsDir != "" {
+		if b, err := os.ReadFile(filepath.Join(assetsDir, "speedtest", "random"+strconv.Itoa(n)+"x"+strconv.Itoa(n)+".jpg")); err == nil {
+			fileData = b
+			size = len(b)
+		}
+	}
 	// HEAD advertises the real size; OPTIONS advertises 0.
 	length := size
 	if method == "OPTIONS" {
@@ -196,6 +212,10 @@ func serveImage(c net.Conn, method, path string, pool []byte) {
 	sb.WriteString("Content-Type: image/jpeg\r\nContent-Length: " + strconv.Itoa(length) + "\r\n\r\n")
 	io.WriteString(c, sb.String())
 	if method == "GET" {
+		if fileData != nil {
+			c.Write(fileData)
+			return
+		}
 		written := 0
 		for written < size {
 			k := size - written
@@ -223,14 +243,27 @@ func serveUpload(c net.Conn, req *http.Request, method string, slowMs int) {
 		writeParity404(c)
 		return
 	}
-	// early answer for slow uploads: reply with declared Content-Length
-	if slowMs > 0 && req.ContentLength > 0 {
+	// Slow-upload early answer (upstream SLOW_UPLOAD_RESPONSE_MS = 2500):
+	// if the body has not fully arrived within the window, answer
+	// size=<declared Content-Length> immediately (the hosted tester's 10 s
+	// curl timeout then always wins), then keep draining so the client can
+	// finish cleanly.
+	declared := req.ContentLength
+	if slowMs > 0 && declared > 0 {
+		done := make(chan int64, 1)
 		go func() {
-			time.Sleep(time.Duration(slowMs) * time.Millisecond)
+			n, _ := io.Copy(io.Discard, req.Body)
+			done <- n
 		}()
-		replyUpload(c, req.ContentLength)
-		io.Copy(io.Discard, req.Body) // drain without blocking the caller
-		return
+		select {
+		case n := <-done:
+			replyUpload(c, n)
+			return
+		case <-time.After(time.Duration(slowMs) * time.Millisecond):
+			replyUpload(c, declared)
+			go io.Copy(io.Discard, req.Body) // background drain
+			return
+		}
 	}
 	n, _ := io.Copy(io.Discard, req.Body)
 	replyUpload(c, n)
@@ -299,8 +332,18 @@ func reqTarget(req *http.Request) string {
 }
 
 // shouldKeepAlive reports whether the connection serves another request.
+// shouldKeepAlive reports whether the connection serves another request.
+// Upstream parity: HTTP/1.1 defaults to keep-alive; "Connection: close"
+// (any casing) or HTTP/1.0 without "keep-alive" closes.
 func shouldKeepAlive(req *http.Request) bool {
-	return strings.EqualFold(req.Header.Get("Connection"), "Keep-Alive")
+	conn := strings.ToLower(req.Header.Get("Connection"))
+	if strings.Contains(conn, "close") {
+		return false
+	}
+	if req.ProtoAtLeast(1, 1) {
+		return true
+	}
+	return strings.Contains(conn, "keep-alive")
 }
 
 func connRemoteHost(c net.Conn) string {

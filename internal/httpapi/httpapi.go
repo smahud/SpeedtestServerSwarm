@@ -47,6 +47,11 @@ type Options struct {
 	// MaxHeadersSize bounds the HTTP header block (OoklaServer
 	// maxHeadersSize default 65536; larger blocks are dropped).
 	MaxHeadersSize int
+	// LegacyAssetsDir serves the official http_legacy_fallback images
+	// byte-exact (random{N}x{N}.jpg under <dir>/speedtest/) when set;
+	// the deterministic pool is the fallback. OoklaServer property:
+	// OoklaServer.legacyAssetsDir.
+	LegacyAssetsDir string
 	// ControlMux serves the isolated /swarm/v1 management namespace
 	// (http.ServeMux from internal/control). Nil disables the namespace.
 	ControlMux *http.ServeMux
@@ -224,12 +229,9 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 	}
 	remoteHost := connRemoteHost(c)
 
-	// 1. Host header required → minimal 500 (no Date, status line + close).
-	if req.Host == "" {
-		writeMinimal500(c)
-		return false
-	}
-	// 2. Host must match allowed hosts → else 307 to cert CN.
+	// 1. Host check: HTTP/1.0 without Host gets the same 307 redirect as a
+	// mismatched Host (upstream: hostMatches(undefined) -> redirect; the
+	// minimal-500 form is reserved for genuine malformed requests).
 	if !hostMatches(req.Host, opts.AllowedHosts) {
 		writeRedirect307(c, certHost, localPort(c), reqTarget(req))
 		return false
@@ -281,17 +283,24 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 	}
 
 	method := req.Method
+	// Connection mode parity (upstream HttpApi): "Connection: close" (or
+	// HTTP/1.0 without keep-alive) -> Close; otherwise Keep-Alive.
+	keep := shouldKeepAlive(req)
+	kk := ""
+	if keep {
+		kk = "keep"
+	}
 	switch {
 	case path == "/" && methodAllowed(method):
 		respondBytes(c, method, "text/html", []byte(indexBody), "text/html")
 	case path == "/hi" && methodAllowed(method):
-		respondBytes(c, method, "text/plain; charset=UTF-8", []byte("hello "+version+"\n"), "")
+		respondBytes(c, method, "text/plain; charset=UTF-8", []byte("hello "+version+"\n"), kk)
 	case (path == "/latency.txt" || path == "/speedtest/latency.txt") && methodAllowed(method):
-		respondBytes(c, method, "text/plain; charset=UTF-8", []byte("test=test\n"), "")
+		respondBytes(c, method, "text/plain; charset=UTF-8", []byte("test=test\n"), kk)
 	case strings.HasSuffix(path, "/crossdomain.xml") && methodAllowed(method):
-		respondCrossdomain(c, method, domains, portsList)
+		respondCrossdomain(c, method, domains, portsList, kk)
 	case isImageRequest(path) && methodAllowed(method):
-		serveImage(c, method, path, pool)
+		serveImageFrom(c, method, path, pool, opts.LegacyAssetsDir)
 	case isUploadRequest(path):
 		serveUpload(c, req, method, opts.SlowUploadResponseMs)
 	case isWsUpgrade(req, path):
@@ -301,7 +310,7 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 		return false
 	}
 	// keep-alive: honor unless 404 (already closed above)
-	return shouldKeepAlive(req)
+	return keep
 }
 
 func methodAllowed(m string) bool {
