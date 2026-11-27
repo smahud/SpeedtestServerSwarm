@@ -36,6 +36,7 @@ func main() {
 	flag.Parse()
 
 	var portList []int
+	var props *configfile.Properties
 	if *ports != "" {
 		for _, p := range strings.Split(*ports, ",") {
 			n, err := strconv.Atoi(strings.TrimSpace(p))
@@ -48,18 +49,40 @@ func main() {
 			log.Fatalf("port 8080 is mandatory (got %v)", portList)
 		}
 	} else {
-		props, err := configfile.Load(*propsPath)
+		p, err := configfile.Load(*propsPath)
 		if err != nil {
 			log.Fatalf("config %s: %v", *propsPath, err)
 		}
+		props = p
 		// data plane binds tcpPorts (=udpPorts); HTTP parity rides the same ports.
 		portList = props.TCPPorts
 		log.Printf("ports from %s: tcp=%v udp=%v http=%v", *propsPath, props.TCPPorts, props.UDPPorts, props.HTTPPorts)
 	}
 
+	var allowedDomains []string
+	uaFilter := false
+	if props != nil {
+		allowedDomains = strings.Split(strings.TrimSpace(props.Raw["OoklaServer.allowedDomains"]), ",")
+		for i := range allowedDomains {
+			allowedDomains[i] = strings.TrimSpace(allowedDomains[i])
+		}
+		if len(allowedDomains) == 1 && allowedDomains[0] == "" {
+			allowedDomains = nil
+		}
+		uaFilter = strings.TrimSpace(props.Raw["OoklaServer.userAgentFilterEnabled"]) == "true"
+	}
+
+	handler := httpapi.New(&httpapi.Options{
+		AllowedDomains:         allowedDomains,
+		ExcludeDefaultDomains:  strings.TrimSpace(propsRaw(props, "OoklaServer.excludeDefaultDomains")) == "true",
+		UserAgentFilterEnabled: uaFilter,
+		Ports:                  portList,
+		AllowedHosts:           allowedDomains,
+	})
+
 	cfg := native.Config{
 		Ports:       portList,
-		HTTPHandler: httpapi.ServeConn(httpapi.New(nil, portList, nil)),
+		HTTPHandler: handler,
 	}
 	if *version != "" {
 		cfg.Version = *version
@@ -95,5 +118,12 @@ func hasPort(list []int, want int) bool {
 	return false
 }
 
+func propsRaw(p *configfile.Properties, key string) string {
+	if p == nil {
+		return ""
+	}
+	return strings.TrimSpace(p.Raw[key])
+}
+
 var _ = fmt.Sprintf
-var daemonVersion = "0.1.0"
+var daemonVersion = "0.2.0"

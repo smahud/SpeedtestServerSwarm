@@ -77,12 +77,16 @@ func (s *Server) muxConn(c net.Conn) {
 	}
 	defer s.releaseConn()
 
-	br := bufio.NewReaderSize(c, 4096)
-	first, err := br.Peek(1)
-	if err != nil {
+	// Upstream parity (ServerCore.onFirst): decide from the FIRST read
+	// chunk (one syscall) — TLS ClientHello byte, HTTP method head, else
+	// NetGauge. The chunk is prepended to the stream for the next stage.
+	buf := make([]byte, 4096)
+	n, err := c.Read(buf)
+	if err != nil || n == 0 {
 		c.Close()
 		return
 	}
+	first := buf[:n]
 	if first[0] == 0x16 && s.tlsConf != nil {
 		tlsConn := tls.Server(c, s.tlsConf)
 		if err := tlsConn.Handshake(); err != nil {
@@ -93,7 +97,15 @@ func (s *Server) muxConn(c net.Conn) {
 		s.muxPlain(tlsConn)
 		return
 	}
-	s.muxPlain(bufioConn{c, br})
+	if isHTTPHead(first) {
+		if s.cfg.HTTPHandler != nil {
+			s.cfg.HTTPHandler(&prependConn{Conn: c, head: first})
+		} else {
+			c.Close()
+		}
+		return
+	}
+	s.serveNetGaugeChunk(c, first)
 }
 
 type bufioConn struct {
@@ -103,25 +115,68 @@ type bufioConn struct {
 
 func (b bufioConn) Read(p []byte) (int, error) { return b.br.Read(p) }
 
-// muxPlain handles a plaintext stream: HTTP method prefix -> HTTP handler;
-// otherwise NetGauge engine. Peek must not block on short NetGauge lines
-// ("HI\n" is only 3 bytes): peek one byte first, then use buffered data.
+// Buffered exposes the pre-buffered reader so the HTTP handler can consume
+// the request bytes the multiplexer already read (interface matching).
+func (b bufioConn) Buffered() *bufio.Reader { return b.br }
+
+// muxPlain handles the TLS-terminated plaintext stream: HTTP method head
+// -> HTTP handler; otherwise NetGauge engine. The first chunk read drives the
+// decision (upstream parity); the chunk is prepended via io.MultiReader.
 func (s *Server) muxPlain(c net.Conn) {
-	br := bufio.NewReaderSize(c, 64<<10)
-	head, err := peekAvailable(br, 8)
-	if err != nil && len(head) == 0 {
+	buf := make([]byte, 4096)
+	n, err := c.Read(buf)
+	if err != nil || n == 0 {
 		c.Close()
 		return
 	}
-	if isHTTPMethod(head) {
+	first := buf[:n]
+	if isHTTPHead(first) {
 		if s.cfg.HTTPHandler != nil {
-			s.cfg.HTTPHandler(bufioConn{c, br})
+			s.cfg.HTTPHandler(&prependConn{Conn: c, head: first})
 		} else {
 			c.Close()
 		}
 		return
 	}
-	s.serveNetGaugeReader(c, br)
+	s.serveNetGaugeChunk(c, first)
+}
+
+// prependConn wraps a conn whose first bytes were already read by the
+// multiplexer; the remainder is read from the underlying conn.
+type prependConn struct {
+	net.Conn
+	head []byte
+}
+
+func (p *prependConn) Read(b []byte) (int, error) {
+	if len(p.head) > 0 {
+		n := copy(b, p.head)
+		p.head = p.head[n:]
+		return n, nil
+	}
+	return p.Conn.Read(b)
+}
+
+// Buffered lets the httpapi handler take over the pending head bytes
+// through the same interface the raw handler path uses.
+func (p *prependConn) Buffered() *bufio.Reader { return bufio.NewReader(p) }
+
+// isHTTPHead mirrors upstream isHttpHead: method + single space prefix.
+func isHTTPHead(b []byte) bool {
+	head := string(b[:min(len(b), 10)])
+	for _, m := range []string{"GET", "POST", "HEAD", "PUT", "DELETE", "OPTIONS", "PATCH", "CONNECT"} {
+		if strings.HasPrefix(head, m+" ") {
+			return true
+		}
+	}
+	return false
+}
+
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
 }
 
 // peekAvailable returns up to n bytes without blocking beyond the first
@@ -149,6 +204,13 @@ func isHTTPMethod(head []byte) bool {
 		}
 	}
 	return false
+}
+
+// serveNetGaugeChunk serves the NetGauge line protocol with the first
+// multiplexer-read chunk prepended to the stream.
+func (s *Server) serveNetGaugeChunk(c net.Conn, head []byte) {
+	pc := &prependConn{Conn: c, head: append([]byte(nil), head...)}
+	s.serveNetGaugeReader(pc, bufio.NewReaderSize(pc, 64<<10))
 }
 
 // serveNetGaugeReader is serveNetGauge with a pre-buffered reader (bytes
