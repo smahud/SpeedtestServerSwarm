@@ -11,6 +11,8 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"flag"
 	"fmt"
 	"log"
@@ -72,17 +74,53 @@ func main() {
 		uaFilter = strings.TrimSpace(props.Raw["OoklaServer.userAgentFilterEnabled"]) == "true"
 	}
 
+	// TLS (openSSL.server.* parity): cert+key files enable TLS-wrapped
+	// NetGauge + HTTPS on every configured port via the multiplexer.
+	var tlsConf *tls.Config
+	var certHosts []string
+	var certPrimaryHost string
+	certFile := propsRaw(props, "openSSL.server.certificateFile")
+	keyFile := propsRaw(props, "openSSL.server.privateKeyFile")
+	if certFile != "" && keyFile != "" {
+		cert, err := tls.LoadX509KeyPair(certFile, keyFile)
+		if err != nil {
+			log.Fatalf("load TLS cert: %v", err)
+		}
+		tlsConf = &tls.Config{
+			Certificates: []tls.Certificate{cert},
+			MinVersion:   tls.VersionTLS12, // daemon parity: minimumTLSProtocol default 1.2
+		}
+		// Host-check parity: certificate SAN entries are the accepted Host
+		// list; the certificate CN is the 307 redirect target host.
+		if leaf, err := x509.ParseCertificate(cert.Certificate[0]); err == nil {
+			for _, dn := range leaf.DNSNames {
+				certHosts = append(certHosts, dn)
+			}
+			for _, ip := range leaf.IPAddresses {
+				certHosts = append(certHosts, ip.String())
+			}
+			certPrimaryHost = leaf.Subject.CommonName
+		}
+		log.Printf("TLS enabled: cert=%s SAN=%v CN=%s (NetGauge-in-TLS + HTTPS on all ports)", certFile, certHosts, certPrimaryHost)
+	}
+
+	if len(certHosts) == 0 {
+		// no certificate: properties allowedDomains stand in as the host list
+		certHosts = allowedDomains
+	}
 	handler := httpapi.New(&httpapi.Options{
 		AllowedDomains:         allowedDomains,
 		ExcludeDefaultDomains:  strings.TrimSpace(propsRaw(props, "OoklaServer.excludeDefaultDomains")) == "true",
 		UserAgentFilterEnabled: uaFilter,
 		Ports:                  portList,
-		AllowedHosts:           allowedDomains,
+		AllowedHosts:           certHosts,
+		CertPrimaryHost:        certPrimaryHost,
 	})
 
 	cfg := native.Config{
 		Ports:       portList,
 		HTTPHandler: handler,
+		TLSCert:     tlsConf,
 	}
 	if *version != "" {
 		cfg.Version = *version

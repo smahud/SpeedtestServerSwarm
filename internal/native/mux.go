@@ -88,7 +88,10 @@ func (s *Server) muxConn(c net.Conn) {
 	}
 	first := buf[:n]
 	if first[0] == 0x16 && s.tlsConf != nil {
-		tlsConn := tls.Server(c, s.tlsConf)
+		// the first read chunk IS the (start of the) ClientHello — replay it
+		// into the TLS layer via MultiReader (upstream unshift parity).
+		replayed := &replayConn{Conn: c, head: append([]byte(nil), first...)}
+		tlsConn := tls.Server(replayed, s.tlsConf)
 		if err := tlsConn.Handshake(); err != nil {
 			tlsConn.Close()
 			return
@@ -146,6 +149,22 @@ func (s *Server) muxPlain(c net.Conn) {
 type prependConn struct {
 	net.Conn
 	head []byte
+}
+
+// replayConn feeds already-read bytes back to a protocol layer that expects
+// to consume them itself (e.g. crypto/tls reading the ClientHello).
+type replayConn struct {
+	net.Conn
+	head []byte
+}
+
+func (r *replayConn) Read(b []byte) (int, error) {
+	if len(r.head) > 0 {
+		n := copy(b, r.head)
+		r.head = r.head[n:]
+		return n, nil
+	}
+	return r.Conn.Read(b)
 }
 
 func (p *prependConn) Read(b []byte) (int, error) {
