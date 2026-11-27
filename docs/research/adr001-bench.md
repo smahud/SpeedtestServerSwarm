@@ -1,6 +1,6 @@
 # ADR-001 benchmark evidence — 2026-11-27
 
-Environment: Linux 5.10 sandbox, 2 vCPU (Intel Xeon @3.2GHz, shared), 4 GB RAM, Go 1.23.4 linux/amd64, GOMAXPROCS=2. Commands: `/home/z/go/bin/go build -o /tmp/benchsafe .` then `timeout N /tmp/benchsafe <case>` (source: `bench (repository workspace)` in execution workspace).
+Environment: Linux 5.10 sandbox, 2 vCPU (Intel Xeon @3.2GHz, shared), 4 GB RAM, Go 1.23.4 linux/amd64, GOMAXPROCS=2. Commands: `go build` + `timeout N <case>` on the benchmark binary (source: `bench (repository workspace)` in execution workspace).
 
 ## Results (two runs each, stable)
 
