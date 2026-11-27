@@ -18,6 +18,19 @@ VPS-1) after operator approval, via the authorized management channel only.
   (NoNewPrivileges, ProtectHome, ProtectSystem=strict, PrivateTmp), enabled
   + Restart=on-failure.
 
+## Update — v0.2.0 deployed (2026-11-28)
+
+- Binary upgraded in place (sha256 verified on the host): v0.2.0 — full
+  HTTP-surface parity (validation chain, endpoint matrix, allowedDomains
+  effective list, 307 Host-mismatch, bad-UA blocklist support) + mux
+  rewritten to upstream onFirst semantics.
+- Public battery (`scripts/battery_vps1.py` equivalent, 22 checks): 22/22
+  PASS — NetGauge TCP on 5060+8080, UDP LOSS/PLOSS, DOWNLOAD 5 MB
+  byte-exact, 8 HTTP lanes (/, /hi, /latency.txt, crossdomain.xml
+  to-ports=5060,8080, random350x350.jpg HEAD, upload.php, 307 redirect,
+  UA-filter-off), three-strikes close.
+- `speedtestserver.v0.1.0.bak` kept beside the binary for rollback.
+
 ## Verified live (from an external network, 10/10 checks)
 
 | Check | Result |
