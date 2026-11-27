@@ -55,9 +55,11 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 	if ra := c.RemoteAddr(); ra != nil {
 		remoteIP = normalizeIP(ra.String())
 	}
-	if allowed, _ := s.ipStats.RecordConnection(remoteIP); !allowed {
+	if allowed, reason := s.ipStats.RecordConnection(remoteIP); !allowed {
+		s.emit(EventRefused, map[string]any{"ip": remoteIP, "reason": reason, "lane": "ws"})
 		return
 	}
+	s.emit(EventWsOpen, map[string]any{"ip": remoteIP})
 	defer s.ipStats.RecordClose(remoteIP)
 
 	for {
@@ -69,6 +71,7 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 			if err == errFrameTooBig {
 				// verified: payload > frameSizeLimitBytes -> no reply, no close
 				// frame, the TCP connection is RESET (ECONNRESET client-side).
+				s.emit(EventWsOversize, map[string]any{"ip": remoteIP, "limit": WSFrameLimitBytes})
 				resetConn(c)
 			}
 			return

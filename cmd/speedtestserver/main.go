@@ -137,11 +137,25 @@ func main() {
 		ipTrack.MaxConnPerBucketPerIp = v
 	}
 
+	// observability: JSONL event log (SPEEDTESTSERVER_METRICS env or default
+	// /var/lib/speedtestserver/metrics.jsonl when writable; disabled otherwise)
+	var sink native.MetricsSink
+	if p := os.Getenv("SPEEDTESTSERVER_METRICS"); p != "" {
+		if ms, err := native.NewJSONLSink(p, 64<<20); err == nil {
+			sink = ms
+			defer ms.Close()
+			log.Printf("metrics JSONL: %s (rollover 64 MiB)", p)
+		} else {
+			log.Printf("metrics JSONL disabled: %v", err)
+		}
+	}
+
 	cfg := native.Config{
 		Ports:       portList,
 		HTTPHandler: handler,
 		TLSCert:     tlsConf,
 		IpTracking:  ipTrack,
+		MetricsSink: sink,
 	}
 	if *version != "" {
 		cfg.Version = *version

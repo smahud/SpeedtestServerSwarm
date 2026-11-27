@@ -244,7 +244,9 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string) (rep
 		if err != nil || n < 0 || n > s.cfg.MaxDownloadBytes {
 			return []byte("ERROR\n"), false, false
 		}
-		s.ipStats.RecordTransfer(s.connIP(c), n, 0)
+		ip := s.connIP(c)
+		s.ipStats.RecordTransfer(ip, n, 0)
+		s.emit(EventDownload, map[string]any{"ip": ip, "bytes": n})
 		s.sendDownload(c, n)
 		return nil, false, false
 	case "UPLOAD":
@@ -265,7 +267,9 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string) (rep
 		if err := s.drainUpload(br, c, n-lineLen); err != nil {
 			return nil, false, true
 		}
-		s.ipStats.RecordTransfer(s.connIP(c), 0, n)
+		ip := s.connIP(c)
+		s.ipStats.RecordTransfer(ip, 0, n)
+		s.emit(EventUpload, map[string]any{"ip": ip, "bytes": n})
 		return []byte(fmt.Sprintf("OK %d %d\n", n, time.Now().UnixMilli())), false, false
 	case "QUIT":
 		return nil, false, true

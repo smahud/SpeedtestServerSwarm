@@ -51,11 +51,25 @@ mv /opt/speedtestserver/speedtestserver.new /opt/speedtestserver/speedtestserver
 echo "$new" > "$VERSION_FILE"
 systemctl start speedtestserver
 sleep 5
-if ! systemctl is-active --quiet speedtestserver; then
+health_ok=0
+if systemctl is-active --quiet speedtestserver; then
+  # protocol health probe: HI must answer HELLO on the mandatory port
+  for i in 1 2 3; do
+    if printf 'HI\n' | timeout 5 python3 -c "
+import socket,sys
+s=socket.create_connection(('127.0.0.1',8080),timeout=3); s.settimeout(3)
+s.sendall(sys.stdin.buffer.read())
+r=s.recv(64)
+sys.exit(0 if r.startswith(b'HELLO ') else 1)
+"; then health_ok=1; break; fi
+    sleep 2
+  done
+fi
+if [ "$health_ok" != "1" ]; then
   echo "post-update health check FAILED — rolling back"
   mv /opt/speedtestserver/speedtestserver.lkg /opt/speedtestserver/speedtestserver
   echo "$cur" > "$VERSION_FILE"
   systemctl restart speedtestserver
   exit 1
 fi
-echo "updated to $new and healthy"
+echo "updated to $new and healthy (protocol probe passed)"

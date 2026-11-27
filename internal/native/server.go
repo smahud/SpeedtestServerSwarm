@@ -43,6 +43,8 @@ type Server struct {
 
 	// per-IP admission + byte accounting (OoklaServer.ipTracking.* parity)
 	ipStats *IpStatsManager
+	// metrics sink (optional; JSONL file in production)
+	sink MetricsSink
 }
 
 // Config configures a native server instance.
@@ -69,6 +71,8 @@ type Config struct {
 	HTTPHandler func(net.Conn)
 	// IpTracking mirrors OoklaServer.ipTracking.* (0 fields -> defaults).
 	IpTracking IpTrackingConfig
+	// MetricsSink receives structured events (nil disables).
+	MetricsSink MetricsSink
 }
 
 // DefaultVersion is the upstream-reported daemon version string.
@@ -129,9 +133,17 @@ func NewServer(cfg Config) (*Server, error) {
 		closed:   make(chan struct{}),
 		tlsConf:  cfg.TLSCert,
 		ipStats:  NewIpStatsManager(ipCfg),
+		sink:     cfg.MetricsSink,
 	}
 	s.pool = makeDownloadPool()
 	return s, nil
+}
+
+// emit sends a structured event to the metrics sink (no-op when unset).
+func (s *Server) emit(kind string, fields map[string]any) {
+	if s.sink != nil {
+		s.sink.Event(kind, fields)
+	}
 }
 
 // UUID returns the per-process instance UUID (SERVERID).

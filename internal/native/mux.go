@@ -77,11 +77,16 @@ func (s *Server) muxConn(c net.Conn) {
 	if ra := c.RemoteAddr(); ra != nil {
 		remoteIP = normalizeIP(ra.String())
 	}
-	if allowed, _ := s.ipStats.RecordConnection(remoteIP); !allowed {
+	if allowed, reason := s.ipStats.RecordConnection(remoteIP); !allowed {
+		s.emit(EventRefused, map[string]any{"ip": remoteIP, "reason": reason})
 		c.Close()
 		return
 	}
-	defer s.ipStats.RecordClose(remoteIP)
+	s.emit(EventConnOpen, map[string]any{"ip": remoteIP})
+	defer func() {
+		s.ipStats.RecordClose(remoteIP)
+		s.emit(EventConnClose, map[string]any{"ip": remoteIP})
+	}()
 	if s.cfg.MaxConnections > 0 && !s.acquireConn() {
 		c.Close()
 		return
@@ -103,9 +108,8 @@ func (s *Server) muxConn(c net.Conn) {
 		// into the TLS layer via MultiReader (upstream unshift parity).
 		replayed := &replayConn{Conn: c, head: append([]byte(nil), first...)}
 		tlsConn := tls.Server(replayed, s.tlsConf)
-		if err := tlsConn.Handshake(); err != nil {
-			tlsConn.Close()
-			return
+		if err := tlsConn.Handshake(); err == nil {
+			s.emit(EventTlsHand, map[string]any{"ip": remoteIP, "proto": tlsConn.ConnectionState().NegotiatedProtocol})
 		}
 		// after TLS, the same multiplexer applies to the plaintext stream
 		s.muxPlain(tlsConn)
