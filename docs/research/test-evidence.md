@@ -72,3 +72,41 @@ go test ./internal/native -fuzz FuzzNetGaugeCommands -fuzztime 30s  # PASS, 3917
 - Two-VPS live experiment (VPS-0 + VPS-1): NOT RUN (needs authorized window).
 - Rust comparison benchmark: not executable (toolchain unavailable) — ADR-001
   records the limitation.
+
+## 2026-11-28 — P1–P3 execution + v1.0.0 (all PASS recorded same day)
+
+- **P1a CLI gate**: official Ookla CLI 1.2.0.84 (sha 31f1124c…) vs the Go
+  daemon: sandbox loopback EXIT=0 x2 (DL 89–99 Gbps, UL 45 Gbps loopback;
+  interface lo delta 167 GB consistent with reported bytes); **VPS-1
+  production EXIT=0 x3** (DL 450–487 Mbps, UL 124–195 Mbps, latency
+  61–66 ms, loss 0.36–0.72% with ≥30 s spacing, persisted=false,
+  result.url=null). Evidence: 3-sidi (CLI output + lo/eth0 counters + journal).
+- **P1b TLS**: Lets Encrypt wildcard (*.lumajangnetworks.my.id) live on
+  VPS-1; from the public internet: NetGauge-in-TLS (TLSv1.3, HI/GETIP/PING
+  OK), HTTPS 200, plaintext NetGauge + plaintext HTTP on the same port;
+  SAN host-check + 307-to-CN parity. Sandbox in-memory SAN suite too
+  (TestNetGaugeInTLS). Two bugs fixed: ClientHello must be replayed into
+  crypto/tls (handshake deadlock); host-check must use certificate SANs.
+- **P2a ipTracking**: admission (maxConnPerIp), sliding-window bucket
+  (rate_limit_exceeded), GC idle, per-IP byte accounting — 6 tests + e2e
+  refusal test.
+- **P2b**: HI third-token JWT-shape gate (malformed → silent disconnect);
+  WS engine live: one-command-per-frame, bare-frame commands, QUIT→ERROR
+  session kept, >5 MiB frame → TCP RST (ConnectionResetError observed).
+- **P2c observability**: JSONL with rollover; VPS-1 live at
+  /var/lib/speedtestserver/metrics.jsonl (191 events during CLI runs).
+- **P2d auto-update**: 3 scenarios in harness: bad signature → refuse
+  (exit 1), dead artifact → rollback (exit 1), healthy → update + HI probe
+  (exit 0).
+- **P3a DIRECT EDGE**: guest worker speedtestserver-guest
+  .lumajangnetworks.workers.dev deployed (Free tier); node answers 307 on
+  /download & /upload; 100 MiB from edge = 0.71 Gbps while VPS-1 eth0
+  delta = 11.2 KB (control plane only) → DIRECT-EDGE-PROVEN.
+- **P3b control plane**: /swarm/v1 live in daemon; enroll e2e
+  accepted:true (ed25519 identity proof over nodeID); bad key / bad proof /
+  no-consent all rejected; tools/trust.py operator toolset (dev trust
+  domain).
+- **install.sh --start**: fresh clone + verified binary → one command →
+  service active (executed on VPS-1).
+- **v1.0.0 deployed & verified**: battery 22/22, CLI EXIT=0 (481 Mbps DL),
+  NetGauge-in-TLS HELLO, 10 MiB direct-edge from cloudflare.
