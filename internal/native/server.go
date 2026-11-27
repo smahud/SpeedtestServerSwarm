@@ -1,0 +1,140 @@
+// Package native implements the OoklaServer-compatible NetGauge data plane:
+// the TCP line protocol (HI/HELLO/GETIP/.../DOWNLOAD/UPLOAD), the port
+// multiplexer (raw NetGauge vs TLS-wrapped vs HTTP vs WebSocket), and the
+// UDP loss responder. Semantics are ported from the pinned upstream
+// TypeScript reference (smahud/SpeedtestServer v1.7.0 @ 1a7629f; see
+// docs/learning_module/SOURCES.md) and are locked by unit + differential tests.
+package native
+
+import (
+	"crypto/tls"
+	"net"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+// Server is a native OoklaServer-compatible server bound to one or more
+// TCP ports plus a UDP loss responder per port.
+type Server struct {
+	cfg     Config
+	uuid    string
+	started time.Time
+
+	pool []byte // download payload pool (deterministic printable ASCII)
+
+	mu       sync.Mutex
+	sessions map[string]*lossSession // keyed by session UUID (from HI <uuid>)
+	perIP    map[string]int64        // session count per source IP
+	ipOrder  map[string][]time.Time  // FIFO for per-IP bound
+
+	conns      int64 // atomic
+	cmdCounter atomic.Int64
+
+	listeners []net.Listener
+	udps      []*net.UDPConn
+	wg        sync.WaitGroup
+	closed    chan struct{}
+	closeMu   sync.Mutex
+	closeDone bool
+
+	// TLS identity for the multiplexer (optional: nil disables TLS path)
+	tlsConf *tls.Config
+}
+
+// Config configures a native server instance.
+type Config struct {
+	// Ports to bind TCP+UDP (e.g. 8080 and optionally 5060).
+	Ports []int
+	// Version string reported by HI. Defaults to DefaultVersion.
+	Version string
+	// MaxConnections caps concurrent TCP conns (0 -> 4096).
+	MaxConnections int64
+	// PerIPSessionCap caps concurrent sessions per source IP (0 -> 500).
+	PerIPSessionCap int
+	// MaxLineBytes bounds a single command line (0 -> 1 MiB).
+	MaxLineBytes int
+	// MaxDownloadBytes / MaxUploadBytes bound DOWNLOAD/UPLOAD n.
+	MaxDownloadBytes int64
+	MaxUploadBytes   int64
+	// MaxConnectionSeconds bounds idle lifetime (0 -> 3600).
+	MaxConnectionSeconds int
+	// TLSCert, if set, enables TLS-wrapped NetGauge on all ports.
+	TLSCert *tls.Config
+	// HTTPHandler, if set, receives HTTP connections demultiplexed from
+	// NetGauge traffic (path parity lives in the httpapi subpackage).
+	HTTPHandler func(net.Conn)
+}
+
+// DefaultVersion is the upstream-reported daemon version string.
+const DefaultVersion = "2.11 (2.11.5) 2026-06-04.1737.7d0993d"
+
+// lossSession tracks one client session for UDP loss accounting.
+type lossSession struct {
+	uuid   string
+	ip     string
+	mu     sync.Mutex
+	count  int64
+	dupes  int64
+	maxSeq int64
+	last   time.Time
+}
+
+// lossRegistry bounds (upstream parity).
+const (
+	maxLossSessions = 2048
+	maxSessionsPerIP = 64
+	lossGCAfter     = 300 * time.Second
+	udpMaxDatagram  = 2048
+)
+
+// NewServer creates a server. Call ListenAndServe to start.
+func NewServer(cfg Config) (*Server, error) {
+	if cfg.Version == "" {
+		cfg.Version = DefaultVersion
+	}
+	if cfg.MaxConnections <= 0 {
+		cfg.MaxConnections = 4096
+	}
+	if cfg.PerIPSessionCap <= 0 {
+		cfg.PerIPSessionCap = 500
+	}
+	if cfg.MaxLineBytes <= 0 {
+		cfg.MaxLineBytes = 1 << 20
+	}
+	if cfg.MaxDownloadBytes <= 0 {
+		cfg.MaxDownloadBytes = 0x7fffffff
+	}
+	if cfg.MaxUploadBytes <= 0 {
+		cfg.MaxUploadBytes = 0x7fffffff
+	}
+	if cfg.MaxConnectionSeconds <= 0 {
+		cfg.MaxConnectionSeconds = 3600
+	}
+	s := &Server{
+		cfg:      cfg,
+		started:  time.Now(),
+		sessions: make(map[string]*lossSession),
+		perIP:    make(map[string]int64),
+		ipOrder:  make(map[string][]time.Time),
+		closed:   make(chan struct{}),
+		tlsConf:  cfg.TLSCert,
+	}
+	s.pool = makeDownloadPool()
+	return s, nil
+}
+
+// UUID returns the per-process instance UUID (SERVERID).
+func (s *Server) UUID() string { return s.uuid }
+
+func (s *Server) initUUID() error {
+	if s.uuid != "" {
+		return nil
+	}
+	id, err := randomUUIDv4()
+	if err != nil {
+		return err
+	}
+	s.uuid = id
+	return nil
+}
