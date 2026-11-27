@@ -1,0 +1,12 @@
+SpeedtestServerSwarm
+Copyright (c) 2026 SpeedtestServerSwarm contributors
+
+This product includes software developed for the SpeedtestServerSwarm
+project (MIT license, see LICENSE).
+
+Protocol compatibility notes: the NetGauge-compatible protocol behavior
+implemented in internal/native was derived from authorized, independent
+observation of our own deployments and from the read-only reference
+repository smahud/SpeedtestServer (pinned v1.7.0 @ 1a7629f), used as
+documentation input only. No proprietary Ookla binaries, source code, or
+other copyrighted material are redistributed in this repository.

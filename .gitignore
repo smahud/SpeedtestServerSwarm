@@ -1,0 +1,4 @@
+speedtestserver
+*.test
+.env
+trust/*.key
