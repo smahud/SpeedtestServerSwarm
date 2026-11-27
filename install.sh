@@ -3,11 +3,12 @@
 # Usage: sudo ./install.sh [--dry-run] [--uninstall]
 set -euo pipefail
 
-DRY=0; UNINSTALL=0
+DRY=0; UNINSTALL=0; START=0
 for a in "$@"; do
   case "$a" in
     --dry-run) DRY=1 ;;
     --uninstall) UNINSTALL=1 ;;
+    --start) START=1 ;;
     *) echo "unknown flag: $a"; exit 2 ;;
   esac
 done
@@ -66,7 +67,7 @@ ProtectHome=true
 ProtectSystem=strict
 PrivateTmp=true
 LimitNOFILE=65536
-EnvironmentFile=$PREFIX/speedtestserver.env
+EnvironmentFile=-$PREFIX/speedtestserver.env
 
 [Install]
 WantedBy=multi-user.target
@@ -74,5 +75,14 @@ EOF
 run install -m 0644 /tmp/sts.unit "$UNIT"
 run systemctl daemon-reload
 run systemctl enable speedtestserver
-echo "installed. start with: systemctl start speedtestserver"
+if [ "$START" = "1" ] && [ "$DRY" = "0" ]; then
+  systemctl start speedtestserver
+  sleep 2
+  if systemctl is-active --quiet speedtestserver; then
+    echo "started and active (ports from OoklaServer.properties: 5060,8080)"
+  else
+    echo "start failed — check journalctl -u speedtestserver"; exit 1
+  fi
+fi
+echo "installed. start with: systemctl start speedtestserver (or re-run with --start)"
 echo "NOTE for official Ookla hosting parity also open/serve 5060: set ports=8080,5060"
