@@ -110,3 +110,25 @@ go test ./internal/native -fuzz FuzzNetGaugeCommands -fuzztime 30s  # PASS, 3917
   service active (executed on VPS-1).
 - **v1.0.0 deployed & verified**: battery 22/22, CLI EXIT=0 (481 Mbps DL),
   NetGauge-in-TLS HELLO, 10 MiB direct-edge from cloudflare.
+
+## 2026-11-28 — host-tester parity (v1.1.0): 10/10 replica PASS from the public internet
+
+- Root cause of the official speedtest.net host-tester failure: FOUR gaps
+  vs the reference surface — (1) connections were closed after every
+  request (no keep-alive, check #9), (2) no ALPN h2/http1.1 (check #5),
+  (3) upload.php slow-upload early answer was not a real time window
+  (check #7/max_upload), (4) the official http_legacy_fallback random*.jpg
+  assets were not served byte-exact (check #8).
+- Fixes: shouldKeepAlive (HTTP/1.1 default keep-alive, Connection:close /
+  HTTP/1.0 semantics), tls NextProtos [h2,http/1.1], real 2.5 s
+  SLOW_UPLOAD_RESPONSE_MS window answering size=<declared CL> for trickling
+  bodies, OoklaServer.legacyAssetsDir serving the 10 official JPEGs
+  byte-exact from /var/lib/speedtestserver/legacy (245,388–31,625,365 B,
+  sha-verified), absent-Host -> 307 parity.
+- scripts/hosttester_check.py replicates the official 10-check sequence;
+  VPS-1 v1.1.0 from the public internet: **10/10 PASS** (check #7 at
+  0.52 s / 1.34 s vs the tester's 10 s timeout; ALPN h2).
+- Regression gates after v1.1.0: battery 22/22; official CLI EXIT=0
+  (DL 221.8 Mbps / UL 91.5 Mbps / loss 0.39%, busy-hour WAN); NetGauge-in-
+  TLS HELLO with ALPN h2; direct edge 10 MiB from cloudflare; /swarm/v1
+  health ok. VPS-0: not deployed (gate G1 clock running; UAEG :3902 only).
