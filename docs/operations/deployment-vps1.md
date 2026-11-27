@@ -1,0 +1,47 @@
+# Deployment note — VPS-1 (2026-11-28)
+
+Reference deployment executed on the authorized production host (LumajangNetworks
+VPS-1) after operator approval, via the authorized management channel only.
+
+## What was deployed
+
+- `speedtestserver` v0.1.0 (linux-amd64 static, CGO off) from release
+  [v0.1.0](https://github.com/smahud/SpeedtestServerSwarm/releases/tag/v0.1.0),
+  SHA-256 verified on the host before install.
+- `/opt/speedtestserver/OoklaServer.properties` — the single port source
+  (inherited from the host's own file: `tcpPorts = 5060,8080`).
+- `/opt/speedtestserver/.env` — moved from the old project's env file per the
+  operator's instruction (kept mode 0640, service-user owned).
+- systemd unit `speedtestserver.service`: `User=speedtest-hybrid`
+  (least-privilege reused user), `EnvironmentFile=.env`,
+  `ExecStart=... -config OoklaServer.properties`, hardening flags
+  (NoNewPrivileges, ProtectHome, ProtectSystem=strict, PrivateTmp), enabled
+  + Restart=on-failure.
+
+## Verified live (from an external network, 10/10 checks)
+
+| Check | Result |
+|---|---|
+| TCP 5060 + 8080: HI / GETIP / CAPABILITIES / SERVERID | `HELLO 2.11 (2.11.5) ...`, `YOURIP`, `CAPABILITIES SERVER_HOST_AUTH UPLOAD_STATS`, `SERVERID <uuid>` |
+| UDP 8080 `LOSS 111 7 <uuid> 222` | `RECV 7 222 [1 7 0]` |
+| HTTP 8080 `GET /hi` | `HTTP/1.1 200 OK` + `hello 2.11 ...` |
+| DOWNLOAD 50 MB | 58.2 Mbps over the WAN path |
+
+## Old project removal (operator-approved)
+
+- Full backup (2.0 GB) at `/root/backup-speedtestserverswarm-20261128-011854`
+  on the host: both env files + all `.env.bak.*`, unit files,
+  `OoklaServer.properties`, `/opt/speedtest-hybrid`, `/root/speedtest-hybrid-work`,
+  `/root/speedtest`, legacy `/opt/speedtestserver` contents, gateway backups.
+- Old services stopped + disabled: `speedtest-bridge`, `speedtest-hybrid-gateway`,
+  `ookla-capture`, `speedtest-autoupdate.timer`.
+- Removed after backup: `/opt/speedtest-hybrid`, `/root/speedtest-hybrid-work`,
+  `/root/{speedtest,lab-ookla,rea,speedtestserver-rollback,SpeedtestHost-Tester}`,
+  `/etc/speedtest-hybrid`, legacy unit files, `/opt/SpeedtestServer-src`.
+- Untouched: `uaeg` (management agent), `nperf-server`, `zerotier-one`,
+  node runtime, the host's own OoklaServer DNS records.
+
+## Rollback
+
+Backup dir above contains everything; restoring = copy files back, stop
+`speedtestserver.service`, re-enable the old units.
