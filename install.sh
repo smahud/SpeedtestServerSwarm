@@ -38,6 +38,8 @@ run mkdir -p "$PREFIX"
 run useradd -r -s /usr/sbin/nologin "$USER" 2>/dev/null || true
 run install -m 0755 -o "$USER" "$BIN_SRC" "$BIN_DST"
 run install -m 0644 /dev/null "$PREFIX/speedtestserver.env"
+run mkdir -p /var/lib/speedtestserver
+run chown "$USER" /var/lib/speedtestserver 2>/dev/null || true
 # OoklaServer.properties = single port source (default 5060,8080; 8080 mandatory)
 if [ ! -f "$PREFIX/OoklaServer.properties" ]; then
   cat > /tmp/ookla.props <<'PROPS'
@@ -65,6 +67,7 @@ RestartSec=5
 NoNewPrivileges=true
 ProtectHome=true
 ProtectSystem=strict
+ReadWritePaths=/var/lib/speedtestserver
 PrivateTmp=true
 LimitNOFILE=65536
 EnvironmentFile=-$PREFIX/speedtestserver.env
