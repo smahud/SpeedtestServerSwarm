@@ -34,6 +34,12 @@ sudo ./install.sh                 # installs to /opt/speedtestserver, systemd un
 sudo systemctl start speedtestserver
 ```
 
+**Port policy (binding, inherited from the old repository):** the ONLY port
+source is `OoklaServer.properties` — `OoklaServer.tcpPorts = 5060,8080` by
+default, with **port 8080 mandatory** (fail-closed: the daemon refuses to
+start without it) for every service need of the project. A test-only
+`-ports` override exists but also enforces the 8080 rule.
+
 Requirements: Linux (systemd), outbound HTTPS 443 for control/update
 traffic, public 8080 TCP+UDP for the speedtest service (add 5060 for
 full official-hosting port parity). No Docker/K8s/Cloudflare/UAEG required.

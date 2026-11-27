@@ -9,9 +9,23 @@ sudo ./install.sh            # idempotent; least-privilege systemd unit
 sudo systemctl start speedtestserver
 ```
 
-Verify: `printf 'HI\n' | timeout 3 python3 -c "import socket,sys;
-s=socket.create_connection(('YOURHOST',8080),3); s.sendall(b'HI\n');
-print(s.recv(128))"` → must reply `HELLO 2.11 ...`.
+Ports come from `OoklaServer.properties` (default `5060,8080`; 8080
+mandatory, fail-closed).
+
+Verify (both ports must answer):
+
+```
+python3 - <<'PY'
+import socket
+for port in (5060, 8080):
+    s = socket.create_connection(("YOURHOST", port), 3); s.settimeout(3)
+    s.sendall(b"HI\n")
+    print(port, "->", s.recv(128))
+    s.close()
+PY
+```
+
+→ each must reply `HELLO 2.11 ...`.
 
 ## Update (automatic, staged)
 

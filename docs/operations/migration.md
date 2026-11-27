@@ -9,7 +9,7 @@ untouched and read-only.
 | Old | New |
 |---|---|
 | TypeScript daemon + bridge + gateway + CF worker pool | one Go static binary (`speedtestserver`) |
-| ports from `OoklaServer.properties` (8080 + 5060) | `-ports 8080` (add `5060` where official-host parity is wanted) |
+| ports from `OoklaServer.properties` | same file, same rule: single port source, default `5060,8080`, 8080 mandatory (fail-closed) |
 | `.env` with CF credentials + HMAC shared secret | `.env.example` without any secret; policy arrives signed via control plane |
 | daily git-pull self-update | signed-release convergence with health check + rollback |
 | Hybrid "assist" mode | REMOVED — no Worker payload, no relay, native only |
@@ -32,4 +32,4 @@ untouched and read-only.
 
 - `SPEEDTEST_BRIDGE_ENABLED=false` (standalone daemon) → default node role.
 - No legacy Hybrid flag exists; `hybrid/*` has no successor in this repo.
-- `OoklaServer.properties` port list → `-ports` flag.
+- `OoklaServer.properties` → same file at `/opt/speedtestserver/OoklaServer.properties` (installer creates default `5060,8080` if absent).

@@ -37,6 +37,16 @@ run mkdir -p "$PREFIX"
 run useradd -r -s /usr/sbin/nologin "$USER" 2>/dev/null || true
 run install -m 0755 -o "$USER" "$BIN_SRC" "$BIN_DST"
 run install -m 0644 /dev/null "$PREFIX/speedtestserver.env"
+# OoklaServer.properties = single port source (default 5060,8080; 8080 mandatory)
+if [ ! -f "$PREFIX/OoklaServer.properties" ]; then
+  cat > /tmp/ookla.props <<'PROPS'
+# OoklaServer.properties — SpeedtestServerSwarm (single port source)
+OoklaServer.tcpPorts = 5060,8080
+OoklaServer.udpPorts = 5060,8080
+OoklaServer.httpPorts = 8080
+PROPS
+  run install -m 0644 /tmp/ookla.props "$PREFIX/OoklaServer.properties"
+fi
 
 cat > /tmp/sts.unit <<EOF
 [Unit]
@@ -47,7 +57,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=$USER
-ExecStart=$BIN_DST -ports 8080
+ExecStart=$BIN_DST -config $PREFIX/OoklaServer.properties
 Restart=on-failure
 RestartSec=5
 # least privilege: no new privileges, protect home/system
