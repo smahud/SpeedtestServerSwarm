@@ -158,7 +158,7 @@ func TestTLSh2ALPN(t *testing.T) {
 
 	ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{
 		Certificates: []tls.Certificate{cert},
-		NextProtos:   []string{"h2", "http/1.1"},
+		NextProtos:   []string{"http/1.1"}, // daemon parity: http/1.1 only
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -176,6 +176,8 @@ func TestTLSh2ALPN(t *testing.T) {
 		}
 	}()
 
+	// The daemon advertises ONLY http/1.1 (no HTTP/2 implementation — an
+	// h2-preferring client must still land on http/1.1, never a broken h2).
 	tc, err := tls.Dial("tcp", ln.Addr().String(), &tls.Config{
 		ServerName: "speedtest.lumajangnetworks.my.id",
 		InsecureSkipVerify: true,
@@ -185,8 +187,8 @@ func TestTLSh2ALPN(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tc.Close()
-	if p := tc.ConnectionState().NegotiatedProtocol; p != "h2" && p != "http/1.1" {
-		t.Fatalf("ALPN must be h2 or http/1.1, got %q", p)
+	if p := tc.ConnectionState().NegotiatedProtocol; p != "http/1.1" {
+		t.Fatalf("ALPN must negotiate http/1.1 (never a broken h2), got %q", p)
 	}
 }
 

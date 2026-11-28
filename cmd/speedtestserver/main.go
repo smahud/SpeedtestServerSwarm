@@ -91,9 +91,13 @@ func main() {
 		tlsConf = &tls.Config{
 			Certificates: []tls.Certificate{cert},
 			MinVersion:   tls.VersionTLS12, // daemon parity: minimumTLSProtocol default 1.2
-			// ALPN parity: the official hosted tester negotiates h2/http1.1
-			// over the same port (check #5, capture 23 Nov).
-			NextProtos: []string{"h2", "http/1.1"},
+			// ALPN parity: the daemon surface is HTTP/1.1 + NetGauge only
+			// (reference TLSSocket has no ALPN callback; official Poco
+			// binary serves none). Advertising h2 without an HTTP/2
+			// implementation makes real h2-preferring clients (the hosted
+			// tester / browsers) negotiate h2 then fail on the preface —
+			// so advertise ONLY http/1.1.
+			NextProtos: []string{"http/1.1"},
 		}
 		// Host-check parity: certificate SAN entries are the accepted Host
 		// list; the certificate CN is the 307 redirect target host.
@@ -250,4 +254,4 @@ func propsRaw(p *configfile.Properties, key string) string {
 }
 
 var _ = fmt.Sprintf
-var daemonVersion = "1.1.0"
+var daemonVersion = "1.1.1"
