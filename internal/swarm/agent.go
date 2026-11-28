@@ -40,6 +40,7 @@ import (
         "math/rand"
         "net/http"
         "net/url"
+        "os"
         "strings"
         "sync"
         "time"
@@ -141,6 +142,22 @@ func (a *Agent) setState(s string, err error) {
         a.mu.Lock()
         a.state, a.lastErr = s, err
         a.mu.Unlock()
+        // durable status surface: the installer/operator reads
+        // <state>/agent_state.json (never a secret) to distinguish
+        // NATIVE_READY_PENDING_ENROLLMENT from ENROLLED.
+        if a.cfg.StateDir != "" {
+                st := struct {
+                        State   string `json:"state"`
+                        LastErr string `json:"last_error,omitempty"`
+                        At      int64  `json:"at"`
+                }{State: s, At: time.Now().Unix()}
+                if err != nil {
+                        st.LastErr = err.Error()
+                }
+                if b, jerr := json.Marshal(st); jerr == nil {
+                        _ = os.WriteFile(a.cfg.StateDir+"/agent_state.json", b, 0o644)
+                }
+        }
 }
 
 // LastErr returns the last loop error (diagnostics).

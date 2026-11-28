@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [main, "integration/**"]
   pull_request:
 
 jobs:
@@ -17,11 +17,23 @@ jobs:
         run: go build ./...
       - name: Vet
         run: go vet ./...
-      - name: Unit tests
+      - name: Unit tests (full)
         run: go test ./internal/... -count=1
-      - name: Race
-        run: go test ./internal/native -race -count=1
+      - name: E2E tests (daemon-level, harness-built binary)
+        run: go test ./tests/e2e/ -count=1 -v
+      - name: Race (full internal suite)
+        run: go test ./internal/... -race -count=1
       - name: Cross-build
         run: |
           GOOS=linux   GOARCH=amd64 go build -o /dev/null ./cmd/speedtestserver
           GOOS=linux   GOARCH=arm64 go build -o /dev/null ./cmd/speedtestserver
+      - name: Installer shell syntax
+        run: |
+          bash -n install-controller.sh install-node.sh installer/install-core.sh
+          bash -n tests/installer/run.sh
+      - name: Installer integration lab (prefix + systemctl shim)
+        run: |
+          tests/installer/run.sh
+      - name: Guest worker typecheck
+        run: |
+          cd guest && npm install --no-audit --no-fund && npx tsc --noEmit && cd ..

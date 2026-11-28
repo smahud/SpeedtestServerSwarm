@@ -10,11 +10,12 @@
 // 8080 mandatory rule.
 //
 // NodeActive (V3 §2.1 — opt-in, absent by default):
-//   controller, NodeActive absent or 0 → controller-only: control plane on
-//     8080, NO native measurement service, no native candidate.
-//   controller, NodeActive=1 → controller AND native node on the same 8080
-//     (single member record "controller+node", counted once).
-//   controller, anything else → CONFIG_INVALID exit 78, no service.
+//
+//	controller, NodeActive absent or 0 → controller-only: control plane on
+//	  8080, NO native measurement service, no native candidate.
+//	controller, NodeActive=1 → controller AND native node on the same 8080
+//	  (single member record "controller+node", counted once).
+//	controller, anything else → CONFIG_INVALID exit 78, no service.
 //
 // Consent (F01): a node (or controller with NodeActive=1) enrolls ONLY with
 // a durable explicit ToS acceptance in the state dir (consent.json). Use
@@ -61,14 +62,15 @@ const (
 
 func main() {
 	var (
-		propsPath = flag.String("config", "OoklaServer.properties", "OoklaServer.properties path (single port source; 8080 mandatory)")
-		ports     = flag.String("ports", "", "comma-separated TCP+UDP ports override (rare; still requires 8080)")
-		roleFlag  = flag.String("role", "", "role: node | controller | master (alias) — default: STS_ROLE env, then node")
-		version   = flag.String("version", "", "override daemon version string")
-		stateDir  = flag.String("state", "", "durable state dir (identity, registry, consent) — default: STS_STATE_DIR env")
-		leave     = flag.Bool("leave", false, "best-effort leave announcement to the controller, then exit (used by uninstall)")
+		propsPath   = flag.String("config", "OoklaServer.properties", "OoklaServer.properties path (single port source; 8080 mandatory)")
+		ports       = flag.String("ports", "", "comma-separated TCP+UDP ports override (rare; still requires 8080)")
+		roleFlag    = flag.String("role", "", "role: node | controller | master (alias) — default: STS_ROLE env, then node")
+		version     = flag.String("version", "", "override daemon version string")
+		stateDir    = flag.String("state", "", "durable state dir (identity, registry, consent) — default: STS_STATE_DIR env")
+		leave       = flag.Bool("leave", false, "best-effort leave announcement to the controller, then exit (used by uninstall)")
 		acceptTerms = flag.Bool("accept-terms", false, "record durable explicit ToS acceptance for THIS node identity, then exit")
-		adminAuth = flag.Bool("admin-authorized", false, "with --accept-terms: operator authorizes controller-side typed administration")
+		adminAuth   = flag.Bool("admin-authorized", false, "with --accept-terms: operator authorizes controller-side typed administration")
+		status      = flag.Bool("status", false, "print runtime status (role, identity, consent, agent state, registry size), then exit")
 	)
 	flag.Parse()
 
@@ -88,6 +90,10 @@ func main() {
 	if err := os.MkdirAll(state, 0o700); err != nil {
 		log.Printf("CONFIG_INVALID: state dir %s: %v", state, err)
 		os.Exit(exitConfigInvalid)
+	}
+
+	if *status {
+		statusAndExit(state)
 	}
 
 	if *acceptTerms {
@@ -199,16 +205,16 @@ func main() {
 			os.Exit(exitConfigInvalid)
 		}
 		ctrl.SetPolicy(&swarm.Policy{
-			NetworkID:  ctrl.NetworkID(),
-			Revision:   1,
-			ValidAfter: time.Now().Add(-time.Hour).Unix(),
-			MaxMembers: 128,
+			NetworkID:    ctrl.NetworkID(),
+			Revision:     1,
+			ValidAfter:   time.Now().Add(-time.Hour).Unix(),
+			MaxMembers:   128,
 			AllowedRoles: []string{"node", "controller+node", "master", "node+guest"},
 		})
 		ctrl.SetManifest(&swarm.Manifest{
-			NetworkID:  ctrl.NetworkID(),
-			Revision:   1,
-			MasterAPI:  firstNonEmpty(advertise, masterAPI),
+			NetworkID:   ctrl.NetworkID(),
+			Revision:    1,
+			MasterAPI:   firstNonEmpty(advertise, masterAPI),
 			PublishedAt: time.Now().Unix(),
 			Policy: swarm.Policy{
 				NetworkID:  ctrl.NetworkID(),
@@ -330,7 +336,7 @@ func main() {
 		UserAgentFilterEnabled: uaFilter,
 		Ports:                  portList,
 		AllowedHosts:           certHosts,
-		CertPrimaryHost:         certPrimaryHost,
+		CertPrimaryHost:        certPrimaryHost,
 		MaxHeadersSize:         int(propsInt(props, "OoklaServer.maxHeadersSize")),
 		SlowUploadResponseMs:   int(propsInt(props, "OoklaServer.slowUploadResponseMs")),
 		EdgeHandoffURL:         edgeURL,
@@ -499,6 +505,59 @@ func acceptTermsAndExit(state string, adminAuthorized bool) {
 	}
 	rec, _ := store.Load()
 	log.Printf("consent recorded: version=%s node=%s adminAuthorized=%v", rec.Version, rec.NodeID, rec.AdminAuthorized)
+	os.Exit(0)
+}
+
+// statusAndExit prints the durable status surface (used by installers and
+// operators): role/env, identity, consent state, agent state, registry
+// size. Prints STATUS_JSON=<single line JSON> for automation.
+func statusAndExit(stateDir string) {
+	id, idErr := swarm.LoadIdentity(stateDir)
+	consentRec, consentErr := consent.NewStore(stateDir).Load()
+	type stJSON struct {
+		Version        string `json:"version"`
+		Role           string `json:"role"`
+		NodeID         string `json:"node_id,omitempty"`
+		IdentityOK     bool   `json:"identity_ok"`
+		Consent        string `json:"consent"` // ok | missing | stale | error
+		ConsentVersion string `json:"consent_version,omitempty"`
+		AgentState     string `json:"agent_state,omitempty"`
+		AgentError     string `json:"agent_error,omitempty"`
+		Registry       int    `json:"registry_members"`
+	}
+	out := stJSON{Version: daemonVersion, Role: firstNonEmpty(envOr("STS_ROLE", "SPEEDTESTSERVER_ROLE", "node"), "node")}
+	if idErr == nil && id != nil {
+		out.NodeID = string(id.NodeID())
+		out.IdentityOK = true
+	}
+	switch {
+	case consentErr != nil:
+		out.Consent = "error"
+	case consentRec == nil:
+		out.Consent = "missing"
+	case consentRec.Version != swarm.ToSVersion:
+		out.Consent = "stale"
+	default:
+		out.Consent = "ok"
+		out.ConsentVersion = consentRec.Version
+	}
+	if b, err := os.ReadFile(filepath.Join(stateDir, "agent_state.json")); err == nil {
+		var a struct {
+			State   string `json:"state"`
+			LastErr string `json:"last_error"`
+		}
+		if json.Unmarshal(b, &a) == nil {
+			out.AgentState = a.State
+			out.AgentError = a.LastErr
+		}
+	}
+	if reg, err := swarm.LoadRegistry(stateDir); err == nil {
+		out.Registry = reg.Len()
+	}
+	b, _ := json.Marshal(out)
+	fmt.Printf("STATUS_JSON=%s\n", b)
+	pretty, _ := json.MarshalIndent(out, "", "  ")
+	fmt.Println(string(pretty))
 	os.Exit(0)
 }
 
@@ -676,12 +735,12 @@ func selfSignedCert(host string) (tls.Certificate, *rsa.PrivateKey, error) {
 	}
 	tmpl := x509.Certificate{
 		SerialNumber: big.NewInt(1),
-		Subject:     pkix.Name{CommonName: host},
-		DNSNames:    []string{host},
-		NotBefore:   time.Now().Add(-time.Hour),
-		NotAfter:    time.Now().Add(30 * 24 * time.Hour),
-		KeyUsage:    x509.KeyUsageKeyEncipherment | x509.KeyUsageDigitalSignature,
-		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		Subject:      pkix.Name{CommonName: host},
+		DNSNames:     []string{host},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(30 * 24 * time.Hour),
+		KeyUsage:     x509.KeyUsageKeyEncipherment | x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
 	der, err := x509.CreateCertificate(rand.Reader, &tmpl, &tmpl, &key.PublicKey, key)
 	if err != nil {
