@@ -1,4 +1,4 @@
-package e2e_test
+package e2e
 
 // Battery E2E: simulates the official CLI's plaintext-fallback flow against
 // a full daemon (ports from OoklaServer.properties): handshake (HI/GETIP/
@@ -44,18 +44,13 @@ func netGaugeCmd(t *testing.T, addr, cmd string) string {
 }
 
 func TestBatteryOfficialFlow(t *testing.T) {
-	// build the daemon binary first
-	binDir := t.TempDir()
-	bin := filepath.Join(binDir, "speedtestserver")
-	out, err := exec.Command("/home/z/go/bin/go", "build", "-o", bin, "../../cmd/speedtestserver").CombinedOutput()
-	if err != nil {
-		t.Fatalf("build daemon: %v\n%s", err, out)
-	}
+	// build the daemon binary first (harness-built, PATH-resolved toolchain)
+	bin := daemonBin(t)
 	dir := t.TempDir()
 	props := filepath.Join(dir, "OoklaServer.properties")
 	os.WriteFile(props, []byte(
 		"OoklaServer.tcpPorts = 5060,8080\nOoklaServer.udpPorts = 5060,8080\nOoklaServer.httpPorts = 8080\nOoklaServer.allowedDomains = *.speedtest.net, *.ookla.com\n"), 0644)
-	cmd := exec.Command(bin, "-config", props)
+	cmd := exec.Command(bin, "-config", props, "-state", dir)
 	cmd.Dir = dir
 	var logBuf strings.Builder
 	cmd.Stdout = &logBuf

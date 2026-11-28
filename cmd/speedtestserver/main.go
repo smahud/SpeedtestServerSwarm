@@ -80,13 +80,14 @@ func main() {
 		role = "controller"
 	case "controller", "node":
 	default:
-		log.Fatalf("CONFIG_INVALID: unknown role %q (want node or controller)", role)
+		log.Printf("CONFIG_INVALID: unknown role %q (want node or controller)", role)
 		os.Exit(exitConfigInvalid)
 	}
 
 	state := firstNonEmpty(*stateDir, envOr("STS_STATE_DIR", "SPEEDTESTSERVER_STATE_DIR", ""), defaultStateDir(role))
 	if err := os.MkdirAll(state, 0o700); err != nil {
-		log.Fatalf("CONFIG_INVALID: state dir %s: %v", state, err)
+		log.Printf("CONFIG_INVALID: state dir %s: %v", state, err)
+		os.Exit(exitConfigInvalid)
 	}
 
 	if *acceptTerms {
@@ -103,12 +104,13 @@ func main() {
 		for _, p := range strings.Split(*ports, ",") {
 			n, err := strconv.Atoi(strings.TrimSpace(p))
 			if err != nil || n < 1 || n > 65535 {
-				log.Fatalf("CONFIG_INVALID: bad port %q", p)
+				log.Printf("CONFIG_INVALID: bad port %q", p)
+				os.Exit(exitConfigInvalid)
 			}
 			portList = append(portList, n)
 		}
 		if !hasPort(portList, configfile.MandatoryPort) {
-			log.Fatalf("CONFIG_INVALID: port 8080 is mandatory (got %v)", portList)
+			log.Printf("CONFIG_INVALID: port 8080 is mandatory (got %v)", portList)
 			os.Exit(exitConfigInvalid)
 		}
 	} else {
@@ -133,7 +135,7 @@ func main() {
 	}
 	for k, v := range geo {
 		if len(v) > 128 || strings.ContainsAny(v, "|\r\n\x00") {
-			log.Fatalf("CONFIG_INVALID: %s has unsafe characters or exceeds 128 chars", k)
+			log.Printf("CONFIG_INVALID: %s has unsafe characters or exceeds 128 chars", k)
 			os.Exit(exitConfigInvalid)
 		}
 	}
@@ -147,7 +149,7 @@ func main() {
 		case "1":
 			nodeActive = true
 		default:
-			log.Fatalf("CONFIG_INVALID: NodeActive=%q (valid: unset | 0 | 1; malformed values never silently activate the node role)", os.Getenv("NodeActive"))
+			log.Printf("CONFIG_INVALID: NodeActive=%q (valid: unset | 0 | 1; malformed values never silently activate the node role)", os.Getenv("NodeActive"))
 			os.Exit(exitConfigInvalid)
 		}
 	}
@@ -241,7 +243,8 @@ func main() {
 
 	// ---- controller-only mode: 8080 control only, no native plane ----
 	if role == "controller" && !nodeActive {
-		addr := ":" + strconv.Itoa(portList[0])
+		bind := os.Getenv("STS_BIND_HOST") // same option as the native plane (multi-homed hosts / lab aliases)
+		addr := bind + ":" + strconv.Itoa(portList[0])
 		srv := &http.Server{Addr: addr, Handler: ctrlMux}
 		if tlsConf != nil {
 			srv.TLSConfig = tlsConf
@@ -464,6 +467,9 @@ func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string
 		Version:        daemonVersion,
 		StateDir:       state,
 		HTTPClient:     nodeHTTPClient(),
+		EnrollEvery:    durEnv("STS_ENROLL_INTERVAL", 30*time.Second),
+		GossipEvery:    durEnv("STS_GOSSIP_INTERVAL", 60*time.Second),
+		HeartbeatEvery: durEnv("STS_HEARTBEAT_INTERVAL", 30*time.Second),
 		NodeName:       geo["NodeName"],
 		NodeAddress:    geo["NodeAddress"],
 		NodeCity:       geo["NodeCity"],
@@ -563,6 +569,16 @@ func envOr(newKey, legacyKey, def string) string {
 			log.Printf("deprecation: %s is the legacy name for %s (still honored)", legacyKey, newKey)
 			return v
 		}
+	}
+	return def
+}
+
+func durEnv(key string, def time.Duration) time.Duration {
+	if v := os.Getenv(key); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			return time.Duration(n) * time.Second
+		}
+		log.Printf("CONFIG note: %s=%q is not a positive integer of seconds; using default %s", key, v, def)
 	}
 	return def
 }

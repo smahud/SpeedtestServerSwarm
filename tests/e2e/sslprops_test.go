@@ -42,17 +42,8 @@ func startDaemon(t *testing.T, propsContent string) (stop func()) {
 	if err := os.WriteFile(props, []byte(propsContent), 0644); err != nil {
 		t.Fatal(err)
 	}
-	bin, err := filepath.Abs("../../../speedtestserver")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(bin); err != nil {
-		bin = os.Getenv("SPEEDTESTSERVER_BIN")
-		if bin == "" {
-			t.Skip("daemon binary not built (run go build ./cmd/speedtestserver)")
-		}
-	}
-	cmd := exec.Command(bin, "-config", props)
+	bin := daemonBin(t)
+	cmd := exec.Command(bin, "-config", props, "-state", dir)
 	cmd.Dir = dir
 	var logBuf strings.Builder
 	cmd.Stdout = &logBuf
