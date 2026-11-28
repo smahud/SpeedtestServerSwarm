@@ -11,11 +11,15 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"flag"
 	"fmt"
 	"log"
+	"math/big"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -78,39 +82,112 @@ func main() {
 
 	// TLS (openSSL.server.* parity): cert+key files enable TLS-wrapped
 	// NetGauge + HTTPS on every configured port via the multiplexer.
+	//
+	// Official binary semantics (empirically verified against
+	// OoklaServer-linux-x86_64 2.11.5.2 in this repo's lab):
+	//   1. certificateFile+privateKeyFile valid   -> used, chain loaded
+	//      ("Successfully loaded certificate chain with %u intermediate
+	//      certificate(s)"), LetsEncrypt path inactive.
+	//   2. cert/key file missing or pair invalid   -> error is logged,
+	//      then a SELF-SIGNED certificate is generated as fallback
+	//      ("Generating self-signed certificate"); the server keeps
+	//      serving TLS (does NOT exit).
+	//   3. only one of the pair configured         -> same as 2 (missing
+	//      file: "Cannot open certificate file" + fallback).
+	//   4. useLetsEncrypt=true (default, commented out) and no custom
+	//      pair -> tries the internal LE issuer ("%s/le/generate",
+	//      host password/token) then falls back to self-signed.
+	//   5. useLetsEncrypt=false and no custom pair -> TLS context is NOT
+	//      initialized at all ("Can't accept TLS connection; TLS context
+	//      is not initialized"): port stays plaintext NetGauge/HTTP.
+	// The smahud reference deviates by design (fail-closed, §9.3): one
+	// half of the pair is fatal there. This daemon follows the OFFICIAL
+	// binary (fallback keeps 8080 alive for the hosted tester).
 	var tlsConf *tls.Config
 	var certHosts []string
 	var certPrimaryHost string
 	certFile := propsRaw(props, "openSSL.server.certificateFile")
 	keyFile := propsRaw(props, "openSSL.server.privateKeyFile")
-	if certFile != "" && keyFile != "" {
-		cert, err := tls.LoadX509KeyPair(certFile, keyFile)
+	useLE := strings.TrimSpace(propsRaw(props, "OoklaServer.ssl.useLetsEncrypt"))
+	customPair := certFile != "" || keyFile != ""
+
+	// selfSignedFallback mirrors the official TLSCertificateGenerator:
+	// ephemeral in-memory cert, CN from the first allowed domain (default
+	// "localhost"), announced loudly in the log just like the binary.
+	selfSignedFallback := func(reason string) {
+		host := "localhost"
+		if len(allowedDomains) > 0 && allowedDomains[0] != "" {
+			host = allowedDomains[0]
+		}
+		log.Printf("TLS: generating self-signed certificate (%s) — official binary fallback parity; NOT publicly trusted", reason)
+		cert, key, err := selfSignedCert(host)
 		if err != nil {
-			log.Fatalf("load TLS cert: %v", err)
+			// official binary exits only when even self-signed fails
+			log.Fatalf("self-signed certificate generation failed: %v", err)
 		}
 		tlsConf = &tls.Config{
 			Certificates: []tls.Certificate{cert},
-			MinVersion:   tls.VersionTLS12, // daemon parity: minimumTLSProtocol default 1.2
-			// ALPN parity: the daemon surface is HTTP/1.1 + NetGauge only
-			// (reference TLSSocket has no ALPN callback; official Poco
-			// binary serves none). Advertising h2 without an HTTP/2
-			// implementation makes real h2-preferring clients (the hosted
-			// tester / browsers) negotiate h2 then fail on the preface —
-			// so advertise ONLY http/1.1.
-			NextProtos: []string{"http/1.1"},
+			MinVersion:   tls.VersionTLS12,
+			NextProtos:   []string{"http/1.1"},
 		}
-		// Host-check parity: certificate SAN entries are the accepted Host
-		// list; the certificate CN is the 307 redirect target host.
-		if leaf, err := x509.ParseCertificate(cert.Certificate[0]); err == nil {
-			for _, dn := range leaf.DNSNames {
-				certHosts = append(certHosts, dn)
+		certHosts = []string{host}
+		certPrimaryHost = host
+		_ = key
+	}
+
+	switch {
+	case certFile != "" && keyFile != "":
+		cert, err := tls.LoadX509KeyPair(certFile, keyFile)
+		if err != nil {
+			// official parity: log the failure, keep serving (self-signed)
+			log.Printf("Failed to initialize TLS context: %v", err)
+			selfSignedFallback(fmt.Sprintf("custom pair %s+%s failed to load", certFile, keyFile))
+		} else {
+			tlsConf = &tls.Config{
+				Certificates: []tls.Certificate{cert},
+				MinVersion:   tls.VersionTLS12, // daemon parity: minimumTLSProtocol default 1.2
+				// ALPN parity: the daemon surface is HTTP/1.1 + NetGauge only
+				// (reference TLSSocket has no ALPN callback; official Poco
+				// binary serves none). Advertising h2 without an HTTP/2
+				// implementation makes real h2-preferring clients (the hosted
+				// tester / browsers) negotiate h2 then fail on the preface —
+				// so advertise ONLY http/1.1.
+				NextProtos: []string{"http/1.1"},
 			}
-			for _, ip := range leaf.IPAddresses {
-				certHosts = append(certHosts, ip.String())
+			// Host-check parity: certificate SAN entries are the accepted Host
+			// list; the certificate CN is the 307 redirect target host.
+			if leaf, err := x509.ParseCertificate(cert.Certificate[0]); err == nil {
+				for _, dn := range leaf.DNSNames {
+					certHosts = append(certHosts, dn)
+				}
+				for _, ip := range leaf.IPAddresses {
+					certHosts = append(certHosts, ip.String())
+				}
+				certPrimaryHost = leaf.Subject.CommonName
 			}
-			certPrimaryHost = leaf.Subject.CommonName
+			n := len(cert.Certificate) - 1 // fullchain.pem: leaf + intermediates
+			log.Printf("Initializing TLS context with provided certificate '%s'", certFile)
+			log.Printf("Successfully loaded certificate chain with %d intermediate certificate(s)", n)
+			log.Printf("TLS context initialized using user-defined certificate (NetGauge-in-TLS + HTTPS on all ports)")
 		}
-		log.Printf("TLS enabled: cert=%s SAN=%v CN=%s (NetGauge-in-TLS + HTTPS on all ports)", certFile, certHosts, certPrimaryHost)
+	case customPair:
+		// one half of the pair configured: official binary logs the missing
+		// file error and falls back to self-signed (stays up).
+		missing := "openSSL.server.privateKeyFile"
+		if certFile == "" {
+			missing = "openSSL.server.certificateFile"
+		}
+		log.Printf("Certificate and/or private key file not found for TLS: %s is unset — incomplete custom pair", missing)
+		selfSignedFallback(fmt.Sprintf("incomplete custom pair (%s unset)", missing))
+	case useLE == "false":
+		// useLetsEncrypt=false + no custom pair: official binary leaves the
+		// TLS context uninitialized — plaintext only, no fallback cert.
+		log.Printf("TLS: useLetsEncrypt=false without a custom pair — TLS disabled (official parity: \"Can't accept TLS connection; TLS context is not initialized\")")
+	default:
+		// no TLS intent expressed (default, commented-out useLetsEncrypt):
+		// official binary tries the internal LE issuer, then self-signed.
+		log.Printf("TLS: no custom pair and useLetsEncrypt not disabled — generating self-signed certificate (official default parity; internal LE issuer unavailable in this daemon)")
+		selfSignedFallback("no custom pair configured")
 	}
 
 	if len(certHosts) == 0 {
@@ -234,6 +311,33 @@ func hasPort(list []int, want int) bool {
 	return false
 }
 
+// selfSignedCert mirrors the official binary's self-signed fallback: a
+// throwaway cert for the given host (SAN+CN), short-lived, never written to
+// disk — the properties file is never rewritten by the daemon.
+func selfSignedCert(host string) (tls.Certificate, *rsa.PrivateKey, error) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		return tls.Certificate{}, nil, err
+	}
+	tmpl := x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:     pkix.Name{CommonName: host},
+		DNSNames:    []string{host},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(30 * 24 * time.Hour),
+		KeyUsage:     x509.KeyUsageKeyEncipherment | x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, &tmpl, &tmpl, &key.PublicKey, key)
+	if err != nil {
+		return tls.Certificate{}, nil, err
+	}
+	return tls.Certificate{
+		Certificate: [][]byte{der},
+		PrivateKey:  key,
+	}, key, nil
+}
+
 func propsInt(p *configfile.Properties, key string) int64 {
 	v := strings.TrimSpace(propsRaw(p, key))
 	if v == "" {
@@ -254,4 +358,4 @@ func propsRaw(p *configfile.Properties, key string) string {
 }
 
 var _ = fmt.Sprintf
-var daemonVersion = "1.1.1"
+var daemonVersion = "1.2.0"
