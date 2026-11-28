@@ -92,8 +92,11 @@ Guest anything but public control-plane data; never route payload to it.
   `auto-update.sh` against the embedded trust anchor `trust_release.pub`)
   — **operator one-liner to deploy v1.1.1 on VPS-1**:
   ```
-  sudo STS_MANIFEST_URL=https://github.com/smahud/SpeedtestServerSwarm/releases/latest/download/manifest.json \
+  sudo STS_MANIFEST_URL=https://github.com/smahud/SpeedtestServerSwarm/releases/download/v1.1.1/manifest.json \
+       STS_GITHUB_TOKEN=<repo-token> \
        /opt/speedtestserver/auto-update.sh
   ```
   Prereq (once): `sudo install -m0644 trust_release.pub /opt/speedtestserver/trust/release.pub`
+  (token is REQUIRED while the repo is private — release assets 404 anonymously;
+  fetch `trust_release.pub` from the same release assets)
   Health probe built in (HI→HELLO on :8080, rollback on failure).

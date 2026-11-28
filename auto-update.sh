@@ -13,7 +13,12 @@ MANIFEST_URL="${STS_MANIFEST_URL:-}"                # e.g. https://github.com/sm
 [ -n "$MANIFEST_URL" ] || { echo "STS_MANIFEST_URL unset — nothing to do"; exit 0; }
 
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
-curl -fsSL "$MANIFEST_URL" -o "$TMP/manifest.json"
+# Private-repo support: attach a GitHub token when the env provides one
+# (release assets 404 anonymously on private repos).
+GH_CURL_ARGS=()
+[ -n "$STS_GITHUB_TOKEN" ] && GH_CURL_ARGS=(-H "Authorization: Bearer $STS_GITHUB_TOKEN")
+
+curl -fsSL "${GH_CURL_ARGS[@]}" "$MANIFEST_URL" -o "$TMP/manifest.json"
 
 # manifest.json: {"version":"x.y.z","sha256":"...","url":"...","signature":"base64 ed25519 over the canonical manifest bytes"}
 python3 - "$TMP/manifest.json" "$TRUST_PUB" <<'PY'
@@ -40,7 +45,7 @@ echo "converging $cur -> $new (staged: download, verify sha256, swap, health che
 
 URL=$(python3 -c "import json;print(json.load(open('$TMP/manifest.json'))['url'])")
 SHA=$(python3 -c "import json;print(json.load(open('$TMP/manifest.json'))['sha256'])")
-curl -fsSL "$URL" -o "$TMP/sts.new"
+curl -fsSL "${GH_CURL_ARGS[@]}" "$URL" -o "$TMP/sts.new"
 echo "$SHA  $TMP/sts.new" | sha256sum -c -
 
 # atomic swap with rollback
