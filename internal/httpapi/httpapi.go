@@ -232,9 +232,17 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 	// 1. Host check: HTTP/1.0 without Host gets the same 307 redirect as a
 	// mismatched Host (upstream: hostMatches(undefined) -> redirect; the
 	// minimal-500 form is reserved for genuine malformed requests).
-	if !hostMatches(req.Host, opts.AllowedHosts) {
-		writeRedirect307(c, certHost, localPort(c), reqTarget(req))
-		return false
+	// EXCEPTION — the /swarm/ management namespace: the control plane is
+	// authenticated by the mux itself (bearer, fail-closed) and must be
+	// reachable from loopback/IP tooling regardless of the speedtest Host
+	// allowlist; without this carve-out a cert-less lab node 307-redirects
+	// its own control API to https://localhost and enrollment never lands.
+	path := normalizedPath(req)
+	if !strings.HasPrefix(path, "/swarm/") {
+		if !hostMatches(req.Host, opts.AllowedHosts) {
+			writeRedirect307(c, certHost, localPort(c), reqTarget(req))
+			return false
+		}
 	}
 	// 3. User-Agent required (empty value counts as present).
 	ua := req.Header.Get("User-Agent")
@@ -248,7 +256,11 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 		return false
 	}
 	// 4. Authorization: Bearer <non-JWT-shaped> → minimal 500.
-	if authz := req.Header.Get("Authorization"); strings.HasPrefix(authz, "Bearer ") {
+	// EXCEPTION — the /swarm/ management namespace: its bearer token is
+	// the control-plane credential (opaque, not a JWT) and is verified by
+	// the control mux itself; the speedtest JWT-shape gate must not eat
+	// control-plane authentication.
+	if authz := req.Header.Get("Authorization"); strings.HasPrefix(authz, "Bearer ") && !strings.HasPrefix(path, "/swarm/") {
 		token := strings.TrimSpace(authz[7:])
 		if !jwtShapeRe.MatchString(token) {
 			writeMinimal500(c)
@@ -256,7 +268,6 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 		}
 	}
 	// 5. GET /ws without an upgrade request → silent close.
-	path := normalizedPath(req)
 	if path == "/ws" && req.Header.Get("Upgrade") == "" {
 		return false
 	}
