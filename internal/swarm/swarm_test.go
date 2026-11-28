@@ -89,19 +89,25 @@ func TestManifestForeignNetwork(t *testing.T) {
 	}
 }
 
-// C04: gossip convergence between two peers
+// C04 (V3 semantics): gossip convergence between two peers through
+// controller-SIGNED snapshot envelopes. A malicious peer pushing an
+// unsigned or wrongly-signed envelope changes nothing.
 func TestGossipConvergence(t *testing.T) {
+	_, signerPriv := testKeys(t)
+	anchorPub := signerPriv.Public().(ed25519.PublicKey)
+	anchor := SingleAnchor{Pub: anchorPub}
 	regA := NewRegistry()
 	regB := NewRegistry()
-	gA := NewGossiper("node-a", regA)
 	gB := NewGossiper("node-b", regB)
 	now := time.Now()
-	// A knows two members
+	// A knows two members (as if from a verified controller snapshot)
 	regA.Upsert(Member{ID: "m1", Health: "healthy", LastSeen: now})
 	regA.Upsert(Member{ID: "m2", Health: "healthy", LastSeen: now})
-	// A pushes to B
-	snap := gA.Snapshot()
-	applied := gB.Apply(snap)
+	doc := SnapshotDoc{NetworkID: "net1", Revision: 3, IssuedAt: now.Unix(), Members: regA.All()}
+	env := signEnv(t, signerPriv, doc)
+	// A pushes the signed envelope to B
+	gs := &GossipState{From: "node-a", SeenAt: now.Unix(), Snapshot: env}
+	applied := gB.Apply(gs, anchor)
 	if applied != 2 {
 		t.Fatalf("B applied %d, want 2", applied)
 	}
@@ -109,8 +115,26 @@ func TestGossipConvergence(t *testing.T) {
 		t.Fatalf("B has %d members, want 2", regB.Len())
 	}
 	// replay of the same state: dedup -> 0 applied
-	if gB.Apply(snap) != 0 {
+	if gB.Apply(gs, anchor) != 0 {
 		t.Fatal("duplicate gossip applied again")
+	}
+	// forged envelope (signed by a NON-controller key): nothing applied
+	_, attacker := testKeys(t)
+	fake := signEnv(t, attacker, doc)
+	if n := gB.Apply(&GossipState{From: "node-a", SeenAt: now.Unix() + 5, Snapshot: fake}, anchor); n != 0 {
+		t.Fatalf("forged envelope applied %d records", n)
+	}
+	if regB.Len() != 2 {
+		t.Fatalf("forged envelope changed membership: %d", regB.Len())
+	}
+	// stale revision (anti-entropy drop)
+	old := signEnv(t, signerPriv, SnapshotDoc{NetworkID: "net1", Revision: 1, IssuedAt: now.Unix(), Members: []Member{{ID: "m1", Health: "healthy", LastSeen: now}}})
+	if n := gB.Apply(&GossipState{From: "node-a", SeenAt: now.Unix() + 6, Snapshot: old}, anchor); n != 0 {
+		t.Fatalf("stale revision applied %d", n)
+	}
+	// unsigned raw records: never applied (no envelope, no application)
+	if n := gB.Apply(&GossipState{From: "node-a", SeenAt: now.Unix() + 7}, anchor); n != 0 {
+		t.Fatalf("empty state applied %d", n)
 	}
 	// rate limit: 7th exchange within a minute is dropped
 	n := 0
@@ -121,6 +145,27 @@ func TestGossipConvergence(t *testing.T) {
 	}
 	if n > PerPeerPerMinute {
 		t.Fatalf("rate limit allowed %d > %d", n, PerPeerPerMinute)
+	}
+}
+
+// advances() reporting (F06 fix): a fresh record and a genuinely newer
+// record both count; a duplicate does not.
+func TestRegistryAdvancesCounts(t *testing.T) {
+	r := NewRegistry()
+	now := time.Now()
+	m1 := Member{ID: "m1", Epoch: 1, Health: "healthy", LastSeen: now}
+	if !r.advances(m1) {
+		t.Fatal("insert should advance")
+	}
+	r.Upsert(m1)
+	if r.advances(m1) {
+		t.Fatal("duplicate should not advance")
+	}
+	if !r.advances(Member{ID: "m1", Epoch: 2, Health: "healthy", LastSeen: now}) {
+		t.Fatal("newer epoch should advance")
+	}
+	if !r.advances(Member{ID: "m1", Epoch: 1, Health: "healthy", LastSeen: now.Add(time.Second)}) {
+		t.Fatal("fresher lastSeen should advance")
 	}
 }
 

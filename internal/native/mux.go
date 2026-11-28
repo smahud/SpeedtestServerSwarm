@@ -23,7 +23,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	}
 	go s.lossGC()
 	for _, port := range s.cfg.Ports {
-		addr := fmt.Sprintf(":%d", port)
+		addr := fmt.Sprintf("%s:%d", s.cfg.BindHost, port)
 		l, err := net.Listen("tcp", addr)
 		if err != nil {
 			s.closeAll()

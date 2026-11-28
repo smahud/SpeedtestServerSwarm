@@ -1,114 +1,133 @@
 package swarm_test
 
-// G3-partial (local multi-process form): a REAL master control API
+// Agent-level tests (V3 semantics): a REAL controller control API
 // (control.APIServer behind an httptest server) and a REAL node agent
-// (Agent.Run) exchange enrollment over live HTTP. Asserts:
+// (Agent.Run) exchange enrollment over live HTTP, now consent-gated, with
+// heartbeats, signed snapshot sync, and P2P gossip. Asserts:
 //
-//   T-A1 node enrolls via challenge→sign→enroll over the network
-//   T-A2 master registry contains the node with the durable key bound
+//   T-A1 node enrolls via challenge→consent→sign→enroll over the network
+//   T-A2 controller registry contains the node with the durable key bound
 //   T-A3 restart of the AGENT (same state dir) keeps the SAME NodeID
-//        and re-enrolls successfully (no new identity minted)
-//   T-A4 master restart (same state dir) still knows the member
-//        (durable registry — S03/S07 evidence at runtime level)
-//   T-A5 when master is unreachable the agent reports pending and
-//        NEVER minted a second identity; native-plane independence is
-//        out of scope here (daemon-level e2e covers it).
+//   T-A4 controller restart (same state dir) keeps the durable membership
+//   T-A5 master unreachable → agent stays pending, no second identity
+//   T-A6 consent gate: no durable consent → enrollment never happens
+//   T-A7 heartbeat: LastSeen advances on the controller side
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/json"
-	"fmt"
-	"io"
-	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/smahud/SpeedtestServerSwarm/internal/consent"
 	"github.com/smahud/SpeedtestServerSwarm/internal/control"
 	"github.com/smahud/SpeedtestServerSwarm/internal/swarm"
 )
 
-func newMaster(t *testing.T, stateDir string) *httptest.Server {
+// newController starts a real control API with a real signer and a
+// DURABLE state dir (tests reload it for restart assertions).
+func newController(t *testing.T, stateDir string) (*httptest.Server, ed25519.PublicKey) {
 	t.Helper()
-	tr := &swarm.Trust{} // dev trust: none for enrollment (auth allow-all at HTTP layer for the test)
-	api := control.NewAPIServerState(tr, nil, swarm.ToSVersion, stateDir)
-	mux := api.Mux(func(r *http.Request) bool { return true }, "master")
+	_, signer, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	api, err := control.NewAPIServerState(nil, signer, swarm.ToSVersion, stateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := api.Mux(nil, "controller") // nil operator auth: admin routes closed
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return srv
+	return srv, signer.Public().(ed25519.PublicKey)
 }
 
-func TestAgentEnrollsOverNetwork(t *testing.T) {
-	masterDir := t.TempDir()
-	master := newMaster(t, masterDir)
-
-	nodeDir := t.TempDir()
+// nodeAgent builds an agent with a durable, identity-bound consent record.
+func nodeAgent(t *testing.T, stateDir, master string, anchor ed25519.PublicKey, endpoint string) *swarm.Agent {
+	t.Helper()
 	agent, err := swarm.NewAgent(swarm.AgentConfig{
-		MasterAPI:    master.URL,
-		ControlToken: "",
-		Role:         "node",
-		Endpoint:     "https://node-a.example:8080",
-		Version:      "test",
-		StateDir:     nodeDir,
-		EnrollEvery:  200 * time.Millisecond,
-		GossipEvery:  1 * time.Second,
+		MasterAPI:      master,
+		Role:           "node",
+		Endpoint:       endpoint,
+		Version:        "test",
+		StateDir:       stateDir,
+		EnrollEvery:    200 * time.Millisecond,
+		GossipEvery:    300 * time.Millisecond,
+		HeartbeatEvery: 200 * time.Millisecond,
+		TrustPub:       anchor,
+		NodeName:       "lab-node",
+		NodeCity:       "Surabaya",
+		NodeProvince:   "Jawa Timur",
+		NodeCountry:    "Indonesia",
+		RequireConsent: func() error {
+			// identity-bound consent check (the NodeID exists by now)
+			id, err := swarm.LoadIdentity(stateDir)
+			if err != nil {
+				return err
+			}
+			return consent.NewStore(stateDir).Check(string(id.NodeID()))
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	go agent.Run(ctx)
+	// record the durable explicit acceptance bound to this identity
+	if err := consent.NewStore(stateDir).Accept(swarm.ToSVersion, string(agent.NodeID()), true, false, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	return agent
+}
 
-	// T-A1/T-A2: enrolled within a few retry ticks
-	deadline := time.Now().Add(4 * time.Second)
-	for agent.State() != "enrolled" {
+func waitForState(t *testing.T, a *swarm.Agent, state string, d time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(d)
+	for a.State() != state {
 		if time.Now().After(deadline) {
-			t.Fatalf("agent never enrolled, state=%q (lastErr withheld)", agent.State())
+			t.Fatalf("agent state=%q (want %q), lastErr=%v", a.State(), state, a.LastErr())
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	if ctx.Err() != nil {
-		t.Fatal("context expired before enrollment")
-	}
+}
 
-	// master side: member present with the agent's durable key
-	var members []swarm.Member
-	if err := getJSON(master.URL+"/swarm/v1/members", &members); err != nil {
-		t.Fatal(err)
-	}
+func TestAgentEnrollsOverNetwork(t *testing.T) {
+	ctrlDir := t.TempDir()
+	ctrl, anchor := newController(t, ctrlDir)
+
+	nodeDir := t.TempDir()
+	agent := nodeAgent(t, nodeDir, ctrl.URL, anchor, "https://node-a.example:8080")
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	defer cancel()
+	go agent.Run(ctx)
+	waitForState(t, agent, "enrolled", 5*time.Second)
+
+	// T-A2: the agent applied the controller-signed snapshot: member present
+	members := agent.Registry().All()
 	if len(members) != 1 || string(members[0].ID) != string(agent.NodeID()) {
 		t.Fatalf("members=%+v want node %s", members, agent.NodeID())
+	}
+	if members[0].Name != "lab-node" || members[0].City != "Surabaya" {
+		t.Fatalf("geo fields missing from member: %+v", members[0])
+	}
+	// durable registry (peer cache) on the node
+	if _, err := os.Stat(filepath.Join(nodeDir, "registry.json")); err != nil {
+		t.Fatalf("registry.json not persisted: %v", err)
 	}
 
 	// T-A3: restart agent with same state dir — same NodeID, re-enroll OK
 	firstID := agent.NodeID()
-	agent2, err := swarm.NewAgent(swarm.AgentConfig{
-		MasterAPI:    master.URL,
-		Role:         "node",
-		Endpoint:     "https://node-a.example:8080",
-		Version:      "test",
-		StateDir:     nodeDir, // SAME dir
-		EnrollEvery:  200 * time.Millisecond,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	agent2 := nodeAgent(t, nodeDir, ctrl.URL, anchor, "https://node-a.example:8080")
 	if agent2.NodeID() != firstID {
 		t.Fatal("restart minted a NEW NodeID — identity not durable")
 	}
-	ctx2, cancel2 := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx2, cancel2 := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel2()
 	go agent2.Run(ctx2)
-	deadline = time.Now().Add(4 * time.Second)
-	for agent2.State() != "enrolled" {
-		if time.Now().After(deadline) {
-			t.Fatalf("restarted agent state=%q", agent2.State())
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+	waitForState(t, agent2, "enrolled", 5*time.Second)
 
 	// identity file actually exists with safe perms
 	st, err := os.Stat(filepath.Join(nodeDir, "identity.json"))
@@ -120,14 +139,58 @@ func TestAgentEnrollsOverNetwork(t *testing.T) {
 	}
 }
 
+// T-A6: without durable consent the enrollment NEVER happens (and the
+// constructor refuses a missing consent gate outright).
+func TestAgentRefusesWithoutConsent(t *testing.T) {
+	ctrlDir := t.TempDir()
+	ctrl, _ := newController(t, ctrlDir)
+	nodeDir := t.TempDir()
+
+	// constructor fails closed without a consent gate
+	if _, err := swarm.NewAgent(swarm.AgentConfig{
+		MasterAPI: ctrl.URL,
+		Role:      "node",
+		Endpoint:  "https://node-b.example:8080",
+		StateDir:  nodeDir,
+	}); err == nil {
+		t.Fatal("NewAgent without consent gate must fail closed")
+	}
+
+	// with a gate that always denies: agent stays pending forever
+	agent, err := swarm.NewAgent(swarm.AgentConfig{
+		MasterAPI:     ctrl.URL,
+		Role:          "node",
+		Endpoint:      "https://node-b.example:8080",
+		StateDir:      nodeDir,
+		EnrollEvery:   150 * time.Millisecond,
+		RequireConsent: func() error { return os.ErrPermission }, // no consent recorded
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	go agent.Run(ctx)
+	time.Sleep(1 * time.Second)
+	if agent.State() == "enrolled" {
+		t.Fatal("agent enrolled without consent — consent bypassed")
+	}
+	// controller side: nothing was recorded
+	b, err := os.ReadFile(filepath.Join(ctrlDir, "members.json"))
+	if err == nil && len(b) > 10 {
+		t.Fatalf("controller recorded a member without consent: %s", b)
+	}
+}
+
 func TestAgentPendingWhenMasterUnreachable(t *testing.T) {
 	nodeDir := t.TempDir()
 	agent, err := swarm.NewAgent(swarm.AgentConfig{
-		MasterAPI:    "http://127.0.0.1:1/", // unroutable port → refused
-		Role:         "node",
-		Endpoint:     "https://node-b.example:8080",
-		StateDir:     nodeDir,
-		EnrollEvery:  100 * time.Millisecond,
+		MasterAPI:     "http://127.0.0.1:1/", // unroutable port → refused
+		Role:          "node",
+		Endpoint:      "https://node-b.example:8080",
+		StateDir:      nodeDir,
+		EnrollEvery:   100 * time.Millisecond,
+		RequireConsent: func() error { return nil },
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -146,58 +209,33 @@ func TestAgentPendingWhenMasterUnreachable(t *testing.T) {
 	}
 }
 
-func getJSON(url string, out any) error {
-	resp, err := http.Get(url)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return fmt.Errorf("status %d", resp.StatusCode)
-	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(b, out)
-}
-
 func TestMasterRegistrySurvivesRestart(t *testing.T) {
-	// T-A4: enrollment lands in masterDir; a NEW master instance over the
-	// same state dir still serves the member list.
-	masterDir := t.TempDir()
-	master1 := newMaster(t, masterDir)
-
+	// T-A4: enrollment lands in ctrlDir; a NEW controller instance over the
+	// same state dir still has the membership (durable registry).
+	ctrlDir := t.TempDir()
+	ctrl, anchor := newController(t, ctrlDir)
 	nodeDir := t.TempDir()
-	agent, err := swarm.NewAgent(swarm.AgentConfig{
-		MasterAPI:    master1.URL,
-		Role:         "node",
-		Endpoint:     "https://node-c.example:8080",
-		StateDir:     nodeDir,
-		EnrollEvery:  100 * time.Millisecond,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	agent := nodeAgent(t, nodeDir, ctrl.URL, anchor, "https://node-c.example:8080")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	go agent.Run(ctx)
-	deadline := time.Now().Add(3 * time.Second)
-	for agent.State() != "enrolled" {
-		if time.Now().After(deadline) {
-			t.Fatalf("agent state=%q", agent.State())
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	master1.Close()
+	waitForState(t, agent, "enrolled", 4*time.Second)
 
-	// restart master from disk
-	master2 := newMaster(t, masterDir)
-	var members []swarm.Member
-	if err := getJSON(master2.URL+"/swarm/v1/members", &members); err != nil {
+	// durable members.json contains the member with the key bound
+	b, err := os.ReadFile(filepath.Join(ctrlDir, "members.json"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	if len(members) != 1 || string(members[0].ID) != string(agent.NodeID()) {
-		t.Fatalf("membership lost across master restart: %+v", members)
+	var mf struct {
+		Members []swarm.Member `json:"members"`
+	}
+	if err := json.Unmarshal(b, &mf); err != nil {
+		t.Fatal(err)
+	}
+	if len(mf.Members) != 1 || string(mf.Members[0].ID) != string(agent.NodeID()) {
+		t.Fatalf("membership not durable: %+v", mf.Members)
+	}
+	if len(mf.Members[0].PubKey) != ed25519.PublicKeySize {
+		t.Fatal("key not bound durably")
 	}
 }

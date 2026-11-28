@@ -51,6 +51,9 @@ type Server struct {
 type Config struct {
 	// Ports to bind TCP+UDP (e.g. 8080 and optionally 5060).
 	Ports []int
+	// BindHost restricts binding to one local address (multi-homed hosts,
+	// lab loopback aliases). Empty = all interfaces (":port", unchanged).
+	BindHost string
 	// Version string reported by HI. Defaults to DefaultVersion.
 	Version string
 	// MaxConnections caps concurrent TCP conns (0 -> 4096).

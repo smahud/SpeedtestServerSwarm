@@ -1,22 +1,37 @@
 // Command speedtestserver is the single native binary for all roles
-// (master / node / node+guest). It runs the OoklaServer-compatible native
-// data plane plus the swarm agent; role selection is pure configuration.
+// (controller / controller+node / node). It runs the OoklaServer-compatible
+// native data plane plus the swarm control plane; role selection is pure
+// configuration (V3 §2).
 //
-// PORT SOURCE (binding operator decision, inherited from the old repo):
-// OoklaServer.properties is the ONLY port source. Default list: 5060,8080.
-// Port 8080 is mandatory for every service need of the project; startup
-// fails closed without it. The -ports flag remains as an override for tests
-// but ALSO enforces the 8080 mandatory rule.
+// PORT SOURCE (binding operator decision, inherited):
+// OoklaServer.properties is the ONLY port source. Port 8080 is mandatory
+// for every service need of the project; startup fails closed without it.
+// The -ports flag remains as an override for tests but ALSO enforces the
+// 8080 mandatory rule.
+//
+// NodeActive (V3 §2.1 — opt-in, absent by default):
+//   controller, NodeActive absent or 0 → controller-only: control plane on
+//     8080, NO native measurement service, no native candidate.
+//   controller, NodeActive=1 → controller AND native node on the same 8080
+//     (single member record "controller+node", counted once).
+//   controller, anything else → CONFIG_INVALID exit 78, no service.
+//
+// Consent (F01): a node (or controller with NodeActive=1) enrolls ONLY with
+// a durable explicit ToS acceptance in the state dir (consent.json). Use
+// `speedtestserver --accept-terms [--admin-authorized]` (run by the
+// installer's consent step or by hand) to record it.
 package main
 
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -32,53 +47,112 @@ import (
 	"time"
 
 	"github.com/smahud/SpeedtestServerSwarm/internal/configfile"
+	"github.com/smahud/SpeedtestServerSwarm/internal/consent"
 	"github.com/smahud/SpeedtestServerSwarm/internal/control"
 	"github.com/smahud/SpeedtestServerSwarm/internal/httpapi"
 	"github.com/smahud/SpeedtestServerSwarm/internal/native"
 	"github.com/smahud/SpeedtestServerSwarm/internal/swarm"
 )
 
+// exit codes (documented in README; installer maps these to statuses)
+const (
+	exitConfigInvalid = 78 // EX_CONFIG: reject configuration clearly, start nothing
+)
+
 func main() {
 	var (
-		propsPath = flag.String("config", "OoklaServer.properties", "OoklaServer.properties path (single port source; default 5060,8080; 8080 mandatory)")
+		propsPath = flag.String("config", "OoklaServer.properties", "OoklaServer.properties path (single port source; 8080 mandatory)")
 		ports     = flag.String("ports", "", "comma-separated TCP+UDP ports override (rare; still requires 8080)")
-		role      = flag.String("role", "node", "role: node | master | node+guest")
+		roleFlag  = flag.String("role", "", "role: node | controller | master (alias) — default: STS_ROLE env, then node")
 		version   = flag.String("version", "", "override daemon version string")
-		stateDir  = flag.String("state", "/var/lib/speedtestserver", "durable state dir (identity, membership snapshot)")
+		stateDir  = flag.String("state", "", "durable state dir (identity, registry, consent) — default: STS_STATE_DIR env")
 		leave     = flag.Bool("leave", false, "best-effort leave announcement to the controller, then exit (used by uninstall)")
+		acceptTerms = flag.Bool("accept-terms", false, "record durable explicit ToS acceptance for THIS node identity, then exit")
+		adminAuth = flag.Bool("admin-authorized", false, "with --accept-terms: operator authorizes controller-side typed administration")
 	)
 	flag.Parse()
 
-	if *leave {
-		// Local stop always wins; the announcement is best-effort only and
-		// never blocks teardown (prompt §2A revocability).
-		leaveAndExit(*stateDir)
+	// ---- configuration resolution (env first, flags override, legacy
+	// SPEEDTESTSERVER_* names map explicitly with a deprecation note) ----
+	role := firstNonEmpty(*roleFlag, envOr("STS_ROLE", "SPEEDTESTSERVER_ROLE", "node"))
+	switch role {
+	case "master": // legacy alias
+		role = "controller"
+	case "controller", "node":
+	default:
+		log.Fatalf("CONFIG_INVALID: unknown role %q (want node or controller)", role)
+		os.Exit(exitConfigInvalid)
 	}
 
+	state := firstNonEmpty(*stateDir, envOr("STS_STATE_DIR", "SPEEDTESTSERVER_STATE_DIR", ""), defaultStateDir(role))
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		log.Fatalf("CONFIG_INVALID: state dir %s: %v", state, err)
+	}
+
+	if *acceptTerms {
+		acceptTermsAndExit(state, *adminAuth)
+	}
+	if *leave {
+		leaveAndExit(state)
+	}
+
+	// ---- ports (properties = single source) ----
 	var portList []int
 	var props *configfile.Properties
 	if *ports != "" {
 		for _, p := range strings.Split(*ports, ",") {
 			n, err := strconv.Atoi(strings.TrimSpace(p))
 			if err != nil || n < 1 || n > 65535 {
-				log.Fatalf("bad port %q", p)
+				log.Fatalf("CONFIG_INVALID: bad port %q", p)
 			}
 			portList = append(portList, n)
 		}
 		if !hasPort(portList, configfile.MandatoryPort) {
-			log.Fatalf("port 8080 is mandatory (got %v)", portList)
+			log.Fatalf("CONFIG_INVALID: port 8080 is mandatory (got %v)", portList)
+			os.Exit(exitConfigInvalid)
 		}
 	} else {
 		p, err := configfile.Load(*propsPath)
 		if err != nil {
-			log.Fatalf("config %s: %v", *propsPath, err)
+			log.Printf("CONFIG_INVALID: config %s: %v", *propsPath, err)
+			os.Exit(exitConfigInvalid)
 		}
 		props = p
-		// data plane binds tcpPorts (=udpPorts); HTTP parity rides the same ports.
 		portList = props.TCPPorts
 		log.Printf("ports from %s: tcp=%v udp=%v http=%v", *propsPath, props.TCPPorts, props.UDPPorts, props.HTTPPorts)
 	}
 
+	// ---- geo/identity fields (exact names, T16) ----
+	geo := map[string]string{
+		"NodeName":     os.Getenv("NodeName"),
+		"NodeAddress":  os.Getenv("NodeAddress"),
+		"NodeCity":     os.Getenv("NodeCity"),
+		"NodeProvince": os.Getenv("NodeProvince"),
+		"NodeCountry":  os.Getenv("NodeCountry"),
+		"Region":       firstNonEmpty(os.Getenv("STS_REGION"), envOr("SPEEDTESTSERVER_REGION", "", "")),
+	}
+	for k, v := range geo {
+		if len(v) > 128 || strings.ContainsAny(v, "|\r\n\x00") {
+			log.Fatalf("CONFIG_INVALID: %s has unsafe characters or exceeds 128 chars", k)
+			os.Exit(exitConfigInvalid)
+		}
+	}
+
+	// ---- NodeActive matrix (V3 §2.1) ----
+	nodeActive := false
+	if role == "controller" {
+		switch os.Getenv("NodeActive") {
+		case "", "0":
+			nodeActive = false
+		case "1":
+			nodeActive = true
+		default:
+			log.Fatalf("CONFIG_INVALID: NodeActive=%q (valid: unset | 0 | 1; malformed values never silently activate the node role)", os.Getenv("NodeActive"))
+			os.Exit(exitConfigInvalid)
+		}
+	}
+
+	// ---- TLS intent from properties (unchanged official parity) ----
 	var allowedDomains []string
 	uaFilter := false
 	if props != nil {
@@ -91,169 +165,122 @@ func main() {
 		}
 		uaFilter = strings.TrimSpace(props.Raw["OoklaServer.userAgentFilterEnabled"]) == "true"
 	}
-
-	// TLS (openSSL.server.* parity): cert+key files enable TLS-wrapped
-	// NetGauge + HTTPS on every configured port via the multiplexer.
-	//
-	// Official binary semantics (empirically verified against
-	// OoklaServer-linux-x86_64 2.11.5.2 in this repo's lab):
-	//   1. certificateFile+privateKeyFile valid   -> used, chain loaded
-	//      ("Successfully loaded certificate chain with %u intermediate
-	//      certificate(s)"), LetsEncrypt path inactive.
-	//   2. cert/key file missing or pair invalid   -> error is logged,
-	//      then a SELF-SIGNED certificate is generated as fallback
-	//      ("Generating self-signed certificate"); the server keeps
-	//      serving TLS (does NOT exit).
-	//   3. only one of the pair configured         -> same as 2 (missing
-	//      file: "Cannot open certificate file" + fallback).
-	//   4. useLetsEncrypt=true (default, commented out) and no custom
-	//      pair -> tries the internal LE issuer ("%s/le/generate",
-	//      host password/token) then falls back to self-signed.
-	//   5. useLetsEncrypt=false and no custom pair -> TLS context is NOT
-	//      initialized at all ("Can't accept TLS connection; TLS context
-	//      is not initialized"): port stays plaintext NetGauge/HTTP.
-	// The smahud reference deviates by design (fail-closed, §9.3): one
-	// half of the pair is fatal there. This daemon follows the OFFICIAL
-	// binary (fallback keeps 8080 alive for the hosted tester).
-	var tlsConf *tls.Config
-	var certHosts []string
-	var certPrimaryHost string
-	certFile := propsRaw(props, "openSSL.server.certificateFile")
-	keyFile := propsRaw(props, "openSSL.server.privateKeyFile")
-	useLE := strings.TrimSpace(propsRaw(props, "OoklaServer.ssl.useLetsEncrypt"))
-	customPair := certFile != "" || keyFile != ""
-
-	// selfSignedFallback mirrors the official TLSCertificateGenerator:
-	// ephemeral in-memory cert, CN from the first allowed domain (default
-	// "localhost"), announced loudly in the log just like the binary.
-	selfSignedFallback := func(reason string) {
-		host := "localhost"
-		if len(allowedDomains) > 0 && allowedDomains[0] != "" {
-			host = allowedDomains[0]
-		}
-		log.Printf("TLS: generating self-signed certificate (%s) — official binary fallback parity; NOT publicly trusted", reason)
-		cert, key, err := selfSignedCert(host)
-		if err != nil {
-			// official binary exits only when even self-signed fails
-			log.Fatalf("self-signed certificate generation failed: %v", err)
-		}
-		tlsConf = &tls.Config{
-			Certificates: []tls.Certificate{cert},
-			MinVersion:   tls.VersionTLS12,
-			NextProtos:   []string{"http/1.1"},
-		}
-		certHosts = []string{host}
-		certPrimaryHost = host
-		_ = key
-	}
-
-	switch {
-	case certFile != "" && keyFile != "":
-		cert, err := tls.LoadX509KeyPair(certFile, keyFile)
-		if err != nil {
-			// official parity: log the failure, keep serving (self-signed)
-			log.Printf("Failed to initialize TLS context: %v", err)
-			selfSignedFallback(fmt.Sprintf("custom pair %s+%s failed to load", certFile, keyFile))
-		} else {
-			tlsConf = &tls.Config{
-				Certificates: []tls.Certificate{cert},
-				MinVersion:   tls.VersionTLS12, // daemon parity: minimumTLSProtocol default 1.2
-				// ALPN parity: the daemon surface is HTTP/1.1 + NetGauge only
-				// (reference TLSSocket has no ALPN callback; official Poco
-				// binary serves none). Advertising h2 without an HTTP/2
-				// implementation makes real h2-preferring clients (the hosted
-				// tester / browsers) negotiate h2 then fail on the preface —
-				// so advertise ONLY http/1.1.
-				NextProtos: []string{"http/1.1"},
-			}
-			// Host-check parity: certificate SAN entries are the accepted Host
-			// list; the certificate CN is the 307 redirect target host.
-			if leaf, err := x509.ParseCertificate(cert.Certificate[0]); err == nil {
-				for _, dn := range leaf.DNSNames {
-					certHosts = append(certHosts, dn)
-				}
-				for _, ip := range leaf.IPAddresses {
-					certHosts = append(certHosts, ip.String())
-				}
-				certPrimaryHost = leaf.Subject.CommonName
-			}
-			n := len(cert.Certificate) - 1 // fullchain.pem: leaf + intermediates
-			log.Printf("Initializing TLS context with provided certificate '%s'", certFile)
-			log.Printf("Successfully loaded certificate chain with %d intermediate certificate(s)", n)
-			log.Printf("TLS context initialized using user-defined certificate (NetGauge-in-TLS + HTTPS on all ports)")
-		}
-	case customPair:
-		// one half of the pair configured: official binary logs the missing
-		// file error and falls back to self-signed (stays up).
-		missing := "openSSL.server.privateKeyFile"
-		if certFile == "" {
-			missing = "openSSL.server.certificateFile"
-		}
-		log.Printf("Certificate and/or private key file not found for TLS: %s is unset — incomplete custom pair", missing)
-		selfSignedFallback(fmt.Sprintf("incomplete custom pair (%s unset)", missing))
-	case useLE == "false":
-		// useLetsEncrypt=false + no custom pair: official binary leaves the
-		// TLS context uninitialized — plaintext only, no fallback cert.
-		log.Printf("TLS: useLetsEncrypt=false without a custom pair — TLS disabled (official parity: \"Can't accept TLS connection; TLS context is not initialized\")")
-	default:
-		// no TLS intent expressed (default, commented-out useLetsEncrypt):
-		// official binary tries the internal LE issuer, then self-signed.
-		log.Printf("TLS: no custom pair and useLetsEncrypt not disabled — generating self-signed certificate (official default parity; internal LE issuer unavailable in this daemon)")
-		selfSignedFallback("no custom pair configured")
-	}
-
+	tlsConf, certHosts, certPrimaryHost := buildTLS(props, allowedDomains)
 	if len(certHosts) == 0 {
-		// no certificate: properties allowedDomains stand in as the host list
 		certHosts = allowedDomains
 	}
-	// DIRECT EDGE lane (worker handoff): SPEEDTESTSERVER_EDGE_URL env or
-	// OoklaServer.edgeHandoffUrl property; empty keeps the node standalone.
-	edgeURL := os.Getenv("SPEEDTESTSERVER_EDGE_URL")
-	if edgeURL == "" {
-		edgeURL = propsRaw(props, "OoklaServer.edgeHandoffUrl")
-	}
-	if edgeURL != "" {
-		log.Printf("edge handoff: %s (GET /download + POST /upload -> 307)", edgeURL)
-	}
 
-	// control-plane namespace (management isolated from speedtest paths):
-	// role=master exposes enroll/members/manifest/challenge under
-	// /swarm/v1/*; nodes expose read-only health. AUTH IS FAIL-CLOSED:
-	// with no operator auth configured, /swarm/v1 enrollment, member and
-	// manifest routes answer 401 — never anonymous (S01 fix).
-	// ToS version pin (S08): the consent gate compares against this string;
-	// TERMS_OF_SERVICE.md content digest is recorded in the validation doc.
-	// Durable master registry: membership + role grants survive restart
-	// (S03/S07 at the production wiring level; lab default state dir).
-	ctrlState := os.Getenv("SPEEDTESTSERVER_STATE_DIR")
-	if ctrlState == "" {
-		ctrlState = *stateDir
-	}
-	if err := os.MkdirAll(ctrlState, 0o700); err != nil {
-		log.Printf("control state dir %s unavailable: %v (registry NOT durable)", ctrlState, err)
-	}
-	ctrl := control.NewAPIServerState(nil, nil, swarm.ToSVersion, ctrlState)
-	authFn := func(r *http.Request) bool {
-		tok := os.Getenv("SPEEDTESTSERVER_CONTROL_TOKEN")
-		h := r.Header.Get("Authorization")
-		if tok != "" && h == "Bearer "+tok {
-			return true
+	// ---- controller control plane (or node gossip plane) ----
+	// The controller runs the control API. With NodeActive absent/0 it is
+	// controller-ONLY: the native measurement plane is not started.
+	masterAPI := firstNonEmpty(os.Getenv("STS_MASTER_API"), envOr("SPEEDTESTSERVER_MASTER_API", "", ""), envOr("STS_DISCOVERY", "SPEEDTESTSERVER_DISCOVERY", ""))
+	advertise := firstNonEmpty(os.Getenv("STS_ADVERTISE_ENDPOINT"), envOr("SPEEDTESTSERVER_ADVERTISE_ENDPOINT", "", ""))
+
+	var ctrlMux *http.ServeMux
+	var ctrl *control.APIServer
+
+	if role == "controller" {
+		ctrlSigner, err := swarm.LoadOrCreateSigningKey(filepath.Join(state, "controller_signer.json"))
+		if err != nil {
+			log.Printf("CONFIG_INVALID: controller signer: %v", err)
+			os.Exit(exitConfigInvalid)
 		}
-		// TOFU enrollment pass: only the first node bootstrap may enroll
-		// with a shared enrollment credential when no per-node auth exists.
-		return tok != "" && r.Header.Get("X-Enrollment-Credential") == tok
-	}
-	if os.Getenv("SPEEDTESTSERVER_CONTROL_TOKEN") == "" {
-		// no operator token configured: control routes stay closed
-		authFn = nil
-	}
-	ctrlMux := ctrl.Mux(authFn, *role)
+		// distinct-scope release signing key (updates; not used by control)
+		if _, err := swarm.LoadOrCreateSigningKey(filepath.Join(state, "release_signer.json")); err != nil {
+			log.Printf("CONFIG_INVALID: release signer: %v", err)
+			os.Exit(exitConfigInvalid)
+		}
+		var cerr error
+		ctrl, cerr = control.NewAPIServerState(nil, ctrlSigner, swarm.ToSVersion, state)
+		if cerr != nil {
+			log.Printf("CONFIG_INVALID: controller registry: %v", cerr)
+			os.Exit(exitConfigInvalid)
+		}
+		ctrl.SetPolicy(&swarm.Policy{
+			NetworkID:  ctrl.NetworkID(),
+			Revision:   1,
+			ValidAfter: time.Now().Add(-time.Hour).Unix(),
+			MaxMembers: 128,
+			AllowedRoles: []string{"node", "controller+node", "master", "node+guest"},
+		})
+		ctrl.SetManifest(&swarm.Manifest{
+			NetworkID:  ctrl.NetworkID(),
+			Revision:   1,
+			MasterAPI:  firstNonEmpty(advertise, masterAPI),
+			PublishedAt: time.Now().Unix(),
+			Policy: swarm.Policy{
+				NetworkID:  ctrl.NetworkID(),
+				Revision:   1,
+				ValidAfter: time.Now().Add(-time.Hour).Unix(),
+				MaxMembers: 128,
+			},
+		})
+		authFn := operatorAuth()
+		ctrlMux = ctrl.Mux(authFn, "controller")
 
-	// legacy assets (official http_legacy_fallback images, byte-exact):
-	// SPEEDTESTSERVER_LEGACY_ASSETS env or OoklaServer.legacyAssetsDir
-	legacyAssets := os.Getenv("SPEEDTESTSERVER_LEGACY_ASSETS")
-	if legacyAssets == "" {
-		legacyAssets = propsRaw(props, "OoklaServer.legacyAssetsDir")
+		if nodeActive {
+			// consent gate applies to the controller's own node role too
+			if err := consent.NewStore(state).Check(""); err != nil {
+				log.Printf("CONFIG_INVALID: NodeActive=1 requires explicit ToS acceptance: %v", err)
+				os.Exit(exitConfigInvalid)
+			}
+			id, err := swarm.LoadIdentity(state)
+			if err != nil {
+				log.Printf("CONFIG_INVALID: controller identity: %v", err)
+				os.Exit(exitConfigInvalid)
+			}
+			if err := ctrl.RegisterSelf(id.NodeID(), firstNonEmpty(advertise, masterAPI), daemonVersion, geo); err != nil {
+				log.Printf("CONFIG_INVALID: register self: %v", err)
+				os.Exit(exitConfigInvalid)
+			}
+			log.Printf("NodeActive=1: controller+node registered once (id=%s)", id.NodeID())
+		} else {
+			log.Printf("NodeActive: not set → controller-only (control plane on 8080, no native candidate)")
+		}
+	}
+
+	// ---- controller-only mode: 8080 control only, no native plane ----
+	if role == "controller" && !nodeActive {
+		addr := ":" + strconv.Itoa(portList[0])
+		srv := &http.Server{Addr: addr, Handler: ctrlMux}
+		if tlsConf != nil {
+			srv.TLSConfig = tlsConf
+		}
+		log.Printf("speedtestserver %s starting: role=controller (control-only) addr=%s", daemonVersion, addr)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		sigs := make(chan os.Signal, 1)
+		signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
+		go func() { <-sigs; cancel() }()
+		ctrl.StartSweeper(ctx)
+		go func() {
+			<-ctx.Done()
+			shutdownWithTimeout(srv)
+		}()
+		var err error
+		if tlsConf != nil {
+			err = srv.ListenAndServeTLS("", "")
+		} else {
+			err = srv.ListenAndServe()
+		}
+		if err != nil && err != http.ErrServerClosed {
+			log.Fatal(err)
+		}
+		return
+	}
+
+	// ---- node (or controller+node): native data plane + control/gossip
+	// surface muxed on the same ports ----
+	var edgeURL, legacyAssets string
+	if props != nil {
+		edgeURL = strings.TrimSpace(props.Raw["OoklaServer.edgeHandoffUrl"])
+		legacyAssets = strings.TrimSpace(props.Raw["OoklaServer.legacyAssetsDir"])
+	}
+	if v := os.Getenv("SPEEDTESTSERVER_EDGE_URL"); v != "" {
+		edgeURL = v
+	}
+	if v := os.Getenv("SPEEDTESTSERVER_LEGACY_ASSETS"); v != "" {
+		legacyAssets = v
 	}
 	if legacyAssets != "" {
 		if st, err := os.Stat(filepath.Join(legacyAssets, "speedtest")); err == nil && st.IsDir() {
@@ -264,17 +291,47 @@ func main() {
 		}
 	}
 
+	// node agent (consent-gated) + node control mux with gossip
+	var nodeAgent *swarm.Agent
+	var gossipMux *http.ServeMux
+	if role == "node" {
+		if masterAPI == "" {
+			log.Printf("swarm agent: standalone (no STS_MASTER_API configured; native service unaffected)")
+		} else {
+			var cerr error
+			nodeAgent, cerr = newConsentedAgent(state, masterAPI, advertise, geo)
+			if cerr != nil {
+				log.Printf("CONFIG_INVALID: swarm agent: %v", cerr)
+				os.Exit(exitConfigInvalid)
+			}
+			log.Printf("swarm agent: node=%s state=%s master=%s anchor=%v", nodeAgent.NodeID(), nodeAgent.State(), masterAPI, len(trustAnchor()) > 0)
+		}
+	}
+	if nodeAgent != nil {
+		gossipMux = control.NodeMux(nodeAgent.Gossiper(), swarmAnchor())
+	} else {
+		gossipMux = control.NodeMux(swarm.NewGossiper("", swarm.NewRegistry()), nil)
+	}
+
+	// which control mux rides the native ports?
+	var ctrlSurface *http.ServeMux
+	if role == "controller" {
+		ctrlSurface = ctrlMux // controller+node: control API + native plane
+	} else {
+		ctrlSurface = gossipMux // plain node: health + gossip
+	}
+
 	handler := httpapi.New(&httpapi.Options{
 		AllowedDomains:         allowedDomains,
 		ExcludeDefaultDomains:  strings.TrimSpace(propsRaw(props, "OoklaServer.excludeDefaultDomains")) == "true",
 		UserAgentFilterEnabled: uaFilter,
 		Ports:                  portList,
 		AllowedHosts:           certHosts,
-		CertPrimaryHost:        certPrimaryHost,
+		CertPrimaryHost:         certPrimaryHost,
 		MaxHeadersSize:         int(propsInt(props, "OoklaServer.maxHeadersSize")),
 		SlowUploadResponseMs:   int(propsInt(props, "OoklaServer.slowUploadResponseMs")),
 		EdgeHandoffURL:         edgeURL,
-		ControlMux:            ctrlMux,
+		ControlMux:             ctrlSurface,
 		LegacyAssetsDir:        legacyAssets,
 	})
 
@@ -296,8 +353,7 @@ func main() {
 		ipTrack.MaxConnPerBucketPerIp = v
 	}
 
-	// observability: JSONL event log (SPEEDTESTSERVER_METRICS env or default
-	// /var/lib/speedtestserver/metrics.jsonl when writable; disabled otherwise)
+	// observability: JSONL event log
 	var sink native.MetricsSink
 	if p := os.Getenv("SPEEDTESTSERVER_METRICS"); p != "" {
 		if ms, err := native.NewJSONLSink(p, 64<<20); err == nil {
@@ -311,6 +367,7 @@ func main() {
 
 	cfg := native.Config{
 		Ports:       portList,
+		BindHost:    os.Getenv("STS_BIND_HOST"), // optional: one address (multi-homed hosts / lab aliases)
 		HTTPHandler: handler,
 		TLSCert:     tlsConf,
 		IpTracking:  ipTrack,
@@ -328,51 +385,115 @@ func main() {
 	defer cancel()
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
-	go func() {
-		<-sigs
-		cancel()
-	}()
+	go func() { <-sigs; cancel() }()
 
-	// ---- swarm node agent (A02: real runtime loop, best-effort) ----
-	// Only when a master is configured; the native data plane NEVER
-	// depends on it. Nodes persist identity under the state dir and
-	// re-join automatically after restart (no new NodeID, no re-consent).
-	if masterAPI := os.Getenv("SPEEDTESTSERVER_MASTER_API"); masterAPI != "" && *role != "master" {
-		agent, err := swarm.NewAgent(swarm.AgentConfig{
-			MasterAPI:    masterAPI,
-			ControlToken: os.Getenv("SPEEDTESTSERVER_CONTROL_TOKEN"),
-			Role:         *role,
-			Endpoint:     os.Getenv("SPEEDTESTSERVER_ADVERTISE_ENDPOINT"),
-			Version:      daemonVersion,
-			StateDir:     *stateDir,
-		})
-		if err != nil {
-			log.Printf("swarm agent disabled: %v", err)
-		} else {
-			log.Printf("swarm agent: node=%s state=%s master=%s", agent.NodeID(), agent.State(), masterAPI)
-			go agent.Run(ctx)
-		}
-	} else if *role == "master" {
-		log.Printf("swarm: role=master (control API on /swarm/v1/*, auth fail-closed)")
-	} else {
-		log.Printf("swarm agent: standalone (no SPEEDTESTSERVER_MASTER_API configured)")
+	if nodeAgent != nil {
+		go nodeAgent.Run(ctx)
+	}
+	if ctrl != nil && role == "controller" {
+		ctrl.StartSweeper(ctx)
 	}
 
-	log.Printf("speedtestserver %s starting: role=%s ports=%v", daemonVersion, *role, portList)
+	log.Printf("speedtestserver %s starting: role=%s nodeActive=%v ports=%v", daemonVersion, role, nodeActive, portList)
 	if err := srv.ListenAndServe(ctx); err != nil && err != context.Canceled {
 		log.Fatal(err)
 	}
-	// grace
 	time.Sleep(50 * time.Millisecond)
 }
 
-func hasPort(list []int, want int) bool {
-	for _, p := range list {
-		if p == want {
-			return true
-		}
+// operatorAuth builds the operator-auth predicate for admin routes: the
+// STS_CONTROL_TOKEN bearer. No token configured → auth nil → admin routes
+// fail closed (401). Node routes never use this credential (F02).
+func operatorAuth() func(*http.Request) bool {
+	tok := firstNonEmpty(os.Getenv("STS_CONTROL_TOKEN"), os.Getenv("SPEEDTESTSERVER_CONTROL_TOKEN"))
+	if tok == "" {
+		return nil
 	}
-	return false
+	return func(r *http.Request) bool {
+		return r.Header.Get("Authorization") == "Bearer "+tok
+	}
+}
+
+// trustAnchor returns the pinned controller signer public key (hex env
+// STS_TRUST_PUB) or nil when absent (P2P gossip disabled).
+func trustAnchor() ed25519.PublicKey {
+	hexPub := strings.TrimSpace(os.Getenv("STS_TRUST_PUB"))
+	if hexPub == "" {
+		return nil
+	}
+	raw, err := hex.DecodeString(hexPub)
+	if err != nil || len(raw) != ed25519.PublicKeySize {
+		log.Printf("CONFIG_INVALID: STS_TRUST_PUB is not a valid ed25519 public key (64 hex chars)")
+		os.Exit(exitConfigInvalid)
+	}
+	return ed25519.PublicKey(raw)
+}
+
+func swarmAnchor() swarm.Anchor {
+	pub := trustAnchor()
+	if pub == nil {
+		return nil
+	}
+	return swarm.SingleAnchor{Pub: pub}
+}
+
+// nodeHTTPClient builds the agent transport. Lab escape hatch
+// STS_TLS_SKIP_VERIFY=1 is logged loudly and ONLY for lab self-signed
+// control endpoints (V3: self-signed compatibility must not silently
+// weaken protected control).
+func nodeHTTPClient() *http.Client {
+	if os.Getenv("STS_TLS_SKIP_VERIFY") == "1" {
+		log.Printf("WARNING: STS_TLS_SKIP_VERIFY=1 — TLS verification DISABLED for the control channel (LAB ONLY; never use in production)")
+		return &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+		}}
+	}
+	return &http.Client{Timeout: 10 * time.Second}
+}
+
+// newConsentedAgent constructs the node agent with the durable consent
+// gate wired in (F01). Missing/stale consent is a CONFIG-level error the
+// installer surfaces as NATIVE_READY_PENDING_ENROLLMENT — the native plane
+// itself is independent of it.
+func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string) (*swarm.Agent, error) {
+	store := consent.NewStore(state)
+	agent, err := swarm.NewAgent(swarm.AgentConfig{
+		MasterAPI:      masterAPI,
+		Role:           "node",
+		Endpoint:       advertise,
+		Version:        daemonVersion,
+		StateDir:       state,
+		HTTPClient:     nodeHTTPClient(),
+		NodeName:       geo["NodeName"],
+		NodeAddress:    geo["NodeAddress"],
+		NodeCity:       geo["NodeCity"],
+		NodeProvince:   geo["NodeProvince"],
+		NodeCountry:    geo["NodeCountry"],
+		Region:         geo["Region"],
+		TrustPub:       trustAnchor(),
+		RequireConsent: func() error { return store.Check("") },
+	})
+	if err != nil {
+		return nil, err
+	}
+	return agent, nil
+}
+
+// acceptTermsAndExit records the durable explicit consent (bound to this
+// node's canonical identity) and exits 0. The dedicated-host declaration
+// is always recorded; admin authorization only with --admin-authorized.
+func acceptTermsAndExit(state string, adminAuthorized bool) {
+	id, err := swarm.LoadIdentity(state)
+	if err != nil {
+		log.Fatalf("accept-terms: identity: %v", err)
+	}
+	store := consent.NewStore(state)
+	if err := store.Accept(swarm.ToSVersion, string(id.NodeID()), true, adminAuthorized, time.Now()); err != nil {
+		log.Fatalf("accept-terms: %v", err)
+	}
+	rec, _ := store.Load()
+	log.Printf("consent recorded: version=%s node=%s adminAuthorized=%v", rec.Version, rec.NodeID, rec.AdminAuthorized)
+	os.Exit(0)
 }
 
 // leaveAndExit performs the best-effort authenticated LEAVE announcement
@@ -380,8 +501,7 @@ func hasPort(list []int, want int) bool {
 // blocks local teardown: any failure still exits 0 after stopping local
 // management (prompt §2A: owner revocability, offline leave works).
 func leaveAndExit(stateDir string) {
-	// controller locator from env (operator-provided bootstrap)
-	master := os.Getenv("SPEEDTESTSERVER_MASTER_API")
+	master := firstNonEmpty(os.Getenv("STS_MASTER_API"), os.Getenv("SPEEDTESTSERVER_MASTER_API"))
 	if master == "" || stateDir == "" {
 		log.Printf("leave: no controller configured — local-only leave")
 		os.Exit(0)
@@ -401,10 +521,7 @@ func leaveAndExit(stateDir string) {
 		os.Exit(0)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	if tok := os.Getenv("SPEEDTESTSERVER_CONTROL_TOKEN"); tok != "" {
-		req.Header.Set("Authorization", "Bearer "+tok)
-	}
-	client := &http.Client{Timeout: 5 * time.Second}
+	client := nodeHTTPClient()
 	resp, err := client.Do(req)
 	if err != nil {
 		log.Printf("leave: controller unreachable (%v) — local-only leave", err)
@@ -413,6 +530,124 @@ func leaveAndExit(stateDir string) {
 	defer resp.Body.Close()
 	log.Printf("leave: controller answered %s", resp.Status)
 	os.Exit(0)
+}
+
+func shutdownWithTimeout(srv *http.Server) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	srv.Shutdown(ctx)
+}
+
+func hasPort(list []int, want int) bool {
+	for _, p := range list {
+		if p == want {
+			return true
+		}
+	}
+	return false
+}
+
+func defaultStateDir(role string) string {
+	if role == "controller" {
+		return "/var/lib/speedtestserver"
+	}
+	return "/var/lib/speedtestserver-node"
+}
+
+func envOr(newKey, legacyKey, def string) string {
+	if v := os.Getenv(newKey); v != "" {
+		return v
+	}
+	if legacyKey != "" {
+		if v := os.Getenv(legacyKey); v != "" {
+			log.Printf("deprecation: %s is the legacy name for %s (still honored)", legacyKey, newKey)
+			return v
+		}
+	}
+	return def
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// buildTLS assembles the TLS intent from properties (official binary
+// parity semantics — see the comment in the previous revision; unchanged).
+func buildTLS(props *configfile.Properties, allowedDomains []string) (*tls.Config, []string, string) {
+	certFile := propsRaw(props, "openSSL.server.certificateFile")
+	keyFile := propsRaw(props, "openSSL.server.privateKeyFile")
+	useLE := strings.TrimSpace(propsRaw(props, "OoklaServer.ssl.useLetsEncrypt"))
+	customPair := certFile != "" || keyFile != ""
+
+	var tlsConf *tls.Config
+	var certHosts []string
+	var certPrimaryHost string
+
+	selfSignedFallback := func(reason string) {
+		host := "localhost"
+		if len(allowedDomains) > 0 && allowedDomains[0] != "" {
+			host = allowedDomains[0]
+		}
+		log.Printf("TLS: generating self-signed certificate (%s) — official binary fallback parity; NOT publicly trusted", reason)
+		cert, key, err := selfSignedCert(host)
+		if err != nil {
+			log.Fatalf("self-signed certificate generation failed: %v", err)
+		}
+		tlsConf = &tls.Config{
+			Certificates: []tls.Certificate{cert},
+			MinVersion:   tls.VersionTLS12,
+			NextProtos:   []string{"http/1.1"},
+		}
+		certHosts = []string{host}
+		certPrimaryHost = host
+		_ = key
+	}
+
+	switch {
+	case certFile != "" && keyFile != "":
+		cert, err := tls.LoadX509KeyPair(certFile, keyFile)
+		if err != nil {
+			log.Printf("Failed to initialize TLS context: %v", err)
+			selfSignedFallback(fmt.Sprintf("custom pair %s+%s failed to load", certFile, keyFile))
+		} else {
+			tlsConf = &tls.Config{
+				Certificates: []tls.Certificate{cert},
+				MinVersion:   tls.VersionTLS12,
+				NextProtos:   []string{"http/1.1"},
+			}
+			if leaf, err := x509.ParseCertificate(cert.Certificate[0]); err == nil {
+				for _, dn := range leaf.DNSNames {
+					certHosts = append(certHosts, dn)
+				}
+				for _, ip := range leaf.IPAddresses {
+					certHosts = append(certHosts, ip.String())
+				}
+				certPrimaryHost = leaf.Subject.CommonName
+			}
+			n := len(cert.Certificate) - 1
+			log.Printf("Initializing TLS context with provided certificate '%s'", certFile)
+			log.Printf("Successfully loaded certificate chain with %d intermediate certificate(s)", n)
+			log.Printf("TLS context initialized using user-defined certificate (NetGauge-in-TLS + HTTPS on all ports)")
+		}
+	case customPair:
+		missing := "openSSL.server.privateKeyFile"
+		if certFile == "" {
+			missing = "openSSL.server.certificateFile"
+		}
+		log.Printf("Certificate and/or private key file not found for TLS: %s is unset — incomplete custom pair", missing)
+		selfSignedFallback(fmt.Sprintf("incomplete custom pair (%s unset)", missing))
+	case useLE == "false":
+		log.Printf("TLS: useLetsEncrypt=false without a custom pair — TLS disabled (official parity: \"Can't accept TLS connection; TLS context is not initialized\")")
+	default:
+		log.Printf("TLS: no custom pair and useLetsEncrypt not disabled — generating self-signed certificate (official default parity; internal LE issuer unavailable in this daemon)")
+		selfSignedFallback("no custom pair configured")
+	}
+	return tlsConf, certHosts, certPrimaryHost
 }
 
 // selfSignedCert mirrors the official binary's self-signed fallback: a
@@ -427,10 +662,10 @@ func selfSignedCert(host string) (tls.Certificate, *rsa.PrivateKey, error) {
 		SerialNumber: big.NewInt(1),
 		Subject:     pkix.Name{CommonName: host},
 		DNSNames:    []string{host},
-		NotBefore:    time.Now().Add(-time.Hour),
-		NotAfter:     time.Now().Add(30 * 24 * time.Hour),
-		KeyUsage:     x509.KeyUsageKeyEncipherment | x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		NotBefore:   time.Now().Add(-time.Hour),
+		NotAfter:    time.Now().Add(30 * 24 * time.Hour),
+		KeyUsage:    x509.KeyUsageKeyEncipherment | x509.KeyUsageDigitalSignature,
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
 	der, err := x509.CreateCertificate(rand.Reader, &tmpl, &tmpl, &key.PublicKey, key)
 	if err != nil {
@@ -461,5 +696,4 @@ func propsRaw(p *configfile.Properties, key string) string {
 	return strings.TrimSpace(p.Raw[key])
 }
 
-var _ = fmt.Sprintf
-var daemonVersion = "1.2.0"
+var daemonVersion = "1.3.0"
