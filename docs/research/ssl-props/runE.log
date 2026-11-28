@@ -1,0 +1,34 @@
+Loaded config file: /tmp/ook/OoklaServer.properties
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID 2d56b5ed-5fdf-4b7a-b6ca-1070b7380413
+Loaded config file: /tmp/ook/OoklaServer.properties
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID 2d56b5ed-5fdf-4b7a-b6ca-1070b7380413
+Generating 2097152 bytes of download data
+Listening on TCP socket: 0.0.0.0:5060
+Listening on TCP socket: 0.0.0.0:8080
+Listening on UDP socket: 0.0.0.0:5060
+Listening on UDP socket: 0.0.0.0:8080
+TCP port: 5060 - current: 0, queued: 0, blocked: 0, queueFull: 0, concurrent: 0, currentThreads: 0
+TCP port: 8080 - current: 0, queued: 0, blocked: 0, queueFull: 0, concurrent: 0, currentThreads: 0
+Initializing TLS context with provided certificate '/tmp/ook/cert.pem'
+Successfully loaded certificate chain with 0 intermediate certificate(s)
+Initializing TLS context with provided key '/tmp/ook/key2.pem'
+Failed to initialize TLS context: Invalid argument: Private key does not match certificate public key. Verify the correct key file is configured.
+Generating self-signed certificate
+CA bundle is empty; skipping
+Using self-signed certificate
+No configuration setting for minimumTLSProtocol found. Defaulting to 1.2
+Server is configured to require minimum TLS version of 1.2
+CA bundle is empty; skipping
+TLS context initialized using self-signed certificate <6f:c4:19:a5:fb:80:56:7b:b2:30:1f:6b:96:96:7d:1f:ce:41:64:14>
+Shutdown Requested.
+Waiting for UDP threads to exit.
+Waiting for traceroute threads to exit.
+Traceroute threads have exited.
+Shutdown Requested.
+Closing UDP socket: 0.0.0.0:8080
+Closing UDP socket: 0.0.0.0:5060
+System exception: cannot unlock named mutex: OoklaSerMu_6f145e9c
+terminate called after throwing an instance of 'Poco::SystemException'
+  what():  System exception

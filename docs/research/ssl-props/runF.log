@@ -1,0 +1,33 @@
+Loaded config file: /tmp/ook/OoklaServer.properties
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID 3d7c52e5-11c2-47f1-9452-9d9e71637abf
+Loaded config file: /tmp/ook/OoklaServer.properties
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID 3d7c52e5-11c2-47f1-9452-9d9e71637abf
+Generating 2097152 bytes of download data
+Listening on TCP socket: 0.0.0.0:5060
+Listening on TCP socket: 0.0.0.0:8080
+Listening on UDP socket: 0.0.0.0:5060
+Listening on UDP socket: 0.0.0.0:8080
+TCP port: 5060 - current: 0, queued: 0, blocked: 0, queueFull: 0, concurrent: 0, currentThreads: 0
+TCP port: 8080 - current: 0, queued: 0, blocked: 0, queueFull: 0, concurrent: 0, currentThreads: 0
+Initializing TLS context with provided certificate '/tmp/ook/cert-TIDAKADA.pem'
+Failed to load certificate chain: File access error: Cannot open certificate file: /tmp/ook/cert-TIDAKADA.pem
+Failed to initialize TLS context: File access error: Cannot open certificate file: /tmp/ook/cert-TIDAKADA.pem
+Generating self-signed certificate
+CA bundle is empty; skipping
+Using self-signed certificate
+No configuration setting for minimumTLSProtocol found. Defaulting to 1.2
+Server is configured to require minimum TLS version of 1.2
+CA bundle is empty; skipping
+TLS context initialized using self-signed certificate <be:97:c1:f4:94:12:db:5f:78:73:72:06:a7:e9:9a:24:56:cf:31:91>
+Shutdown Requested.
+Waiting for UDP threads to exit.
+Waiting for traceroute threads to exit.
+Traceroute threads have exited.
+Shutdown Requested.
+Closing UDP socket: 0.0.0.0:5060
+Closing UDP socket: 0.0.0.0:8080
+System exception: cannot unlock named mutex: OoklaSerMu_6f145e9c
+terminate called after throwing an instance of 'Poco::SystemException'
+  what():  System exception

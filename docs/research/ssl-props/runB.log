@@ -1,0 +1,32 @@
+Loaded config file: /tmp/ook/OoklaServer.properties
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID 3749faf9-363d-4098-95e5-99db01247d9a
+Loaded config file: /tmp/ook/OoklaServer.properties
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID 3749faf9-363d-4098-95e5-99db01247d9a
+Generating 2097152 bytes of download data
+Listening on TCP socket: 0.0.0.0:5060
+Listening on TCP socket: 0.0.0.0:8080
+Listening on UDP socket: 0.0.0.0:5060
+Listening on UDP socket: 0.0.0.0:8080
+Generating self-signed certificate
+TCP port: 5060 - current: 0, queued: 0, blocked: 0, queueFull: 0, concurrent: 0, currentThreads: 0
+TCP port: 8080 - current: 0, queued: 0, blocked: 0, queueFull: 0, concurrent: 0, currentThreads: 0
+CA bundle is empty; skipping
+No configuration setting for minimumTLSProtocol found. Defaulting to 1.2
+Server is configured to require minimum TLS version of 1.2
+CA bundle is empty; skipping
+TLS context initialized using self-signed certificate <58:e5:47:1e:50:29:c8:7a:a8:08:bd:a0:b4:48:82:6f:24:17:54:8b>
+CA bundle is empty; skipping
+CA bundle is empty; skipping
+Failed to generate LE certificate: Application exception: Invalid response (401) from certificate server: Unauthorized
+Shutdown Requested.
+Waiting for UDP threads to exit.
+Waiting for traceroute threads to exit.
+Traceroute threads have exited.
+Shutdown Requested.
+Closing UDP socket: 0.0.0.0:5060
+Closing UDP socket: 0.0.0.0:8080
+System exception: cannot unlock named mutex: OoklaSerMu_6f145e9c
+terminate called after throwing an instance of 'Poco::SystemException'
+  what():  System exception

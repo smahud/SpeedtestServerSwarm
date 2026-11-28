@@ -1,0 +1,24 @@
+Loaded config file: /tmp/ook/OoklaServer.properties
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID c0631000-2bdd-4f22-a964-0fe1ce896aad
+Loaded config file: /tmp/ook/OoklaServer.properties
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID c0631000-2bdd-4f22-a964-0fe1ce896aad
+Generating 2097152 bytes of download data
+Listening on TCP socket: 0.0.0.0:5060
+Listening on TCP socket: 0.0.0.0:8080
+Listening on UDP socket: 0.0.0.0:5060
+Listening on UDP socket: 0.0.0.0:8080
+TCP port: 5060 - current: 0, queued: 0, blocked: 0, queueFull: 0, concurrent: 0, currentThreads: 0
+TCP port: 8080 - current: 0, queued: 0, blocked: 0, queueFull: 0, concurrent: 0, currentThreads: 0
+CA bundle is empty; skipping
+Shutdown Requested.
+Waiting for UDP threads to exit.
+Waiting for traceroute threads to exit.
+Traceroute threads have exited.
+Shutdown Requested.
+Closing UDP socket: 0.0.0.0:8080
+Closing UDP socket: 0.0.0.0:5060
+System exception: cannot unlock named mutex: OoklaSerMu_6f145e9c
+terminate called after throwing an instance of 'Poco::SystemException'
+  what():  System exception
