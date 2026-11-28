@@ -1,160 +1,143 @@
 package control
 
-import (
-	"crypto/ed25519"
-	"crypto/rand"
-	"encoding/json"
-	"fmt"
-	"net/http"
-	"net/http/httptest"
-	"strings"
-	"testing"
+// C01 positive flow (updated to V3 semantics): automatic enrollment after
+// explicit consent with the full-metadata proof; signed snapshot served;
+// sync endpoint with node-key authentication; challenge public.
 
-	"github.com/smahud/SpeedtestServerSwarm/internal/swarm"
+import (
+        "crypto/ed25519"
+        "crypto/rand"
+        "encoding/json"
+        "net/http"
+        "net/http/httptest"
+        "strings"
+        "testing"
+        "time"
+
+        "github.com/smahud/SpeedtestServerSwarm/internal/swarm"
 )
 
-func newAPI(t *testing.T) (*APIServer, ed25519.PrivateKey) {
-	t.Helper()
-	rootPub, rootPriv, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, policyPriv, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tr := &swarm.Trust{RootPub: rootPub, MasterPub: rootPub}
-	return NewAPIServer(tr, policyPriv, "tos-2026-11-27"), rootPriv
-}
-
-// C01: automatic enrollment after explicit consent, no manual approval.
+// TestEnrollAcceptedWithConsent: the canonical positive enrollment.
 func TestEnrollAcceptedWithConsent(t *testing.T) {
-	api, rootPriv := newAPI(t)
-	mux := api.Mux(nil)
-	nodePub, nodePriv, _ := ed25519.GenerateKey(rand.Reader)
-	nodeID := "n-test-01"
-	// get challenge
-	req := httptest.NewRequest("GET", "/swarm/v1/challenge?node="+nodeID, nil)
-	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, req)
-	if w.Code != 200 {
-		t.Fatalf("challenge: %d", w.Code)
-	}
-	// identity proof: sign nodeID with node key (simple deterministic proof)
-	sig := ed25519.Sign(nodePriv, []byte(nodeID))
-	en := Enrollment{
-		NodeID: nodeID, PubKey: nodePub, Endpoint: "https://node1.example:8080",
-		Role: "node", ConsentVersion: "tos-2026-11-27", TermsAccepted: true,
-		ChallengeSig: sig,
-	}
-	body, _ := json.Marshal(en)
-	req = httptest.NewRequest("POST", "/swarm/v1/enroll", strings.NewReader(string(body)))
-	w = httptest.NewRecorder()
-	mux.ServeHTTP(w, req)
-	var res EnrollResult
-	json.Unmarshal(w.Body.Bytes(), &res)
-	if !res.Accepted {
-		t.Fatalf("enroll rejected: %+v", res)
-	}
-	// member list contains the node
-	req = httptest.NewRequest("GET", "/swarm/v1/members", nil)
-	w = httptest.NewRecorder()
-	mux.ServeHTTP(w, req)
-	var members []swarm.Member
-	json.Unmarshal(w.Body.Bytes(), &members)
-	if len(members) != 1 || string(members[0].ID) != nodeID {
-		t.Fatalf("members = %+v", members)
-	}
-	_ = rootPriv
+        _, mux, signer := newAPI(t)
+        nodePub, nodePriv, _ := ed25519.GenerateKey(rand.Reader)
+        nodeID := string(swarm.IDFromKey(nodePub))
+        nonce := challengeOf(t, mux, nodeID)
+        en := enrollReq(nodeID, nodePub, nodePriv, "node", swarm.ToSVersion, nonce)
+        en.NodeName = "Surabaya-01"
+        en.NodeCity = "Surabaya"
+        en.NodeProvince = "Jawa Timur"
+        en.NodeCountry = "Indonesia"
+        en.ChallengeSig = ed25519.Sign(nodePriv, []byte(en.Binder())) // bind the full metadata
+        if _, body := post(t, mux, "/swarm/v1/enroll", en); !strings.Contains(string(body), `"accepted":true`) {
+                t.Fatalf("enroll rejected: %s", body)
+        }
+        // member list (admin view) is the controller-SIGNED snapshot envelope
+        req := httptest.NewRequest("GET", "/swarm/v1/members", nil)
+        w := httptest.NewRecorder()
+        mux.ServeHTTP(w, req)
+        var env swarm.Signed
+        if err := json.Unmarshal(w.Body.Bytes(), &env); err != nil {
+                t.Fatalf("members not signed: %v", err)
+        }
+        if !ed25519.Verify(signer.Public().(ed25519.PublicKey), env.Payload, env.Signature) {
+                t.Fatal("members envelope signature invalid")
+        }
+        var doc swarm.SnapshotDoc
+        if err := json.Unmarshal(env.Payload, &doc); err != nil {
+                t.Fatal(err)
+        }
+        if len(doc.Members) != 1 || string(doc.Members[0].ID) != nodeID || doc.Members[0].Name != "Surabaya-01" {
+                t.Fatalf("members = %+v", doc.Members)
+        }
 }
 
 // enrollment without consent terms is rejected (C01 gate)
 func TestEnrollRejectedWithoutConsent(t *testing.T) {
-	api, _ := newAPI(t)
-	mux := api.Mux(nil)
-	nodePub, nodePriv, _ := ed25519.GenerateKey(rand.Reader)
-	sig := ed25519.Sign(nodePriv, []byte("n-x"))
-	en := Enrollment{
-		NodeID: "n-x", PubKey: nodePub, TermsAccepted: false,
-		ChallengeSig: sig,
-	}
-	body, _ := json.Marshal(en)
-	req := httptest.NewRequest("POST", "/swarm/v1/enroll", strings.NewReader(string(body)))
-	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, req)
-	var res EnrollResult
-	json.Unmarshal(w.Body.Bytes(), &res)
-	if res.Accepted {
-		t.Fatal("enroll without consent accepted")
-	}
-	if !strings.Contains(res.Reason, "terms") {
-		t.Fatalf("reason = %q", res.Reason)
-	}
+        _, mux, _ := newAPI(t)
+        nodePub, nodePriv, _ := ed25519.GenerateKey(rand.Reader)
+        nodeID := string(swarm.IDFromKey(nodePub))
+        nonce := challengeOf(t, mux, nodeID)
+        en := enrollReq(nodeID, nodePub, nodePriv, "node", swarm.ToSVersion, nonce)
+        en.TermsAccepted = false
+        // re-sign with the swapped field to prove the gate is the flag, not the sig
+        en.ChallengeSig = ed25519.Sign(nodePriv, []byte(en.Binder()))
+        _, body := post(t, mux, "/swarm/v1/enroll", en)
+        if strings.Contains(string(body), `"accepted":true`) {
+                t.Fatal("enroll without consent accepted")
+        }
+        if !strings.Contains(string(body), "terms") {
+                t.Fatalf("reason = %s", body)
+        }
 }
 
 // enrollment with wrong consent version rejected
 func TestEnrollWrongConsentVersion(t *testing.T) {
-	api, _ := newAPI(t)
-	mux := api.Mux(nil)
-	nodePub, nodePriv, _ := ed25519.GenerateKey(rand.Reader)
-	sig := ed25519.Sign(nodePriv, []byte("n-y"))
-	en := Enrollment{
-		NodeID: "n-y", PubKey: nodePub, TermsAccepted: true,
-		ConsentVersion: "tos-1999-01-01", ChallengeSig: sig,
-	}
-	body, _ := json.Marshal(en)
-	req := httptest.NewRequest("POST", "/swarm/v1/enroll", strings.NewReader(string(body)))
-	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, req)
-	var res EnrollResult
-	json.Unmarshal(w.Body.Bytes(), &res)
-	if res.Accepted {
-		t.Fatal("enroll with stale consent version accepted")
-	}
+        _, mux, _ := newAPI(t)
+        nodePub, nodePriv, _ := ed25519.GenerateKey(rand.Reader)
+        nodeID := string(swarm.IDFromKey(nodePub))
+        nonce := challengeOf(t, mux, nodeID)
+        _, body := post(t, mux, "/swarm/v1/enroll", enrollReq(nodeID, nodePub, nodePriv, "node", "tos-1999-01-01", nonce))
+        if strings.Contains(string(body), `"accepted":true`) {
+                t.Fatal("enroll with stale consent version accepted")
+        }
 }
 
 // bad identity proof rejected
 func TestEnrollBadProof(t *testing.T) {
-	api, _ := newAPI(t)
-	mux := api.Mux(nil)
-	nodePub, _, _ := ed25519.GenerateKey(rand.Reader)
-	_, otherPriv, _ := ed25519.GenerateKey(rand.Reader)
-	sig := ed25519.Sign(otherPriv, []byte("n-z")) // signed by attacker key
-	en := Enrollment{
-		NodeID: "n-z", PubKey: nodePub, TermsAccepted: true,
-		ConsentVersion: "tos-2026-11-27", ChallengeSig: sig,
-	}
-	body, _ := json.Marshal(en)
-	req := httptest.NewRequest("POST", "/swarm/v1/enroll", strings.NewReader(string(body)))
-	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, req)
-	var res EnrollResult
-	json.Unmarshal(w.Body.Bytes(), &res)
-	if res.Accepted {
-		t.Fatal("bad identity proof accepted")
-	}
+        _, mux, _ := newAPI(t)
+        nodePub, _, _ := ed25519.GenerateKey(rand.Reader)
+        _, otherPriv, _ := ed25519.GenerateKey(rand.Reader)
+        nodeID := string(swarm.IDFromKey(nodePub))
+        nonce := challengeOf(t, mux, nodeID)
+        en := enrollReq(nodeID, nodePub, otherPriv, "node", swarm.ToSVersion, nonce) // signed by attacker key
+        _, body := post(t, mux, "/swarm/v1/enroll", en)
+        if strings.Contains(string(body), `"accepted":true`) {
+                t.Fatal("bad identity proof accepted")
+        }
 }
 
-// auth middleware: requests without bearer token are 401
+// auth middleware: admin requests without bearer token are 401
 func TestAuthRequired(t *testing.T) {
-	api, _ := newAPI(t)
-	auth := func(r *http.Request) bool {
-		return r.Header.Get("Authorization") == "Bearer test-token"
-	}
-	mux := api.Mux(auth)
-	req := httptest.NewRequest("GET", "/swarm/v1/members", nil)
-	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, req)
-	if w.Code != http.StatusUnauthorized {
-		t.Fatalf("no auth -> %d", w.Code)
-	}
-	req = httptest.NewRequest("GET", "/swarm/v1/members", nil)
-	req.Header.Set("Authorization", "Bearer test-token")
-	w = httptest.NewRecorder()
-	mux.ServeHTTP(w, req)
-	if w.Code != http.StatusOK {
-		t.Fatalf("with auth -> %d", w.Code)
-	}
+        api, _, _ := newAPI(t)
+        auth := func(r *http.Request) bool {
+                return r.Header.Get("Authorization") == "Bearer test-token"
+        }
+        mux := api.Mux(auth, "master")
+        req := httptest.NewRequest("GET", "/swarm/v1/members", nil)
+        w := httptest.NewRecorder()
+        mux.ServeHTTP(w, req)
+        if w.Code != http.StatusUnauthorized {
+                t.Fatalf("no auth -> %d", w.Code)
+        }
+        req = httptest.NewRequest("GET", "/swarm/v1/members", nil)
+        req.Header.Set("Authorization", "Bearer test-token")
+        w = httptest.NewRecorder()
+        mux.ServeHTTP(w, req)
+        if w.Code != http.StatusOK {
+                t.Fatalf("with auth -> %d", w.Code)
+        }
 }
 
-var _ = fmt.Sprintf
+// sync endpoint: node-key-signed request returns the signed snapshot.
+func TestSyncWithNodeKey(t *testing.T) {
+        _, mux, _ := newAPI(t)
+        nodePub, nodePriv, _ := ed25519.GenerateKey(rand.Reader)
+        nodeID := string(swarm.IDFromKey(nodePub))
+        nonce := challengeOf(t, mux, nodeID)
+        if _, body := post(t, mux, "/swarm/v1/enroll", enrollReq(nodeID, nodePub, nodePriv, "node", swarm.ToSVersion, nonce)); !strings.Contains(string(body), `"accepted":true`) {
+                t.Fatalf("enroll: %s", body)
+        }
+        s := SyncRequest{NodeID: nodeID, At: time.Now().Unix(), Seq: 1}
+        s.Sig = ed25519.Sign(nodePriv, []byte(s.Binder()))
+        if _, body := post(t, mux, "/swarm/v1/sync", s); !strings.Contains(string(body), `"ok":true`) {
+                t.Fatalf("sync rejected: %s", body)
+        }
+        // wrong-key sync fails
+        _, attacker, _ := ed25519.GenerateKey(rand.Reader)
+        s2 := SyncRequest{NodeID: nodeID, At: time.Now().Unix(), Seq: 2}
+        s2.Sig = ed25519.Sign(attacker, []byte(s2.Binder()))
+        if _, body := post(t, mux, "/swarm/v1/sync", s2); strings.Contains(string(body), `"ok":true`) {
+                t.Fatal("attacker sync accepted")
+        }
+}

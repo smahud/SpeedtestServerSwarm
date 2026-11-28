@@ -12,6 +12,14 @@ MANIFEST_URL="${STS_MANIFEST_URL:-}"                # e.g. https://github.com/sm
 [ -r "$TRUST_PUB" ] || { echo "trust anchor missing — refusing"; exit 1; }
 [ -n "$MANIFEST_URL" ] || { echo "STS_MANIFEST_URL unset — nothing to do"; exit 0; }
 
+# S07 fix: unset token must degrade to anonymous (not abort under set -u)
+STS_GITHUB_TOKEN="${STS_GITHUB_TOKEN:-}"
+
+# S07 fix: single-flight lock — a second concurrent run exits cleanly
+LOCK=/run/speedtestserver-update.lock
+exec 9>"$LOCK" || { echo "cannot open lock"; exit 1; }
+flock -n 9 || { echo "another update in flight — skipping"; exit 0; }
+
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 # Private-repo support: attach a GitHub token when the env provides one
 # (release assets 404 anonymously on private repos).
@@ -75,6 +83,13 @@ if [ "$health_ok" != "1" ]; then
   mv /opt/speedtestserver/speedtestserver.lkg /opt/speedtestserver/speedtestserver
   echo "$cur" > "$VERSION_FILE"
   systemctl restart speedtestserver
+  # confirm the rollback itself is healthy before declaring failure
+  sleep 3
+  if systemctl is-active --quiet speedtestserver; then
+    echo "rolled back to $cur (service active)"
+  else
+    echo "ROLLBACK UNHEALTHY — service down after rollback; investigate journalctl -u speedtestserver"
+  fi
   exit 1
 fi
 echo "updated to $new and healthy (protocol probe passed)"

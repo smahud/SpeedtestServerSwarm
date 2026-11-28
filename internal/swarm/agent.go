@@ -1,0 +1,619 @@
+package swarm
+
+// Node agent — the runtime swarm loop (V3 §3/§4). One agent per daemon
+// process:
+//
+//   node: consent-gated discovery+enroll against the controller, then
+//         authenticated heartbeats, controller-signed snapshot sync from
+//         the master, and push-pull gossip with a bounded peer set.
+//         Retries with exponential backoff + jitter while
+//         standalone/pending. Registry (peer cache) is durable.
+//
+//   controller: no agent when controller-only (NodeActive absent/0); with
+//         NodeActive=1 the daemon registers itself locally as a native
+//         node candidate (see control.RegisterSelf) and still serves the
+//         control API — no network loop is required for that identity.
+//
+// The agent is strictly best-effort: it NEVER fails the native data plane.
+// If the controller is unreachable the node logs `standalone / pending
+// enrollment` and retries with backoff. All requests are bounded (timeout,
+// max body) and run in their own goroutine.
+//
+// CONSENT (F01): enrollment happens ONLY after the durable, explicit ToS
+// acceptance passes (RequireConsent hook, wired to internal/consent by
+// main). No hardcoded acceptance exists here: the enroll request's
+// TermsAccepted=true reflects a verified durable record, nothing else.
+//
+// P2P (F06): member records enter this node ONLY through controller-SIGNED
+// snapshot envelopes (enroll response, /sync, peer gossip). With no trust
+// anchor configured, peer gossip is disabled and only direct master sync
+// over the operator-configured TLS channel is used.
+
+import (
+        "bytes"
+        "context"
+        "crypto/ed25519"
+        "encoding/json"
+        "errors"
+        "fmt"
+        "io"
+        "math/rand"
+        "net/http"
+        "net/url"
+        "os"
+        "strings"
+        "sync"
+        "time"
+)
+
+// AgentConfig controls the runtime loop.
+type AgentConfig struct {
+        MasterAPI    string        // e.g. https://speedtest.yapsidarussalam.or.id:8080 ("" = standalone)
+        Role         string        // requested role (only "node" is public-enrollable)
+        Endpoint     string        // this node's advertised endpoint
+        Version      string        // daemon version string
+        StateDir     string        // durable identity/registry dir
+        EnrollEvery  time.Duration // retry cadence while standalone/pending (default 30s)
+        GossipEvery  time.Duration // peer exchange cadence once enrolled (default 60s)
+        HeartbeatEvery time.Duration // heartbeat cadence once enrolled (default 30s)
+        HTTPClient   *http.Client  // transport (TLS policy); nil = 10s default client
+
+        // NodeActive-style display/geo inventory (T16). NodeAddress is the
+        // EXACT physical address: it travels to the controller's protected
+        // inventory only, never into gossip-visible member records.
+        NodeName    string
+        NodeAddress string
+        NodeCity    string
+        NodeProvince string
+        NodeCountry  string
+        Region      string
+
+        // TrustPub pins the controller signer (hex form via env). When set,
+        // peer gossip and snapshot verification are active; without it the
+        // agent only syncs directly from the configured master channel.
+        TrustPub ed25519.PublicKey
+
+        // RequireConsent gates enrollment on durable explicit ToS acceptance.
+        // When nil, enrollment is REFUSED (fail closed — no implicit consent).
+        RequireConsent func() error
+
+        // ReachableHint allows tests to observe heartbeat seq progress.
+        // OnHeartbeat, if set, is invoked after each completed heartbeat.
+        OnHeartbeat func(HeartbeatRequest)
+}
+
+// Agent is the per-daemon swarm client loop.
+type Agent struct {
+        cfg  AgentConfig
+        id   *Identity
+        reg  *Registry
+        gos  *Gossiper
+        mu   sync.Mutex
+        state string // standalone | pending | enrolled | draining | left
+        lastErr error
+        hbSeq int64
+}
+
+// NewAgent provisions the durable identity (state dir) and restores the
+// durable peer cache (registry.json). It never dials the network — call
+// Run(ctx). A corrupt registry is a hard error (fail closed) rather than a
+// silently emptied directory.
+func NewAgent(cfg AgentConfig) (*Agent, error) {
+        if cfg.StateDir == "" {
+                return nil, errors.New("agent: state dir required")
+        }
+        if cfg.RequireConsent == nil {
+                return nil, errors.New("agent: consent gate required (refusing implicit consent)")
+        }
+        id, err := LoadIdentity(cfg.StateDir)
+        if err != nil {
+                return nil, fmt.Errorf("agent: identity: %w", err)
+        }
+        reg, err := LoadRegistry(cfg.StateDir)
+        if err != nil {
+                return nil, fmt.Errorf("agent: %w", err)
+        }
+        if cfg.EnrollEvery <= 0 {
+                cfg.EnrollEvery = 30 * time.Second
+        }
+        if cfg.GossipEvery <= 0 {
+                cfg.GossipEvery = 60 * time.Second
+        }
+        if cfg.HeartbeatEvery <= 0 {
+                cfg.HeartbeatEvery = 30 * time.Second
+        }
+        return &Agent{
+                cfg:   cfg,
+                id:    id,
+                reg:   reg,
+                gos:   NewGossiper(id.NodeID(), reg),
+                state: "standalone",
+        }, nil
+}
+
+// State returns the current agent state (for status surface/logging).
+func (a *Agent) State() string {
+        a.mu.Lock()
+        defer a.mu.Unlock()
+        return a.state
+}
+
+func (a *Agent) setState(s string, err error) {
+        a.mu.Lock()
+        a.state, a.lastErr = s, err
+        a.mu.Unlock()
+        // durable status surface: the installer/operator reads
+        // <state>/agent_state.json (never a secret) to distinguish
+        // NATIVE_READY_PENDING_ENROLLMENT from ENROLLED.
+        if a.cfg.StateDir != "" {
+                st := struct {
+                        State   string `json:"state"`
+                        LastErr string `json:"last_error,omitempty"`
+                        At      int64  `json:"at"`
+                }{State: s, At: time.Now().Unix()}
+                if err != nil {
+                        st.LastErr = err.Error()
+                }
+                if b, jerr := json.Marshal(st); jerr == nil {
+                        _ = os.WriteFile(a.cfg.StateDir+"/agent_state.json", b, 0o644)
+                }
+        }
+}
+
+// LastErr returns the last loop error (diagnostics).
+func (a *Agent) LastErr() error {
+        a.mu.Lock()
+        defer a.mu.Unlock()
+        return a.lastErr
+}
+
+// NodeID returns the durable node identity.
+func (a *Agent) NodeID() NodeID { return a.id.NodeID() }
+
+// SetEndpoint updates the advertised endpoint (used when the operator or
+// runtime learns the correct external address after construction; changes
+// reach the controller under our key via the next signed heartbeat).
+func (a *Agent) SetEndpoint(ep string) {
+        a.mu.Lock()
+        a.cfg.Endpoint = ep
+        a.mu.Unlock()
+}
+
+// Endpoint returns the advertised endpoint (mutex-guarded: the loop
+// goroutine must not read a.cfg directly — SetEndpoint may race it).
+func (a *Agent) Endpoint() string {
+        a.mu.Lock()
+        defer a.mu.Unlock()
+        return a.cfg.Endpoint
+}
+
+// Registry exposes the converged membership view (read-only use).
+func (a *Agent) Registry() *Registry { return a.reg }
+
+// Gossiper exposes the gossip engine (node control mux wiring).
+func (a *Agent) Gossiper() *Gossiper { return a.gos }
+
+// Run drives discovery → consent-gated enroll → heartbeat + gossip,
+// retrying with backoff+jitter while the controller is unreachable. It
+// returns when ctx is done. It NEVER returns an error that callers should
+// treat as fatal: native service runs regardless (prompt §8.1).
+func (a *Agent) Run(ctx context.Context) {
+        if a.cfg.MasterAPI == "" {
+                a.setState("standalone", errors.New("no controller configured"))
+                return
+        }
+        client := a.cfg.HTTPClient
+        if client == nil {
+                client = &http.Client{Timeout: 10 * time.Second}
+        }
+        backoff := a.cfg.EnrollEvery
+        hbFails := 0
+        for ctx.Err() == nil {
+                switch a.State() {
+                case "standalone", "pending":
+                        if err := a.enrollOnce(ctx, client); err != nil {
+                                a.setState("pending", err)
+                                sleep(ctx, backoff+time.Duration(rand.Int63n(int64(backoff)/4+1)))
+                                if backoff < a.cfg.EnrollEvery*10 {
+                                        backoff *= 2
+                                }
+                                continue
+                        }
+                        a.setState("enrolled", nil)
+                        backoff = a.cfg.EnrollEvery
+                case "enrolled":
+                        // 1. heartbeat: proves liveness, refreshes LastSeen, moves our
+                        //    own endpoint/IP changes under our key (T05).
+                        if err := a.heartbeatOnce(ctx, client); err != nil {
+                                hbFails++
+                                if hbFails >= 3 {
+                                        a.setState("pending", err) // fall back to re-enroll loop
+                                        hbFails = 0
+                                        continue
+                                }
+                        } else {
+                                hbFails = 0
+                        }
+                        // 2. authoritative sync from master (signed snapshot envelope).
+                        _ = a.syncOnce(ctx, client)
+                        // 3. peer gossip round (bounded, signed, anchor-gated).
+                        a.gossipRound(ctx, client)
+                        sleep(ctx, a.cfg.GossipEvery)
+                case "draining", "left":
+                        sleep(ctx, a.cfg.GossipEvery)
+                default:
+                        sleep(ctx, a.cfg.EnrollEvery)
+                }
+        }
+}
+
+// enrollBinder is the canonical enrollment proof message: EVERY metadata
+// field the controller will store is bound into the signed challenge proof
+// (F03: endpoint and all metadata bound to signature). "|" is rejected in
+// every field upstream, so the join is unambiguous.
+func (a *Agent) enrollBinder(nonce string) string {
+        return strings.Join([]string{
+                string(a.id.NodeID()), nonce, ToSVersion,
+                a.Endpoint(), a.cfg.Role,
+                a.cfg.NodeName, a.cfg.NodeCity, a.cfg.NodeProvince, a.cfg.NodeCountry,
+                a.cfg.Region, a.cfg.NodeAddress,
+        }, "|")
+}
+
+// enrollOnce performs challenge → durable-consent check → consent-signed
+// enroll in one pass.
+func (a *Agent) enrollOnce(ctx context.Context, client *http.Client) error {
+        // consent gate FIRST: without durable explicit acceptance there is no
+        // enrollment request at all (F01).
+        if err := a.cfg.RequireConsent(); err != nil {
+                return fmt.Errorf("consent: %w", err)
+        }
+        // 1. challenge (nonce bound to our durable NodeID)
+        nonce, err := a.getJSON(ctx, client, "/swarm/v1/challenge?node="+string(a.id.NodeID()), nil)
+        if err != nil {
+                return fmt.Errorf("challenge: %w", err)
+        }
+        var nonceStr struct {
+                Nonce string `json:"nonce"`
+        }
+        // challenge endpoint answers plain text nonce (no JSON wrapper)
+        if err := json.Unmarshal(nonce, &nonceStr); err == nil && nonceStr.Nonce != "" {
+                nonce = []byte(nonceStr.Nonce)
+        }
+        // 2. sign the full enrollment binder (nodeID|nonce|consent|endpoint|…)
+        msg := []byte(a.enrollBinder(string(nonce)))
+        sig := ed25519.Sign(a.id.Priv, msg)
+        // 3. POST enrollment
+        reqBody, _ := json.Marshal(EnrollRequest{
+                NodeID:         string(a.id.NodeID()),
+                PubKey:         a.id.Pub,
+                Endpoint:       a.cfg.Endpoint,
+                Role:           a.cfg.Role,
+                NodeName:       a.cfg.NodeName,
+                NodeCity:       a.cfg.NodeCity,
+                NodeProvince:   a.cfg.NodeProvince,
+                NodeCountry:    a.cfg.NodeCountry,
+                NodeAddress:    a.cfg.NodeAddress,
+                Region:         a.cfg.Region,
+                ConsentVersion: ToSVersion,
+                TermsAccepted:  true, // backed by the verified durable record above
+                ChallengeNonce: string(nonce),
+                ChallengeSig:   sig,
+                Version:        a.cfg.Version,
+        })
+        body, err := a.postJSON(ctx, client, "/swarm/v1/enroll", reqBody)
+        if err != nil {
+                return fmt.Errorf("enroll: %w", err)
+        }
+        var res EnrollResult
+        if err := json.Unmarshal(body, &res); err != nil {
+                return fmt.Errorf("enroll parse: %w", err)
+        }
+        if !res.Accepted {
+                return fmt.Errorf("enroll rejected: %s", res.Reason)
+        }
+        // 4. apply the controller-SIGNED member snapshot (never raw records)
+        if len(res.Snapshot) > 0 {
+                var env Signed
+                if err := json.Unmarshal(res.Snapshot, &env); err != nil {
+                        return fmt.Errorf("enroll snapshot parse: %w", err)
+                }
+                if _, err := a.gos.ApplyEnvelope(&env, a.anchor()); err != nil {
+                        return fmt.Errorf("enroll snapshot: %w", err)
+                }
+        }
+        a.persistRegistry()
+        return nil
+}
+
+// heartbeatOnce proves liveness and moves endpoint/health under our key.
+func (a *Agent) heartbeatOnce(ctx context.Context, client *http.Client) error {
+        a.mu.Lock()
+        a.hbSeq++
+        seq := a.hbSeq
+        a.mu.Unlock()
+        hb := HeartbeatRequest{
+                NodeID:   string(a.id.NodeID()),
+                Endpoint: a.Endpoint(),
+                Version:  a.cfg.Version,
+                Health:   "healthy",
+                At:       time.Now().Unix(),
+                Seq:      seq,
+        }
+        hb.Sig = ed25519.Sign(a.id.Priv, []byte(hb.Binder()))
+        if a.cfg.OnHeartbeat != nil {
+                a.cfg.OnHeartbeat(hb)
+        }
+        body, err := a.postJSON(ctx, client, "/swarm/v1/heartbeat", mustJSON(hb))
+        if err != nil {
+                return err
+        }
+        var res HeartbeatResult
+        if err := json.Unmarshal(body, &res); err != nil {
+                return err
+        }
+        if !res.OK {
+                return fmt.Errorf("heartbeat rejected: %s", res.Reason)
+        }
+        // the heartbeat response carries the fresh signed snapshot — apply it
+        if len(res.Snapshot) > 0 {
+                var env Signed
+                if err := json.Unmarshal(res.Snapshot, &env); err != nil {
+                        return fmt.Errorf("heartbeat snapshot parse: %w", err)
+                }
+                if _, err := a.gos.ApplyEnvelope(&env, a.anchor()); err != nil {
+                        return fmt.Errorf("heartbeat snapshot: %w", err)
+                }
+        }
+        return nil
+}
+
+// syncOnce pulls the authoritative signed member snapshot from the master
+// with a node-key-signed request (no shared bearer: F02).
+func (a *Agent) syncOnce(ctx context.Context, client *http.Client) error {
+        a.mu.Lock()
+        a.hbSeq++
+        seq := a.hbSeq
+        a.mu.Unlock()
+        req := SyncRequest{
+                NodeID: string(a.id.NodeID()),
+                At:    time.Now().Unix(),
+                Seq:   seq,
+        }
+        req.Sig = ed25519.Sign(a.id.Priv, []byte(req.Binder()))
+        body, err := a.postJSON(ctx, client, "/swarm/v1/sync", mustJSON(req))
+        if err != nil {
+                return err
+        }
+        var res SyncResult
+        if err := json.Unmarshal(body, &res); err != nil {
+                return fmt.Errorf("sync parse: %w", err)
+        }
+        if len(res.Snapshot) > 0 {
+                var env Signed
+                if err := json.Unmarshal(res.Snapshot, &env); err != nil {
+                        return fmt.Errorf("sync snapshot parse: %w", err)
+                }
+                if _, err := a.gos.ApplyEnvelope(&env, a.anchor()); err != nil {
+                        return fmt.Errorf("sync snapshot: %w", err)
+                }
+        }
+        a.persistRegistry()
+        return nil
+}
+
+// gossipRound exchanges controller-signed snapshots with a bounded set of
+// known peers (push ours, apply theirs). Peers come from the local
+// registry (durable peer cache) — only known membership endpoints, never
+// arbitrary destinations (V3 §4). Requires a configured trust anchor.
+func (a *Agent) gossipRound(ctx context.Context, client *http.Client) {
+        if len(a.cfg.TrustPub) == 0 {
+                return // no anchor: P2P gossip disabled (master-direct sync only)
+        }
+        self := string(a.id.NodeID())
+        candidates := make([]Member, 0, 8)
+        for _, m := range a.reg.Healthy() {
+                if string(m.ID) == self || m.Endpoint == "" {
+                        continue
+                }
+                if m.Role == "controller" { // controller-only members are not native peers
+                        continue
+                }
+                candidates = append(candidates, m)
+        }
+        // bounded neighbor set: up to 4 peers per round, randomized
+        if len(candidates) > 4 {
+                rand.Shuffle(len(candidates), func(i, j int) {
+                        candidates[i], candidates[j] = candidates[j], candidates[i]
+                })
+                candidates = candidates[:4]
+        }
+        out := a.gos.Snapshot()
+        for _, m := range candidates {
+                if ctx.Err() != nil {
+                        return
+                }
+                if !a.gos.RateOK(m.Endpoint, time.Now()) {
+                        continue
+                }
+                body, err := a.postTo(ctx, client, m.Endpoint, "/swarm/v1/gossip", mustJSON(out))
+                if err != nil {
+                        a.gos.PeerFailed(m.Endpoint)
+                        continue
+                }
+                var resp GossipState
+                if err := json.Unmarshal(body, &resp); err != nil {
+                        continue
+                }
+                if _, err := a.gos.ApplyEnvelope(resp.Snapshot, a.anchor()); err == nil {
+                        a.gos.PeerOK(m.Endpoint)
+                }
+        }
+        a.persistRegistry()
+}
+
+// anchor adapts the configured trust anchor to the Anchor interface.
+func (a *Agent) anchor() Anchor {
+        if len(a.cfg.TrustPub) == 0 {
+                return nil
+        }
+        return SingleAnchor{Pub: a.cfg.TrustPub}
+}
+
+func (a *Agent) persistRegistry() {
+        if err := a.reg.Save(a.cfg.StateDir); err != nil {
+                // best-effort: native plane unaffected; surfaced in diagnostics
+                _ = err
+        }
+}
+
+// ---- transport helpers (bounded) ----
+
+func (a *Agent) getJSON(ctx context.Context, client *http.Client, path string, out any) ([]byte, error) {
+        req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.cfg.MasterAPI+path, nil)
+        if err != nil {
+                return nil, err
+        }
+        return a.do(ctx, client, req)
+}
+
+func (a *Agent) postJSON(ctx context.Context, client *http.Client, path string, body []byte) ([]byte, error) {
+        req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.cfg.MasterAPI+path, bytes.NewReader(body))
+        if err != nil {
+                return nil, err
+        }
+        req.Header.Set("Content-Type", "application/json")
+        return a.do(ctx, client, req)
+}
+
+// postTo posts body to an absolute peer endpoint + path.
+func (a *Agent) postTo(ctx context.Context, client *http.Client, endpoint, path string, body []byte) ([]byte, error) {
+        u, err := url.Parse(endpoint)
+        if err != nil {
+                return nil, err
+        }
+        base := strings.TrimSuffix(u.String(), "/")
+        req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+path, bytes.NewReader(body))
+        if err != nil {
+                return nil, err
+        }
+        req.Header.Set("Content-Type", "application/json")
+        return a.do(ctx, client, req)
+}
+
+func (a *Agent) do(ctx context.Context, client *http.Client, req *http.Request) ([]byte, error) {
+        resp, err := client.Do(req)
+        if err != nil {
+                return nil, err
+        }
+        defer resp.Body.Close()
+        if resp.StatusCode/100 != 2 {
+                return nil, fmt.Errorf("status %d", resp.StatusCode)
+        }
+        var buf bytes.Buffer
+        if _, err := buf.ReadFrom(io.LimitReader(resp.Body, 1<<20)); err != nil {
+                return nil, err
+        }
+        return buf.Bytes(), nil
+}
+
+// sleep waits for d or ctx.Done(), whichever first.
+func sleep(ctx context.Context, d time.Duration) {
+        if d < 0 {
+                d = 0
+        }
+        t := time.NewTimer(d)
+        defer t.Stop()
+        select {
+        case <-ctx.Done():
+        case <-t.C:
+        }
+}
+
+func mustJSON(v any) []byte {
+        b, _ := json.Marshal(v)
+        return b
+}
+
+func fmtInt(v int64) string { return fmt.Sprintf("%d", v) }
+
+func fmtF64(v float64) string { return fmt.Sprintf("%.3f", v) }
+
+// ---- wire types (client-side copies; control package mirrors) ----
+
+// EnrollResult mirrors control.EnrollResult for the client side (kept in
+// swarm package so the agent has no import cycle with control).
+type EnrollResult struct {
+        Accepted  bool            `json:"accepted"`
+        Reason    string          `json:"reason,omitempty"`
+        Member    json.RawMessage `json:"member,omitempty"`
+        Snapshot  json.RawMessage `json:"snapshot,omitempty"` // controller-SIGNED member list (Signed envelope)
+        Policy    json.RawMessage `json:"policy,omitempty"`    // signed envelope
+}
+
+// EnrollRequest mirrors control.Enrollment (client-side copy, no cycle).
+type EnrollRequest struct {
+        NodeID         string `json:"node_id"`
+        PubKey         []byte `json:"pub_key"`
+        Endpoint       string `json:"endpoint"`
+        Role           string `json:"role"`
+        NodeName       string `json:"node_name,omitempty"`
+        NodeCity       string `json:"node_city,omitempty"`
+        NodeProvince   string `json:"node_province,omitempty"`
+        NodeCountry    string `json:"node_country,omitempty"`
+        NodeAddress    string `json:"node_address,omitempty"` // exact — controller inventory only
+        Region         string `json:"region,omitempty"`
+        Version        string `json:"version,omitempty"`
+        ConsentVersion string `json:"consent_version"`
+        TermsAccepted  bool   `json:"terms_accepted"`
+        ChallengeNonce string `json:"challenge_nonce"`
+        ChallengeSig   []byte `json:"challenge_sig"`
+}
+
+// HeartbeatRequest is the signed liveness update (F05).
+type HeartbeatRequest struct {
+        NodeID    string `json:"node_id"`
+        Endpoint  string `json:"endpoint"`
+        Health    string `json:"health"`  // node self-report: healthy|degraded|draining
+        Version   string `json:"version,omitempty"`
+        At        int64  `json:"at"`      // unix seconds (skew-bounded)
+        Seq       int64  `json:"seq"`     // per-node monotonic
+        CapacityDL float64 `json:"capacity_dl,omitempty"`
+        CapacityUL float64 `json:"capacity_ul,omitempty"`
+        Sig       []byte `json:"sig"`     // over Binder()
+}
+
+// Binder is the canonical heartbeat proof message. "|" is rejected in
+// every field by the controller, so the join is unambiguous.
+func (h HeartbeatRequest) Binder() string {
+        return strings.Join([]string{
+                h.NodeID, h.Endpoint, h.Health, h.Version,
+                fmtInt(h.At), fmtInt(h.Seq), fmtF64(h.CapacityDL), fmtF64(h.CapacityUL),
+        }, "|")
+}
+
+// HeartbeatResult acknowledges + carries the fresh signed snapshot.
+type HeartbeatResult struct {
+        OK       bool            `json:"ok"`
+        Reason   string          `json:"reason,omitempty"`
+        Snapshot json.RawMessage `json:"snapshot,omitempty"` // Signed envelope
+}
+
+// SyncRequest is the signed pull of the authoritative member snapshot.
+type SyncRequest struct {
+        NodeID string `json:"node_id"`
+        At     int64  `json:"at"`
+        Seq    int64  `json:"seq"`
+        Sig    []byte `json:"sig"`
+}
+
+func (s SyncRequest) Binder() string {
+        return strings.Join([]string{s.NodeID, fmtInt(s.At), fmtInt(s.Seq)}, "|")
+}
+
+// SyncResult carries the controller-signed snapshot.
+type SyncResult struct {
+        OK       bool            `json:"ok"`
+        Reason   string          `json:"reason,omitempty"`
+        Snapshot json.RawMessage `json:"snapshot,omitempty"` // Signed envelope
+}

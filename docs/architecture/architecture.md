@@ -44,8 +44,11 @@ intelligence. No code path claims per-session aggregation.
 ## Deployment shape (initial)
 
 - VPS-0 (Master): native daemon + master control API. 8080 TCP/UDP public;
-  master API on loopback behind an authenticated TLS reverse proxy or the
-  bound 8443 with client-cert/bearer auth.
+  the master control API rides the SAME 8080 multiplexer under the
+  authenticated /swarm/v1/* namespace (fail-closed bearer auth) — there is
+  NO separate 8443 listener; that older draft text was removed as a doc
+  drift fix (S08). Optional hardening is an authenticated reverse proxy in
+  FRONT of 8080, not a second bound port.
 - VPS-1 (production reference): untouched in this milestone; cutover plan
   and rollback gate in docs/operations/.
 - New members: one binary, one systemd unit, one consent flag at enrollment.

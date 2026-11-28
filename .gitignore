@@ -1,4 +1,9 @@
-speedtestserver
-*.test
+# local state
+*.pid
+pid
+daemon.pid
+guest/node_modules/
 .env
-trust/*.key
+*.local
+/tests/e2e/.e2e-bin/
+tests/installer/lab/
