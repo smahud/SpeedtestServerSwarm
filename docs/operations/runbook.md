@@ -65,3 +65,35 @@ disk survives; membership recovers via gossip.
 One Worker per operator account, metadata mirror ONLY. Failure mode is
 graceful: native service and peer sync never depend on it. Never give the
 Guest anything but public control-plane data; never route payload to it.
+
+## 2026-11-28 — v1.1.1 ALPN fix + signed auto-update path
+
+- v1.1.0 regression (fixed in v1.1.1): `NextProtos [h2, http/1.1]` offered
+  h2 with no HTTP/2 implementation. Proof from the public internet: negotiate
+  h2 on :8080, send the HTTP/2 preface, server answers NetGauge `ERROR\n`
+  instead of a SETTINGS frame — h2-preferring clients (hosted tester /
+  browsers) failed the HTTPS check. Parity: reference TLSSocket sets no
+  ALPN callback; official Poco binary serves none → daemon advertises ONLY
+  `http/1.1`. h2-preferring clients now land on http/1.1 and get 200 OK.
+- Certificates verified from the public internet (strict, chain-validating):
+  VPS-1 :8080 & :3902 — Let's Encrypt wildcard `*.lumajangnetworks.my.id`,
+  chain complete, TLS 1.3, expires 2027-01-08; VPS-0 :3902 — Let's Encrypt
+  `speedtest.yapsidarussalam.or.id`, expires 2027-02-25 (:8080 not yet
+  deployed, operator gate G1–G7; :443 serves siakad, a different app).
+- OoklaServer.properties parity audited against the official reference: all
+  protocol-relevant keys supported (ports/domains/UA filter/ipTracking/
+  clientAuthToken/websocket frame limit/verificationMode none implied/
+  minimumTLSProtocol 1.2). `openSSL.server.certificateFile` accepts
+  fullchain.pem (chain verified served complete). Tuning-only keys
+  (workerThreadPool.*, metricTopIpCount, useIPv6/addresses) are Go-runtime
+  equivalents (bind-all default matches official defaults).
+- Signed auto-update path now exists: release v1.1.1 ships `manifest.json`
+  (ed25519 signature over canonical {version,sha256,url}, verified by
+  `auto-update.sh` against the embedded trust anchor `trust_release.pub`)
+  — **operator one-liner to deploy v1.1.1 on VPS-1**:
+  ```
+  sudo STS_MANIFEST_URL=https://github.com/smahud/SpeedtestServerSwarm/releases/latest/download/manifest.json \
+       /opt/speedtestserver/auto-update.sh
+  ```
+  Prereq (once): `sudo install -m0644 trust_release.pub /opt/speedtestserver/trust/release.pub`
+  Health probe built in (HI→HELLO on :8080, rollback on failure).
