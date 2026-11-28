@@ -34,7 +34,14 @@ export default {
       if (!env.SWARM_ORIGIN) {
         return json({ error: 'guest not configured' }, 503);
       }
-      // bounded metadata proxy: health + discovery only, 5s timeout, no body
+      // EXPLICIT ALLOWLIST (S05 fix): the guest proxies only these GET
+      // discovery endpoints. Anything else under /__guest/v1/* —
+      // including POST enroll or any other method — is denied 403.
+      // The proxy is never a generic prefix-forwarder.
+      const ALLOWED = new Set(['/__guest/v1/health', '/__guest/v1/manifest', '/__guest/v1/members']);
+      if (!ALLOWED.has(path) || req.method !== 'GET') {
+        return json({ error: 'endpoint not allowed through guest' }, 403);
+      }
       const target = env.SWARM_ORIGIN.replace(/\/$/, '') + path.replace('/__guest/v1', '/swarm/v1');
       try {
         const upstream = await fetch(target, {

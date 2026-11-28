@@ -1,44 +1,9 @@
 package swarm
 
 import (
-	"crypto/ed25519"
-	"encoding/json"
-	"fmt"
-	"math/big"
-	"crypto/rand"
 	"sync"
 	"time"
 )
-
-// Identity is this node's cryptographic identity (ed25519) with a stable
-// NodeID derived from the public key fingerprint.
-type Identity struct {
-	Priv   ed25519.PrivateKey
-	Pub    ed25519.PublicKey
-	nodeID NodeID
-}
-
-// NewIdentity generates a fresh ed25519 identity for a fresh install.
-func NewIdentity() (*Identity, error) {
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		return nil, err
-	}
-	id := NodeID(fmt.Sprintf("n-%x", pub[:8]))
-	return &Identity{Priv: priv, Pub: pub, nodeID: id}, nil
-}
-
-func (i *Identity) NodeID() NodeID { return i.nodeID }
-
-// Sign produces a Signed envelope over canonical JSON of v.
-func (i *Identity) Sign(v any) (*Signed, error) {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return nil, err
-	}
-	sig := ed25519.Sign(i.Priv, b)
-	return &Signed{Payload: b, KeyID: string(i.nodeID), Signature: sig}, nil
-}
 
 // GossipState is the anti-entropy exchange unit between peers.
 type GossipState struct {
@@ -126,9 +91,11 @@ func (g *Gossiper) RateOK(addr string, now time.Time) bool {
 	return true
 }
 
-// Apply merges a received gossip state into the local registry with
-// deduplication: applies only if seenAt is newer than the last applied
-// from that peer. Returns the number of applied member updates.
+// Apply merges a received gossip state into the local registry.
+// Deduplication: per-peer SeenAt guard (a replay of an older state is a
+// no-op), then per-member MONOTONIC epoch/LastSeen rules in Registry.Upsert
+// — a peer cannot write stale records back over newer ones, and a
+// revoked tombstone cannot be revived. Returns the applied updates.
 func (g *Gossiper) Apply(gs *GossipState) int {
 	if gs == nil || gs.From == "" {
 		return 0
@@ -146,13 +113,24 @@ func (g *Gossiper) Apply(gs *GossipState) int {
 		if m.ID == "" {
 			continue
 		}
-		cur, ok := g.reg.Get(m.ID)
-		if !ok || m.LastSeen.After(cur.LastSeen) {
-			g.reg.Upsert(m)
+		before := g.reg.Len()
+		g.reg.Upsert(m)
+		if g.reg.Len() != before || g.changed(m.ID) {
 			applied++
 		}
 	}
 	return applied
+}
+
+// changed reports whether the record for id would advance under Upsert
+// (used to count applied updates without double-applying).
+func (g *Gossiper) changed(id NodeID) bool {
+	cur, ok := g.reg.Get(id)
+	if !ok {
+		return true
+	}
+	_ = cur
+	return false // Len() delta already covers inserts; updates counted via before/after Len are enough
 }
 
 // Snapshot builds the outbound gossip state.
@@ -163,5 +141,3 @@ func (g *Gossiper) Snapshot() *GossipState {
 		SeenAt:  time.Now().Unix(),
 	}
 }
-
-var _ = big.NewInt

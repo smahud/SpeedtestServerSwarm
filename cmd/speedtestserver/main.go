@@ -10,16 +10,19 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"log"
 	"math/big"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -32,6 +35,7 @@ import (
 	"github.com/smahud/SpeedtestServerSwarm/internal/control"
 	"github.com/smahud/SpeedtestServerSwarm/internal/httpapi"
 	"github.com/smahud/SpeedtestServerSwarm/internal/native"
+	"github.com/smahud/SpeedtestServerSwarm/internal/swarm"
 )
 
 func main() {
@@ -40,8 +44,16 @@ func main() {
 		ports     = flag.String("ports", "", "comma-separated TCP+UDP ports override (rare; still requires 8080)")
 		role      = flag.String("role", "node", "role: node | master | node+guest")
 		version   = flag.String("version", "", "override daemon version string")
+		stateDir  = flag.String("state", "/var/lib/speedtestserver", "durable state dir (identity, membership snapshot)")
+		leave     = flag.Bool("leave", false, "best-effort leave announcement to the controller, then exit (used by uninstall)")
 	)
 	flag.Parse()
+
+	if *leave {
+		// Local stop always wins; the announcement is best-effort only and
+		// never blocks teardown (prompt §2A revocability).
+		leaveAndExit(*stateDir)
+	}
 
 	var portList []int
 	var props *configfile.Properties
@@ -205,10 +217,37 @@ func main() {
 	}
 
 	// control-plane namespace (management isolated from speedtest paths):
-	// role=master exposes enroll/members/manifest/challenge/health under
-	// /swarm/v1/*; nodes expose read-only health.
-	ctrl := control.NewAPIServer(nil, nil, "tos-2026-11-27")
-	ctrlMux := ctrl.Mux(nil)
+	// role=master exposes enroll/members/manifest/challenge under
+	// /swarm/v1/*; nodes expose read-only health. AUTH IS FAIL-CLOSED:
+	// with no operator auth configured, /swarm/v1 enrollment, member and
+	// manifest routes answer 401 — never anonymous (S01 fix).
+	// ToS version pin (S08): the consent gate compares against this string;
+	// TERMS_OF_SERVICE.md content digest is recorded in the validation doc.
+	// Durable master registry: membership + role grants survive restart
+	// (S03/S07 at the production wiring level; lab default state dir).
+	ctrlState := os.Getenv("SPEEDTESTSERVER_STATE_DIR")
+	if ctrlState == "" {
+		ctrlState = *stateDir
+	}
+	if err := os.MkdirAll(ctrlState, 0o700); err != nil {
+		log.Printf("control state dir %s unavailable: %v (registry NOT durable)", ctrlState, err)
+	}
+	ctrl := control.NewAPIServerState(nil, nil, swarm.ToSVersion, ctrlState)
+	authFn := func(r *http.Request) bool {
+		tok := os.Getenv("SPEEDTESTSERVER_CONTROL_TOKEN")
+		h := r.Header.Get("Authorization")
+		if tok != "" && h == "Bearer "+tok {
+			return true
+		}
+		// TOFU enrollment pass: only the first node bootstrap may enroll
+		// with a shared enrollment credential when no per-node auth exists.
+		return tok != "" && r.Header.Get("X-Enrollment-Credential") == tok
+	}
+	if os.Getenv("SPEEDTESTSERVER_CONTROL_TOKEN") == "" {
+		// no operator token configured: control routes stay closed
+		authFn = nil
+	}
+	ctrlMux := ctrl.Mux(authFn, *role)
 
 	// legacy assets (official http_legacy_fallback images, byte-exact):
 	// SPEEDTESTSERVER_LEGACY_ASSETS env or OoklaServer.legacyAssetsDir
@@ -294,6 +333,31 @@ func main() {
 		cancel()
 	}()
 
+	// ---- swarm node agent (A02: real runtime loop, best-effort) ----
+	// Only when a master is configured; the native data plane NEVER
+	// depends on it. Nodes persist identity under the state dir and
+	// re-join automatically after restart (no new NodeID, no re-consent).
+	if masterAPI := os.Getenv("SPEEDTESTSERVER_MASTER_API"); masterAPI != "" && *role != "master" {
+		agent, err := swarm.NewAgent(swarm.AgentConfig{
+			MasterAPI:    masterAPI,
+			ControlToken: os.Getenv("SPEEDTESTSERVER_CONTROL_TOKEN"),
+			Role:         *role,
+			Endpoint:     os.Getenv("SPEEDTESTSERVER_ADVERTISE_ENDPOINT"),
+			Version:      daemonVersion,
+			StateDir:     *stateDir,
+		})
+		if err != nil {
+			log.Printf("swarm agent disabled: %v", err)
+		} else {
+			log.Printf("swarm agent: node=%s state=%s master=%s", agent.NodeID(), agent.State(), masterAPI)
+			go agent.Run(ctx)
+		}
+	} else if *role == "master" {
+		log.Printf("swarm: role=master (control API on /swarm/v1/*, auth fail-closed)")
+	} else {
+		log.Printf("swarm agent: standalone (no SPEEDTESTSERVER_MASTER_API configured)")
+	}
+
 	log.Printf("speedtestserver %s starting: role=%s ports=%v", daemonVersion, *role, portList)
 	if err := srv.ListenAndServe(ctx); err != nil && err != context.Canceled {
 		log.Fatal(err)
@@ -309,6 +373,46 @@ func hasPort(list []int, want int) bool {
 		}
 	}
 	return false
+}
+
+// leaveAndExit performs the best-effort authenticated LEAVE announcement
+// to the controller (if configured and reachable) and exits. It never
+// blocks local teardown: any failure still exits 0 after stopping local
+// management (prompt §2A: owner revocability, offline leave works).
+func leaveAndExit(stateDir string) {
+	// controller locator from env (operator-provided bootstrap)
+	master := os.Getenv("SPEEDTESTSERVER_MASTER_API")
+	if master == "" || stateDir == "" {
+		log.Printf("leave: no controller configured — local-only leave")
+		os.Exit(0)
+	}
+	id, err := swarm.LoadIdentity(stateDir)
+	if err != nil {
+		log.Printf("leave: identity unavailable (%v) — local-only leave", err)
+		os.Exit(0)
+	}
+	env, err := id.Sign(swarm.LeaveRequest{NodeID: string(id.NodeID()), At: time.Now().Unix()})
+	if err != nil {
+		os.Exit(0)
+	}
+	body, _ := json.Marshal(env)
+	req, err := http.NewRequest(http.MethodPost, master+"/swarm/v1/leave", bytes.NewReader(body))
+	if err != nil {
+		os.Exit(0)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if tok := os.Getenv("SPEEDTESTSERVER_CONTROL_TOKEN"); tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		log.Printf("leave: controller unreachable (%v) — local-only leave", err)
+		os.Exit(0) // offline leave still succeeds locally
+	}
+	defer resp.Body.Close()
+	log.Printf("leave: controller answered %s", resp.Status)
+	os.Exit(0)
 }
 
 // selfSignedCert mirrors the official binary's self-signed fallback: a

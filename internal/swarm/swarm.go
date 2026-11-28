@@ -21,9 +21,11 @@ type Member struct {
 	Endpoint   string    `json:"endpoint"`    // https://host:port (native service)
 	Role       string    `json:"role"`        // master | node | node+guest
 	Region     string    `json:"region"`      // ASN/cc hint (optional)
-	Version    string    `json:"version"`    // software version
+	Version    string    `json:"version"`     // software version
+	PubKey     []byte   `json:"pub_key,omitempty"` // ed25519 identity key (bound to ID)
+	Epoch      int64    `json:"epoch"`       // per-owner monotonic record version
 	LastSeen   time.Time `json:"last_seen"`
-	Health     string    `json:"health"`     // healthy|suspect|degraded|offline|draining|quarantined
+	Health     string    `json:"health"`      // healthy|suspect|degraded|offline|draining|quarantined
 	CapacityDL float64   `json:"capacity_dl"` // measured, Mbps (0 = unknown)
 	CapacityUL float64   `json:"capacity_ul"`
 }
@@ -114,7 +116,10 @@ func VerifyManifest(t *Trust, s *Signed, cur *Manifest, now time.Time) (*Manifes
 	return &m, nil
 }
 
-// Registry is the local membership view (gossip-converged).
+// Registry is the local membership view (gossip-converged). Upsert is
+// MONOTONIC on (Epoch, LastSeen): a record with an older or equal epoch
+// never overwrites a newer one (S04 dedup regression — a replaying peer
+// writing stale data back is a no-op, not a rollback).
 type Registry struct {
 	mu       sync.RWMutex
 	members  map[NodeID]Member
@@ -123,9 +128,29 @@ type Registry struct {
 
 func NewRegistry() *Registry { return &Registry{members: map[NodeID]Member{}} }
 
+// Upsert installs m if it is newer than the current record per the
+// monotonic rule: higher Epoch wins; equal Epoch resolves on LastSeen;
+// a lower Epoch is a no-op. The one exception: revoked members are
+// tombstoned and cannot be revived by any gossip record.
 func (r *Registry) Upsert(m Member) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	cur, ok := r.members[m.ID]
+	if ok {
+		if cur.Health == "revoked" {
+			return // tombstone: revoked members stay revoked
+		}
+		if m.Health == "revoked" {
+			r.members[m.ID] = m // a revocation record always applies
+			return
+		}
+		if m.Epoch < cur.Epoch {
+			return // stale write-back rejected
+		}
+		if m.Epoch == cur.Epoch && !m.LastSeen.After(cur.LastSeen) {
+			return // duplicate / stale dedup
+		}
+	}
 	r.members[m.ID] = m
 }
 
