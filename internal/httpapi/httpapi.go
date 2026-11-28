@@ -314,6 +314,12 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 		serveImageFrom(c, method, path, pool, opts.LegacyAssetsDir)
 	case isUploadRequest(path):
 		serveUpload(c, req, method, opts.SlowUploadResponseMs)
+		// upload replies always carry Connection: Close (replyUpload);
+		// the connection loop must NOT read the next request while the
+		// slow-upload background drain still owns the reader (this closes
+		// the pre-existing read race between the drain goroutine and the
+		// keep-alive ReadRequest loop).
+		return false
 	case isWsUpgrade(req, path):
 		serveWSUpgrade(c, req, remoteHost, version)
 	default:
