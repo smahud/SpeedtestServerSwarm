@@ -29,6 +29,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -45,9 +46,9 @@ func startDaemon(t *testing.T, propsContent string) (stop func()) {
 	bin := daemonBin(t)
 	cmd := exec.Command(bin, "-config", props, "-state", dir)
 	cmd.Dir = dir
-	var logBuf strings.Builder
-	cmd.Stdout = &logBuf
-	cmd.Stderr = &logBuf
+	logBuf := &syncBuf{}
+	cmd.Stdout = logBuf
+	cmd.Stderr = logBuf
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start: %v", err)
 	}
@@ -190,3 +191,22 @@ func TestSSLPropsOfficialParity(t *testing.T) {
 }
 
 var _ = context.Background
+
+// syncBuf is a mutex-guarded strings.Builder (daemon stdout is written by
+// the OS pipe goroutine while tests read it — must be synchronized).
+type syncBuf struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (w *syncBuf) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.b.Write(p)
+}
+
+func (w *syncBuf) String() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.b.String()
+}
