@@ -1,98 +1,176 @@
 # SpeedtestServerSwarm
 
-Native, cooperative speedtest server infrastructure in Go.
+Native, cooperative speedtest server infrastructure in Go. One binary,
+every role, 8080 as the only mandatory inbound port.
 
-**What it is:** a fresh, independent implementation of an
-OoklaServer-compatible native speedtest server plus a cooperative swarm
-control plane. One static binary serves every role; nodes discover each
-other, exchange signed policy and network intelligence, and converge on
-signed releases — while every node remains a complete, standalone
-speedtest endpoint.
+**Read first:** [CONTRACT.md](CONTRACT.md) is the current binding product
+contract (roles, trust, installer flow, what is and is NOT implemented).
+The historical context documents under `docs/context/` are superseded by
+it and kept as history. Current version: **1.3.0**.
 
-**What it is not:** it is not a fork of, and shares no history with,
-`smahud/SpeedtestServer` (that repository is a read-only reference). It does
-not relay measurement payload through any controller, does not offload
-payload to Cloudflare, and makes no claim of per-session bandwidth
-aggregation — the official CLI pins one endpoint per test (see
-`docs/architecture/feasibility.md` for the evidence-based verdict). The real
-cooperative capability is **multi-user aggregate capacity** plus shared
-network intelligence.
+**What it is:** an OoklaServer-compatible native speedtest server plus a
+cooperative swarm control plane: durable Ed25519 node identities, explicit
+versioned ToS consent, a signed controller plane (members, policy,
+manifest, discovery), heartbeats with health classification, and
+self-healing P2P membership exchange through controller-SIGNED snapshots
+— while every node remains a complete, standalone speedtest endpoint.
+
+**What it is not:** not a fork of `smahud/SpeedtestServer` (read-only
+reference). It never relays measurement payload through the controller,
+peers, or the Cloudflare guest; no per-session cross-VPS aggregation is
+claimed; measurement results are never manipulated. See
+`docs/architecture/feasibility.md`.
 
 ## Roles
 
-| Role | What runs | Notes |
+| Role | What runs | Selection |
 |---|---|---|
-| `node` | native daemon + swarm agent | default for every install |
-| `master` | node + control API (enrollment, signed manifest, policy) | initially one host; movable via signed manifest |
-| `node+guest` | node + (optional) one CF Worker mirroring control-plane metadata | metadata only; never payload; optional |
+| controller-only | control plane on 8080 (no native measurement service, no candidate) | `STS_ROLE=controller`, NodeActive absent/0 |
+| controller+node | control plane + native node, one member record, counted once | `STS_ROLE=controller` + `NodeActive=1` (added by hand) |
+| node | native daemon + swarm agent (heartbeat, sync, peer gossip) | `STS_ROLE=node` |
 
-## Quick start (Debian/Linux, amd64/arm64)
+## Install (Linux, amd64/arm64)
 
-```
-go build -o speedtestserver ./cmd/speedtestserver
-sudo ./install.sh                 # installs to /opt/speedtestserver, systemd unit
-sudo systemctl start speedtestserver
-```
+Separate one-command installers with the SAME config-first flow: first run
+prepares the two config files in a deterministic workspace and stops with
+`STATUS=CONFIG_REQUIRED` (exit 10); you edit the files, record consent, and
+rerun the SAME command to install, enable, start and verify.
 
-**Port policy (binding, inherited from the old repository):** the ONLY port
-source is `OoklaServer.properties` — `OoklaServer.tcpPorts = 5060,8080` by
-default, with **port 8080 mandatory** (fail-closed: the daemon refuses to
-start without it) for every service need of the project. A test-only
-`-ports` override exists but also enforces the 8080 rule.
+Controller (VPS-0):
 
-Requirements: Linux (systemd), outbound HTTPS 443 for control/update
-traffic, public 8080 TCP+UDP for the speedtest service (add 5060 for
-full official-hosting port parity). No Docker/K8s/Cloudflare/UAEG required.
-
-For the development sandbox: `go test ./...` (unit + race), then
-`./speedtestserver -ports 8080` and verify with any NetGauge client —
-`HI` → `HELLO ...`, `GETIP` → `YOURIP <ip>`.
-
-## What's implemented (v0.1.0)
-
-- NetGauge TCP line protocol with byte parity to the reference semantics
-  (`docs/architecture/protocol-parity.md`), including DOWNLOAD/UPLOAD
-  framing, PING/PONG, session UUIDs, three-strikes, strict GETIP.
-- UDP loss responder (`LOSS`/`RECV` counting, anti-spoof, session bounds).
-- First-byte multiplexer on one port: raw NetGauge / TLS-wrapped NetGauge /
-  HTTP parity surface (`/hi`, `/latency.txt`, `crossdomain.xml`, `upload`,
-  `randomNxN.jpg`, security headers).
-- Swarm: ed25519 identity, signed policy + manifest verification (rollback /
-  replay / expiry / foreign-network rejection), gossip anti-entropy with
-  per-peer rate limits and dedup, membership registry with health states.
-- Master control API: automatic enrollment after explicit consent,
-  challenge/response identity proof, members list, signed manifest.
-- Installer (idempotent, least-privilege systemd) and fail-closed signed
-  auto-update with health check and rollback.
-
-Known gaps (honest): WS/WSS NetGauge framing not yet ported; TLS-wrapped
-NetGauge lacks a cert integration test; official-CLI battery not yet run
-against the Go daemon (upstream TS reference passed it 3/3 in its lab).
-
-## Repository layout
-
-```
-cmd/speedtestserver/     single native binary (all roles)
-internal/native/         NetGauge engine, multiplexer, UDP loss
-internal/httpapi/         HTTP parity surface
-internal/swarm/          identity, trust, registry, gossip
-internal/control/         master enrollment/policy API
-installer/               install helpers
-tests/                   fixtures and cross-package scenarios (growing)
-docs/architecture/       ADRs, protocol parity, trust model, feasibility
-docs/learning_module/    curated upstream learning + SOURCES.md
-docs/operations/         runbooks, recovery, migration
+```bash
+curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.3.0/install-controller.sh | bash
 ```
 
-## Security & participation
+Node (VPS-2 and beyond):
 
-Read `TERMS_OF_SERVICE.md` before joining: hosts must be dedicated, consent
-to telemetry and signed automatic updates, and accept revocable operator
-administration. Report security issues per `SECURITY.md`. Root trust is an
-offline operator key; no shared secret exists in this repository.
+```bash
+curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.3.0/install-node.sh | bash
+```
 
-## License
+Workspaces (deterministic):
 
-MIT (see `LICENSE`). The OoklaServer protocol knowledge in
-`docs/learning_module/` was derived from authorized observation of our own
-deployments; no proprietary Ookla binaries or code are redistributed.
+| Role | Workspace | State | Unit |
+|---|---|---|---|
+| controller | `/opt/speedtestserver` | `/var/lib/speedtestserver` | `speedtestserver.service` |
+| node | `/opt/speedtestserver-node` | `/var/lib/speedtestserver-node` | `speedtestserver-node.service` |
+
+### First-run output and the two files
+
+First run prints, then exits 10 (`STATUS=CONFIG_REQUIRED`):
+
+```
+prepared: /opt/speedtestserver-node/.env
+prepared: /opt/speedtestserver-node/OoklaServer.properties
+== CONFIG_REQUIRED ==
+  1. /opt/speedtestserver-node/.env
+  2. /opt/speedtestserver-node/OoklaServer.properties
+<role-specific edit checklist>
+```
+
+Edit both files. For a node, the mandatory `.env` fields (exact names):
+
+```dotenv
+NodeName=""
+NodeAddress=""      # exact physical location — controller-side protected inventory
+NodeCity=""
+NodeProvince=""
+NodeCountry=""
+STS_ROLE=node
+STS_MASTER_API=https://speedtest.yapsidarussalam.or.id:8080
+STS_ADVERTISE_ENDPOINT=
+```
+
+`OoklaServer.properties` is the only port authority (keep 8080; extra ports
+optional). Record consent, then rerun the same command:
+
+```bash
+# from the same console (the installer prints the exact resume command):
+curl -fsSL .../install-node.sh | bash -- --accept-terms
+# or after editing, run again with: --accept-terms [--admin-authorized]
+```
+
+### Status output
+
+The installer prints one machine-readable line + exit code:
+`CONFIG_REQUIRED` (10), `CONFIG_INVALID` (11), `INSTALL_FAILED` (12),
+`CONSENT_REQUIRED` (10), `CONTROLLER_READY` / `CONTROLLER_PLUS_NODE` (0),
+`NATIVE_READY_PENDING_ENROLLMENT` (0), `ENROLLED` (0). Health surface:
+`http://127.0.0.1:8080/swarm/v1/health` → `ok`. Runtime status:
+
+```bash
+/opt/speedtestserver-node/bin/speedtestserver -state /var/lib/speedtestserver-node -status
+```
+
+Uninstall (state/identity/consent preserved by default):
+
+```bash
+curl -fsSL .../install-node.sh | bash -- --uninstall   # add --purge to remove state
+```
+
+## NodeActive (controller opt-in, absent by default)
+
+`NodeActive` is a case-sensitive, OPTIONAL controller setting. It is NOT in
+any template (not even commented) — the operator adds `NodeActive=1` by
+hand to `.env` on the controller to run it as controller+native-node on
+the same 8080. Absent/0 = controller-only. Malformed values exit 78
+(CONFIG_INVALID) and never silently activate the node role. See CONTRACT §1.
+
+## Configuration reference
+
+Active templates: `templates/env.controller`, `templates/env.node`,
+`templates/OoklaServer.properties`. `.env.example` carries the legacy-key
+mapping table (STS_DISCOVERY→STS_MASTER_API, etc.) and both roles'
+reference sections. Never commit `.env`; parse as data; mode 600.
+
+| Key | Role | Meaning |
+|---|---|---|
+| `STS_ROLE` | both | node / controller |
+| `STS_MASTER_API` | node | controller discovery seed |
+| `STS_ADVERTISE_ENDPOINT` | both | advertised endpoint (moves under node key via signed heartbeat) |
+| `STS_TRUST_PUB` | node | controller signer pubkey (64 hex) — pins trust, enables P2P gossip |
+| `STS_CONTROL_TOKEN` | controller | operator admin bearer (members/inventory routes) |
+| `STS_HEARTBEAT_INTERVAL` / `STS_GOSSIP_INTERVAL` / `STS_ENROLL_INTERVAL` | node | seconds |
+| `STS_BIND_HOST` | both | bind one address (multi-homed hosts; lab aliases) |
+| `NodeName`/`NodeAddress`/`NodeCity`/`NodeProvince`/`NodeCountry` | node | inventory (T16); exact address is protected |
+| `NodeActive` | controller only | opt-in dual role (see above) |
+
+## Trust, consent, and how nodes join
+
+1. Installer records durable, identity-bound ToS consent
+   (`consent.json`, version `tos-2026-11-29`) — only via the explicit
+   `--accept-terms` operator step.
+2. Node enrolls: challenge → full-metadata signed proof → member record
+   with the key bound; the controller answers with the SIGNED membership
+   snapshot.
+3. Nodes heartbeat (signed, skew-bounded) and exchange controller-signed
+   snapshots with bounded peers; endpoint/IP changes move under the node's
+   own key. Long-offline nodes keep their durable peer cache and rejoin
+   through any known peer chain — never re-minting identity.
+
+The controller signer public key (for STS_TRUST_PUB) is at
+`/var/lib/speedtestserver/controller_signer.json` on VPS-0 (operator
+reads it and hands it to node operators out-of-band).
+
+## Building and testing
+
+```bash
+go build ./... && go vet ./...
+go test ./... -count=1            # full unit + e2e (harness builds the daemon)
+go test ./... -race -count=1
+tests/installer/run.sh            # installer lab (config-first flows L1-L8)
+cd guest && npx tsc --noEmit      # CF guest typecheck
+```
+
+## Documents
+
+- [CONTRACT.md](CONTRACT.md) — binding product contract (current truth)
+- [TERMS_OF_SERVICE.md](TERMS_OF_SERVICE.md) — versioned consent text
+- [SECURITY.md](SECURITY.md), [NOTICE](NOTICE)
+- [docs/architecture/](docs/architecture/) — architecture, feasibility,
+  protocol parity, ADR-001
+- [docs/operations/](docs/operations/) — runbook, deployment notes,
+  migration (frozen), VPS-0 gate
+- [docs/context/](docs/context/) — historical prompts/audit (superseded)
+- [report/](report/) — phase reports and
+  [FINAL_SWARM_READINESS.md](report/FINAL_SWARM_READINESS.md) (gate matrix)

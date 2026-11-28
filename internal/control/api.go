@@ -25,6 +25,7 @@ package control
 
 import (
 	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -32,6 +33,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -128,6 +130,20 @@ type InventoryRecord struct {
 	NodeCountry  string `json:"node_country"`
 	Region       string `json:"region,omitempty"`
 	UpdatedAt    int64  `json:"updated_at"`
+}
+
+// DiscoveryDoc is the COARSE public discovery document served on
+// GET /swarm/v1/discovery (and cached by the optional CF guest): network
+// identity, controller location, node count and coarse regions ONLY — no
+// endpoints, no exact physical addresses, no public keys, no health detail.
+// It is served inside a controller-SIGNED envelope (plus the exact payload
+// bytes base64-encoded so thin clients can verify without re-serialization).
+type DiscoveryDoc struct {
+	NetworkID string   `json:"network_id"`
+	MasterAPI string   `json:"master_api,omitempty"`
+	NodeCount int      `json:"node_count"`
+	Regions   []string `json:"regions,omitempty"`
+	UpdatedAt int64    `json:"updated_at"`
 }
 
 // MaxFieldLen bounds every string field arriving over the wire.
@@ -315,6 +331,7 @@ func (a *APIServer) Mux(auth func(*http.Request) bool, role string) *http.ServeM
 		m.HandleFunc("POST /swarm/v1/leave", a.handleLeave)
 		m.HandleFunc("GET /swarm/v1/members", wrap(a.handleMembers))
 		m.HandleFunc("GET /swarm/v1/manifest", a.handleManifest)
+		m.HandleFunc("GET /swarm/v1/discovery", a.handleDiscovery)
 		m.HandleFunc("GET /swarm/v1/inventory", wrap(a.handleInventory))
 	}
 	return m
@@ -744,6 +761,54 @@ func (a *APIServer) handleInventory(w http.ResponseWriter, r *http.Request) {
 	}
 	a.mu.Unlock()
 	jsonResp(w, list)
+}
+
+// handleDiscovery serves the coarse, controller-SIGNED discovery document
+// (public bootstrap surface; cacheable by the optional CF guest with exact
+// byte verification).
+func (a *APIServer) handleDiscovery(w http.ResponseWriter, r *http.Request) {
+	a.mu.Lock()
+	regions := map[string]bool{}
+	count := 0
+	for _, m := range a.members {
+		if m.Health == "revoked" || m.Role == "controller" {
+			continue
+		}
+		count++
+		if m.Region != "" {
+			regions[m.Region] = true
+		} else if m.Country != "" {
+			regions[m.Country] = true
+		}
+	}
+	doc := DiscoveryDoc{
+		NetworkID: a.networkID,
+		MasterAPI: a.masterAPI,
+		NodeCount: count,
+		UpdatedAt: time.Now().Unix(),
+	}
+	for reg := range regions {
+		doc.Regions = append(doc.Regions, reg)
+	}
+	sort.Strings(doc.Regions)
+	env, err := a.signJSON(doc)
+	a.mu.Unlock()
+	if err != nil {
+		http.Error(w, "signing failed", http.StatusInternalServerError)
+		return
+	}
+	// envelope + the EXACT signed payload bytes for thin-client verification
+	var parsed swarm.Signed
+	if err := json.Unmarshal(env, &parsed); err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	jsonResp(w, map[string]any{
+		"payload":     json.RawMessage(parsed.Payload),
+		"key_id":      parsed.KeyID,
+		"signature":   base64.StdEncoding.EncodeToString(parsed.Signature),
+		"payload_b64": base64.StdEncoding.EncodeToString(parsed.Payload),
+	})
 }
 
 func (a *APIServer) handleManifest(w http.ResponseWriter, r *http.Request) {

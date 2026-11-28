@@ -21,6 +21,7 @@ package e2e
 //   T-D6  admin routes fail closed without the operator bearer
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"encoding/hex"
 	"encoding/json"
@@ -33,6 +34,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/smahud/SpeedtestServerSwarm/internal/swarm"
 	"time"
 )
 
@@ -393,4 +396,128 @@ func rawNetGauge(t *testing.T, addr string) string {
 		return ""
 	}
 	return strings.TrimSpace(string(buf[:n]))
+}
+
+// T03: THREE real daemons — controller + two nodes — each an independent
+// OS process on its own 8080 socket; the two nodes exchange the
+// controller-signed snapshot PEER-TO-PEER (NodeB learns NodeA's record,
+// NodeA's registry contains NodeB).
+func TestDaemonTwoNodePeerExchange(t *testing.T) {
+	if _, err := net.LookupIP("127.0.0.2"); err != nil {
+		t.Skipf("127.0.0.2 loopback alias unavailable: %v", err)
+	}
+	if _, err := net.LookupIP("127.0.0.3"); err != nil {
+		t.Skipf("127.0.0.3 loopback alias unavailable: %v", err)
+	}
+	ctrlDir := t.TempDir()
+	n1Dir := t.TempDir()
+	n2Dir := t.TempDir()
+	cEnv := map[string]string{
+		"STS_BIND_HOST":          "127.0.0.1",
+		"STS_ROLE":               "controller",
+		"STS_CONTROL_TOKEN":      "tok3",
+		"STS_ADVERTISE_ENDPOINT": "http://127.0.0.1:8080",
+		"ADDR":                   "127.0.0.1:8080",
+	}
+	startSwarmDaemon(t, cEnv, ctrlDir, "-config", writeProps(t, ctrlDir, "8080"), "-state", ctrlDir)
+	if code, _, err := httpTry("http://127.0.0.1:8080/swarm/v1/health", 10*time.Second, nil); err != nil || code != "200" {
+		t.Fatalf("controller health: %v %s", err, code)
+	}
+	signerHex := readSignerHex(t, ctrlDir)
+
+	newNode := func(dir, host string) {
+		t.Helper()
+		env := map[string]string{
+			"STS_BIND_HOST":          host,
+			"STS_ROLE":               "node",
+			"STS_MASTER_API":         "http://127.0.0.1:8080",
+			"STS_ADVERTISE_ENDPOINT": "http://" + host + ":8080",
+			"NodeName":               "peer-" + host,
+			"NodeCity":               "Lumajang",
+			"NodeProvince":           "Jawa Timur",
+			"NodeCountry":            "Indonesia",
+			"STS_TRUST_PUB":          signerHex,
+			"STS_HEARTBEAT_INTERVAL": "1",
+			"STS_GOSSIP_INTERVAL":    "1",
+			"STS_ENROLL_INTERVAL":    "1",
+			"ADDR":                   host + ":8080",
+		}
+		if out, err := runBin(t, env, dir, "-state", dir, "--accept-terms"); err != nil {
+			t.Fatalf("consent: %v\n%s", err, out)
+		}
+		startSwarmDaemon(t, env, dir, "-config", writeProps(t, dir, "8080"), "-state", dir)
+	}
+	newNode(n1Dir, "127.0.0.2")
+	newNode(n2Dir, "127.0.0.3")
+
+	// both enrolled on the controller
+	deadline := time.Now().Add(25 * time.Second)
+	ids := map[string]bool{}
+	for time.Now().Before(deadline) && len(ids) < 2 {
+		var mf struct {
+			Members []struct {
+				ID string `json:"id"`
+			} `json:"members"`
+		}
+		if _, err := os.Stat(filepath.Join(ctrlDir, "members.json")); err == nil {
+			readJSON(t, filepath.Join(ctrlDir, "members.json"), &mf)
+			for _, m := range mf.Members {
+				ids[m.ID] = true
+			}
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	if len(ids) != 2 {
+		t.Fatalf("expected 2 enrolled nodes, got %d", len(ids))
+	}
+
+	// peer-to-peer: each node's durable registry (peer cache) learns the
+	// OTHER node (via master sync and/or direct gossip between the two).
+	bothKnow := func() bool {
+		for _, dir := range []string{n1Dir, n2Dir} {
+			if _, err := os.Stat(filepath.Join(dir, "registry.json")); err != nil {
+				return false
+			}
+			b, err := os.ReadFile(filepath.Join(dir, "registry.json"))
+			if err != nil {
+				return false
+			}
+			var members []swarm.Member
+			if json.Unmarshal(b, &members) != nil {
+				return false
+			}
+			if len(members) < 2 {
+				return false
+			}
+		}
+		return true
+	}
+	deadline = time.Now().Add(25 * time.Second)
+	for time.Now().Before(deadline) && !bothKnow() {
+		time.Sleep(500 * time.Millisecond)
+	}
+	if !bothKnow() {
+		t.Fatal("nodes did not exchange peer knowledge (registry < 2 members)")
+	}
+
+	// the two NODE PROCESSES directly exchange signed snapshots: node1's
+	// gossip endpoint answers node2's push with the verified envelope.
+	body, _ := json.Marshal(&swarm.GossipState{From: "manual-probe", SeenAt: time.Now().Unix()})
+	resp, err := http.Post("http://127.0.0.2:8080/swarm/v1/gossip", "application/json", bytes.NewReader(body))
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("peer gossip endpoint: %v %v", err, resp)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	var gs swarm.GossipState
+	if json.Unmarshal(b, &gs) != nil || gs.Snapshot == nil {
+		t.Fatalf("no signed snapshot offered by node: %.200s", b)
+	}
+	var doc swarm.SnapshotDoc
+	if json.Unmarshal(gs.Snapshot.Payload, &doc) != nil || len(doc.Members) < 2 {
+		t.Fatalf("snapshot members=%d", len(doc.Members))
+	}
+	if doc.MasterAPI == "" {
+		t.Fatal("snapshot does not carry the controller location")
+	}
 }

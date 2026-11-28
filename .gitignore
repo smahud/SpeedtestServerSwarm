@@ -6,3 +6,4 @@ guest/node_modules/
 .env
 *.local
 /tests/e2e/.e2e-bin/
+tests/installer/lab/

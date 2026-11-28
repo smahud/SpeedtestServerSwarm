@@ -1,10 +1,12 @@
-# SpeedtestServerSwarm Guest Controller (Cloudflare Worker, Free tier)
-# Control-plane metadata ONLY per the Swarm contract (no OS access, no
-# enrollment authority, no payload relay through the Master).
+# SpeedtestServerSwarm Guest — Cloudflare Worker (Free tier), DISCOVERY ONLY.
+# Contract (CONTRACT.md): low-trust, optional, cached signed discovery doc;
+# no control authority, no admin credentials, no exact addresses, no
+# measurement payload relay. Deploy is OPERATOR-authorized and optional;
+# native traffic is fully independent of this worker (no-CF mode supported).
 name = "speedtestserver-guest"
 main = "src/worker.ts"
 compatibility_date = "2026-11-20"
 
 [vars]
-# SWARM_ORIGIN points at the node's public control API (set at deploy time
-# via --var; the worker never holds secrets).
+# SWARM_ORIGIN = "https://speedtest.yapsidarussalam.or.id:8080"   # set at deploy
+# TRUST_PUB    = "<controller signer pubkey hex>"                  # recommended

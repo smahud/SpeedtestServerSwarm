@@ -1,4 +1,0 @@
-2026/11/28 22:52:13 ports from /home/z/my-project/work/SpeedtestServerSwarm/tests/installer/lab/rootfs/opt/speedtestserver/OoklaServer.properties: tcp=[8080] udp=[8080] http=[8080]
-2026/11/28 22:52:13 TLS: useLetsEncrypt=false without a custom pair — TLS disabled (official parity: "Can't accept TLS connection; TLS context is not initialized")
-2026/11/28 22:52:13 NodeActive: not set → controller-only (control plane on 8080, no native candidate)
-2026/11/28 22:52:13 speedtestserver 1.3.0 starting: role=controller (control-only) addr=127.0.0.1:8080

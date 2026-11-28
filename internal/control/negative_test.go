@@ -21,6 +21,7 @@ package control
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -476,7 +477,7 @@ func TestInventoryProtected(t *testing.T) {
 	en.NodeCity = "Lumajang"
 	en.NodeProvince = "Jawa Timur"
 	en.NodeCountry = "Indonesia"
-	en.NodeAddress = "Jl. Raya Umum No. 1, Lumajang" // exact — protected
+	en.NodeAddress = "Jl. Raya Umum No. 1, Lumajang"          // exact — protected
 	en.ChallengeSig = ed25519.Sign(priv, []byte(en.Binder())) // bind full metadata
 	if _, body := post(t, mux, "/swarm/v1/enroll", en); !strings.Contains(string(body), `"accepted":true`) {
 		t.Fatalf("enroll: %s", body)
@@ -559,3 +560,57 @@ func TestNoSignerFailsClosed(t *testing.T) {
 }
 
 var _ = fmt.Sprintf
+
+// N17 (F08/T07): the public discovery doc is controller-SIGNED, carries
+// exact payload bytes for thin-client verification, and leaks neither
+// endpoints nor exact addresses nor public keys.
+func TestDiscoveryDocCoarseAndSigned(t *testing.T) {
+	_, mux, signer := newAPI(t)
+	nodePub, nodePriv, _ := ed25519.GenerateKey(rand.Reader)
+	nodeID := string(swarm.IDFromKey(nodePub))
+	nonce := challengeOf(t, mux, nodeID)
+	en := enrollReq(nodeID, nodePub, nodePriv, "node", swarm.ToSVersion, nonce)
+	en.NodeName = "Secrecy-Node"
+	en.NodeCity = "Bandung"
+	en.NodeAddress = "Jl. Rahasia No. 7"
+	en.ChallengeSig = ed25519.Sign(nodePriv, []byte(en.Binder()))
+	if _, body := post(t, mux, "/swarm/v1/enroll", en); !strings.Contains(string(body), `"accepted":true`) {
+		t.Fatalf("enroll: %s", body)
+	}
+	req := httptest.NewRequest("GET", "/swarm/v1/discovery", nil)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+	if w.Code != 200 {
+		t.Fatalf("discovery: %d", w.Code)
+	}
+	blob := w.Body.String()
+	for _, leak := range []string{"Jl. Rahasia", nodeID, "endpoint"} {
+		if strings.Contains(blob, leak) {
+			t.Fatalf("discovery doc leaks %q: %s", leak, blob)
+		}
+	}
+	if !strings.Contains(blob, `"node_count":1`) || !strings.Contains(blob, `"payload_b64"`) {
+		t.Fatalf("discovery doc shape wrong: %s", blob)
+	}
+	// the exact bytes verify against the controller signer
+	var resp struct {
+		Payload    json.RawMessage `json:"payload"`
+		Signature  string          `json:"signature"`
+		PayloadB64 string          `json:"payload_b64"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	sig, err := base64.StdEncoding.DecodeString(resp.Signature)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ed25519.Verify(signer.Public().(ed25519.PublicKey), resp.Payload, sig) {
+		t.Fatal("discovery signature does not verify against controller signer")
+	}
+	// the declared payload_b64 is the exact signed byte string
+	b64, err := base64.StdEncoding.DecodeString(resp.PayloadB64)
+	if err != nil || string(b64) != string(resp.Payload) {
+		t.Fatalf("payload_b64 is not the exact payload: %v", err)
+	}
+}

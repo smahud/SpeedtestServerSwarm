@@ -204,6 +204,7 @@ func main() {
 			log.Printf("CONFIG_INVALID: controller registry: %v", cerr)
 			os.Exit(exitConfigInvalid)
 		}
+		ctrl.SetMasterAPI(firstNonEmpty(advertise, masterAPI))
 		ctrl.SetPolicy(&swarm.Policy{
 			NetworkID:    ctrl.NetworkID(),
 			Revision:     1,

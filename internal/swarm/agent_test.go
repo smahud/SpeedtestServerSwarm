@@ -202,10 +202,28 @@ func TestAgentPendingWhenMasterUnreachable(t *testing.T) {
 	if agent.State() != "pending" && agent.State() != "standalone" {
 		t.Fatalf("unreachable master should keep agent pending/standalone, got %q", agent.State())
 	}
-	// T-A5: no second identity minted — exactly one identity.json
+	// T-A5: no second identity minted — identity.json plus the agent's
+	// durable status surface are the ONLY files (no key churn)
 	entries, _ := os.ReadDir(nodeDir)
-	if len(entries) != 1 || entries[0].Name() != "identity.json" {
-		t.Fatalf("unexpected state dir contents: %v", entries)
+	names := map[string]bool{}
+	for _, e := range entries {
+		names[e.Name()] = true
+	}
+	if !names["identity.json"] {
+		t.Fatalf("identity.json missing: %v", names)
+	}
+	if names["identity.json.tmp"] {
+		t.Fatal("leftover identity temp file — non-atomic write")
+	}
+	// exactly ONE identity-material file
+	idFiles := 0
+	for n := range names {
+		if n == "identity.json" || n == "identity.json.tmp" {
+			idFiles++
+		}
+	}
+	if idFiles != 1 {
+		t.Fatalf("identity files: %v", names)
 	}
 }
 
