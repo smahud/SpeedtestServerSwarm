@@ -1,7 +1,10 @@
-# Current state — checkpoint after V4 Phase A (P0 runtime fixes)
+# Current state — post-Phase-A, production beta target
 
 Updated 2026-11-29 WIB (V4 session, Phase A). This checkpoint is the
 live handoff for the next agent session.
+
+## Latest operator decision (supersedes earlier delivery sequencing)
+VPS-2 must receive feature-complete production beta, not an incomplete implementation. Manual acceptance on the same beta plus remaining real-world gates determines production-final promotion. Read [PRODUCTION_BETA_VPS2_EXECUTION.md](PRODUCTION_BETA_VPS2_EXECUTION.md) (commit 60a2babd24aa851e96da69df1f72f1acf3b22d43). No beta is published yet. Source main fccda4daef190263668cbeb9b988c9a517ef0911 includes merged PR #2; [main CI](https://github.com/smahud/SpeedtestServerSwarm/actions/runs/46248439327) passed. Later commits are docs only. V4 prompt archive 4046fb7e. Residual source inspection: synchronous ticker handlers may still starve heartbeat; hardcoded healthy and TCP-only reachability remain. Reproduce these before marking F15/F18 fully closed. Continue F19/F20/F21/F22 then F17/F23 and all gates, no over-engineering. VPS-2 is not deployed; operator-only after beta gate. No runtime changes performed in this audit.
 
 ## Baseline and refs
 
@@ -11,7 +14,7 @@ live handoff for the next agent session.
   docs/context/*.md; no source change).
 - **This session's work**: branch `phase-a/v4-p0-runtime`, PR #2
   (F15/F16/F18 + F25 P0 fixes; 4+ commits; CI green on final SHA
-  `6b59be8` — run 46246107611). Merge to main pending this PR.
+  `6b59be8` — run 46246107611). PR #2 subsequently merged to main at fccda4d; main CI green.
 - `integration/v3-consolidation@4f3144e` and `phase-a/p0-trust-auth@78dbbbf`
   are ancestors of the baseline (merged via PR #1) — verified, no unmerged
   work.
@@ -93,7 +96,7 @@ operator-gated. No hybrid migration yet.
 ## Required checkpoint schema fields
 
 - Timestamp: 2026-11-29 (V4 Phase A session, post-CI-green).
-- Main/working SHA: main = `7a6fd31` (pre-merge); working =
+- Main/working SHA: main source baseline = `fccda4d` (PR #2 merged); historical working =
   `phase-a/v4-p0-runtime@6b59be8` (PR #2, CI green).
 - Requirements changed: none (no operator authority changes).
 - Completed work: F15/F16/F18/F25 fixed + 7 regression tests + traceability
