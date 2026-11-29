@@ -37,8 +37,11 @@ start_unit() {
       [ -n "$k" ] && envargs+=("$k=$v")
     done < <(grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "$envf" | sed 's/^"//;s/"$//' | tr -d '"')
   fi
+  # 9>&- : the daemon must NOT inherit the updater's lock fd (flock would
+  # stay held by the long-lived daemon after the updater exits — observed in
+  # the U-series lab; real systemd sanitizes fds, the shim must too).
   ( cd "$(dirname "$(unit_file "$unit")")/../.." 2>/dev/null || cd /
-    exec env "${envargs[@]}" $exec_line ) >"$SHIM_ROOT/${unit}.log" 2>&1 &
+    exec env "${envargs[@]}" $exec_line ) 9>&- >"$SHIM_ROOT/${unit}.log" 2>&1 &
   echo $! > "$pidfile"
   return 0
 }
