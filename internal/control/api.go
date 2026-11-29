@@ -31,7 +31,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"net"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -177,6 +177,11 @@ type APIServer struct {
 	revision     int64 // registry revision (monotonic)
 	networkID    string
 	sweep        SweeperConfig
+	// F22: typed maintenance directives — pending queue (delivered in the
+	// target's next heartbeat response) + the controller-wide monotonic
+	// OpID counter, both durable via ops.json.
+	opsPending map[string]pendingOp
+	opsNext    int64
 }
 
 func NewAPIServer(trust *swarm.Trust, signer ed25519.PrivateKey, terms string) (*APIServer, error) {
@@ -196,6 +201,8 @@ func NewAPIServerState(trust *swarm.Trust, signer ed25519.PrivateKey, terms, sta
 		challenges:   swarm.NewChallengeStore(10 * time.Minute),
 		hbHigh:       map[string]int64{},
 		roleGrants:   map[string]string{},
+		opsPending:   map[string]pendingOp{},
+		opsNext:      1, // OpID 0 is never issued (node high-water starts at 0)
 		stateDir:     stateDir,
 		termsVersion: terms,
 		sweep: SweeperConfig{
@@ -209,6 +216,9 @@ func NewAPIServerState(trust *swarm.Trust, signer ed25519.PrivateKey, terms, sta
 			return nil, fmt.Errorf("control: %w", err)
 		}
 		if err := a.loadInventory(); err != nil {
+			return nil, fmt.Errorf("control: %w", err)
+		}
+		if err := a.loadOps(); err != nil {
 			return nil, fmt.Errorf("control: %w", err)
 		}
 	}
@@ -338,6 +348,10 @@ func (a *APIServer) Mux(auth func(*http.Request) bool, role string) *http.ServeM
 		m.HandleFunc("GET /swarm/v1/manifest", a.handleManifest)
 		m.HandleFunc("GET /swarm/v1/discovery", a.handleDiscovery)
 		m.HandleFunc("GET /swarm/v1/inventory", wrap(a.handleInventory))
+		// F22: operator-only typed maintenance ops (drain|resume|
+		// diagnostic; closed action set, controller-signed directive
+		// delivered in the target's next heartbeat response).
+		m.HandleFunc("POST /swarm/v1/admin/ops", wrap(a.handleAdminOps))
 	}
 	return m
 }
@@ -635,44 +649,57 @@ func (a *APIServer) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 		jsonResp(w, swarm.HeartbeatResult{OK: false, Reason: reason})
 		return
 	}
+	// F22: deliver exactly ONE pending typed maintenance directive to
+	// this node, if queued — popped (durably) and embedded in the
+	// response. A failed ops.json persist re-queues it: a directive is
+	// never acknowledged-but-lost (fail-visible rule).
+	var opEnv json.RawMessage
+	if p, ok := a.opsPending[hb.NodeID]; ok {
+		delete(a.opsPending, hb.NodeID)
+		if oerr := a.saveOpsLocked(); oerr != nil {
+			a.opsPending[hb.NodeID] = p
+		} else {
+			a.appendAuditLocked("delivered", hb.NodeID, p.Action, p.OpID)
+			opEnv = p.Env
+		}
+	}
 	a.mu.Unlock()
 	// async external reachability probe (bounded, known member only) —
 	// role-aware (F18): a controller-only member runs no native
 	// measurement service, so probing its endpoint says nothing about
-	// native availability and is skipped.
+	// native availability and is skipped. The probe is FUNCTIONAL:
+	// only the REAL project health surface answering "ok" marks a
+	// member reachable (a TCP dial used to pass a 500 or a dead
+	// application behind an open socket).
 	if cur.Role != "controller" {
 		go a.probeReachable(cur)
 	}
-	jsonResp(w, swarm.HeartbeatResult{OK: true, Snapshot: asRaw(snapshot)})
+	jsonResp(w, swarm.HeartbeatResult{OK: true, Snapshot: asRaw(snapshot), Op: opEnv})
 }
 
-// probeReachable verifies the advertised endpoint actually accepts TCP
-// (bounded 2s, known member only — no arbitrary scanning, V3 §4).
+// probeReachable verifies the advertised endpoint serves the REAL project
+// health surface (GET {endpoint}/swarm/v1/health must answer body "ok"),
+// bounded 2s, known member only — no arbitrary scanning, V3 §4. A 500, a
+// wrong body, or a closed port all mark the member NOT reachable (F18
+// residual: TCP-dial-only used to pass all three).
 func (a *APIServer) probeReachable(m swarm.Member) {
-	u, err := url.Parse(m.Endpoint)
-	if err != nil || u.Host == "" {
-		return
+	u := strings.TrimSuffix(m.Endpoint, "/") + "/swarm/v1/health"
+	reachable := false
+	if resp, err := probeClient.Get(u); err == nil {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 64))
+		resp.Body.Close()
+		reachable = strings.TrimSpace(string(body)) == "ok"
 	}
-	host := u.Hostname()
-	port := u.Port()
-	if port == "" {
-		if u.Scheme == "https" {
-			port = "443"
-		} else {
-			port = "80"
-		}
-	}
-	ln, err := net.DialTimeout("tcp", net.JoinHostPort(host, port), 2*time.Second)
 	a.mu.Lock()
 	if cur, ok := a.members[string(m.ID)]; ok && cur.Epoch == m.Epoch {
-		cur.Reachable = err == nil
+		cur.Reachable = reachable
 		a.members[string(m.ID)] = cur
 	}
 	a.mu.Unlock()
-	if err == nil {
-		ln.Close()
-	}
 }
+
+// probeClient is the bounded probe transport (2s hard bound).
+var probeClient = &http.Client{Timeout: 2 * time.Second}
 
 func (a *APIServer) handleSync(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -1078,4 +1105,185 @@ func (a *APIServer) saveErr(fn func() error) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return fn()
+}
+
+// ---- F22: typed maintenance ops (operator-only route + durable queue) ----
+
+// pendingOp is one queued maintenance directive (delivered exactly once,
+// in the target node's next heartbeat response).
+type pendingOp struct {
+	Env    json.RawMessage `json:"env"`    // controller-Signed MaintenanceDirective envelope
+	Action string          `json:"action"` // drain | resume
+	OpID   int64           `json:"op_id"`
+}
+
+// opsFile is the durable ops state: the pending queue + the controller-
+// wide monotonic OpID counter (never regresses, survives restarts).
+type opsFile struct {
+	Pending  map[string]pendingOp `json:"pending"`
+	NextOpID int64                `json:"next_op_id"`
+}
+
+func (a *APIServer) opsPath() string { return filepath.Join(a.stateDir, "ops.json") }
+func (a *APIServer) auditPath() string { return filepath.Join(a.stateDir, "ops_audit.jsonl") }
+
+// loadOps restores the durable ops state (NewAPIServerState path). A
+// corrupt file is a hard error (fail closed, like members.json).
+func (a *APIServer) loadOps() error {
+	b, err := os.ReadFile(a.opsPath())
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read %s: %w", a.opsPath(), err)
+	}
+	var f opsFile
+	if err := json.Unmarshal(b, &f); err != nil {
+		return fmt.Errorf("corrupt %s: %w", a.opsPath(), err)
+	}
+	for id, p := range f.Pending {
+		a.opsPending[id] = p
+	}
+	if f.NextOpID > a.opsNext {
+		a.opsNext = f.NextOpID
+	}
+	return nil
+}
+
+// saveOpsLocked persists the ops queue (must hold a.mu).
+func (a *APIServer) saveOpsLocked() error {
+	if a.stateDir == "" {
+		return nil
+	}
+	f := opsFile{Pending: a.opsPending, NextOpID: a.opsNext}
+	b, err := json.Marshal(f)
+	if err != nil {
+		return err
+	}
+	tmp := a.opsPath() + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return fmt.Errorf("write %s: %w", tmp, err)
+	}
+	if err := os.Rename(tmp, a.opsPath()); err != nil {
+		return fmt.Errorf("rename %s: %w", a.opsPath(), err)
+	}
+	return nil
+}
+
+// appendAuditLocked appends one ops event to the bounded-ring durable
+// audit log (ops_audit.jsonl, must hold a.mu). The ring keeps the last
+// maxAuditEvents lines — the trail is bounded on disk, never unbounded.
+const maxAuditEvents = 256
+
+func (a *APIServer) appendAuditLocked(event, nodeID, action string, opID int64) {
+	if a.stateDir == "" {
+		return
+	}
+	line, err := json.Marshal(struct {
+		Event  string `json:"event"` // queued | delivered
+		Node   string `json:"node"`
+		Action string `json:"action,omitempty"`
+		OpID   int64  `json:"op_id"`
+		At     int64  `json:"at"`
+	}{Event: event, Node: nodeID, Action: action, OpID: opID, At: time.Now().Unix()})
+	if err != nil {
+		return
+	}
+	// bounded ring: keep the tail of the existing file, append the event
+	existing := []string{}
+	if b, err := os.ReadFile(a.auditPath()); err == nil {
+		for _, l := range strings.Split(strings.TrimRight(string(b), "\n"), "\n") {
+			if strings.TrimSpace(l) != "" {
+				existing = append(existing, l)
+			}
+		}
+	}
+	if len(existing) > maxAuditEvents-1 {
+		existing = existing[len(existing)-(maxAuditEvents-1):]
+	}
+	existing = append(existing, string(line))
+	tmp := a.auditPath() + ".tmp"
+	if err := os.WriteFile(tmp, []byte(strings.Join(existing, "\n")+"\n"), 0o600); err != nil {
+		return
+	}
+	_ = os.Rename(tmp, a.auditPath())
+}
+
+// handleAdminOps is the operator-only typed maintenance route (F22):
+// POST /swarm/v1/admin/ops {action, node_id, note} with the operator
+// bearer. The action set is CLOSED (drain|resume|diagnostic) — anything
+// else, including command-shaped payloads, is a 400. drain/resume queue
+// a controller-SIGNED directive (durable, delivered exactly once in the
+// target's next heartbeat response); diagnostic is the read-only member
+// view. No generic remote execution surface exists by construction.
+func (a *APIServer) handleAdminOps(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method", http.StatusMethodNotAllowed)
+		return
+	}
+	var req struct {
+		Action string `json:"action"`
+		NodeID string `json:"node_id"`
+		Note   string `json:"note,omitempty"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	for _, f := range []string{req.Action, req.NodeID, req.Note} {
+		if badField(f) {
+			http.Error(w, "invalid or unsafe field", http.StatusBadRequest)
+			return
+		}
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	switch req.Action {
+	case "diagnostic":
+		cur, ok := a.members[req.NodeID]
+		if !ok {
+			http.Error(w, "not a member", http.StatusNotFound)
+			return
+		}
+		view := struct {
+			swarm.Member
+			HBHigh   int64  `json:"hb_high"`
+			Operator string `json:"operator"`
+		}{Member: cur, HBHigh: a.hbHigh[req.NodeID], Operator: "diagnostic"}
+		jsonResp(w, view)
+	case swarm.ActionDrain, swarm.ActionResume:
+		if _, ok := a.members[req.NodeID]; !ok {
+			http.Error(w, "not a member", http.StatusNotFound)
+			return
+		}
+		opID := a.opsNext
+		a.opsNext++
+		d := swarm.MaintenanceDirective{
+			OpID:     opID,
+			NodeID:   req.NodeID,
+			Action:   req.Action,
+			IssuedAt: time.Now().Unix(),
+			Note:     req.Note,
+		}
+		env, err := a.signJSON(d)
+		if err != nil {
+			http.Error(w, "signing failed", http.StatusInternalServerError)
+			return
+		}
+		a.opsPending[req.NodeID] = pendingOp{Env: env, Action: req.Action, OpID: opID}
+		if serr := a.saveOpsLocked(); serr != nil {
+			// fail-visible: never acknowledge a directive the
+			// controller could not persist
+			delete(a.opsPending, req.NodeID)
+			http.Error(w, "ops persistence failed: "+serr.Error(), http.StatusInternalServerError)
+			return
+		}
+		a.appendAuditLocked("queued", req.NodeID, req.Action, opID)
+		jsonResp(w, map[string]any{"queued": true, "op_id": opID, "action": req.Action, "node_id": req.NodeID})
+	default:
+		// closed typed set: unknown actions (including command-
+		// looking payloads) are refused with 400 — never executed,
+		// never logged as an operator intent.
+		http.Error(w, fmt.Sprintf("unknown action %q (closed set: drain | resume | diagnostic)", req.Action), http.StatusBadRequest)
+	}
 }
