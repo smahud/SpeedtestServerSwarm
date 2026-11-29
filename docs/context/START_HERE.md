@@ -1,0 +1,22 @@
+# Start here — SpeedtestServerSwarm agent continuity
+This is the mandatory entry point for every new coding-agent session, regardless of model, vendor, or toolchain. No ChatGPT memory is required.
+
+## Read order
+1. [CURRENT_STATE.md](CURRENT_STATE.md) — latest checkpoint, actual work/evidence, blockers and next action.
+2. [ENTERPRISE_PRODUCTION_READINESS_TARGET_V4.md](ENTERPRISE_PRODUCTION_READINESS_TARGET_V4.md) — current target, invariant contract, independent audit F15–F24 and enterprise qualification.
+3. [V3 execution prompt](MASTER_PROMPT_SPEEDTESTSERVERSWARM_V3_UNIFIED_COMPLETION.md) — full preceding execution requirements.
+4. [V2 historical prompt](MASTER_PROMPT_SPEEDTESTSERVERSWARM_P2P_SELF_HEALING_V2.md) — original P2P/installer/ToS requirements, T01–T18.
+5. [Post-V2 audit handoff](SpeedtestServerSwarm_AUDIT_HANDOFF_2026-11-29.md) — F01–F14 and baseline decisions.
+6. [CONTRACT](../../CONTRACT.md), [README](../../README.md), [ToS](../../TERMS_OF_SERVICE.md), [SECURITY](../../SECURITY.md).
+7. [V3 execution evidence](../../report/FINAL_SWARM_READINESS.md), then all newer reports, architecture, operations, research and learning_module sources relevant to the work.
+
+Read complete documents, not only filenames or summaries; split into chunks if context is limited. Verify actual HEAD/ref history and actual source before acting. The current operator's latest explicit instruction supersedes historical choices; target criteria remain binding unless explicitly changed by operator. CONTRACT must reflect actual implemented behavior and must not quietly redefine the target. Historical docs are immutable context, not competing current contracts.
+
+## Session discipline
+- Fetch current main and all visible branches/worktrees; identify unmerged unique work and consolidate safely. Never force-push or blindly delete refs. Never regress native parity.
+- Create or refresh a requirement/evidence matrix for T01–T18 and F01–F24 plus new verified findings; retain every historical requirement and record superseded decisions with rationale.
+- Execute, test and fix real code; distinguish LAB, REAL, PARTIAL, FAIL, BLOCKED, NOT_RUN. No fabricated evidence. No release claim if a mandatory gate is open.
+- At each milestone write a concise report/ record with commit, commands, environment, evidence and residual risks; update CURRENT_STATE.md; commit and push safe tested changes and the checkpoint. README and CONTRACT must stay synchronized with verified implementation. A new agent must be able to continue without reading any external chat.
+- If operator-only action, credentials, deployment, long-duration soak or external service approval is needed, record exact next step and gate; continue unrelated feasible tasks. Never invent permission, credentials, successful tests or elapsed time.
+- Credential hygiene: public docs/reports never contain private keys, tokens, passwords, raw env, private physical addresses or sensitive logs. UAEG existing services are protected. VPS-2 is operator-deployed only unless later explicitly authorized.
+- Before finishing, ensure the next agent can open this file and CURRENT_STATE.md on main or the documented integration ref. Provide precise commit and remaining work. Production acceptance is evidence-based; no agent may silently reduce the scope to make a report green.
