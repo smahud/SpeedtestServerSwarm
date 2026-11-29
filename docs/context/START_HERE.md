@@ -4,11 +4,12 @@ This is the mandatory entry point for every new coding-agent session, regardless
 ## Read order
 1. [CURRENT_STATE.md](CURRENT_STATE.md) — latest checkpoint, actual work/evidence, blockers and next action.
 2. [ENTERPRISE_PRODUCTION_READINESS_TARGET_V4.md](ENTERPRISE_PRODUCTION_READINESS_TARGET_V4.md) — current target, invariant contract, independent audit F15–F24 and enterprise qualification.
-3. [V3 execution prompt](MASTER_PROMPT_SPEEDTESTSERVERSWARM_V3_UNIFIED_COMPLETION.md) — full preceding execution requirements.
-4. [V2 historical prompt](MASTER_PROMPT_SPEEDTESTSERVERSWARM_P2P_SELF_HEALING_V2.md) — original P2P/installer/ToS requirements, T01–T18.
-5. [Post-V2 audit handoff](SpeedtestServerSwarm_AUDIT_HANDOFF_2026-11-29.md) — F01–F14 and baseline decisions.
-6. [CONTRACT](../../CONTRACT.md), [README](../../README.md), [ToS](../../TERMS_OF_SERVICE.md), [SECURITY](../../SECURITY.md).
-7. [V3 execution evidence](../../report/FINAL_SWARM_READINESS.md), then all newer reports, architecture, operations, research and learning_module sources relevant to the work.
+3. [REQUIREMENT TRACEABILITY](../../report/REQUIREMENT_TRACEABILITY.md) — current requirement/evidence matrix for T01–T18 and F01–F25 (refresh after every milestone).
+4. [V3 execution prompt](MASTER_PROMPT_SPEEDTESTSERVERSWARM_V3_UNIFIED_COMPLETION.md) — full preceding execution requirements.
+5. [V2 historical prompt](MASTER_PROMPT_SPEEDTESTSERVERSWARM_P2P_SELF_HEALING_V2.md) — original P2P/installer/ToS requirements, T01–T18.
+6. [Post-V2 audit handoff](SpeedtestServerSwarm_AUDIT_HANDOFF_2026-11-29.md) — F01–F14 and baseline decisions.
+7. [CONTRACT](../../CONTRACT.md), [README](../../README.md), [ToS](../../TERMS_OF_SERVICE.md), [SECURITY](../../SECURITY.md).
+8. [V3 execution evidence](../../report/FINAL_SWARM_READINESS.md), then all newer reports, architecture, operations, research and learning_module sources relevant to the work.
 
 Read complete documents, not only filenames or summaries; split into chunks if context is limited. Verify actual HEAD/ref history and actual source before acting. The current operator's latest explicit instruction supersedes historical choices; target criteria remain binding unless explicitly changed by operator. CONTRACT must reflect actual implemented behavior and must not quietly redefine the target. Historical docs are immutable context, not competing current contracts.
 
