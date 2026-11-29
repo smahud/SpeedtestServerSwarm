@@ -33,7 +33,7 @@ jobs:
           bash -n tests/installer/run.sh
       - name: Installer integration lab (prefix + systemctl shim)
         run: |
-          tests/installer/run.sh
+          bash tests/installer/run.sh
       - name: Guest worker typecheck
         run: |
           cd guest && npm install --no-audit --no-fund && npx tsc --noEmit && cd ..

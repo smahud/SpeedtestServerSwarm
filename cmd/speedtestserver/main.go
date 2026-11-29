@@ -464,7 +464,10 @@ func nodeHTTPClient() *http.Client {
 // newConsentedAgent constructs the node agent with the durable consent
 // gate wired in (F01). Missing/stale consent is a CONFIG-level error the
 // installer surfaces as NATIVE_READY_PENDING_ENROLLMENT — the native plane
-// itself is independent of it.
+// itself is independent of it. F22: RequireAdminConsent gates typed
+// maintenance directives on the SAME durable consent record — a directive
+// applies only when the operator recorded admin authorization explicitly
+// (--accept-terms --admin-authorized); nil wiring would refuse everything.
 func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string) (*swarm.Agent, error) {
 	store := consent.NewStore(state)
 	agent, err := swarm.NewAgent(swarm.AgentConfig{
@@ -485,6 +488,22 @@ func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string
 		Region:         geo["Region"],
 		TrustPub:       trustAnchor(),
 		RequireConsent: func() error { return store.Check("") },
+		RequireAdminConsent: func() error {
+			rec, err := store.Load()
+			if err != nil {
+				return fmt.Errorf("admin consent: %w", err)
+			}
+			if rec == nil {
+				return fmt.Errorf("admin consent: no explicit ToS acceptance on record")
+			}
+			if !rec.AdminAuthorized {
+				return fmt.Errorf("admin consent: not recorded (--accept-terms --admin-authorized)")
+			}
+			return nil
+		},
+		OnDirective: func(d swarm.MaintenanceDirective) {
+			log.Printf("maintenance directive applied: op=%d action=%s note=%q", d.OpID, d.Action, d.Note)
+		},
 	})
 	if err != nil {
 		return nil, err
@@ -516,15 +535,18 @@ func statusAndExit(stateDir string) {
 	id, idErr := swarm.LoadIdentity(stateDir)
 	consentRec, consentErr := consent.NewStore(stateDir).Load()
 	type stJSON struct {
-		Version        string `json:"version"`
-		Role           string `json:"role"`
-		NodeID         string `json:"node_id,omitempty"`
-		IdentityOK     bool   `json:"identity_ok"`
-		Consent        string `json:"consent"` // ok | missing | stale | error
-		ConsentVersion string `json:"consent_version,omitempty"`
-		AgentState     string `json:"agent_state,omitempty"`
-		AgentError     string `json:"agent_error,omitempty"`
-		Registry       int    `json:"registry_members"`
+		Version         string `json:"version"`
+		Role            string `json:"role"`
+		NodeID          string `json:"node_id,omitempty"`
+		IdentityOK      bool   `json:"identity_ok"`
+		Consent         string `json:"consent"` // ok | missing | stale | error
+		ConsentVersion  string `json:"consent_version,omitempty"`
+		AdminAuthorized bool   `json:"admin_authorized,omitempty"` // F22: typed-maintenance consent
+		AgentState      string `json:"agent_state,omitempty"`
+		AgentError      string `json:"agent_error,omitempty"`
+		Draining        bool   `json:"draining,omitempty"` // F22: durable drain state
+		OpHigh          int64  `json:"maintenance_op_high,omitempty"`
+		Registry        int    `json:"registry_members"`
 	}
 	out := stJSON{Version: daemonVersion, Role: firstNonEmpty(envOr("STS_ROLE", "SPEEDTESTSERVER_ROLE", "node"), "node")}
 	if idErr == nil && id != nil {
@@ -541,6 +563,7 @@ func statusAndExit(stateDir string) {
 	default:
 		out.Consent = "ok"
 		out.ConsentVersion = consentRec.Version
+		out.AdminAuthorized = consentRec.AdminAuthorized
 	}
 	if b, err := os.ReadFile(filepath.Join(stateDir, "agent_state.json")); err == nil {
 		var a struct {
@@ -550,6 +573,16 @@ func statusAndExit(stateDir string) {
 		if json.Unmarshal(b, &a) == nil {
 			out.AgentState = a.State
 			out.AgentError = a.LastErr
+		}
+	}
+	if b, err := os.ReadFile(filepath.Join(stateDir, "maintenance.json")); err == nil {
+		var m struct {
+			Draining bool  `json:"draining"`
+			OpHigh   int64 `json:"op_high"`
+		}
+		if json.Unmarshal(b, &m) == nil {
+			out.Draining = m.Draining
+			out.OpHigh = m.OpHigh
 		}
 	}
 	if reg, err := swarm.LoadRegistry(stateDir); err == nil {
