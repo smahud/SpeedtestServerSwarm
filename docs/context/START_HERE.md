@@ -2,6 +2,8 @@
 This is the mandatory entry point for every new coding-agent session, regardless of model, vendor, or toolchain. No ChatGPT memory is required.
 
 ## Read order
+**Latest binding delivery target:** [PRODUCTION_BETA_VPS2_EXECUTION.md](PRODUCTION_BETA_VPS2_EXECUTION.md). Read before executing any phase. [V4 master prompt archive](MASTER_PROMPT_SPEEDTESTSERVERSWARM_V4_ENTERPRISE_READINESS.md) supplies the full historical execution context.
+
 1. [CURRENT_STATE.md](CURRENT_STATE.md) — latest checkpoint, actual work/evidence, blockers and next action.
 2. [ENTERPRISE_PRODUCTION_READINESS_TARGET_V4.md](ENTERPRISE_PRODUCTION_READINESS_TARGET_V4.md) — current target, invariant contract, independent audit F15–F24 and enterprise qualification.
 3. [REQUIREMENT TRACEABILITY](../../report/REQUIREMENT_TRACEABILITY.md) — current requirement/evidence matrix for T01–T18 and F01–F25 (refresh after every milestone).
