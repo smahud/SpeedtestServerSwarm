@@ -2,7 +2,7 @@
 
 STATUS AT WRITE TIME: **Phase B implementation COMPLETE and fully tested in
 the agent sandbox; code changes NOT yet pushed to this branch** (the sandbox
-shell tool failed mid-session; the working tree lives at
+shell tool failed repeatedly mid-session; the working tree lives at
 `/home/z/my-project/repos/SpeedtestServerSwarm` in that agent environment).
 This document records exactly what exists, the evidence, and the remaining
 steps. It contains no credentials. It supersedes nothing on main; CURRENT_STATE
@@ -21,9 +21,9 @@ on main still governs until the code lands.
    loops, each owning its own timer). Previously one multi-call enroll/gossip
    round blocked every heartbeat/sync tick for the full network duration.
    Negative reproduction: `TestHeartbeatNotStarvedBySlowController` on
-   baseline `0b84f8a` FAILS (only 1 sync in 3s with a 2s heartbeat handler);
-   on the fix it passes (≥6). Evidence: sandbox log `work/` + test file
-   `internal/swarm/p0_v4b_test.go`.
+   baseline `0b84f8a` FAILS (only 0–1 syncs in 3s with a 2s heartbeat
+   handler); on the fix it passes (≥6). Evidence: sandbox log `work/` + test
+   file `internal/swarm/p0_v4b_test.go`.
 2. **F18 residual closure** — heartbeat self-report is now honest
    (`selfHealth()`: draining|degraded|healthy; hardcoded "healthy" removed);
    controller probe is now FUNCTIONAL (`GET {endpoint}/swarm/v1/health`
@@ -80,16 +80,27 @@ on main still governs until the code lands.
    longer inherits the updater lock fd (9>&-).
 
 ## Full-suite evidence (sandbox, go1.23.12/amd64, this session)
-- `go build ./...` — PASS; `go vet ./...` — PASS
+- `go build ./...` — PASS; `go vet ./...` — PASS (BUILD_EXIT=0, VET_EXIT=0)
 - `go test ./internal/... -count=1` — ok 6/6 packages (UNIT_EXIT=0)
 - `go test ./tests/e2e/ -count=1` — ok (E2E_EXIT=0)
-- `go test ./internal/... -race -count=1` — ok (RACE_EXIT=0)
+- `go test ./internal/... -race -count=1` — RACE_EXIT=0 (earlier window;
+  a fresh re-run was started in the final window but its log could not be
+  read before the tool failure — re-run to confirm before push)
 - Cross-build GOOS=linux GOARCH=amd64 + arm64 — PASS (CROSSBUILD_EXIT=0)
 - Guest worker `npx tsc --noEmit` — PASS (TSC_EXIT=0)
 - `tests/installer/run.sh` — **INSTALLER + UPDATER LAB: ALL PASS**
   (L1–L10 + U0–U8; final run log preserved as work/lab3.log in sandbox)
-- Negative reproduction on baseline `0b84f8a`: starvation test FAILS
-  (1 sync / 3s) — pre-fix behavior confirmed real before fixing.
+- Fresh re-verification in the final window: build/vet/unit/e2e all green
+  (v4b_*.log); key tests re-run individually with timings:
+  TestGossipContinuesDuringControllerOutage PASS 1.21s;
+  TestHeartbeatNotStarvedBySlowController PASS 4.20s;
+  TestMaintenanceDirectiveLifecycle PASS 0.90s;
+  TestDirectiveRefusedWithoutAdminConsent PASS 0.70s;
+  TestDirectiveVerificationNegative PASS 1.55s;
+  TestDirectivePolicyNegative PASS 4.10s.
+- Negative reproduction on baseline `0b84f8a` re-confirmed in the final
+  window via detached worktree: starvation test FAILS with **0 syncs in
+  3s** — pre-fix behavior confirmed real before fixing.
 
 Files changed (uncommitted working tree): `auto-update.sh`,
 `cmd/speedtestserver/main.go`, `installer/install-core.sh`,
@@ -102,23 +113,26 @@ Files changed (uncommitted working tree): `auto-update.sh`,
 - `http://45.126.249.250:8080/swarm/v1/health` (VPS-1) and
   `http://speedtest.yapsidarussalam.or.id:8080/swarm/v1/health` (VPS-0)
   both respond with non-HTML content consistent with the control-plane
-  health route (fetcher cannot render plain-text "ok"). NO-GO claim of
-  REAL health until verified with curl by a network-capable session.
+  health route (fetcher cannot render plain-text "ok"). A definitive curl
+  check was interrupted by the sandbox tool failure — treat as WEAK
+  evidence; no REAL claim is made.
 - Official Ookla CLI v1.2.0.84 (from reference repo
   `speedtest-cli_official/ookla-speedtest-1.2.0-linux-x86_64.tgz`)
-  extracted and `--version` verified in sandbox. The hosts-override live
-  run against VPS-1 (operator server list → 45.126.249.250) was NOT
-  completed (sandbox tool failure mid-test) — exact next step below.
+  extracted and `--version` verified in sandbox
+  (`work/cli/speedtest`). The hosts-override live run against VPS-1
+  (operator server list → 45.126.249.250) was NOT completed (sandbox tool
+  failure mid-test) — exact next step below.
 
 ## Remaining steps for the next session (in order)
 1. If the sandbox tree still exists: `git status` in
    `/home/z/my-project/repos/SpeedtestServerSwarm`, re-run the full suite
-   (commands above; installer lab last). All files listed above should be
-   present. Then commit + push to `phase-b/v4-beta-runtime`, open PR, CI
-   green, merge to main. If the tree is gone, re-apply from this document +
-   the sandbox patch scripts under `/home/z/my-project/scripts/`
-   (patch_api.py, patch_main.py, patch_install.py, patch_runsh2.py +
-   l9l10.txt + useries.txt) against `main@0b84f8a`.
+   (commands above; installer lab last; RE-RUN the race suite). All files
+   listed above should be present. Then commit + push to
+   `phase-b/v4-beta-runtime`, open PR, CI green, merge to main. If the tree
+   is gone, re-apply from this document + the sandbox patch scripts under
+   `/home/z/my-project/scripts/` (patch_api.py, patch_main.py,
+   patch_install.py, patch_runsh2.py + l9l10.txt + useries.txt) against
+   `main@0b84f8a`.
 2. Live official-CLI test (operator request): add hosts entries for the
    operator's Surabaya server list pointing to 45.126.249.250, run the
    extracted CLI `-s <serverID>` with `--accept-license --accept-gdpr`,
