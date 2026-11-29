@@ -355,7 +355,7 @@ func (a *APIServer) handleChallenge(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	ch := a.challenges.Issue(swarm.NodeID(id), time.Now().Unix())
 	a.mu.Unlock()
-	fmt.Fprint(w, ch.Nonce
+	fmt.Fprint(w, ch.Nonce)
 }
 
 // badField reports a field that would break the canonical binder or is
