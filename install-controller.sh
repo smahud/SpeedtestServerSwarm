@@ -7,7 +7,7 @@
 # stays a thin, reviewable launcher.
 #
 # Bootstrap (documented, copy-paste):
-#   curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.3.0/install-controller.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.4.0-beta.1/install-controller.sh | bash
 #
 # First run  : prepares /opt/speedtestserver/{.env,OoklaServer.properties}
 #              from templates and stops in CONFIG_REQUIRED (exit 10).
@@ -18,7 +18,7 @@
 set -u
 set -o pipefail
 
-RELEASE_TAG="v1.3.0"
+RELEASE_TAG="v1.4.0-beta.1"
 REPO="https://github.com/smahud/SpeedtestServerSwarm"
 RESUME_CMD="curl -fsSL ${REPO%/}/raw/${RELEASE_TAG}/install-controller.sh | bash"
 
