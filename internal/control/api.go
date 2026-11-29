@@ -13,7 +13,10 @@
 //     without the write.
 //   - Heartbeats (F05): signed liveness with clock-skew bound; controller
 //     tracks LastSeen/health transitions/endpoint moves; health sweeper
-//     marks suspect/offline.
+//     marks suspect/offline. V4 (F18): acceptance is replay-safe across
+//     restarts via a durable per-member sequence high-water; failed
+//     durable writes roll the in-memory record back; probes are role-aware
+//     (controller-only members are not native-probed).
 //   - Membership snapshots are controller-SIGNED envelopes (SnapshotDoc)
 //     served on enroll/heartbeat/sync and gossiped between peers (F02/F06).
 //   - Protected geographic inventory (T16): exact NodeAddress is stored in
@@ -166,6 +169,7 @@ type APIServer struct {
 	trust        *swarm.Trust
 	signer       ed25519.PrivateKey // controller signer (required: fail-closed signing)
 	challenges   *swarm.ChallengeStore
+	hbHigh       map[string]int64  // per-member accepted heartbeat seq high-water (durable with the registry, F18)
 	roleGrants   map[string]string // operator pre-authorized privileged roles by NodeID
 	stateDir     string            // durable registry location ("" = memory-only tests)
 	masterAPI    string            // advertised controller endpoint (snapshot field)
@@ -190,6 +194,7 @@ func NewAPIServerState(trust *swarm.Trust, signer ed25519.PrivateKey, terms, sta
 		trust:        trust,
 		signer:       signer,
 		challenges:   swarm.NewChallengeStore(10 * time.Minute),
+		hbHigh:       map[string]int64{},
 		roleGrants:   map[string]string{},
 		stateDir:     stateDir,
 		termsVersion: terms,
@@ -576,6 +581,21 @@ func (a *APIServer) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 		jsonResp(w, swarm.HeartbeatResult{OK: false, Reason: "heartbeat signature invalid"})
 		return
 	}
+	// F18: durable per-member sequence high-water. A heartbeat at or below
+	// the accepted high-water is a replay or out-of-order regression —
+	// rejected regardless of the 300s skew bound and across controller
+	// restarts (the high-water persists with the registry).
+	if hb.Seq <= a.hbHigh[hb.NodeID] {
+		a.mu.Unlock()
+		jsonResp(w, swarm.HeartbeatResult{OK: false, Reason: "stale or replayed heartbeat sequence"})
+		return
+	}
+	// F18: transactional update. The prior record is captured FIRST; every
+	// in-memory mutation below rolls back if the durable write fails, so a
+	// failed heartbeat can never leave a misleading LastSeen/health state
+	// (acknowledged-in-memory-but-not-on-disk).
+	orig := cur
+	prevHigh := a.hbHigh[hb.NodeID]
 	// apply the update: endpoint moves under the node's key (T05),
 	// LastSeen refresh, health self-report, capacity.
 	changed := cur.Endpoint != hb.Endpoint || cur.Version != hb.Version || cur.Health != hb.Health
@@ -594,17 +614,35 @@ func (a *APIServer) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 		a.revision++
 	}
 	a.members[hb.NodeID] = cur
+	a.hbHigh[hb.NodeID] = hb.Seq
 	snapshot, err := a.signedSnapshotLocked()
 	// heartbeats ALWAYS persist: durable LastSeen is the liveness evidence
 	// the operator relies on (F05/T-D3)
 	serr := a.saveMembers()
-	a.mu.Unlock()
-	if err == nil && serr != nil {
-		jsonResp(w, swarm.HeartbeatResult{OK: false, Reason: "registry persistence failed"})
+	if err != nil || serr != nil {
+		// rollback the in-memory accept: a heartbeat the controller cannot
+		// persist is NOT accepted (fail-visible, F04/F18 rule)
+		a.members[hb.NodeID] = orig
+		a.hbHigh[hb.NodeID] = prevHigh
+		if changed {
+			a.revision--
+		}
+		a.mu.Unlock()
+		reason := "internal error: signing failed"
+		if serr != nil {
+			reason = "registry persistence failed: " + serr.Error()
+		}
+		jsonResp(w, swarm.HeartbeatResult{OK: false, Reason: reason})
 		return
 	}
-	// async external reachability probe (bounded, known member only)
-	go a.probeReachable(cur)
+	a.mu.Unlock()
+	// async external reachability probe (bounded, known member only) —
+	// role-aware (F18): a controller-only member runs no native
+	// measurement service, so probing its endpoint says nothing about
+	// native availability and is skipped.
+	if cur.Role != "controller" {
+		go a.probeReachable(cur)
+	}
 	jsonResp(w, swarm.HeartbeatResult{OK: true, Snapshot: asRaw(snapshot)})
 }
 
@@ -932,6 +970,7 @@ type membersFile struct {
 	Members    []swarm.Member    `json:"members"`
 	RoleGrants map[string]string `json:"role_grants"`
 	Revision   int64             `json:"revision"`
+	HBHigh     map[string]int64  `json:"hb_high,omitempty"`
 }
 
 func (a *APIServer) membersPath() string { return filepath.Join(a.stateDir, "members.json") }
@@ -956,6 +995,9 @@ func (a *APIServer) loadMembers() error {
 	for id, role := range f.RoleGrants {
 		a.roleGrants[id] = role
 	}
+	for id, v := range f.HBHigh {
+		a.hbHigh[id] = v
+	}
 	a.revision = f.Revision
 	return nil
 }
@@ -970,6 +1012,7 @@ func (a *APIServer) saveMembers() error {
 		Members:    make([]swarm.Member, 0, len(a.members)),
 		RoleGrants: a.roleGrants,
 		Revision:   a.revision,
+		HBHigh:     a.hbHigh,
 	}
 	for _, m := range a.members {
 		f.Members = append(f.Members, m)

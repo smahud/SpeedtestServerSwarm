@@ -1,7 +1,7 @@
 package swarm
 
-// Node agent — the runtime swarm loop (V3 §3/§4). One agent per daemon
-// process:
+// Node agent — the runtime swarm loop (V3 §3/§4; V4 F15/F16/F18 hardening).
+// One agent per daemon process:
 //
 //   node: consent-gated discovery+enroll against the controller, then
 //         authenticated heartbeats, controller-signed snapshot sync from
@@ -18,6 +18,27 @@ package swarm
 // If the controller is unreachable the node logs `standalone / pending
 // enrollment` and retries with backoff. All requests are bounded (timeout,
 // max body) and run in their own goroutine.
+//
+// V4 hardening:
+//
+//   F15 INDEPENDENT control schedules: enrollment retry, heartbeat, master
+//   sync and peer gossip each run on their OWN timer, so a failure or
+//   slowness in one activity can no longer starve the others. Peer gossip
+//   runs in EVERY agent state (pending and freshly restarted included) —
+//   a controller outage never freezes P2P knowledge flow; the durable peer
+//   cache keeps feeding known, verified peers.
+//
+//   F16 DYNAMIC controller locator: every verified snapshot envelope
+//   carries the controller's MasterAPI. The agent adopts it ONLY from
+//   strictly fresher (revision-monotonic) VERIFIED envelopes, keeps a
+//   durable last-known-good copy (stateDir/master_locator.json), restores
+//   it on cold restart, and tries [active locator, operator seed] as
+//   enrollment candidates — a stale DNS seed no longer strands the node.
+//
+//   F18 DURABLE request sequence: the per-agent heartbeat/sync sequence
+//   is persisted BEFORE each signed request (stateDir/agent_seq.json), so
+//   a restarting node continues above the controller's accepted
+//   high-water — pre-restart traffic cannot be replayed.
 //
 // CONSENT (F01): enrollment happens ONLY after the durable, explicit ToS
 // acceptance passes (RequireConsent hook, wired to internal/consent by
@@ -41,6 +62,7 @@ import (
         "net/http"
         "net/url"
         "os"
+        "path/filepath"
         "strings"
         "sync"
         "time"
@@ -92,12 +114,20 @@ type Agent struct {
         state string // standalone | pending | enrolled | draining | left
         lastErr error
         hbSeq int64
+        // F16: the ACTIVE controller locator. Initialized from cfg.MasterAPI,
+        // overridden by the durable last-known-good locator file, and advanced
+        // only by VERIFIED snapshot envelopes with strictly fresher revisions
+        // (or by a successful enrollment against a candidate). Guarded by mu.
+        masterURL string
+        masterRev int64
 }
 
 // NewAgent provisions the durable identity (state dir) and restores the
 // durable peer cache (registry.json). It never dials the network — call
 // Run(ctx). A corrupt registry is a hard error (fail closed) rather than a
-// silently emptied directory.
+// silently emptied directory. The durable request-sequence high-water
+// (agent_seq.json) and last-known-good controller locator
+// (master_locator.json) are restored the same way (F16/F18).
 func NewAgent(cfg AgentConfig) (*Agent, error) {
         if cfg.StateDir == "" {
                 return nil, errors.New("agent: state dir required")
@@ -122,13 +152,26 @@ func NewAgent(cfg AgentConfig) (*Agent, error) {
         if cfg.HeartbeatEvery <= 0 {
                 cfg.HeartbeatEvery = 30 * time.Second
         }
-        return &Agent{
+        ag := &Agent{
                 cfg:   cfg,
                 id:    id,
                 reg:   reg,
                 gos:   NewGossiper(id.NodeID(), reg),
                 state: "standalone",
-        }, nil
+                masterURL: cfg.MasterAPI,
+        }
+        // F18: restore the durable request-sequence high-water so a
+        // restarting node continues above its pre-restart traffic.
+        if err := ag.loadSeq(); err != nil {
+                return nil, err
+        }
+        // F16: restore the durable last-known-good controller locator (a
+        // cold restart with a stale DNS seed still finds the moved
+        // controller through any verified path that recorded it).
+        if err := ag.loadLocator(); err != nil {
+                return nil, err
+        }
+        return ag, nil
 }
 
 // State returns the current agent state (for status surface/logging).
@@ -193,9 +236,14 @@ func (a *Agent) Registry() *Registry { return a.reg }
 // Gossiper exposes the gossip engine (node control mux wiring).
 func (a *Agent) Gossiper() *Gossiper { return a.gos }
 
-// Run drives discovery → consent-gated enroll → heartbeat + gossip,
-// retrying with backoff+jitter while the controller is unreachable. It
-// returns when ctx is done. It NEVER returns an error that callers should
+// Run drives the control loop with INDEPENDENT schedules (F15): enrollment
+// retry, heartbeat, master sync and peer gossip each advance on their OWN
+// timer, so a failure or slowness in one activity can no longer starve the
+// others. Peer gossip runs in EVERY agent state — a pending or freshly
+// restarted node keeps exchanging controller-signed snapshots with its
+// durable peer set, so a controller outage never freezes P2P knowledge flow
+// (the native data plane is a separate surface and was always independent).
+// It returns when ctx is done. It NEVER returns an error that callers should
 // treat as fatal: native service runs regardless (prompt §8.1).
 func (a *Agent) Run(ctx context.Context) {
         if a.cfg.MasterAPI == "" {
@@ -206,45 +254,136 @@ func (a *Agent) Run(ctx context.Context) {
         if client == nil {
                 client = &http.Client{Timeout: 10 * time.Second}
         }
+        enrollC := time.NewTicker(a.cfg.EnrollEvery)
+        defer enrollC.Stop()
+        hbC := time.NewTicker(a.cfg.HeartbeatEvery)
+        defer hbC.Stop()
+        syncC := time.NewTicker(a.cfg.GossipEvery)
+        defer syncC.Stop()
+        gossipC := time.NewTicker(a.cfg.GossipEvery)
+        defer gossipC.Stop()
+
         backoff := a.cfg.EnrollEvery
         hbFails := 0
+        // kickstart: attempt enrollment immediately (same first-action
+        // semantics as the original sequential loop).
+        if err := a.attemptEnroll(ctx, client); err != nil {
+                backoff = a.nextBackoff(backoff)
+                enrollC.Reset(backoff)
+        }
         for ctx.Err() == nil {
-                switch a.State() {
-                case "standalone", "pending":
-                        if err := a.enrollOnce(ctx, client); err != nil {
-                                a.setState("pending", err)
-                                sleep(ctx, backoff+time.Duration(rand.Int63n(int64(backoff)/4+1)))
-                                if backoff < a.cfg.EnrollEvery*10 {
-                                        backoff *= 2
-                                }
+                select {
+                case <-ctx.Done():
+                        return
+                case <-enrollC.C:
+                        switch a.State() {
+                        case "standalone", "pending":
+                        default:
+                                continue // enrolled/draining/left: nothing to enroll
+                        }
+                        if err := a.attemptEnroll(ctx, client); err != nil {
+                                backoff = a.nextBackoff(backoff)
+                                enrollC.Reset(backoff)
+                        } else {
+                                backoff = a.cfg.EnrollEvery
+                                enrollC.Reset(backoff)
+                        }
+                case <-hbC.C:
+                        if a.State() != "enrolled" {
                                 continue
                         }
-                        a.setState("enrolled", nil)
-                        backoff = a.cfg.EnrollEvery
-                case "enrolled":
-                        // 1. heartbeat: proves liveness, refreshes LastSeen, moves our
-                        //    own endpoint/IP changes under our key (T05).
                         if err := a.heartbeatOnce(ctx, client); err != nil {
                                 hbFails++
                                 if hbFails >= 3 {
-                                        a.setState("pending", err) // fall back to re-enroll loop
+                                        // three consecutive failures → re-enroll path
+                                        // resumes; gossip keeps running on its own
+                                        // timer (F15 — only membership confirmation
+                                        // is retried, P2P knowledge flow continues).
+                                        a.setState("pending", err)
                                         hbFails = 0
-                                        continue
                                 }
                         } else {
                                 hbFails = 0
                         }
-                        // 2. authoritative sync from master (signed snapshot envelope).
-                        _ = a.syncOnce(ctx, client)
-                        // 3. peer gossip round (bounded, signed, anchor-gated).
+                case <-syncC.C:
+                        if a.State() == "enrolled" {
+                                _ = a.syncOnce(ctx, client)
+                        }
+                case <-gossipC.C:
+                        if a.State() == "left" {
+                                continue
+                        }
                         a.gossipRound(ctx, client)
-                        sleep(ctx, a.cfg.GossipEvery)
-                case "draining", "left":
-                        sleep(ctx, a.cfg.GossipEvery)
-                default:
-                        sleep(ctx, a.cfg.EnrollEvery)
                 }
         }
+}
+
+// nextBackoff grows the enroll retry backoff (bounded at 10x the base
+// cadence) with jitter — the original sequential-loop policy, preserved.
+func (a *Agent) nextBackoff(cur time.Duration) time.Duration {
+        ceiling := a.cfg.EnrollEvery * 10
+        if cur < ceiling {
+                cur *= 2
+                if cur > ceiling {
+                        cur = ceiling
+                }
+        }
+        return cur + time.Duration(rand.Int63n(int64(a.cfg.EnrollEvery)/4+1))
+}
+
+// attemptEnroll tries enrollment against the ordered controller locator
+// candidates (F16): the active locator first (the durable last-known-good
+// learned from verified snapshots), then the operator-configured seed.
+// First success wins, marks the agent enrolled and makes that target the
+// active master for heartbeat/sync traffic. All-candidates-failed keeps the
+// agent pending — never standalone-with-fresh-identity.
+func (a *Agent) attemptEnroll(ctx context.Context, client *http.Client) error {
+        var lastErr error
+        for _, target := range a.masterCandidates() {
+                err := a.enrollOnce(ctx, client, target)
+                if err == nil {
+                        a.noteMaster(target)
+                        a.setState("enrolled", nil)
+                        return nil
+                }
+                lastErr = err
+        }
+        a.setState("pending", lastErr)
+        return lastErr
+}
+
+// masterCandidates returns the deduped, ordered controller locator list:
+// active last-known-good first, then the operator-configured seed (F16).
+func (a *Agent) masterCandidates() []string {
+        act := a.master()
+        switch {
+        case act == "":
+                return []string{a.cfg.MasterAPI}
+        case act == a.cfg.MasterAPI || a.cfg.MasterAPI == "":
+                return []string{act}
+        default:
+                return []string{act, a.cfg.MasterAPI}
+        }
+}
+
+// master returns the active controller locator (mutex-guarded: the loop
+// goroutine reads it while adoption may update it from verified snapshots).
+func (a *Agent) master() string {
+        a.mu.Lock()
+        defer a.mu.Unlock()
+        return a.masterURL
+}
+
+// noteMaster records a target that just successfully accepted our
+// enrollment as the active locator (proof-by-interaction, F16: a live
+// authority that accepted our proof IS the controller).
+func (a *Agent) noteMaster(target string) {
+        if target == "" {
+                return
+        }
+        a.mu.Lock()
+        a.masterURL = target
+        a.mu.Unlock()
 }
 
 // enrollBinder is the canonical enrollment proof message: EVERY metadata
@@ -261,15 +400,15 @@ func (a *Agent) enrollBinder(nonce string) string {
 }
 
 // enrollOnce performs challenge → durable-consent check → consent-signed
-// enroll in one pass.
-func (a *Agent) enrollOnce(ctx context.Context, client *http.Client) error {
+// enroll in one pass against the given controller locator target.
+func (a *Agent) enrollOnce(ctx context.Context, client *http.Client, target string) error {
         // consent gate FIRST: without durable explicit acceptance there is no
         // enrollment request at all (F01).
         if err := a.cfg.RequireConsent(); err != nil {
                 return fmt.Errorf("consent: %w", err)
         }
         // 1. challenge (nonce bound to our durable NodeID)
-        nonce, err := a.getJSON(ctx, client, "/swarm/v1/challenge?node="+string(a.id.NodeID()), nil)
+        nonce, err := a.getJSON(ctx, client, target, "/swarm/v1/challenge?node="+string(a.id.NodeID()))
         if err != nil {
                 return fmt.Errorf("challenge: %w", err)
         }
@@ -301,7 +440,7 @@ func (a *Agent) enrollOnce(ctx context.Context, client *http.Client) error {
                 ChallengeSig:   sig,
                 Version:        a.cfg.Version,
         })
-        body, err := a.postJSON(ctx, client, "/swarm/v1/enroll", reqBody)
+        body, err := a.postJSON(ctx, client, target, "/swarm/v1/enroll", reqBody)
         if err != nil {
                 return fmt.Errorf("enroll: %w", err)
         }
@@ -318,7 +457,7 @@ func (a *Agent) enrollOnce(ctx context.Context, client *http.Client) error {
                 if err := json.Unmarshal(res.Snapshot, &env); err != nil {
                         return fmt.Errorf("enroll snapshot parse: %w", err)
                 }
-                if _, err := a.gos.ApplyEnvelope(&env, a.anchor()); err != nil {
+                if err := a.applyEnvelope(&env); err != nil {
                         return fmt.Errorf("enroll snapshot: %w", err)
                 }
         }
@@ -327,11 +466,10 @@ func (a *Agent) enrollOnce(ctx context.Context, client *http.Client) error {
 }
 
 // heartbeatOnce proves liveness and moves endpoint/health under our key.
+// The sequence is allocated from the DURABLE counter (F18) and the request
+// goes to the ACTIVE controller locator (F16).
 func (a *Agent) heartbeatOnce(ctx context.Context, client *http.Client) error {
-        a.mu.Lock()
-        a.hbSeq++
-        seq := a.hbSeq
-        a.mu.Unlock()
+        seq := a.nextSeq()
         hb := HeartbeatRequest{
                 NodeID:   string(a.id.NodeID()),
                 Endpoint: a.Endpoint(),
@@ -344,7 +482,7 @@ func (a *Agent) heartbeatOnce(ctx context.Context, client *http.Client) error {
         if a.cfg.OnHeartbeat != nil {
                 a.cfg.OnHeartbeat(hb)
         }
-        body, err := a.postJSON(ctx, client, "/swarm/v1/heartbeat", mustJSON(hb))
+        body, err := a.postJSON(ctx, client, a.master(), "/swarm/v1/heartbeat", mustJSON(hb))
         if err != nil {
                 return err
         }
@@ -361,7 +499,7 @@ func (a *Agent) heartbeatOnce(ctx context.Context, client *http.Client) error {
                 if err := json.Unmarshal(res.Snapshot, &env); err != nil {
                         return fmt.Errorf("heartbeat snapshot parse: %w", err)
                 }
-                if _, err := a.gos.ApplyEnvelope(&env, a.anchor()); err != nil {
+                if err := a.applyEnvelope(&env); err != nil {
                         return fmt.Errorf("heartbeat snapshot: %w", err)
                 }
         }
@@ -371,17 +509,13 @@ func (a *Agent) heartbeatOnce(ctx context.Context, client *http.Client) error {
 // syncOnce pulls the authoritative signed member snapshot from the master
 // with a node-key-signed request (no shared bearer: F02).
 func (a *Agent) syncOnce(ctx context.Context, client *http.Client) error {
-        a.mu.Lock()
-        a.hbSeq++
-        seq := a.hbSeq
-        a.mu.Unlock()
         req := SyncRequest{
                 NodeID: string(a.id.NodeID()),
                 At:    time.Now().Unix(),
-                Seq:   seq,
+                Seq:   a.nextSeq(),
         }
         req.Sig = ed25519.Sign(a.id.Priv, []byte(req.Binder()))
-        body, err := a.postJSON(ctx, client, "/swarm/v1/sync", mustJSON(req))
+        body, err := a.postJSON(ctx, client, a.master(), "/swarm/v1/sync", mustJSON(req))
         if err != nil {
                 return err
         }
@@ -394,7 +528,7 @@ func (a *Agent) syncOnce(ctx context.Context, client *http.Client) error {
                 if err := json.Unmarshal(res.Snapshot, &env); err != nil {
                         return fmt.Errorf("sync snapshot parse: %w", err)
                 }
-                if _, err := a.gos.ApplyEnvelope(&env, a.anchor()); err != nil {
+                if err := a.applyEnvelope(&env); err != nil {
                         return fmt.Errorf("sync snapshot: %w", err)
                 }
         }
@@ -406,6 +540,10 @@ func (a *Agent) syncOnce(ctx context.Context, client *http.Client) error {
 // known peers (push ours, apply theirs). Peers come from the local
 // registry (durable peer cache) — only known membership endpoints, never
 // arbitrary destinations (V3 §4). Requires a configured trust anchor.
+// Runs in EVERY agent state except "left" (F15): during controller outage
+// or re-enrollment backoff, the node still pushes its last verified
+// snapshot and applies peer envelopes — including any fresher controller
+// locator they carry (F16).
 func (a *Agent) gossipRound(ctx context.Context, client *http.Client) {
         if len(a.cfg.TrustPub) == 0 {
                 return // no anchor: P2P gossip disabled (master-direct sync only)
@@ -445,11 +583,153 @@ func (a *Agent) gossipRound(ctx context.Context, client *http.Client) {
                 if err := json.Unmarshal(body, &resp); err != nil {
                         continue
                 }
-                if _, err := a.gos.ApplyEnvelope(resp.Snapshot, a.anchor()); err == nil {
+                if err := a.applyEnvelope(resp.Snapshot); err == nil {
                         a.gos.PeerOK(m.Endpoint)
                 }
         }
         a.persistRegistry()
+}
+
+// applyEnvelope merges a controller-signed snapshot (from ANY source:
+// enroll/heartbeat/sync response or peer gossip) through the anchored
+// verification path, then adopts the verified controller locator when the
+// snapshot revision is strictly fresher (F16). An envelope that does not
+// verify is applied as NOTHING (fail closed).
+func (a *Agent) applyEnvelope(env *Signed) error {
+        if env == nil || len(env.Payload) == 0 {
+                return nil
+        }
+        if _, err := a.gos.ApplyEnvelope(env, a.anchor()); err != nil {
+                return err
+        }
+        var doc SnapshotDoc
+        if err := json.Unmarshal(env.Payload, &doc); err != nil {
+                return nil // verified but opaque — nothing to adopt
+        }
+        a.adoptLocator(&doc)
+        return nil
+}
+
+// masterLocator is the durable last-known-good controller locator file
+// (stateDir/master_locator.json, written only from VERIFIED snapshots).
+type masterLocator struct {
+        MasterAPI string `json:"master_api"`
+        Revision  int64  `json:"revision"`
+        UpdatedAt int64  `json:"updated_at"`
+}
+
+// loadLocator restores the durable controller locator (NewAgent path).
+// A corrupt file is a hard error (fail closed, like a corrupt registry).
+func (a *Agent) loadLocator() error {
+        b, err := os.ReadFile(filepath.Join(a.cfg.StateDir, "master_locator.json"))
+        if err != nil {
+                if os.IsNotExist(err) {
+                        return nil
+                }
+                return fmt.Errorf("agent: master_locator.json: %w", err)
+        }
+        var loc masterLocator
+        if err := json.Unmarshal(b, &loc); err != nil {
+                return fmt.Errorf("agent: corrupt master_locator.json: %w", err)
+        }
+        if loc.MasterAPI != "" && loc.Revision > 0 {
+                a.masterURL = loc.MasterAPI
+                a.masterRev = loc.Revision
+        }
+        return nil
+}
+
+// adoptLocator moves the active controller locator ONLY for strictly
+// fresher verified snapshots (F16): MasterAPI travels inside the
+// controller-signed envelope, so a locator learned from any verified source
+// is authoritative; equal or older revisions never move it (conflicting
+// same-revision claims are ignored), and a forged locator cannot verify at
+// all. The durable last-known-good copy is rewritten atomically so a cold
+// restart with a stale DNS seed still recovers.
+func (a *Agent) adoptLocator(doc *SnapshotDoc) {
+        if doc == nil || doc.MasterAPI == "" {
+                return
+        }
+        a.mu.Lock()
+        if doc.Revision <= a.masterRev {
+                a.mu.Unlock()
+                return
+        }
+        a.masterURL = doc.MasterAPI
+        a.masterRev = doc.Revision
+        a.mu.Unlock()
+        if a.cfg.StateDir != "" {
+                b, err := json.Marshal(masterLocator{
+                        MasterAPI: doc.MasterAPI,
+                        Revision:  doc.Revision,
+                        UpdatedAt: time.Now().Unix(),
+                })
+                if err != nil {
+                        return
+                }
+                tmp := filepath.Join(a.cfg.StateDir, "master_locator.json.tmp")
+                if err := os.WriteFile(tmp, b, 0o600); err != nil {
+                        return // best-effort persistence; in-memory copy still advances
+                }
+                _ = os.Rename(tmp, filepath.Join(a.cfg.StateDir, "master_locator.json"))
+        }
+}
+
+// nextSeq allocates the next per-agent request sequence from the DURABLE
+// counter and persists it BEFORE the request is signed and sent (F18): a
+// restarting node continues above its pre-restart traffic, so captured
+// pre-restart heartbeats can never be replayed against the controller's
+// accepted high-water.
+func (a *Agent) nextSeq() int64 {
+        a.mu.Lock()
+        a.hbSeq++
+        n := a.hbSeq
+        a.mu.Unlock()
+        if a.cfg.StateDir != "" {
+                a.persistSeq(n)
+        }
+        return n
+}
+
+// persistSeq records the sequence high-water durably (atomic tmp+rename,
+// 0600). Best-effort: a failed write surfaces nowhere fatal — the native
+// plane never depends on it — and the controller-side high-water still
+// rejects any regression.
+func (a *Agent) persistSeq(n int64) {
+        b, err := json.Marshal(struct {
+                Seq int64 `json:"seq"`
+                At  int64 `json:"at"`
+        }{Seq: n, At: time.Now().Unix()})
+        if err != nil {
+                return
+        }
+        tmp := filepath.Join(a.cfg.StateDir, "agent_seq.json.tmp")
+        if err := os.WriteFile(tmp, b, 0o600); err != nil {
+                return
+        }
+        _ = os.Rename(tmp, filepath.Join(a.cfg.StateDir, "agent_seq.json"))
+}
+
+// loadSeq restores the durable request-sequence high-water (NewAgent path).
+// A corrupt file is a hard error (fail closed).
+func (a *Agent) loadSeq() error {
+        b, err := os.ReadFile(filepath.Join(a.cfg.StateDir, "agent_seq.json"))
+        if err != nil {
+                if os.IsNotExist(err) {
+                        return nil
+                }
+                return fmt.Errorf("agent: agent_seq.json: %w", err)
+        }
+        var s struct {
+                Seq int64 `json:"seq"`
+        }
+        if err := json.Unmarshal(b, &s); err != nil {
+                return fmt.Errorf("agent: corrupt agent_seq.json: %w", err)
+        }
+        if s.Seq > 0 {
+                a.hbSeq = s.Seq
+        }
+        return nil
 }
 
 // anchor adapts the configured trust anchor to the Anchor interface.
@@ -469,16 +749,16 @@ func (a *Agent) persistRegistry() {
 
 // ---- transport helpers (bounded) ----
 
-func (a *Agent) getJSON(ctx context.Context, client *http.Client, path string, out any) ([]byte, error) {
-        req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.cfg.MasterAPI+path, nil)
+func (a *Agent) getJSON(ctx context.Context, client *http.Client, base, path string) ([]byte, error) {
+        req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(base, "/")+path, nil)
         if err != nil {
                 return nil, err
         }
         return a.do(ctx, client, req)
 }
 
-func (a *Agent) postJSON(ctx context.Context, client *http.Client, path string, body []byte) ([]byte, error) {
-        req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.cfg.MasterAPI+path, bytes.NewReader(body))
+func (a *Agent) postJSON(ctx context.Context, client *http.Client, base, path string, body []byte) ([]byte, error) {
+        req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSuffix(base, "/")+path, bytes.NewReader(body))
         if err != nil {
                 return nil, err
         }
@@ -515,19 +795,6 @@ func (a *Agent) do(ctx context.Context, client *http.Client, req *http.Request) 
                 return nil, err
         }
         return buf.Bytes(), nil
-}
-
-// sleep waits for d or ctx.Done(), whichever first.
-func sleep(ctx context.Context, d time.Duration) {
-        if d < 0 {
-                d = 0
-        }
-        t := time.NewTimer(d)
-        defer t.Stop()
-        select {
-        case <-ctx.Done():
-        case <-t.C:
-        }
 }
 
 func mustJSON(v any) []byte {
@@ -577,7 +844,7 @@ type HeartbeatRequest struct {
         Health    string `json:"health"`  // node self-report: healthy|degraded|draining
         Version   string `json:"version,omitempty"`
         At        int64  `json:"at"`      // unix seconds (skew-bounded)
-        Seq       int64  `json:"seq"`     // per-node monotonic
+        Seq       int64  `json:"seq"`     // per-node monotonic (durable across restart, F18)
         CapacityDL float64 `json:"capacity_dl,omitempty"`
         CapacityUL float64 `json:"capacity_ul,omitempty"`
         Sig       []byte `json:"sig"`     // over Binder()

@@ -143,10 +143,18 @@ reference sections. Never commit `.env`; parse as data; mode 600.
 2. Node enrolls: challenge → full-metadata signed proof → member record
    with the key bound; the controller answers with the SIGNED membership
    snapshot.
-3. Nodes heartbeat (signed, skew-bounded) and exchange controller-signed
-   snapshots with bounded peers; endpoint/IP changes move under the node's
-   own key. Long-offline nodes keep their durable peer cache and rejoin
-   through any known peer chain — never re-minting identity.
+3. Nodes heartbeat (signed, skew-bounded, replay-safe: the controller
+   keeps a durable per-member sequence high-water and a restarting node
+   continues above it) and exchange controller-signed snapshots with
+   bounded peers; endpoint/IP changes move under the node's own key.
+   Long-offline nodes keep their durable peer cache and rejoin through
+   any known peer chain — never re-minting identity.
+4. Peer gossip runs on its own independent schedule in EVERY agent state
+   (including during a controller outage, so P2P knowledge flow never
+   freezes), and the controller locator is learned dynamically from
+   verified snapshots (durable last-known-good `master_locator.json`):
+   a controller that moves (old URL dead) is re-learned through peer
+   gossip without operator intervention.
 
 The controller signer public key (for STS_TRUST_PUB) is at
 `/var/lib/speedtestserver/controller_signer.json` on VPS-0 (operator
@@ -172,5 +180,8 @@ cd guest && npx tsc --noEmit      # CF guest typecheck
 - [docs/operations/](docs/operations/) — runbook, deployment notes,
   migration (frozen), VPS-0 gate
 - [docs/context/](docs/context/) — historical prompts/audit (superseded)
-- [report/](report/) — phase reports and
-  [FINAL_SWARM_READINESS.md](report/FINAL_SWARM_READINESS.md) (gate matrix)
+- [report/](report/) — phase reports,
+  [FINAL_SWARM_READINESS.md](report/FINAL_SWARM_READINESS.md) (V3 gate
+  matrix) and
+  [REQUIREMENT_TRACEABILITY.md](report/REQUIREMENT_TRACEABILITY.md)
+  (current V4 requirement/evidence matrix)

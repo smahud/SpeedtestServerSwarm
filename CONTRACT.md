@@ -65,7 +65,17 @@ inbound requirement.
   writes are fail-visible (an enrollment that cannot persist is not
   acknowledged), health sweeper (suspect/offline transitions), heartbeats
   (signed, clock-skew-bounded, LastSeen durable), reachability probes
-  (bounded, known members only).
+  (bounded, known members only, role-aware — controller-only members are
+  not native-probed).
+- Heartbeat acceptance is REPLAY-SAFE (V4, F18): the controller keeps a
+  durable per-member sequence high-water (members.json `hb_high`);
+  a heartbeat at or below the accepted high-water is rejected —
+  regardless of the 300s skew bound and across controller restarts.
+  A failed durable write rolls the in-memory record back — the
+  heartbeat is NOT acknowledged (fail-visible) and the rejected
+  sequence remains reusable. The agent persists its request sequence
+  (agent_seq.json) before each signed request, so a restarting node
+  continues above the controller's accepted high-water.
 - Nodes: heartbeats + master sync + bounded peer gossip
   (push-pull anti-entropy, per-peer rate limits, dedup). Member records
   enter a node ONLY through verified controller-signed envelopes — a
@@ -73,8 +83,23 @@ inbound requirement.
   (registry.json): a long-offline node keeps its last-known members;
   recovery is possible while any known peer/seed path exists; without any
   reachable known peer or seed, rediscovery is impossible (stated, not
-  hidden). No node promotes itself to controller on controller outage;
-  native service and peer gossip continue.
+  hidden). No node promotes itself to controller on controller outage.
+- Runtime schedules are INDEPENDENT (V4, F15): enrollment retry,
+  heartbeat, master sync and peer gossip each advance on their own
+  timer. Peer gossip runs in EVERY agent state (pending and freshly
+  restarted included) from the durable peer cache — a controller
+  outage never freezes P2P knowledge flow, verified by regression
+  test (gossip continues during outage + across cold restart with the
+  controller dead; native service and peer gossip continue as stated).
+- Dynamic controller locator (V4, F16): every verified snapshot
+  envelope carries the controller's MasterAPI; the agent adopts it ONLY
+  from strictly-fresher (revision-monotonic) verified envelopes (any
+  source: enroll/heartbeat/sync/peer gossip), keeps a durable
+  last-known-good copy (master_locator.json) restored on cold restart,
+  and tries [active locator, operator seed] as enrollment candidates.
+  A controller that moves (old URL dead) is re-learned through peer
+  gossip without operator intervention; a forged locator from an
+  untrusted key is never adopted (verified by regression test).
 - Topology evidence: 100-identity sparse-chain convergence test
   (node81→98→76→54→198 + 95 more in short chains) over real HTTP with
   one-record seeds; multi-process daemon e2e over independent 8080
@@ -143,10 +168,28 @@ Measurement results are never manipulated.
   operator executes the verified install command).
 - Offline root-of-trust hierarchy; client-cert mutual TLS on control.
 - Full typed maintenance operations API (drain/restart/repair) — only its
-  consent/metadata substrate exists.
-- Auto-update transactional swap hardening (F13): anti-rollback checks
-  exist in auto-update.sh, but the full signed-staged-swap lifecycle with
-  crash-mid-swap tests is PENDING.
-- Live Cloudflare guest deployment (PENDING, optional).
+  consent/metadata substrate exists (F22, Phase B).
+- Auto-update rewrite (F19, Phase B): auto-update.sh still references
+  legacy layout; the role-aware updater with signed version/arch metadata,
+  monotonic anti-rollback, transactional swap and crash recovery is
+  PENDING. The earlier "anti-rollback checks exist" claim was overstated
+  (only an equality test) — reconciled here (F24).
+- Signed release chain (F20, Phase B): v1.3.0 assets are binary +
+  checksums only; signed manifest/SBOM/provenance and pinned CI
+  dependencies are PENDING.
+- Installer privilege hardening (F21, Phase B): BINDIR chown to service
+  user and unit WORKDIR write remain to be removed; transactional
+  installer/update and rollback tests PENDING.
+- Durable Cloudflare guest storage (F17, Phase C): worker cache Map is
+  per-isolate volatile; KV persistence PENDING. Live CF deployment
+  operator-optional (PENDING).
+- 100/1000-node runtime lab + resource metrics (F23, Phase C) —
+  100-identity simulation is not 100 real daemons.
 - Hybrid (direct-edge) migration: FROZEN by decision; legacy experiments
   preserved, not activated.
+
+V4 Phase A closed at lab level (this branch): F15 (gossip during
+outage/restart), F16 (dynamic verified locator + durable last-known-good),
+F18 (replay-safe heartbeat acceptance + transactional persistence),
+F25 (VERSION file). See report/REQUIREMENT_TRACEABILITY.md for the full
+matrix and report/2026-11-29-v4-phase-a.md for session evidence.
