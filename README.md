@@ -6,7 +6,10 @@ every role, 8080 as the only mandatory inbound port.
 **Read first:** [CONTRACT.md](CONTRACT.md) is the current binding product
 contract (roles, trust, installer flow, what is and is NOT implemented).
 The historical context documents under `docs/context/` are superseded by
-it and kept as history. Current version: **1.3.0**.
+it and kept as history. Current version: **1.4.0-beta.1** (production
+beta prerelease — signed manifest + trust anchor; see
+[CONTRACT.md](CONTRACT.md) §7 for the update channel and §9 for the
+honest not-done-yet list).
 
 **What it is:** an OoklaServer-compatible native speedtest server plus a
 cooperative swarm control plane: durable Ed25519 node identities, explicit
@@ -39,13 +42,13 @@ rerun the SAME command to install, enable, start and verify.
 Controller (VPS-0):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.3.0/install-controller.sh | bash
+curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.4.0-beta.1/install-controller.sh | bash
 ```
 
 Node (VPS-2 and beyond):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.3.0/install-node.sh | bash
+curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.4.0-beta.1/install-node.sh | bash
 ```
 
 Workspaces (deterministic):
@@ -134,6 +137,8 @@ reference sections. Never commit `.env`; parse as data; mode 600.
 | `STS_BIND_HOST` | both | bind one address (multi-homed hosts; lab aliases) |
 | `NodeName`/`NodeAddress`/`NodeCity`/`NodeProvince`/`NodeCountry` | node | inventory (T16); exact address is protected |
 | `NodeActive` | controller only | opt-in dual role (see above) |
+| `STS_MANIFEST_URL` | both (opt-in) | per-arch SIGNED update manifest URL — the ONLY trigger for `auto-update.sh`; absent = updater stays idle |
+| `STS_ALLOW_ROLLBACK` | both (recovery) | `1` = explicit operator-approved recovery downgrade (anti-rollback is otherwise monotonic) |
 
 ## Trust, consent, and how nodes join
 
@@ -155,6 +160,25 @@ reference sections. Never commit `.env`; parse as data; mode 600.
    verified snapshots (durable last-known-good `master_locator.json`):
    a controller that moves (old URL dead) is re-learned through peer
    gossip without operator intervention.
+5. Signed maintenance (V4 Phase B, substrate): the controller exposes a
+   typed, audited admin-operations route
+   (`POST /swarm/v1/admin/ops`, operator bearer) with actions
+   `drain|resume|diagnostic` ONLY; directives are controller-signed,
+   delivered inside heartbeat responses, and verified node-side before
+   applying (admin-authorized durable consent required). `restart`/
+   `repair` typed ops and real-host authorization evidence are NOT yet
+   implemented — MANAGED_READY is not claimed.
+6. Signed update channel (V4 Phase B, opt-in): the installer places
+   `auto-update.sh` plus the release trust anchor
+   (`templates/release.pub` → `$WORKDIR/trust/release.pub`) in the
+   workspace. Setting `STS_MANIFEST_URL` in the role `.env` enables the
+   role-aware updater: it verifies the openssl-ed25519 signed manifest
+   `{version, arch, sha256, url, signature}` against that anchor, binds
+   arch, enforces monotonic anti-rollback (explicit recovery override
+   `STS_ALLOW_ROLLBACK=1`), swaps transactionally with crash recovery,
+   probes the new binary per role before committing, and restores
+   last-known-good on failure. No `STS_MANIFEST_URL` = the updater does
+   nothing.
 
 The controller signer public key (for STS_TRUST_PUB) is at
 `/var/lib/speedtestserver/controller_signer.json` on VPS-0 (operator
@@ -166,7 +190,7 @@ reads it and hands it to node operators out-of-band).
 go build ./... && go vet ./...
 go test ./... -count=1            # full unit + e2e (harness builds the daemon)
 go test ./... -race -count=1
-tests/installer/run.sh            # installer lab (config-first flows L1-L8)
+tests/installer/run.sh            # installer + updater lab (L1-L10 + U0-U8)
 cd guest && npx tsc --noEmit      # CF guest typecheck
 ```
 

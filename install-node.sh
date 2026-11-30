@@ -6,7 +6,7 @@
 # fetched from the SAME pinned tag (immutable ref over HTTPS).
 #
 # Bootstrap (documented, copy-paste):
-#   curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.3.0/install-node.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.4.0-beta.1/install-node.sh | bash
 #
 # First run  : prepares /opt/speedtestserver-node/{.env,OoklaServer.properties}
 #              from templates and stops in CONFIG_REQUIRED (exit 10).
@@ -19,7 +19,7 @@
 set -u
 set -o pipefail
 
-RELEASE_TAG="v1.3.0"
+RELEASE_TAG="v1.4.0-beta.1"
 REPO="https://github.com/smahud/SpeedtestServerSwarm"
 RESUME_CMD="curl -fsSL ${REPO%/}/raw/${RELEASE_TAG}/install-node.sh | bash"
 

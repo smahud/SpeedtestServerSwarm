@@ -110,11 +110,19 @@ inbound requirement.
 - Controller is the only initiator of project maintenance. Typed,
   audited, service-scoped operations only — no generic remote shell, no
   command propagation among peers, no shared root passwords, no hidden
-  persistence. The typed-operations execution surface itself is
-  IMPLEMENTED ONLY AS THE CONTROL PLANE's SIGNED metadata + heartbeat
-  updates so far; the full typed maintenance API (drain/restart/repair)
-  is a documented PENDING item (see report/FINAL_SWARM_READINESS.md F11
-  status) — MANAGED_READY is therefore NOT claimed.
+  persistence. The typed maintenance substrate is IMPLEMENTED (V4
+  Phase B): controller-only `POST /swarm/v1/admin/ops` with the operator
+  bearer token (fail-closed; command-like actions are rejected as 400),
+  typed actions `drain|resume|diagnostic` ONLY, controller-SIGNED
+  directives delivered inside heartbeat responses and verified node-side
+  (pinned signer + node-target match + closed action set + monotonic
+  OpID replay guard + admin-authorized durable consent), bounded audit
+  ring + durable `ops_audit.jsonl`, pending queue `ops.json`. A node
+  reflects `drain` honestly in self-reported health and durably in
+  `agent_state.json`. NOT yet implemented: `restart`/`repair` typed ops
+  and real-host authorization evidence — MANAGED_READY is therefore
+  still NOT claimed; a freshly installed native node is standalone-safe,
+  not managed-ready.
 - Existing UAEG on VPS-0/VPS-1 is a development asset: unchanged,
   untouched, no credential rotation, no port/config change. Nodes never
   require UAEG or another public port to enroll.
@@ -149,8 +157,34 @@ new identity); failure rolls back without touching state/config;
 `--uninstall` preserves state unless `--purge`.
 
 Systemd lifecycle evidence: unit contract + installer lab with a REAL
-daemon-spawning systemctl shim; REAL reboot/crash-loop evidence on a real
-host is PENDING (operator deploys VPS-2).
+daemon-spawning systemctl shim (L1–L10 + updater U0–U8, 81 checks);
+REAL reboot/crash-loop evidence on a real host is PENDING (operator
+deploys VPS-2).
+
+Privilege model (V4 Phase B, F21): the executable and config are
+ROOT-OWNED (`.env` mode 0600 root, properties 0644 daemon-readable,
+bin 0755 root); the service user writes ONLY its state directory
+(`ReadWritePaths=${STATE}` — no WORKDIR write); an existing binary is
+sha256-revalidated on rerun; the unit update is transactional (prior
+unit snapshotted + restored on failure); an unreadable TLS pair is
+CONFIG_INVALID before any mutation; post-install verification is
+role-specific (node: native HI probe). Uninstall removes the release
+channel and timers.
+
+Signed update channel (V4 Phase B, F19/F20 substrate — OPT-IN): the
+installer places `auto-update.sh` and the release trust anchor
+(`templates/release.pub` → `$WORKDIR/trust/release.pub`, root-owned)
+into the workspace. The updater is role-aware, verifies an
+openssl-ed25519 SIGNED manifest `{version, arch, sha256, url,
+signature}` against that anchor, binds the manifest arch to the host,
+enforces monotonic anti-rollback (explicit operator recovery override
+`STS_ALLOW_ROLLBACK=1`), single-flights via flock, swaps the binary
+transactionally with a crash-recovery journal, probes the new binary
+functionally per role BEFORE committing, and restores the
+last-known-good on any failure. It never runs unless the role `.env`
+sets `STS_MANIFEST_URL` — no URL, no update. The release signer key is
+distinct from the controller identity key; only its PUBLIC half lives
+in this repository.
 
 ## 8. Compatibility and claims
 
@@ -165,31 +199,37 @@ Measurement results are never manipulated.
 ## 9. What is explicitly NOT done yet (honest list)
 
 - Real VPS-2 deployment and real-systemd reboot/crash soak (PENDING —
-  operator executes the verified install command).
+  operator executes the verified install command on the v1.4.0-beta.1
+  release).
 - Offline root-of-trust hierarchy; client-cert mutual TLS on control.
-- Full typed maintenance operations API (drain/restart/repair) — only its
-  consent/metadata substrate exists (F22, Phase B).
-- Auto-update rewrite (F19, Phase B): auto-update.sh still references
-  legacy layout; the role-aware updater with signed version/arch metadata,
-  monotonic anti-rollback, transactional swap and crash recovery is
-  PENDING. The earlier "anti-rollback checks exist" claim was overstated
-  (only an equality test) — reconciled here (F24).
-- Signed release chain (F20, Phase B): v1.3.0 assets are binary +
-  checksums only; signed manifest/SBOM/provenance and pinned CI
-  dependencies are PENDING.
-- Installer privilege hardening (F21, Phase B): BINDIR chown to service
-  user and unit WORKDIR write remain to be removed; transactional
-  installer/update and rollback tests PENDING.
+  The v1.4.0-beta.1 release signer was generated in the agent sandbox
+  (public half committed as `templates/release.pub`); ROTATE it through a
+  true offline ceremony before production-final promotion.
+- Typed maintenance `restart`/`repair` operations and real-host
+  authorization evidence (F22 substrate for `drain|resume|diagnostic`
+  IS implemented and lab-tested; MANAGED_READY not claimed).
+- Signed-release ceremony remainder (F20): the beta ships signed
+  per-arch manifests, checksums, a minimal SBOM, build-provenance notes
+  and SHA-pinned CI actions; SLSA provenance attestation and a full
+  reproducible-build program are PENDING.
 - Durable Cloudflare guest storage (F17, Phase C): worker cache Map is
   per-isolate volatile; KV persistence PENDING. Live CF deployment
-  operator-optional (PENDING).
+  operator-optional (PENDING). The guest is optional discovery-only and
+  NOT required for the node/controller path.
 - 100/1000-node runtime lab + resource metrics (F23, Phase C) —
   100-identity simulation is not 100 real daemons.
 - Hybrid (direct-edge) migration: FROZEN by decision; legacy experiments
   preserved, not activated.
 
-V4 Phase A closed at lab level (this branch): F15 (gossip during
-outage/restart), F16 (dynamic verified locator + durable last-known-good),
-F18 (replay-safe heartbeat acceptance + transactional persistence),
-F25 (VERSION file). See report/REQUIREMENT_TRACEABILITY.md for the full
-matrix and report/2026-11-29-v4-phase-a.md for session evidence.
+V4 Phase A closed at lab level: F15 (gossip during outage/restart), F16
+(dynamic verified locator + durable last-known-good), F18 (replay-safe
+heartbeat acceptance + transactional persistence), F25 (VERSION file).
+V4 Phase B closed at lab level and MERGED to main (PR #3 @ `66b6d7f`):
+F15/F18 residuals (four independent agent loops, honest selfHealth,
+functional probe), F19 (role-aware signed updater), F21 (installer
+privilege hardening), F22 substrate (typed controller-signed
+maintenance directives), F20 substrate (signed-manifest verification
+chain). See report/REQUIREMENT_TRACEABILITY.md for the full matrix and
+report/2026-11-29-v4-phase-b.md for session evidence. Current version:
+**1.4.0-beta.1** (production beta prerelease; SemVer target 1.4.0
+after beta acceptance).
