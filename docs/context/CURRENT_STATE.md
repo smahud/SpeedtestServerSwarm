@@ -35,10 +35,11 @@ VPS-2 is NOT deployed; operator-only after the beta gate.
    daemonVersion / both installer entrypoints / install-core default;
    release trust anchor committed (`templates/release.pub`, Ed25519
    public half only, DER SHA-256 fingerprint
-   `9761362c7ea565a2279669d2991118cd4b499c269415f3bc8aa8e7ef619f36d1`;
-   first keypair lost in a sandbox recycle BEFORE any release/merge —
-   regenerated while the PR was open; private half delivered to the
-   operator outside the repo);
+   `6fa5a9ec3f612b4a1bc7a729c72d2f3d8c05f1fc8bc7314582035e3f54016460`;
+   two earlier keypairs lost to sandbox recycles BEFORE any
+   release/merge — nothing published referenced them; the third
+   keypair's private half is delivered to the operator with the
+   release kit outside the repo);
    CI actions SHA-pinned (checkout v4.4.0, setup-go v5.6.0).
 3. **Full suite green on the beta-prep tree** (sandbox go1.23.12/amd64):
    build/vet/unit 6/6/e2e/race/cross-build amd64+arm64/shell-syntax all
