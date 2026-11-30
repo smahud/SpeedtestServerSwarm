@@ -64,45 +64,69 @@ authorization evidence, F17/F23 (Phase C), and ALL real-world evidence
 (VPS-0 authorized validation, VPS-2 manual install/acceptance, soak,
 official-client acceptance) — operator-gated, never fabricated.
 
-## Exact next actions (next agent session / operator)
+## Release kit status (2026-11-30, post-merge of PR #4 at `7502568`)
 
-1. Merge the beta-prep PR (CI green) → main.
-2. Cut GitHub prerelease `v1.4.0-beta.1` from the exact merge commit:
-   linux/amd64 + linux/arm64 binaries (CGO_ENABLED=0, -trimpath; verify
-   rebuild-determinism), `.sha256` sidecars, SHA256SUMS, per-arch
-   SIGNED manifests (canonical `{"arch","sha256","url","version"}`,
-   ed25519 via the release key whose public half is
-   `templates/release.pub`), minimal SPDX SBOM, build-provenance notes.
-   Prerelease flag true; no production-final label.
-3. LIVE-URL verification (not template fetch): fetch installer + binary
-   URLs exactly as an operator would; byte-compare against the tag; run
-   a clean disposable-lab install through the live URLs.
-4. VPS-2 handoff per PRODUCTION_BETA_VPS2_EXECUTION.md §7 (two commands,
+The complete v1.4.0-beta.1 release kit is BUILT, SIGNED and VERIFIED in
+the agent sandbox deliverables (`download/release-v1.4.0-beta.1/` +
+`download/release-signing-v1.4.0-beta.1/`, handed to the operator):
+
+- binaries linux/amd64 + linux/arm64, `CGO_ENABLED=0 -trimpath`
+  go1.23.12, from the exact merge commit `7502568`; each arch
+  double-built byte-identical (rebuild determinism evidence)
+- `.sha256` sidecars + SHA256SUMS; per-arch Ed25519-signed manifests
+  (`manifest-linux-*.json`) verified round-trip against
+  `templates/release.pub` at the commit; tampered-manifest negative
+  REFUSED; REAL-artifact updater test PASSED ("already at
+  1.4.0-beta.1") and tampered version refused with installed_version
+  untouched; minimal SPDX SBOM + BUILD_PROVENANCE.md
+- `cut-release-publish.sh`: one-command publication (creates the
+  prerelease tag `v1.4.0-beta.1` on `7502568` + uploads all assets with
+  the VPS-2 handoff release notes). PAT is read from
+  `STS_RELEASE_PAT` or prompted; never written to any file.
+
+PUBLICATION is the single operator-gated step remaining (the agent has
+no GitHub release-write capability): run
+`bash cut-release-publish.sh` with a Contents Read & Write PAT.
+
+## Exact next actions (operator / next agent session)
+
+1. Publish: `cd release-v1.4.0-beta.1 && STS_RELEASE_PAT=<PAT> bash
+   cut-release-publish.sh` (or paste a PAT to the agent to run it).
+2. LIVE-URL verification (not template fetch): fetch installer + binary
+   + manifest URLs exactly as an operator would; byte-compare against
+   the kit; run a clean disposable-lab install through the live URLs.
+3. VPS-2 handoff per PRODUCTION_BETA_VPS2_EXECUTION.md §7 (two commands,
    config fields, trust export, status meanings, rollback).
-5. Record release SHA + URL evidence in the traceability matrix and this
+4. Record release SHA + URL evidence in the traceability matrix and this
    checkpoint; final beta GO/NO-GO.
+5. Keep the release signer private key (`release-signing/` kit)
+   OFFLINE and OFF-repo; rotate via offline ceremony before
+   production-final promotion.
 
 ## Required checkpoint schema fields
 
-- Timestamp: 2026-11-29 (V4 Phase B session, post-PR#3-merge).
-- Main/working SHA: main = `66b6d7f` (PR #3 merged) → beta-prep branch
-  on top (this commit). Release key pair: sandbox
-  `work/release-signing/` (private OUTSIDE repo; public =
-  `templates/release.pub`).
+- Timestamp: 2026-11-30 (post-PR#4-merge, release kit ready).
+- Main/working SHA: main = `7502568` (PR #3 `66b6d7f` → PR #4 merged).
+  Release key pair: third keypair; private half delivered to the
+  operator in the release-signing kit (OUTSIDE repo; public =
+  `templates/release.pub`, fingerprint 6fa5a9ec…6460).
 - Requirements changed: none (no operator authority changes).
-- Completed work: Phase B rescue-merge (PR #3) + beta-prep + docs sync.
+- Completed work: Phase B rescue-merge (PR #3) + beta-prep (PR #4) +
+  docs sync + release kit built/signed/verified.
 - Open F/T IDs: F17(P1, Phase C), F20(P0, ceremony remainder,
   operator-gated), F22(P0, substrate closed-lab; restart/repair +
   real-host authorization open), F23(P1, Phase C); T05/T07/T11/T12
   partial, T13/T15-admin-path/T17-real-host/T18 partial or blocked
   (operator-gated).
 - Tests/environment: full suite green (see
-  report/2026-11-29-v4-phase-b.md); CI run 46314541098 on PR #3.
+  report/2026-11-29-v4-phase-b.md); CI runs 46314541098 (PR #3) +
+  46347235259 (PR #4).
 - Limitations: LAB only; loopback-alias sockets; no real-host evidence;
   release signer generated in agent sandbox (rotate via offline
   ceremony before production final).
-- Operator-only tasks: VPS-2 install on the beta release, VPS-0
-  authorized validation, official-CLI hosts-override runbook, CF
+- Operator-only tasks: publish the prerelease (cut-release-publish.sh
+  + PAT), live-URL verification, VPS-2 install on the beta release,
+  VPS-0 authorized validation, official-CLI hosts-override runbook, CF
   deployment decision, soak gate, offline root ceremony.
 - Deployment/rollback: none this session (code + docs only; no VPS
   touched; no UAEG access).
@@ -110,7 +134,8 @@ official-client acceptance) — operator-gated, never fabricated.
   maintenance substrate, updater contract, installer privilege model,
   release trust anchor, beta URLs.
 - Evidence location: report/REQUIREMENT_TRACEABILITY.md,
-  report/2026-11-29-v4-phase-b.md, PR #3 + CI run 46314541098.
+  report/2026-11-29-v4-phase-b.md, PR #3 + CI 46314541098, PR #4 +
+  CI 46347235259, release kit BUILD_PROVENANCE.md.
 - GO/NO-GO: Lab GO (all P0 code gaps closed at lab level and merged);
   production NO-GO pending operator real-world gates and the beta
   release + URL verification steps above.
