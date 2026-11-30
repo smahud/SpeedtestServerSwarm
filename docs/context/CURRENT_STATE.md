@@ -3,6 +3,12 @@
 Updated 2026-11-29 WIB (V4 Phase B session). This checkpoint is the live
 handoff for the next agent session.
 
+## Post-PR#4 independent audit / V5 handoff (30 November 2026 WIB)
+
+**Latest execution contract (V5):** [MASTER_PROMPT_V5_FINAL_PRODUCTION_BETA.md](MASTER_PROMPT_V5_FINAL_PRODUCTION_BETA.md) — read in full before work. Includes the post-PR#4 audit and F26–F29; preserves V4 acceptance criteria. Publication alone is NOT completion.
+
+Source audit baseline f009728ab72a8f1716f16e97e9855f275a0000eb; main CI run 46349739312 green, PR #3/#4 merged. Latest public release still v1.3.0 at audit; v1.4.0-beta.1 kit reported built from 7502568 but not published or independently verified. F17/F20/F22/F23 remain incomplete; new F26 (unsigned first install/bootstrap), F27 (SemVer beta-to-final comparator), F28 (maintenance ack/retry), F29 (endpoint security/native health/durable concurrency) require closure. Therefore NO-GO for feature-complete production beta and VPS-2. The older statement below that publication is the sole operator-gated step concerns the old kit only, not the complete product gate; do not publish it as the final beta. Rebuild from the final tested commit after fixes. No source/runtime/VPS changes in this audit. V5 instructions committed at 89b0b7bace82711ee5d6caee6540752273ef5ff9. Recheck current HEAD, release and evidence on each session.
+
 ## Latest operator decision (unchanged, binding)
 
 VPS-2 must receive a feature-complete production beta, not an incomplete
