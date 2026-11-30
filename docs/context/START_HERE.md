@@ -2,6 +2,8 @@
 This is the mandatory entry point for every new coding-agent session, regardless of model, vendor, or toolchain. No ChatGPT memory is required.
 
 ## Read order
+**Latest execution contract (V5):** [MASTER_PROMPT_V5_FINAL_PRODUCTION_BETA.md](MASTER_PROMPT_V5_FINAL_PRODUCTION_BETA.md) — read in full before work. Includes the post-PR#4 audit and F26–F29; preserves V4 acceptance criteria. Publication alone is NOT completion.
+
 **Latest binding delivery target:** [PRODUCTION_BETA_VPS2_EXECUTION.md](PRODUCTION_BETA_VPS2_EXECUTION.md). Read before executing any phase. [V4 master prompt archive](MASTER_PROMPT_SPEEDTESTSERVERSWARM_V4_ENTERPRISE_READINESS.md) supplies the full historical execution context.
 
 1. [CURRENT_STATE.md](CURRENT_STATE.md) — latest checkpoint, actual work/evidence, blockers and next action.
