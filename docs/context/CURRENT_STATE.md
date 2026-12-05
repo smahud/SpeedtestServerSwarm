@@ -113,12 +113,23 @@ tests, CI green on the exact release commit).
   for BETA_DEPLOYED: install the controller on VPS-0 with the verified
   command below (the planned seed), then export the signer public key
   for the node operators (README documents the path).
-- Cloudflare guest: NOT deployed (operator-optional). Implementation +
-  runtime tests complete. Deploy procedure: `cd guest && npx wrangler
-  deploy` with vars SWARM_ORIGIN (controller URL) + TRUST_PUB (controller
-  signer hex) + the SWARM_KV binding (wrangler.toml documents it); the
-  operator supplies their own scoped credentials locally per CONTRACT
-  §0.3 — no tokens are shared via the repo, chat or gossip.
+- Cloudflare guest: **DEPLOYED LIVE (2026-12-06, additive only)** at
+  https://speedtestserver-guest.lumajangnetworks.workers.dev (workers.dev
+  route; ZERO zone/DNS changes — the registered
+  speedtest.lumajangnetworks.my.id record untouched, DNS-only). KV
+  namespace `speedtestserver-guest` (id 4f124602…) bound as SWARM_KV;
+  SWARM_ORIGIN pre-set to the planned VPS-0 controller
+  (http://speedtest.yapsidarussalam.or.id:8080). Live verification:
+  /healthz reports guest v3, kv_bound=true, origin_configured=true;
+  /discovery answers the honest 503 (no controller deployed yet);
+  /publish is REFUSED fail-closed (no anchor pinned). Remaining operator
+  step once VPS-0's controller is deployed: set the TRUST_PUB var to the
+  controller signer hex (from /var/lib/speedtestserver/
+  controller_signer.json — the public half of the "priv" field, last 64
+  hex chars) with one API call or `wrangler secret put`-equivalent; the
+  guest then auto-serves the verified signed discovery documents
+  (TTL-bounded origin refresh). The worker was deployed with the
+  operator-provided scoped credential; no tokens live in the repo.
 
 ## Operator VPS-2 deployment (BETA_DEPLOYED starts here — never the agent)
 
@@ -161,7 +172,8 @@ release; defects → fix + new beta.
    runbook; the sandbox evidence above is real but lab-originated).
 5. Offline root-of-trust ceremony for the release signer before
    production-final promotion.
-6. Optional: live Cloudflare guest deployment.
+6. Set the deployed guest's TRUST_PUB anchor after the VPS-0 controller
+   exists (one var update; see the infrastructure section above).
 7. SLSA provenance attestation + full reproducible-build program
    (deterministic builds + SBOM + provenance ARE shipped).
 
