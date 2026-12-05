@@ -201,6 +201,13 @@ bin_url() {
   if [ -n "$TEMPLATE_BASE" ]; then printf '%s/speedtestserver-linux-%s' "$TEMPLATE_BASE" "$ARCH_TAG"; return; fi
   printf 'https://github.com/smahud/SpeedtestServerSwarm/releases/download/%s/speedtestserver-linux-%s' "$RELEASE_TAG" "$ARCH_TAG"
 }
+# updater_url: the role updater ships as a RELEASE ASSET (never the
+# templates/ path — the live-URL verification of v1.4.0-beta.2 proved the
+# old templates/ URL 404s in production; in the lab STS_ASSET_DIR serves it).
+updater_url() {
+  if [ -n "$TEMPLATE_BASE" ]; then printf '%s/auto-update.sh' "$TEMPLATE_BASE"; return; fi
+  printf 'https://github.com/smahud/SpeedtestServerSwarm/releases/download/%s/auto-update.sh' "$RELEASE_TAG"
+}
 bin_sha_file() {
   if [ -n "$TEMPLATE_BASE" ]; then printf '%s/speedtestserver-linux-%s.sha256' "$TEMPLATE_BASE" "$ARCH_TAG"; return; fi
   printf 'speedtestserver-linux-%s.sha256' "$ARCH_TAG" # fetched via curl below
@@ -724,7 +731,7 @@ printf '%s\n' "$new_fp" > "$MARKER" 2>/dev/null || true
 # the operator asked for the release channel — a broken channel means a
 # broken install, visible immediately.
 UPDATER_SRC="${STS_UPDATER_SRC:-}"
-[ -n "$UPDATER_SRC" ] || UPDATER_SRC="$(template_url auto-update.sh)"
+[ -n "$UPDATER_SRC" ] || UPDATER_SRC="$(updater_url)"
 mkdir -p "$TRUSTDIR" 2>/dev/null || true
 want_updater_sha="${STS_UPDATER_SHA256:-$UPDATER_SHA256}"
 install_updater() { # $1=source — verifies the pin then installs
