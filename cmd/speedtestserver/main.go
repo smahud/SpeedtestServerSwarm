@@ -903,4 +903,4 @@ func propsRaw(p *configfile.Properties, key string) string {
 	return strings.TrimSpace(p.Raw[key])
 }
 
-var daemonVersion = "1.4.0-beta.1"
+var daemonVersion = "1.4.0-beta.2"

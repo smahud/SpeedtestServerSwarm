@@ -1,0 +1,5 @@
+2026/12/05 21:33:32 ports from /home/z/my-project/SpeedtestServerSwarm/tests/installer/lab/rootfs/opt/speedtestserver/OoklaServer.properties: tcp=[8080] udp=[8080] http=[8080]
+2026/12/05 21:33:32 TLS: useLetsEncrypt=false without a custom pair — TLS disabled (official parity: "Can't accept TLS connection; TLS context is not initialized")
+2026/12/05 21:33:32 WARNING: STS_ALLOW_PRIVATE_ENDPOINTS=1 - private/loopback node endpoints ADMITTED (LAB ONLY; never use in production)
+2026/12/05 21:33:32 NodeActive: not set → controller-only (control plane on 8080, no native candidate)
+2026/12/05 21:33:32 speedtestserver 1.4.0-beta.2 starting: role=controller (control-only) addr=127.0.0.1:8080
