@@ -5,6 +5,27 @@
 # Invoked by the stable entrypoints install-controller.sh / install-node.sh:
 #   installer/install-core.sh <controller|node> [options] RESUME_CMD=<cmd>
 #
+# CHAIN OF TRUST (V6/F26 — first install and every rerun):
+#   the REVIEWED LAUNCHER (install-controller.sh / install-node.sh) pins the
+#   sha256 of THIS core for the release tag; this core embeds the RELEASE
+#   TRUST ANCHOR (templates/release.pub, Ed25519 public half) and the pinned
+#   sha256 of the updater. Every root-executed byte is verified before
+#   execution:
+#     - the release BINARY must match a SIGNED per-arch manifest
+#       {version,arch,sha256,url,signature} verified against the embedded
+#       anchor — a tampered binary with a matching .sha256 SIDECAR no longer
+#       passes (the sidecar is same-channel and was never a root of trust);
+#     - the manifest version must equal the release tag version, the arch
+#       must match this host, the digest must match the fetched bytes;
+#     - on RERUN the installed binary is revalidated against the ROOT-OWNED
+#       trusted manifest in $WORKDIR/trust/ (never the daemon-writable state
+#       dir); a missing/tampered trusted manifest is re-verified against the
+#       release channel and repaired, or the install fails CLOSED;
+#     - the UPDATER (auto-update.sh) is sha256-pinned by this core;
+#     - the trust anchor written to $WORKDIR/trust/release.pub comes from
+#       the EMBEDDED value, not from the download channel.
+#   Missing/malformed key, manifest or digest anywhere = fail CLOSED.
+#
 # FIRST-RUN ALGORITHM (operator's latest instruction, overrides V2):
 #   1. Resolve the deterministic dedicated workspace for the role and create
 #      it first. All project files live there; configs are never tracked
@@ -93,10 +114,80 @@ BINDIR="$WORKDIR/bin"
 UNITFILE="$PREFIX/etc/systemd/system/$UNIT_NAME"
 SYSTEMCTL="${STS_SYSTEMCTL:-systemctl}"
 TEMPLATE_BASE="${STS_ASSET_DIR:-}"
-RELEASE_TAG="${STS_RELEASE_TAG:-v1.4.0-beta.1}"
+RELEASE_TAG="${STS_RELEASE_TAG:-v1.4.0-beta.2}"
 ENV_FILE="$WORKDIR/.env"
 PROPS_FILE="$WORKDIR/OoklaServer.properties"
 BIN="$BINDIR/speedtestserver"
+TRUSTDIR="$WORKDIR/trust"
+
+# ---- F26 chain of trust: embedded release anchor + updater pin -----------
+# The anchor below is templates/release.pub at this release tag (Ed25519,
+# public half only; the private half NEVER lives in a repository, node or
+# chat). The launcher's CORE pin makes these embedded values trusted bytes.
+# Lab hook: STS_ANCHOR_FILE replaces the embedded anchor (tests sign with
+# their own keypair); production NEVER sets it.
+RELEASE_ANCHOR_PEM="-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAv7gnA2ImOiLZwYd88wOds3e7X39XSexvUQBAtUHa9/A=
+-----END PUBLIC KEY-----"
+UPDATER_SHA256="534de3d32769121a5686bb4e09cdb0f43d76b2e21399472c124daf709e379093"
+
+ANCHOR_PATH=""
+setup_anchor() { # materialize the trust anchor for this run (idempotent)
+  if [ -n "${STS_ANCHOR_FILE:-}" ] && [ -f "$STS_ANCHOR_FILE" ]; then
+    ANCHOR_PATH="$STS_ANCHOR_FILE" # documented LAB hook only
+    return 0
+  fi
+  ANCHOR_PATH="$(mktemp -t sts-anchor.XXXXXX)"
+  printf '%s\n' "$RELEASE_ANCHOR_PEM" > "$ANCHOR_PATH"
+  return 0
+}
+
+# expected_version: the SemVer version that must appear in the SIGNED
+# manifest for this release tag ("v1.4.0-beta.2" -> "1.4.0-beta.2").
+expected_version() { printf '%s' "${RELEASE_TAG#v}"; }
+
+# verify_signed_manifest <manifest-file> — the SHARED F26 verifier used by
+# first install AND rerun revalidation: canonical-JSON Ed25519 signature
+# against the anchor, version must equal the release tag, arch must match
+# the host, sha256 exposed in MF_SHA. Fail closed on anything malformed.
+verify_signed_manifest() {
+  local mf="$1" canon sig
+  canon="$(mktemp)"; sig="$(mktemp)"
+  python3 - "$mf" "$canon" "$sig" <<'PY' || { rm -f "$canon" "$sig"; return 2; }
+import json, sys, base64
+m = json.load(open(sys.argv[1]))
+for k in ("version", "arch", "sha256", "url", "signature"):
+    if not isinstance(m.get(k), str) or not m[k]:
+        sys.exit(1)
+canon = json.dumps({k: m[k] for k in ("arch", "sha256", "url", "version")},
+                   sort_keys=True, separators=(",", ":")).encode()
+open(sys.argv[2], "wb").write(canon)
+open(sys.argv[3], "wb").write(base64.b64decode(m["signature"]))
+PY
+  if ! openssl pkeyutl -verify -pubin -inkey "$ANCHOR_PATH" -rawin -in "$canon" -sigfile "$sig" >/dev/null 2>&1; then
+    rm -f "$canon" "$sig"
+    err "manifest SIGNATURE INVALID against the release trust anchor — refusing"
+    return 2
+  fi
+  rm -f "$canon" "$sig"
+  MF_VERSION="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["version"])' "$mf")"
+  MF_ARCH="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["arch"])' "$mf")"
+  MF_SHA="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["sha256"])' "$mf")"
+  if [ "$MF_VERSION" != "$(expected_version)" ]; then
+    err "manifest version $MF_VERSION does not match release $RELEASE_TAG ($(expected_version)) — refusing"
+    return 2
+  fi
+  if [ "$MF_ARCH" != "$ARCH_TAG" ]; then
+    err "manifest arch $MF_ARCH does not match this host ($ARCH_TAG) — refusing"
+    return 2
+  fi
+  return 0
+}
+
+manifest_url() {
+  if [ -n "$TEMPLATE_BASE" ]; then printf '%s/manifest-linux-%s.json' "$TEMPLATE_BASE" "$ARCH_TAG"; return; fi
+  printf 'https://github.com/smahud/SpeedtestServerSwarm/releases/download/%s/manifest-linux-%s.json' "$RELEASE_TAG" "$ARCH_TAG"
+}
 
 status_line() { printf 'STATUS=%s\n' "$1"; }
 err() { printf 'install-core: %s\n' "$*" >&2; }
@@ -412,41 +503,112 @@ install_failed() {
   exit 12
 }
 
+# install_trusted_manifest copies the LAST VERIFIED manifest + the embedded
+# anchor into the ROOT-OWNED trust dir (F26 trusted metadata, separate from
+# the daemon-writable state). Must run right after a successful
+# verify_signed_manifest.
+install_trusted_manifest() {
+  mkdir -p "$TRUSTDIR" 2>/dev/null || true
+  if [ -n "${STS_ANCHOR_FILE:-}" ] && [ -f "$STS_ANCHOR_FILE" ]; then
+    cp -f "$STS_ANCHOR_FILE" "$TRUSTDIR/release.pub" 2>/dev/null || true
+  else
+    printf '%s\n' "$RELEASE_ANCHOR_PEM" > "$TRUSTDIR/release.pub" 2>/dev/null || true
+  fi
+  chmod 0644 "$TRUSTDIR/release.pub" 2>/dev/null || true
+  if [ -f "$tmpmf" ] && [ -s "$tmpmf" ]; then
+    cp -f "$tmpmf" "$TRUSTDIR/manifest-linux-$ARCH_TAG.json"
+  else
+    cp -f "$TRUSTDIR/manifest-linux-$ARCH_TAG.json" "$TRUSTDIR/manifest-linux-$ARCH_TAG.json" 2>/dev/null || true
+  fi
+  chmod 0644 "$TRUSTDIR/manifest-linux-$ARCH_TAG.json" 2>/dev/null || true
+}
+
+setup_anchor
+
 need_bin=1
 if [ "$have_bin" = "1" ]; then
-  need_bin=0   # idempotent rerun: existing verified binary is kept — but
-  # F21: its bytes are REVALIDATED against the sha256 recorded at install
-  # time, so a tampered/replaced binary never silently passes a rerun.
-  recorded_sha="$(cat "$STATE/binary.sha256" 2>/dev/null || true)"
+  # F26 idempotent rerun: the existing binary is revalidated against the
+  # ROOT-OWNED trusted manifest in $WORKDIR/trust (never the daemon-writable
+  # state dir — a hash file there was never a root of trust). A missing or
+  # tampered trusted manifest is re-verified against the release channel
+  # and repaired; if that is impossible the install fails CLOSED.
   actual_sha="$(sha256sum "$BIN" 2>/dev/null | awk '{print $1}')"
-  if [ -n "$recorded_sha" ] && [ "$actual_sha" != "$recorded_sha" ]; then
-    err "CONFIG_INVALID: installed binary sha256 changed since install (tampering or uncontrolled replacement)"
-    status_line CONFIG_INVALID
-    exit 11
+  trusted_ok=0
+  if [ -f "$TRUSTDIR/manifest-linux-$ARCH_TAG.json" ]; then
+    if verify_signed_manifest "$TRUSTDIR/manifest-linux-$ARCH_TAG.json"; then
+      if [ "$actual_sha" = "$MF_SHA" ]; then
+        trusted_ok=1
+        echo "existing binary revalidated (signed manifest OK): $BIN"
+      else
+        err "CONFIG_INVALID: installed binary no longer matches the trusted signed manifest (tampering or uncontrolled replacement)"
+        status_line CONFIG_INVALID
+        exit 11
+      fi
+    fi
   fi
-  echo "existing binary revalidated (sha256 OK): $BIN"
+  if [ "$trusted_ok" = "0" ]; then
+    # legacy install (pre-F26) or tampered trust dir: repair from the
+    # release channel under the SAME signature rule — or fail closed
+    echo "trusted manifest missing/invalid — re-verifying installed binary against the release channel"
+    tmpmf="$(mktemp)"
+    if ! fetch "$(manifest_url)" "$tmpmf"; then
+      rm -f "$tmpmf"
+      err "CONFIG_INVALID: cannot verify the installed binary (no trusted manifest, release channel unreachable)"
+      status_line CONFIG_INVALID
+      exit 11
+    fi
+    if ! verify_signed_manifest "$tmpmf"; then
+      rm -f "$tmpmf"
+      status_line CONFIG_INVALID
+      exit 11
+    fi
+    if [ "$actual_sha" != "$MF_SHA" ]; then
+      rm -f "$tmpmf"
+      err "CONFIG_INVALID: installed binary does not match the SIGNED release manifest (tampering or uncontrolled replacement)"
+      status_line CONFIG_INVALID
+      exit 11
+    fi
+    mkdir -p "$TRUSTDIR" 2>/dev/null || true
+    install_trusted_manifest # consumes $tmpmf while it is still alive
+    rm -f "$tmpmf"
+    echo "existing binary revalidated (release channel OK; trusted manifest repaired): $BIN"
+  fi
+  need_bin=0
 fi
 if [ "$need_bin" = "1" ]; then
-  echo "acquiring verified binary for $ARCH_TAG ..."
+  echo "acquiring signed-verified binary for $ARCH_TAG ..."
   tmpbin="$(mktemp)"
   fetch "$(bin_url)" "$tmpbin" || { rm -f "$tmpbin"; install_failed "binary download failed"; }
+  # F26: the SIGNED per-arch manifest is the ONLY artifact authority. The
+  # same-channel .sha256 sidecar is checked as a redundant extra when
+  # present, but a tampered binary with a MATCHING sidecar is caught by the
+  # manifest signature (the reproduced F26 defect scenario).
+  tmpmf="$(mktemp)"
+  if ! fetch "$(manifest_url)" "$tmpmf"; then
+    rm -f "$tmpbin" "$tmpmf"
+    install_failed "signed manifest unavailable — refusing unverified artifact (fail closed)"
+  fi
+  if ! verify_signed_manifest "$tmpmf"; then
+    rm -f "$tmpbin" "$tmpmf"
+    install_failed "signed manifest verification failed (fail closed)"
+  fi
   sha_src="$(bin_sha_file)"
   if [ -f "$sha_src" ]; then
-    expected="$(awk '{print $1}' "$sha_src")"
-  else
-    expected="$(curl -fsSL "https://github.com/smahud/SpeedtestServerSwarm/releases/download/$RELEASE_TAG/speedtestserver-linux-$ARCH_TAG.sha256" 2>/dev/null | awk '{print $1}')"
-  fi
-  if [ -z "$expected" ]; then
-    rm -f "$tmpbin"
-    install_failed "checksum file unavailable — refusing unverified artifact"
+    sidecar="$(awk '{print $1}' "$sha_src")"
+    if [ -n "$sidecar" ] && [ "$sidecar" != "$MF_SHA" ]; then
+      rm -f "$tmpbin" "$tmpmf"
+      install_failed "sidecar checksum disagrees with the SIGNED manifest — refusing"
+    fi
   fi
   actual="$(sha256sum "$tmpbin" | awk '{print $1}')"
-  [ "$actual" = "$expected" ] || { rm -f "$tmpbin"; install_failed "artifact checksum mismatch (got ${actual}, want ${expected})"; }
+  [ "$actual" = "$MF_SHA" ] || { rm -f "$tmpbin" "$tmpmf"; install_failed "artifact digest mismatch vs SIGNED manifest (got ${actual}, want ${MF_SHA})"; }
   chmod 0755 "$tmpbin"
   mv "$tmpbin" "$BIN"
   CREATED_BIN=1
-  printf '%s\n' "$expected" > "$STATE/binary.sha256" 2>/dev/null || true
-  echo "binary verified (sha256 OK): $BIN"
+  printf '%s\n' "$MF_SHA" > "$STATE/binary.sha256" 2>/dev/null || true
+  install_trusted_manifest # consumes $tmpmf while it is still alive
+  rm -f "$tmpmf"
+  echo "binary verified (Ed25519-signed manifest OK): $BIN"
 fi
 
 # the daemon's own version string becomes the durable installed_version
@@ -554,31 +716,60 @@ printf '%s\n' "$new_fp" > "$MARKER" 2>/dev/null || true
 # trust anchor land in the role WORKDIR (root-owned; the daemon never reads
 # them; the updater runs as root via its own timer/unit).
 # ============================================================================
+# F26: release channel — the updater bytes are sha256-PINNED by this core
+# (which is itself pinned by the reviewed launcher), and the trust anchor
+# is the EMBEDDED value, never a channel download. Failures are FATAL
+# (fail closed): a root-executed updater of unknown provenance must never
+# be installed, and an updater without its anchor is inert by design but
+# the operator asked for the release channel — a broken channel means a
+# broken install, visible immediately.
 UPDATER_SRC="${STS_UPDATER_SRC:-}"
 [ -n "$UPDATER_SRC" ] || UPDATER_SRC="$(template_url auto-update.sh)"
-TRUST_SRC="${STS_TRUST_SRC:-}"
-[ -n "$TRUST_SRC" ] || TRUST_SRC="$(template_url release.pub)"
-mkdir -p "$WORKDIR/trust" 2>/dev/null || true
+mkdir -p "$TRUSTDIR" 2>/dev/null || true
+want_updater_sha="${STS_UPDATER_SHA256:-$UPDATER_SHA256}"
+install_updater() { # $1=source — verifies the pin then installs
+  local tmpu; tmpu="$(mktemp)"
+  if ! fetch "$1" "$tmpu"; then
+    rm -f "$tmpu"
+    return 1
+  fi
+  local got; got="$(sha256sum "$tmpu" | awk '{print $1}')"
+  if [ -n "$want_updater_sha" ] && [ "$want_updater_sha" != "skip" ] && [ "$got" != "$want_updater_sha" ]; then
+    rm -f "$tmpu"
+    err "updater sha256 ${got} does not match the pinned ${want_updater_sha} — refusing (fail closed)"
+    return 1
+  fi
+  chmod 0755 "$tmpu"
+  mv -f "$tmpu" "$WORKDIR/auto-update.sh"
+  return 0
+}
 if [ ! -f "$WORKDIR/auto-update.sh" ]; then
-  if fetch "$UPDATER_SRC" "$WORKDIR/auto-update.sh" 2>/dev/null; then
-    chmod 0755 "$WORKDIR/auto-update.sh"
-    echo "role updater installed: $WORKDIR/auto-update.sh"
+  if install_updater "$UPDATER_SRC"; then
+    echo "role updater installed (sha256 pin verified): $WORKDIR/auto-update.sh"
   else
-    err "note: release-channel updater not installed (source unavailable)"
+    install_failed "release-channel updater unavailable or unverified"
   fi
 else
-  echo "role updater present: $WORKDIR/auto-update.sh"
-fi
-if [ ! -f "$WORKDIR/trust/release.pub" ]; then
-  if fetch "$TRUST_SRC" "$WORKDIR/trust/release.pub" 2>/dev/null; then
-    chmod 0644 "$WORKDIR/trust/release.pub"
-    echo "release trust anchor installed: $WORKDIR/trust/release.pub"
+  # present: revalidate its bytes against the pin on every rerun
+  got="$(sha256sum "$WORKDIR/auto-update.sh" | awk '{print $1}')"
+  if [ -n "$want_updater_sha" ] && [ "$want_updater_sha" != "skip" ] && [ "$got" != "$want_updater_sha" ]; then
+    if install_updater "$UPDATER_SRC"; then
+      echo "role updater REPLACED (previous bytes failed the sha256 pin): $WORKDIR/auto-update.sh"
+    else
+      install_failed "installed updater failed the sha256 pin and the channel cannot repair it"
+    fi
   else
-    err "note: release trust anchor not installed — the updater will refuse updates until it exists"
+    echo "role updater present (sha256 pin OK): $WORKDIR/auto-update.sh"
   fi
-else
-  echo "release trust anchor present: $WORKDIR/trust/release.pub"
 fi
+# the trust anchor always reflects the EMBEDDED (pinned) value
+if [ -n "${STS_ANCHOR_FILE:-}" ] && [ -f "$STS_ANCHOR_FILE" ]; then
+  cp -f "$STS_ANCHOR_FILE" "$TRUSTDIR/release.pub" 2>/dev/null || true
+else
+  printf '%s\n' "$RELEASE_ANCHOR_PEM" > "$TRUSTDIR/release.pub"
+fi
+chmod 0644 "$TRUSTDIR/release.pub" 2>/dev/null || true
+echo "release trust anchor installed (embedded, pinned): $TRUSTDIR/release.pub"
 
 # optional signed-update timer (EXPLICIT opt-in, F21): a daily oneshot that
 # runs the role updater with the .env's STS_MANIFEST_URL. Never installed

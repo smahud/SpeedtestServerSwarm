@@ -1,12 +1,23 @@
 # SpeedtestServerSwarm Guest — Cloudflare Worker (Free tier), DISCOVERY ONLY.
-# Contract (CONTRACT.md): low-trust, optional, cached signed discovery doc;
-# no control authority, no admin credentials, no exact addresses, no
-# measurement payload relay. Deploy is OPERATOR-authorized and optional;
-# native traffic is fully independent of this worker (no-CF mode supported).
+# Contract (CONTRACT.md §0.3): low-trust, optional, PERSISTENT verified
+# discovery records + approved public bootstrap locators; any authorized
+# node may provision/associate this guest and republication is
+# signature-verified (controller signer, no tokens shared); no control
+# authority, no admin credentials, no exact addresses, no measurement
+# payload relay. Deploy is OPERATOR-authorized and optional; native traffic
+# is fully independent of this worker (no-CF mode supported).
 name = "speedtestserver-guest"
 main = "src/worker.ts"
 compatibility_date = "2026-11-20"
 
 [vars]
 # SWARM_ORIGIN = "https://speedtest.yapsidarussalam.or.id:8080"   # set at deploy
-# TRUST_PUB    = "<controller signer pubkey hex>"                  # recommended
+# TRUST_PUB    = "<controller signer pubkey hex>"                  # REQUIRED for publish
+
+# Persistent last-known-good storage (F17). Create the namespace once:
+#   npx wrangler kv namespace create GUEST_KV
+# then paste the printed id below. WITHOUT the binding the guest degrades
+# to per-isolate memory (reported honestly by GET /healthz).
+# [[kv_namespaces]]
+# binding = "SWARM_KV"
+# id = "<kv-namespace-id>"

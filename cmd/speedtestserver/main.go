@@ -44,6 +44,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -204,7 +205,20 @@ func main() {
 			log.Printf("CONFIG_INVALID: controller registry: %v", cerr)
 			os.Exit(exitConfigInvalid)
 		}
+		// F29: production endpoint admission policy — STRICT by default
+		// (public addresses, port 8080 only, plus explicitly configured
+		// optional advertised ports). The single loud lab allowance is
+		// STS_ALLOW_PRIVATE_ENDPOINTS=1 (loopback lab on this same host).
+		ctrl.SetEndpointPolicy(controllerEndpointPolicy())
 		ctrl.SetMasterAPI(firstNonEmpty(advertise, masterAPI))
+		// F17: operator-configured Guest Discovery locators travel inside the
+		// signed discovery document, and republication to them is rate-bounded
+		// (revision-change driven, never per heartbeat). Optional: no guests
+		// configured = pure no-CF operation (nothing changes for the swarm).
+		if guests := csvEnv("STS_GUEST_URLS"); len(guests) > 0 {
+			ctrl.SetGuestLocators(guests)
+			log.Printf("guest discovery: %d locator(s) served in the signed discovery document", len(guests))
+		}
 		ctrl.SetPolicy(&swarm.Policy{
 			NetworkID:    ctrl.NetworkID(),
 			Revision:     1,
@@ -263,6 +277,9 @@ func main() {
 		signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
 		go func() { <-sigs; cancel() }()
 		ctrl.StartSweeper(ctx)
+		ctrl.StartGuestPublisher(ctx, 60*time.Second, func(u string, err error) {
+			log.Printf("guest publish %s: %v", u, err)
+		})
 		go func() {
 			<-ctx.Done()
 			shutdownWithTimeout(srv)
@@ -390,6 +407,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	nativeSrvPtr.Store(srv) // F29: the agent readiness hook reads the REAL server
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -402,6 +420,9 @@ func main() {
 	}
 	if ctrl != nil && role == "controller" {
 		ctrl.StartSweeper(ctx)
+		ctrl.StartGuestPublisher(ctx, 60*time.Second, func(u string, err error) {
+			log.Printf("guest publish %s: %v", u, err)
+		})
 	}
 
 	log.Printf("speedtestserver %s starting: role=%s nodeActive=%v ports=%v", daemonVersion, role, nodeActive, portList)
@@ -409,6 +430,57 @@ func main() {
 		log.Fatal(err)
 	}
 	time.Sleep(50 * time.Millisecond)
+}
+
+// nativeSrvPtr holds the running native server so the agent's readiness
+// hook (F29) can read the REAL listener state without ordering
+// dependencies between agent start and server bind.
+var nativeSrvPtr atomic.Pointer[native.Server]
+
+// nativeReadyHook reports genuine native-plane readiness (F29): the agent
+// reports "healthy" only when the measurement listeners are really bound.
+func nativeReadyHook() bool {
+	if srv := nativeSrvPtr.Load(); srv != nil {
+		return srv.Ready()
+	}
+	return false // not started yet: honestly NOT healthy
+}
+
+// selfRestart performs the F22 `restart` typed maintenance action: a
+// graceful self-termination through the normal signal path (ctx cancel,
+// listener drain, clean exit). The systemd unit's Restart=always brings
+// the service back; an intentional `systemctl stop` remains respected
+// (systemd does not restart deliberate stops).
+func selfRestart() {
+	log.Printf("maintenance: restart directive - graceful self-restart (SIGTERM; supervisor restarts the unit)")
+	_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
+}
+
+// controllerEndpointPolicy (F29) builds the daemon's endpoint admission
+// policy: STRICT in production (public addresses, port 8080 plus
+// explicitly configured optional ports), with the single loud lab
+// allowance STS_ALLOW_PRIVATE_ENDPOINTS=1 for the on-host loopback lab.
+func controllerEndpointPolicy() control.EndpointPolicy {
+	if os.Getenv("STS_ALLOW_PRIVATE_ENDPOINTS") == "1" {
+		log.Printf("WARNING: STS_ALLOW_PRIVATE_ENDPOINTS=1 - private/loopback node endpoints ADMITTED (LAB ONLY; never use in production)")
+		return control.LabEndpointPolicy()
+	}
+	var extra []int
+	for _, v := range strings.Split(os.Getenv("STS_EXTRA_ENDPOINT_PORTS"), ",") {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			continue
+		}
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 65535 {
+			log.Printf("CONFIG_INVALID: STS_EXTRA_ENDPOINT_PORTS has bad entry %q (comma-separated port numbers only)", v)
+			os.Exit(exitConfigInvalid)
+		}
+		if n != 8080 {
+			extra = append(extra, n)
+		}
+	}
+	return control.StrictEndpointPolicy(extra...)
 }
 
 // operatorAuth builds the operator-auth predicate for admin routes: the
@@ -471,12 +543,21 @@ func nodeHTTPClient() *http.Client {
 func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string) (*swarm.Agent, error) {
 	store := consent.NewStore(state)
 	agent, err := swarm.NewAgent(swarm.AgentConfig{
-		MasterAPI:      masterAPI,
-		Role:           "node",
-		Endpoint:       advertise,
-		Version:        daemonVersion,
-		StateDir:       state,
-		HTTPClient:     nodeHTTPClient(),
+		MasterAPI:  masterAPI,
+		Role:       "node",
+		Endpoint:   advertise,
+		Version:    daemonVersion,
+		StateDir:   state,
+		HTTPClient: nodeHTTPClient(),
+		// F17: last-resort verified locator recovery through Guest
+		// Discovery (optional; empty = pure no-CF operation).
+		GuestBootstrap: csvEnv("STS_GUEST_BOOTSTRAP"),
+		// F29: honest selfHealth needs the REAL native readiness signal;
+		// F22: restart directives need a graceful restart path (self-
+		// SIGTERM — systemd Restart=always brings the unit back; an
+		// intentional systemctl stop remains respected by systemd).
+		NativeHealthy:  nativeReadyHook,
+		SelfRestart:    selfRestart,
 		EnrollEvery:    durEnv("STS_ENROLL_INTERVAL", 30*time.Second),
 		GossipEvery:    durEnv("STS_GOSSIP_INTERVAL", 60*time.Second),
 		HeartbeatEvery: durEnv("STS_HEARTBEAT_INTERVAL", 30*time.Second),
@@ -653,6 +734,23 @@ func defaultStateDir(role string) string {
 	return "/var/lib/speedtestserver-node"
 }
 
+// csvEnv reads a comma-separated env var into a clean bounded list.
+func csvEnv(name string) []string {
+	v := strings.TrimSpace(os.Getenv(name))
+	if v == "" {
+		return nil
+	}
+	parts := strings.Split(v, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p != "" && len(p) <= 256 && len(out) < 8 {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 func envOr(newKey, legacyKey, def string) string {
 	if v := os.Getenv(newKey); v != "" {
 		return v
@@ -805,4 +903,4 @@ func propsRaw(p *configfile.Properties, key string) string {
 	return strings.TrimSpace(p.Raw[key])
 }
 
-var daemonVersion = "1.4.0-beta.1"
+var daemonVersion = "1.4.0-beta.2"

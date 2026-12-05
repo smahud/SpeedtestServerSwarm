@@ -1,0 +1,1 @@
+{"state":"pending","last_error":"challenge: Get \"http://127.0.0.1:1/swarm/v1/challenge?node=n-2e8ac840dd4dcaf79a28b6bf36a6814d\": dial tcp 127.0.0.1:1: connect: connection refused","at":1796506419}

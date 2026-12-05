@@ -65,6 +65,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -81,22 +82,22 @@ import (
 
 // AgentConfig controls the runtime loop.
 type AgentConfig struct {
-	MasterAPI     string        // e.g. https://speedtest.yapsidarussalam.or.id:8080 ("" = standalone)
-	Role          string        // requested role (only "node" is public-enrollable)
-	Endpoint      string        // this node's advertised endpoint
-	Version       string       // daemon version string
-	StateDir      string       // durable identity/registry dir
-	EnrollEvery   time.Duration // retry cadence while standalone/pending (default 30s)
-	GossipEvery   time.Duration // peer exchange cadence once enrolled (default 60s)
+	MasterAPI      string        // e.g. https://speedtest.yapsidarussalam.or.id:8080 ("" = standalone)
+	Role           string        // requested role (only "node" is public-enrollable)
+	Endpoint       string        // this node's advertised endpoint
+	Version        string        // daemon version string
+	StateDir       string        // durable identity/registry dir
+	EnrollEvery    time.Duration // retry cadence while standalone/pending (default 30s)
+	GossipEvery    time.Duration // peer exchange cadence once enrolled (default 60s)
 	HeartbeatEvery time.Duration // heartbeat cadence once enrolled (default 30s)
-	HTTPClient    *http.Client // transport (TLS policy); nil = 10s default client
+	HTTPClient     *http.Client  // transport (TLS policy); nil = 10s default client
 
 	// NodeActive-style display/geo inventory (T16). NodeAddress is the
 	// EXACT physical address: it travels to the controller's protected
 	// inventory only, never into gossip-visible member records.
 	NodeName     string
-	NodeAddress string
-	NodeCity    string
+	NodeAddress  string
+	NodeCity     string
 	NodeProvince string
 	NodeCountry  string
 	Region       string
@@ -122,18 +123,38 @@ type AgentConfig struct {
 	// OnHeartbeat, if set, is invoked after each heartbeat request is
 	// built (observers see the honest self-reported health).
 	OnHeartbeat func(HeartbeatRequest)
+
+	// NativeHealthy reports whether the native measurement plane is
+	// actually serving (listener bound + not closed). nil = assume true
+	// (pure control-plane tests). F29: selfHealth reports "healthy" only
+	// when enrolled AND native-healthy — never from enrollment alone.
+	NativeHealthy func() bool
+
+	// SelfRestart performs a graceful process restart (main wires it to
+	// self-SIGTERM: the systemd unit's Restart=always brings the service
+	// back; an intentional systemctl stop is still respected by systemd).
+	// nil = restart directives are REFUSED (fail closed — nothing may
+	// exit a process that has no restart supervisor wired).
+	SelfRestart func()
+
+	// GuestBootstrap (F17, CONTRACT §0.3) is the LAST-RESORT verified
+	// recovery path: Guest Discovery worker URLs whose signed discovery
+	// document (verified against the same pinned anchor as snapshots) can
+	// yield a controller locator when every configured/learned path is
+	// dead. Empty = no guest path (pure no-CF operation).
+	GuestBootstrap []string
 }
 
 // Agent is the per-daemon swarm client loop.
 type Agent struct {
-	cfg  AgentConfig
-	id   *Identity
-	reg  *Registry
-	gos  *Gossiper
-	mu   sync.Mutex
-	state string // standalone | pending | enrolled | draining | left
+	cfg     AgentConfig
+	id      *Identity
+	reg     *Registry
+	gos     *Gossiper
+	mu      sync.Mutex
+	state   string // standalone | pending | enrolled | draining | left
 	lastErr error
-	hbSeq int64
+	hbSeq   int64
 	// F16: the ACTIVE controller locator. Initialized from cfg.MasterAPI,
 	// overridden by the durable last-known-good locator file, and advanced
 	// only by VERIFIED snapshot envelopes with strictly fresher revisions
@@ -145,6 +166,12 @@ type Agent struct {
 	// replay guard survives). Guarded by mu.
 	draining bool
 	opHigh   int64
+	// F28: the highest directive OpID whose application is DURABLE
+	// (maintenance.json persisted). This is the value acked to the
+	// controller in the next signed heartbeat (AppliedOp) — the controller
+	// keeps the directive pending until this ack arrives, so a lost HTTP
+	// response can no longer lose a command.
+	appliedOp int64
 }
 
 // NewAgent provisions the durable identity (state dir) and restores the
@@ -179,11 +206,11 @@ func NewAgent(cfg AgentConfig) (*Agent, error) {
 		cfg.HeartbeatEvery = 30 * time.Second
 	}
 	ag := &Agent{
-		cfg:   cfg,
-		id:    id,
-		reg:   reg,
-		gos:   NewGossiper(id.NodeID(), reg),
-		state: "standalone",
+		cfg:       cfg,
+		id:        id,
+		reg:       reg,
+		gos:       NewGossiper(id.NodeID(), reg),
+		state:     "standalone",
 		masterURL: cfg.MasterAPI,
 	}
 	// F18: restore the durable request-sequence high-water so a
@@ -263,23 +290,34 @@ func (a *Agent) Endpoint() string {
 // Registry exposes the converged membership view (read-only use).
 func (a *Agent) Registry() *Registry { return a.reg }
 
+// SetGuestBootstrap updates the last-resort Guest Discovery locator list
+// (runtime configuration; the operator may also set STS_GUEST_BOOTSTRAP).
+func (a *Agent) SetGuestBootstrap(urls []string) {
+	a.mu.Lock()
+	a.cfg.GuestBootstrap = append([]string(nil), urls...)
+	a.mu.Unlock()
+}
+
 // Gossiper exposes the gossip engine (node control mux wiring).
 func (a *Agent) Gossiper() *Gossiper { return a.gos }
 
-// selfHealth is the HONEST heartbeat self-report (F18 residual): draining
-// when a verified drain directive holds, degraded when the control plane
-// is not in its enrolled state, healthy only when it really is. The
-// previous hardcoded "healthy" is gone — a draining node can no longer
-// lie "healthy" to the membership snapshot.
+// selfHealth is the HONEST heartbeat self-report (F18 residual + F29):
+// draining when a verified drain directive holds; degraded when the
+// control plane is not enrolled OR the native measurement plane is not
+// actually serving; healthy only when BOTH are true. The previous code
+// reported "healthy" from enrollment state alone — a node whose native
+// listeners were dead still claimed healthy. The native check is wired
+// from the real server (main.go: native.Server.Ready), never assumed.
 func (a *Agent) selfHealth() string {
 	a.mu.Lock()
 	draining := a.draining
 	state := a.state
 	a.mu.Unlock()
+	nativeOK := a.cfg.NativeHealthy == nil || a.cfg.NativeHealthy()
 	switch {
 	case draining:
 		return "draining"
-	case state == "enrolled":
+	case state == "enrolled" && nativeOK:
 		return "healthy"
 	default:
 		return "degraded"
@@ -299,7 +337,7 @@ func (a *Agent) selfHealth() string {
 // done. It NEVER returns an error that callers should treat as fatal:
 // native service runs regardless (prompt §8.1).
 func (a *Agent) Run(ctx context.Context) {
-	if a.cfg.MasterAPI == "" {
+	if a.cfg.MasterAPI == "" && len(a.cfg.GuestBootstrap) == 0 {
 		a.setState("standalone", errors.New("no controller configured"))
 		return
 	}
@@ -376,7 +414,7 @@ func (a *Agent) heartbeatLoop(ctx context.Context, client *http.Client) {
 					// goroutine (F15 — only membership confirmation
 					// is retried, P2P knowledge flow continues).
 					a.setState("pending", err)
-				hbFails = 0
+					hbFails = 0
 				}
 			} else {
 				hbFails = 0
@@ -460,11 +498,101 @@ func (a *Agent) attemptEnroll(ctx context.Context, client *http.Client) error {
 		}
 		lastErr = err
 	}
+	// F17 guest bootstrap (LAST RESORT): every configured/learned locator
+	// failed — ask each Guest Discovery worker for its VERIFIED signed
+	// discovery document and try the controller locator it carries. A
+	// forged document never verifies against the pinned anchor, so a
+	// malicious guest cannot redirect enrollment (fail closed).
+	for _, guest := range a.guestCandidates() {
+		target, gerr := a.guestLearnedMaster(ctx, client, guest)
+		if gerr != nil || target == "" {
+			if gerr != nil && lastErr == nil {
+				lastErr = gerr
+			}
+			continue
+		}
+		if err := a.enrollOnce(ctx, client, target); err == nil {
+			a.noteMaster(target) // proof-by-interaction: this IS the controller
+			a.mu.Lock()
+			draining := a.draining
+			a.mu.Unlock()
+			if draining {
+				a.setState("draining", nil)
+			} else {
+				a.setState("enrolled", nil)
+			}
+			return nil
+		} else {
+			lastErr = err
+		}
+	}
 	a.setState("pending", lastErr)
 	return lastErr
 }
 
-// masterCandidates returns the deduped, ordered controller locator list:
+// guestCandidates returns the configured guest bootstrap URLs (bounded,
+// deduplicated against the active locator).
+func (a *Agent) guestCandidates() []string {
+	if len(a.cfg.GuestBootstrap) == 0 {
+		return nil
+	}
+	act := a.master()
+	out := make([]string, 0, len(a.cfg.GuestBootstrap))
+	for _, g := range a.cfg.GuestBootstrap {
+		if g == "" || g == act {
+			continue
+		}
+		out = append(out, g)
+	}
+	return out
+}
+
+// guestLearnedMaster fetches the guest's discovery document, VERIFIES the
+// controller signature against the pinned anchor (same rule as snapshots)
+// and returns the master_api locator it carries. Fail-closed: any error,
+// missing anchor, or unverified document returns no locator (never
+// adopted).
+func (a *Agent) guestLearnedMaster(ctx context.Context, client *http.Client, guest string) (string, error) {
+	anchor := a.anchor()
+	if anchor == nil {
+		return "", nil // no anchor: the guest path cannot be trusted — skip
+	}
+	body, err := a.getJSON(ctx, client, guest, "/discovery")
+	if err != nil {
+		return "", err
+	}
+	var doc struct {
+		Payload    json.RawMessage `json:"payload"`
+		Signature  string          `json:"signature"`
+		PayloadB64 string          `json:"payload_b64"`
+	}
+	if err := json.Unmarshal(body, &doc); err != nil {
+		return "", err
+	}
+	sig, err := base64.StdEncoding.DecodeString(doc.Signature)
+	if err != nil || len(sig) != ed25519.SignatureSize {
+		return "", errors.New("guest: bad signature encoding")
+	}
+	payload, err := base64.StdEncoding.DecodeString(doc.PayloadB64)
+	if err != nil {
+		return "", errors.New("guest: bad payload encoding")
+	}
+	if err := anchor.Verify(&Signed{Payload: payload, Signature: sig}); err != nil {
+		return "", errors.New("guest: signature verification failed (record ignored)")
+	}
+	var d struct {
+		MasterAPI string `json:"master_api"`
+	}
+	if err := json.Unmarshal(payload, &d); err != nil {
+		return "", err
+	}
+	if d.MasterAPI == "" {
+		return "", errors.New("guest: verified document carries no master_api")
+	}
+	return d.MasterAPI, nil
+}
+
+// masterCandidates returns the deduped, ordered controller locator list:// masterCandidates returns the deduped, ordered controller locator list:
 // active last-known-good first, then the operator-configured seed (F16).
 func (a *Agent) masterCandidates() []string {
 	act := a.master()
@@ -495,7 +623,19 @@ func (a *Agent) noteMaster(target string) {
 	}
 	a.mu.Lock()
 	a.masterURL = target
+	rev := a.masterRev
 	a.mu.Unlock()
+	// proof-by-interaction produced a live authority: persist it as the
+	// durable last-known-good (a cold restart with a stale seed recovers
+	// from this file — F16/F17).
+	if a.cfg.StateDir != "" {
+		if b, err := json.Marshal(masterLocator{MasterAPI: target, Revision: rev, UpdatedAt: time.Now().Unix()}); err == nil {
+			tmp := filepath.Join(a.cfg.StateDir, "master_locator.json.tmp")
+			if os.WriteFile(tmp, b, 0o600) == nil {
+				_ = os.Rename(tmp, filepath.Join(a.cfg.StateDir, "master_locator.json"))
+			}
+		}
+	}
 }
 
 // enrollBinder is the canonical enrollment proof message: EVERY metadata
@@ -583,14 +723,25 @@ func (a *Agent) enrollOnce(ctx context.Context, client *http.Client, target stri
 // controller locator (F16), and the response may carry a controller-
 // signed maintenance directive (F22) which is verified+applied here.
 func (a *Agent) heartbeatOnce(ctx context.Context, client *http.Client) error {
-	seq := a.nextSeq()
+	// F29: the durable sequence is allocated SERIALLY (under the agent
+	// mutex) and must PERSIST before the request exists - a failed durable
+	// write means the request is NOT sent (fail visible; the native plane
+	// is untouched and the next tick retries).
+	seq, err := a.nextSeq()
+	if err != nil {
+		return err
+	}
+	a.mu.Lock()
+	appliedOp := a.appliedOp
+	a.mu.Unlock()
 	hb := HeartbeatRequest{
-		NodeID:   string(a.id.NodeID()),
-		Endpoint: a.Endpoint(),
-		Version:  a.cfg.Version,
-		Health:   a.selfHealth(),
-		At:       time.Now().Unix(),
-		Seq:      seq,
+		NodeID:    string(a.id.NodeID()),
+		Endpoint:  a.Endpoint(),
+		Version:   a.cfg.Version,
+		Health:    a.selfHealth(),
+		At:        time.Now().Unix(),
+		Seq:       seq,
+		AppliedOp: appliedOp, // F28: ack of durably-applied directives (signed in Binder)
 	}
 	hb.Sig = ed25519.Sign(a.id.Priv, []byte(hb.Binder()))
 	if a.cfg.OnHeartbeat != nil {
@@ -607,8 +758,11 @@ func (a *Agent) heartbeatOnce(ctx context.Context, client *http.Client) error {
 	if !res.OK {
 		return fmt.Errorf("heartbeat rejected: %s", res.Reason)
 	}
-	// the heartbeat response carries the fresh signed snapshot — apply it
-	if len(res.Snapshot) > 0 {
+	// the heartbeat response carries the fresh signed snapshot — apply it,
+	// UNLESS our registry already holds exactly this revision (F23 measured
+	// optimization: steady-state heartbeats no longer re-verify/re-apply an
+	// unchanged N-member envelope).
+	if len(res.Snapshot) > 0 && !(res.SnapshotRev > 0 && res.SnapshotRev == a.gos.EnvelopeRevision()) {
 		var env Signed
 		if err := json.Unmarshal(res.Snapshot, &env); err != nil {
 			return fmt.Errorf("heartbeat snapshot parse: %w", err)
@@ -631,10 +785,14 @@ func (a *Agent) heartbeatOnce(ctx context.Context, client *http.Client) error {
 // syncOnce pulls the authoritative signed member snapshot from the master
 // with a node-key-signed request (no shared bearer: F02).
 func (a *Agent) syncOnce(ctx context.Context, client *http.Client) error {
+	seq, err := a.nextSeq() // F29: same durable-before-send rule as heartbeat
+	if err != nil {
+		return err
+	}
 	req := SyncRequest{
 		NodeID: string(a.id.NodeID()),
-		At:    time.Now().Unix(),
-		Seq:   a.nextSeq(),
+		At:     time.Now().Unix(),
+		Seq:    seq,
 	}
 	req.Sig = ed25519.Sign(a.id.Priv, []byte(req.Binder()))
 	body, err := a.postJSON(ctx, client, a.master(), "/swarm/v1/sync", mustJSON(req))
@@ -705,6 +863,11 @@ func (a *Agent) gossipRound(ctx context.Context, client *http.Client) {
 		if err := json.Unmarshal(body, &resp); err != nil {
 			continue
 		}
+		if resp.Rev > 0 && resp.Rev <= a.gos.EnvelopeRevision() {
+			// the peer holds the same-or-older revision: nothing to apply (F23)
+			a.gos.PeerOK(m.Endpoint)
+			continue
+		}
 		if err := a.applyEnvelope(resp.Snapshot); err == nil {
 			a.gos.PeerOK(m.Endpoint)
 		}
@@ -739,12 +902,12 @@ func (a *Agent) applyEnvelope(env *Signed) error {
 // fails closed — a refused directive is ignored and surfaced as a
 // diagnostic (state unchanged, lastErr visible):
 //
-//	1. envelope signature against the SAME pinned anchor that protects
-//	   membership snapshots (a foreign key never passes),
-//	2. node-target match + closed action set + OpID monotonicity
-//	   (replay of an already-applied OpID — even with a flipped action —
-//	   is refused),
-//	3. the node's own durable admin-authorized consent record.
+//  1. envelope signature against the SAME pinned anchor that protects
+//     membership snapshots (a foreign key never passes),
+//  2. node-target match + closed action set + OpID monotonicity
+//     (replay of an already-applied OpID — even with a flipped action —
+//     is refused),
+//  3. the node's own durable admin-authorized consent record.
 //
 // Only then the (idempotent) action applies and the state persists
 // durably (maintenance.json: draining + op_high survive a restart).
@@ -763,7 +926,7 @@ func (a *Agent) applyDirectiveOp(env *Signed) {
 	}
 	var d MaintenanceDirective
 	if err := json.Unmarshal(env.Payload, &d); err != nil {
-		a.setState(a.State(), fmt.Errorf("directive refused: unparseable directive"))
+		a.setState(a.State(), errors.New("directive refused: unparseable directive"))
 		return
 	}
 	if d.NodeID != string(a.id.NodeID()) {
@@ -774,13 +937,13 @@ func (a *Agent) applyDirectiveOp(env *Signed) {
 		a.setState(a.State(), fmt.Errorf("directive refused: action %q not in the closed set", d.Action))
 		return
 	}
-	a.mu.Lock()
-	if d.OpID <= a.opHigh {
-		a.mu.Unlock()
-		a.setState(a.State(), fmt.Errorf("directive refused: replayed OpID %d (high-water %d)", d.OpID, a.opHigh))
+	// F28: expiry check - a directive older than its bound is never
+	// applied (the controller-side queue drops it with an audit event;
+	// the node-side check protects against late delivery of stale ops).
+	if DirectiveExpired(d, time.Now().Unix()) {
+		a.setState(a.State(), fmt.Errorf("directive refused: expired (OpID %d, expires_at %d)", d.OpID, d.ExpiresAt))
 		return
 	}
-	a.mu.Unlock()
 	if a.cfg.RequireAdminConsent == nil {
 		a.setState(a.State(), errors.New("directive refused: no admin consent gate wired"))
 		return
@@ -789,50 +952,141 @@ func (a *Agent) applyDirectiveOp(env *Signed) {
 		a.setState(a.State(), fmt.Errorf("directive refused: %v", err))
 		return
 	}
-	// apply (idempotent closed actions only: drain | resume)
-	a.mu.Lock()
-	if d.OpID <= a.opHigh { // re-check under the lock
-		a.mu.Unlock()
+	// F22 restart: a node with no restart supervisor wired REFUSES the
+	// directive (fail closed) - nothing may exit a process that nobody
+	// will bring back.
+	if d.Action == ActionRestart && a.cfg.SelfRestart == nil {
+		a.setState(a.State(), errors.New("directive refused: restart requested but no restart supervisor is wired"))
 		return
 	}
+	// DURABLE APPLICATION BEFORE ACK (F28): the state change and the
+	// ack high-water advance TOGETHER inside maintenance.json; if the
+	// durable write fails, the in-memory change ROLLS BACK - the node
+	// never acks an application it could not persist, and the
+	// controller keeps the directive pending (idempotent retry).
+	a.mu.Lock()
+	if d.OpID <= a.opHigh { // replay guard (checked under the lock)
+		a.mu.Unlock()
+		a.setState(a.State(), fmt.Errorf("directive refused: replayed OpID %d (high-water %d)", d.OpID, a.opHigh))
+		return
+	}
+	prevDraining, prevOpHigh, prevApplied := a.draining, a.opHigh, a.appliedOp
 	a.opHigh = d.OpID
-	a.draining = d.Action == ActionDrain
+	a.appliedOp = d.OpID
+	switch d.Action {
+	case ActionDrain:
+		a.draining = true
+	case ActionResume:
+		a.draining = false
+	default: // restart | repair: drain state unchanged
+	}
 	a.mu.Unlock()
-	a.persistMaintenance()
-	if d.Action == ActionDrain {
+	if err := a.persistMaintenance(); err != nil {
+		// rollback: NOT applied, NOT acked (fail-visible; the
+		// controller re-delivers on the next heartbeat)
+		a.mu.Lock()
+		a.draining, a.opHigh, a.appliedOp = prevDraining, prevOpHigh, prevApplied
+		a.mu.Unlock()
+		a.setState(a.State(), fmt.Errorf("directive refused: durable application failed (OpID %d): %v", d.OpID, err))
+		return
+	}
+	// durably applied - the next heartbeat acks it (AppliedOp)
+	switch d.Action {
+	case ActionDrain:
 		a.setState("draining", nil)
-	} else {
+	case ActionResume:
 		a.setState("enrolled", nil)
+	case ActionRepair:
+		a.runRepair(d)
+	case ActionRestart:
+		a.setState("restarting", nil)
+		go func() {
+			// small grace: let this heartbeat response finish and
+			// the state flush land before the graceful exit; the
+			// ack of THIS OpID is carried by the FIRST heartbeat
+			// after the restart (idempotent retry, F28).
+			time.Sleep(2 * time.Second)
+			a.cfg.SelfRestart()
+		}()
 	}
 	if a.cfg.OnDirective != nil {
 		a.cfg.OnDirective(d)
 	}
 }
 
-// maintenanceFile is the durable F22 state: the drain flag and the
-// applied directive OpID high-water (replay guard across restarts).
+// runRepair performs the bounded, typed self-repair checks (F22): native
+// measurement readiness, durable state integrity and a re-persist of the
+// peer registry. Findings land in stateDir/maintenance_report.json (never
+// a secret) and in the agent diagnostics; nothing here is a generic
+// command - the checks are a fixed, closed set.
+func (a *Agent) runRepair(d MaintenanceDirective) {
+	report := struct {
+		OpID          int64    `json:"op_id"`
+		At            int64    `json:"at"`
+		Action        string   `json:"action"`
+		NativeHealthy bool     `json:"native_healthy"`
+		RegistryOK    bool     `json:"registry_ok"`
+		RegistrySize  int      `json:"registry_members"`
+		ConsentOK     bool     `json:"consent_ok"`
+		Errors        []string `json:"errors,omitempty"`
+	}{OpID: d.OpID, At: time.Now().Unix(), Action: ActionRepair}
+	if a.cfg.NativeHealthy != nil {
+		report.NativeHealthy = a.cfg.NativeHealthy()
+	} else {
+		report.NativeHealthy = true // no native plane wired (control-plane test)
+	}
+	if err := a.reg.Save(a.cfg.StateDir); err != nil {
+		report.Errors = append(report.Errors, "registry re-persist failed: "+err.Error())
+	} else {
+		report.RegistryOK = true
+	}
+	report.RegistrySize = a.reg.Len()
+	if a.cfg.RequireConsent != nil {
+		if err := a.cfg.RequireConsent(); err != nil {
+			report.Errors = append(report.Errors, "consent record check failed: "+err.Error())
+		} else {
+			report.ConsentOK = true
+		}
+	}
+	if b, err := json.Marshal(report); err == nil && a.cfg.StateDir != "" {
+		_ = os.WriteFile(a.cfg.StateDir+"/maintenance_report.json", b, 0o644)
+	}
+	if len(report.Errors) > 0 {
+		a.setState(a.State(), errors.New("repair completed with findings: "+strings.Join(report.Errors, "; ")))
+	}
+}
+
+// maintenanceFile is the durable F22/F28 state: the drain flag, the applied
+// directive OpID high-water (replay guard across restarts) and the DURABLY-
+// APPLIED ack high-water (the value acked to the controller in heartbeats).
 type maintenanceFile struct {
-	Draining bool  `json:"draining"`
-	OpHigh   int64 `json:"op_high"`
+	Draining  bool  `json:"draining"`
+	OpHigh    int64 `json:"op_high"`
+	AppliedOp int64 `json:"applied_op"`
 }
 
 // persistMaintenance writes the durable maintenance state atomically.
-func (a *Agent) persistMaintenance() {
+// F28: errors are RETURNED (never swallowed) — a directive that cannot be
+// persisted is not applied and not acked (fail-visible rollback upstream).
+func (a *Agent) persistMaintenance() error {
 	if a.cfg.StateDir == "" {
-		return
+		return nil
 	}
 	a.mu.Lock()
-	st := maintenanceFile{Draining: a.draining, OpHigh: a.opHigh}
+	st := maintenanceFile{Draining: a.draining, OpHigh: a.opHigh, AppliedOp: a.appliedOp}
 	a.mu.Unlock()
 	b, err := json.Marshal(st)
 	if err != nil {
-		return
+		return err
 	}
 	tmp := filepath.Join(a.cfg.StateDir, "maintenance.json.tmp")
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return // best-effort; in-memory state still advances
+		return fmt.Errorf("write %s: %w", tmp, err)
 	}
-	_ = os.Rename(tmp, filepath.Join(a.cfg.StateDir, "maintenance.json"))
+	if err := os.Rename(tmp, filepath.Join(a.cfg.StateDir, "maintenance.json")); err != nil {
+		return fmt.Errorf("rename maintenance.json: %w", err)
+	}
+	return nil
 }
 
 // loadMaintenance restores the durable maintenance state (NewAgent path).
@@ -851,6 +1105,10 @@ func (a *Agent) loadMaintenance() error {
 	}
 	a.draining = m.Draining
 	a.opHigh = m.OpHigh
+	a.appliedOp = m.AppliedOp
+	if a.appliedOp > a.opHigh {
+		a.appliedOp = a.opHigh // never ack beyond the applied high-water
+	}
 	if a.draining {
 		a.state = "draining"
 	}
@@ -879,7 +1137,9 @@ func (a *Agent) loadLocator() error {
 	if err := json.Unmarshal(b, &loc); err != nil {
 		return fmt.Errorf("agent: corrupt master_locator.json: %w", err)
 	}
-	if loc.MasterAPI != "" && loc.Revision > 0 {
+	if loc.MasterAPI != "" {
+		// written only from VERIFIED snapshots or proof-by-interaction
+		// enrollments — restore unconditionally (F16/F17)
 		a.masterURL = loc.MasterAPI
 		a.masterRev = loc.Revision
 	}
@@ -927,34 +1187,42 @@ func (a *Agent) adoptLocator(doc *SnapshotDoc) {
 // restarting node continues above its pre-restart traffic, so captured
 // pre-restart heartbeats can never be replayed against the controller's
 // accepted high-water.
-func (a *Agent) nextSeq() int64 {
+// F29: the increment AND the durable write are one serialized critical
+// section (the heartbeat and sync loops allocate concurrently — the old
+// code wrote the SAME tmp path outside the lock, racing and corrupting
+// each other). A failed durable write rolls the counter back and returns
+// an error: the supposedly-durable request is NOT sent (fail visible; the
+// native plane is untouched and the next tick retries).
+func (a *Agent) nextSeq() (int64, error) {
 	a.mu.Lock()
+	defer a.mu.Unlock()
 	a.hbSeq++
 	n := a.hbSeq
-	a.mu.Unlock()
 	if a.cfg.StateDir != "" {
-		a.persistSeq(n)
+		if err := a.persistSeqLocked(n); err != nil {
+			a.hbSeq-- // the durable counter did NOT advance
+			return 0, fmt.Errorf("agent: durable sequence persist failed (request NOT sent): %w", err)
+		}
 	}
-	return n
+	return n, nil
 }
 
-// persistSeq records the sequence high-water durably (atomic tmp+rename,
-// 0600). Best-effort: a failed write surfaces nowhere fatal — the native
-// plane never depends on it — and the controller-side high-water still
-// rejects any regression.
-func (a *Agent) persistSeq(n int64) {
+// persistSeqLocked records the sequence high-water durably (atomic
+// tmp+rename, 0600). Must be called with a.mu held (F29 serialization);
+// errors propagate to nextSeq which refuses to send the request.
+func (a *Agent) persistSeqLocked(n int64) error {
 	b, err := json.Marshal(struct {
 		Seq int64 `json:"seq"`
 		At  int64 `json:"at"`
 	}{Seq: n, At: time.Now().Unix()})
 	if err != nil {
-		return
+		return err
 	}
 	tmp := filepath.Join(a.cfg.StateDir, "agent_seq.json.tmp")
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return
+		return err
 	}
-	_ = os.Rename(tmp, filepath.Join(a.cfg.StateDir, "agent_seq.json"))
+	return os.Rename(tmp, filepath.Join(a.cfg.StateDir, "agent_seq.json"))
 }
 
 // loadSeq restores the durable request-sequence high-water (NewAgent path).
@@ -1058,11 +1326,11 @@ func fmtF64(v float64) string { return fmt.Sprintf("%.3f", v) }
 // EnrollResult mirrors control.EnrollResult for the client side (kept in
 // swarm package so the agent has no import cycle with control).
 type EnrollResult struct {
-	Accepted  bool            `json:"accepted"`
-	Reason    string          `json:"reason,omitempty"`
-	Member    json.RawMessage `json:"member,omitempty"`
-	Snapshot  json.RawMessage `json:"snapshot,omitempty"` // controller-SIGNED member list (Signed envelope)
-	Policy    json.RawMessage `json:"policy,omitempty"`    // signed envelope
+	Accepted bool            `json:"accepted"`
+	Reason   string          `json:"reason,omitempty"`
+	Member   json.RawMessage `json:"member,omitempty"`
+	Snapshot json.RawMessage `json:"snapshot,omitempty"` // controller-SIGNED member list (Signed envelope)
+	Policy   json.RawMessage `json:"policy,omitempty"`   // signed envelope
 }
 
 // EnrollRequest mirrors control.Enrollment (client-side copy, no cycle).
@@ -1084,17 +1352,21 @@ type EnrollRequest struct {
 	ChallengeSig   []byte `json:"challenge_sig"`
 }
 
-// HeartbeatRequest is the signed liveness update (F05).
+// HeartbeatRequest is the signed liveness update (F05). AppliedOp (F28)
+// acks the highest durably-applied maintenance directive OpID — the
+// controller drops its pending directive only when this ack arrives, so a
+// lost HTTP response can no longer lose a delivered command.
 type HeartbeatRequest struct {
-	NodeID    string `json:"node_id"`
-	Endpoint  string `json:"endpoint"`
-	Health    string `json:"health"`  // node self-report: healthy|degraded|draining
-	Version   string `json:"version,omitempty"`
-	At        int64  `json:"at"`      // unix seconds (skew-bounded)
-	Seq       int64  `json:"seq"`     // per-node monotonic (durable across restart, F18)
+	NodeID     string  `json:"node_id"`
+	Endpoint   string  `json:"endpoint"`
+	Health     string  `json:"health"` // node self-report: healthy|degraded|draining
+	Version    string  `json:"version,omitempty"`
+	At         int64   `json:"at"`                   // unix seconds (skew-bounded)
+	Seq        int64   `json:"seq"`                  // per-node monotonic (durable across restart, F18)
+	AppliedOp  int64   `json:"applied_op,omitempty"` // F28: durable-application ack (signed)
 	CapacityDL float64 `json:"capacity_dl,omitempty"`
 	CapacityUL float64 `json:"capacity_ul,omitempty"`
-	Sig       []byte `json:"sig"`     // over Binder()
+	Sig        []byte  `json:"sig"` // over Binder()
 }
 
 // Binder is the canonical heartbeat proof message. "|" is rejected in
@@ -1102,7 +1374,8 @@ type HeartbeatRequest struct {
 func (h HeartbeatRequest) Binder() string {
 	return strings.Join([]string{
 		h.NodeID, h.Endpoint, h.Health, h.Version,
-		fmtInt(h.At), fmtInt(h.Seq), fmtF64(h.CapacityDL), fmtF64(h.CapacityUL),
+		fmtInt(h.At), fmtInt(h.Seq), fmtInt(h.AppliedOp),
+		fmtF64(h.CapacityDL), fmtF64(h.CapacityUL),
 	}, "|")
 }
 
@@ -1110,10 +1383,11 @@ func (h HeartbeatRequest) Binder() string {
 // (F22) may carry ONE controller-signed typed maintenance directive
 // envelope in Op — delivered exactly once by the controller.
 type HeartbeatResult struct {
-	OK       bool            `json:"ok"`
-	Reason   string          `json:"reason,omitempty"`
-	Snapshot json.RawMessage `json:"snapshot,omitempty"` // Signed envelope
-	Op       json.RawMessage `json:"op,omitempty"`      // Signed MaintenanceDirective envelope
+	OK          bool            `json:"ok"`
+	Reason      string          `json:"reason,omitempty"`
+	Snapshot    json.RawMessage `json:"snapshot,omitempty"`     // Signed envelope
+	SnapshotRev int64           `json:"snapshot_rev,omitempty"` // F23: skip re-applying identical revisions
+	Op          json.RawMessage `json:"op,omitempty"`           // Signed MaintenanceDirective envelope
 }
 
 // SyncRequest is the signed pull of the authoritative member snapshot.

@@ -27,11 +27,14 @@
 package control
 
 import (
+	"bytes"
+	"context"
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -90,6 +93,7 @@ type EnrollResult struct {
 }
 
 // HeartbeatRequest mirrors swarm.HeartbeatRequest (no import cycle).
+// AppliedOp (F28) acks the highest durably-applied maintenance directive.
 type HeartbeatRequest struct {
 	NodeID     string  `json:"node_id"`
 	Endpoint   string  `json:"endpoint"`
@@ -97,6 +101,7 @@ type HeartbeatRequest struct {
 	Version    string  `json:"version,omitempty"`
 	At         int64   `json:"at"`
 	Seq        int64   `json:"seq"`
+	AppliedOp  int64   `json:"applied_op,omitempty"` // F28 ack (signed in Binder)
 	CapacityDL float64 `json:"capacity_dl,omitempty"`
 	CapacityUL float64 `json:"capacity_ul,omitempty"`
 	Sig        []byte  `json:"sig"`
@@ -106,6 +111,7 @@ func (h HeartbeatRequest) Binder() string {
 	return strings.Join([]string{
 		h.NodeID, h.Endpoint, h.Health, h.Version,
 		strconv.FormatInt(h.At, 10), strconv.FormatInt(h.Seq, 10),
+		strconv.FormatInt(h.AppliedOp, 10),
 		fmt.Sprintf("%.3f", h.CapacityDL), fmt.Sprintf("%.3f", h.CapacityUL),
 	}, "|")
 }
@@ -146,6 +152,12 @@ type DiscoveryDoc struct {
 	MasterAPI string   `json:"master_api,omitempty"`
 	NodeCount int      `json:"node_count"`
 	Regions   []string `json:"regions,omitempty"`
+	// Guest locators (F17/CONTRACT §0.3): the operator-configured Guest
+	// Discovery workers serving THIS network's signed records. They travel
+	// inside the SIGNED document, so every consumer (node, guest, thin
+	// client) learns verified guest locators without a fixed controller-
+	// origin dependency. Minimal public bootstrap metadata ONLY.
+	Guests    []string `json:"guest_locators,omitempty"`
 	UpdatedAt int64    `json:"updated_at"`
 }
 
@@ -177,11 +189,69 @@ type APIServer struct {
 	revision     int64 // registry revision (monotonic)
 	networkID    string
 	sweep        SweeperConfig
-	// F22: typed maintenance directives — pending queue (delivered in the
-	// target's next heartbeat response) + the controller-wide monotonic
-	// OpID counter, both durable via ops.json.
+	// F22/F28: typed maintenance directives — pending queue kept until the
+	// node ACKS durable application (AppliedOp in a signed heartbeat),
+	// expiry-bounded, replaced by a newer directive for the same node
+	// (superseded); + the controller-wide monotonic OpID counter. Durable
+	// via ops.json.
 	opsPending map[string]pendingOp
 	opsNext    int64
+	// F29: endpoint admission policy (scheme/port/private-address) and the
+	// bounded probe concurrency guard.
+	epPolicy EndpointPolicy
+	probeSem chan struct{}
+	// guests are the operator-configured Guest Discovery locators served
+	// inside the signed discovery document (F17). Push-based republication
+	// to them is rate-bounded by StartGuestPublisher.
+	guests []string
+	// selfID is the controller's own member record (NodeActive=1). The
+	// health sweeper refreshes it instead of aging it out — the controller
+	// is the authority over its own liveness while it is running.
+	selfID string
+}
+
+// EndpointPolicy (F29) restricts advertised node endpoints:
+//
+//   - scheme: http or https ONLY (no file/gopher/… transport tricks);
+//   - explicit port required, and a member of the allowed set (production
+//     default: 8080 only — the single mandatory Swarm port; operators can
+//     add genuinely advertised optional ports via STS_EXTRA_ENDPOINT_PORTS);
+//   - no userinfo, query or fragment;
+//   - IP literals in private/loopback/link-local/unique-local/multicast/
+//     unspecified ranges are rejected (SSRF guard) unless AllowPrivate
+//     (the LOUD lab-only allowance used by the loopback lab);
+//   - the probe transport re-checks the RESOLVED address at dial time, so
+//     a hostname that resolves into a private range cannot bypass it.
+//
+// The LIBRARY default is the lab policy (loopback allowed, any port) —
+// unit/integration tests run on 127.0.0.1 with ephemeral ports. The
+// PRODUCTION daemon (main.go) installs the strict policy; the env escape
+// hatch STS_ALLOW_PRIVATE_ENDPOINTS=1 exists for the on-host loopback lab.
+type EndpointPolicy struct {
+	AllowPrivate bool
+	ExtraPorts   map[int]bool // nil/empty = ANY port (lab); non-empty = members only
+}
+
+// LabEndpointPolicy allows loopback/private endpoints on any port (tests).
+func LabEndpointPolicy() EndpointPolicy { return EndpointPolicy{AllowPrivate: true} }
+
+// StrictEndpointPolicy is the production policy: public addresses, port
+// 8080 only (plus explicit extra ports the operator genuinely advertises).
+func StrictEndpointPolicy(extra ...int) EndpointPolicy {
+	p := EndpointPolicy{AllowPrivate: false, ExtraPorts: map[int]bool{8080: true}}
+	for _, e := range extra {
+		if e > 0 && e < 65536 {
+			p.ExtraPorts[e] = true
+		}
+	}
+	return p
+}
+
+// SetEndpointPolicy installs the admission policy (before serving traffic).
+func (a *APIServer) SetEndpointPolicy(p EndpointPolicy) {
+	a.mu.Lock()
+	a.epPolicy = p
+	a.mu.Unlock()
 }
 
 func NewAPIServer(trust *swarm.Trust, signer ed25519.PrivateKey, terms string) (*APIServer, error) {
@@ -202,7 +272,9 @@ func NewAPIServerState(trust *swarm.Trust, signer ed25519.PrivateKey, terms, sta
 		hbHigh:       map[string]int64{},
 		roleGrants:   map[string]string{},
 		opsPending:   map[string]pendingOp{},
-		opsNext:      1, // OpID 0 is never issued (node high-water starts at 0)
+		opsNext:      1,                   // OpID 0 is never issued (node high-water starts at 0)
+		epPolicy:     LabEndpointPolicy(), // library default; the daemon installs the strict policy
+		probeSem:     make(chan struct{}, 8),
 		stateDir:     stateDir,
 		termsVersion: terms,
 		sweep: SweeperConfig{
@@ -262,6 +334,9 @@ func (a *APIServer) GrantRole(nodeID string, role string) error {
 // is idempotent. Used by main.go when the operator opts in with
 // NodeActive=1.
 func (a *APIServer) RegisterSelf(id swarm.NodeID, endpoint, version string, geo map[string]string) error {
+	a.mu.Lock()
+	a.selfID = string(id)
+	a.mu.Unlock()
 	if err := a.saveErr(func() error {
 		cur, ok := a.members[string(id)]
 		if ok && cur.Health == "revoked" {
@@ -386,12 +461,79 @@ func badField(s string) bool {
 	return false
 }
 
-func validEndpoint(s string) bool {
+func validEndpoint(s string) bool { return validEndpointPolicy(s, LabEndpointPolicy()) }
+
+// validEndpointPolicy (F29) is the strict admission check used by the
+// controller for enroll + heartbeat endpoints. It enforces the policy
+// shape rules (scheme, explicit port in the allowed set, no
+// userinfo/query/fragment, private-range IP guard). Hostname resolution
+// is NOT trusted here — the probe transport re-checks at dial time.
+func validEndpointPolicy(s string, pol EndpointPolicy) bool {
 	if s == "" || badField(s) {
 		return false
 	}
 	u, err := url.Parse(s)
-	return err == nil && u.Host != ""
+	if err != nil || u.Host == "" {
+		return false
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return false // no file://, gopher://, … transport tricks
+	}
+	if u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	host := u.Hostname()
+	port := u.Port()
+	if host == "" || port == "" {
+		return false // explicit port required (the swarm surface is :8080)
+	}
+	pn, perr := strconv.Atoi(port)
+	if perr != nil || pn < 1 || pn > 65535 {
+		return false
+	}
+	if len(pol.ExtraPorts) > 0 && !pol.ExtraPorts[pn] {
+		return false // port not in the allowed set
+	}
+	if !pol.AllowPrivate {
+		if ip := net.ParseIP(host); ip != nil && !ipIsPublic(ip) {
+			return false // private/loopback/link-local/… IP literal rejected
+		}
+	}
+	return true
+}
+
+// ipIsPublic reports whether ip is a PUBLIC unicast address (F29 SSRF
+// guard). Loopback, RFC1918, link-local (incl. cloud metadata
+// 169.254.0.0/16), unique-local, multicast and unspecified are NOT public.
+func ipIsPublic(ip net.IP) bool {
+	if ip == nil {
+		return false
+	}
+	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
+		ip.IsMulticast() || ip.IsUnspecified() {
+		return false
+	}
+	if v4 := ip.To4(); v4 != nil {
+		// explicit ranges net.IP helpers do not all cover
+		if v4[0] == 100 && v4[1] >= 64 && v4[1] <= 127 { // CGNAT 100.64/10
+			return false
+		}
+		if v4[0] == 192 && v4[1] == 0 && v4[2] == 2 { // TEST-NET-1
+			return false
+		}
+		if v4[0] == 198 && v4[1] == 18 { // benchmarking 198.18/15
+			return false
+		}
+		if v4[0] == 169 && v4[1] == 254 { // link-local incl. metadata
+			return false
+		}
+		return true
+	}
+	// IPv6: unique-local fc00::/7
+	if len(ip) == 16 && (ip[0]&0xfe) == 0xfc {
+		return false
+	}
+	return true
 }
 
 func (a *APIServer) handleEnroll(w http.ResponseWriter, r *http.Request) {
@@ -429,8 +571,11 @@ func (a *APIServer) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		jsonResp(w, EnrollResult{Accepted: false, Reason: "challenge nonce required"})
 		return
 	}
-	if !validEndpoint(e.Endpoint) {
-		jsonResp(w, EnrollResult{Accepted: false, Reason: "endpoint must be an absolute URL"})
+	a.mu.Lock()
+	pol := a.epPolicy
+	a.mu.Unlock()
+	if !validEndpointPolicy(e.Endpoint, pol) {
+		jsonResp(w, EnrollResult{Accepted: false, Reason: "endpoint must be an absolute http(s)://host:port URL admitted by the endpoint policy (scheme/port/private-range restrictions apply)"})
 		return
 	}
 	// 3. identity proof: node key signs the FULL metadata binder; the
@@ -566,8 +711,11 @@ func (a *APIServer) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 		jsonResp(w, swarm.HeartbeatResult{OK: false, Reason: "health must be healthy|degraded|draining"})
 		return
 	}
-	if !validEndpoint(hb.Endpoint) {
-		jsonResp(w, swarm.HeartbeatResult{OK: false, Reason: "endpoint must be an absolute URL"})
+	a.mu.Lock()
+	pol := a.epPolicy
+	a.mu.Unlock()
+	if !validEndpointPolicy(hb.Endpoint, pol) {
+		jsonResp(w, swarm.HeartbeatResult{OK: false, Reason: "endpoint must be an absolute http(s)://host:port URL admitted by the endpoint policy (scheme/port/private-range restrictions apply)"})
 		return
 	}
 	skew := time.Now().Unix() - hb.At
@@ -649,18 +797,44 @@ func (a *APIServer) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 		jsonResp(w, swarm.HeartbeatResult{OK: false, Reason: reason})
 		return
 	}
-	// F22: deliver exactly ONE pending typed maintenance directive to
-	// this node, if queued — popped (durably) and embedded in the
-	// response. A failed ops.json persist re-queues it: a directive is
-	// never acknowledged-but-lost (fail-visible rule).
+	// F28: reliable directive delivery. The directive is NOT deleted when
+	// sent — it stays PENDING until the node ACKS durable application
+	// (AppliedOp in a SIGNED heartbeat; a forged or lost ack cannot drop
+	// it), expires past its bound (audit "expired"), or is superseded by a
+	// newer directive for the same node (audit "superseded"). A failed
+	// ops.json persist keeps the previous state: a directive is never
+	// acknowledged-but-lost (fail-visible rule). The ack is idempotent —
+	// repeated acks of the same OpID are harmless no-ops.
 	var opEnv json.RawMessage
+	now := time.Now().Unix()
 	if p, ok := a.opsPending[hb.NodeID]; ok {
-		delete(a.opsPending, hb.NodeID)
-		if oerr := a.saveOpsLocked(); oerr != nil {
-			a.opsPending[hb.NodeID] = p
-		} else {
-			a.appendAuditLocked("delivered", hb.NodeID, p.Action, p.OpID)
+		switch {
+		case p.OpID <= hb.AppliedOp:
+			// durable application ACKED by the node under its key: retire it
+			delete(a.opsPending, hb.NodeID)
+			if oerr := a.saveOpsLocked(); oerr != nil {
+				a.opsPending[hb.NodeID] = p // persist failed: keep pending (retry)
+			} else {
+				a.appendAuditLocked("applied", hb.NodeID, p.Action, p.OpID)
+			}
+		case p.ExpiresAt > 0 && now > p.ExpiresAt:
+			// never acked within the bound: retire with an audit event
+			delete(a.opsPending, hb.NodeID)
+			if oerr := a.saveOpsLocked(); oerr != nil {
+				a.opsPending[hb.NodeID] = p
+			} else {
+				a.appendAuditLocked("expired", hb.NodeID, p.Action, p.OpID)
+			}
+		default:
+			// deliver (again — idempotent until acked/expired/superseded)
 			opEnv = p.Env
+			if p.DeliveredAt == 0 {
+				p.DeliveredAt = now
+				a.opsPending[hb.NodeID] = p
+				if oerr := a.saveOpsLocked(); oerr == nil {
+					a.appendAuditLocked("delivered", hb.NodeID, p.Action, p.OpID)
+				}
+			}
 		}
 	}
 	a.mu.Unlock()
@@ -674,21 +848,76 @@ func (a *APIServer) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 	if cur.Role != "controller" {
 		go a.probeReachable(cur)
 	}
-	jsonResp(w, swarm.HeartbeatResult{OK: true, Snapshot: asRaw(snapshot), Op: opEnv})
+	// F23: carry the snapshot revision so the node can SKIP re-parsing an
+	// identical snapshot (measured bottleneck: full re-verify/re-apply of an
+	// unchanged N-member envelope on every heartbeat of every node).
+	snapRev := int64(0)
+	var envDoc struct {
+		Payload json.RawMessage `json:"payload"`
+	}
+	if json.Unmarshal(snapshot, &envDoc) == nil {
+		var doc swarm.SnapshotDoc
+		if json.Unmarshal(envDoc.Payload, &doc) == nil {
+			snapRev = doc.Revision
+		}
+	}
+	jsonResp(w, swarm.HeartbeatResult{OK: true, Snapshot: asRaw(snapshot), SnapshotRev: snapRev, Op: opEnv})
 }
 
 // probeReachable verifies the advertised endpoint serves the REAL project
-// health surface (GET {endpoint}/swarm/v1/health must answer body "ok"),
-// bounded 2s, known member only — no arbitrary scanning, V3 §4. A 500, a
-// wrong body, or a closed port all mark the member NOT reachable (F18
-// residual: TCP-dial-only used to pass all three).
+// health surface: GET {endpoint}/swarm/v1/health must answer HTTP 200 with
+// body "ok". F29 hardening (the old probe followed redirects and ignored
+// the status code — a 302 to anywhere or a 500 with a crafted body passed):
+//   - redirects are NOT followed (3xx = not our health surface = unreachable);
+//   - HTTP 200 is REQUIRED in addition to the body check;
+//   - the dial is guarded: the RESOLVED address is checked against the
+//     private/link-local/metadata ranges (SSRF guard), so a hostname that
+//     resolves inside the controller's network cannot be used to probe it;
+//   - concurrency is bounded (probeSem) — heartbeats from many members
+//     can no longer fan out unbounded probe goroutines.
 func (a *APIServer) probeReachable(m swarm.Member) {
+	select {
+	case a.probeSem <- struct{}{}:
+		defer func() { <-a.probeSem }()
+	case <-time.After(5 * time.Second):
+		return // saturated: skip this probe round (bounded, never a pile-up)
+	}
+	a.mu.Lock()
+	pol := a.epPolicy
+	a.mu.Unlock()
+	client := &http.Client{
+		Timeout: 2 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse // never follow redirects
+		},
+		Transport: &http.Transport{
+			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+				d := net.Dialer{Timeout: 2 * time.Second}
+				host, port, err := net.SplitHostPort(addr)
+				if err != nil {
+					return nil, err
+				}
+				if !pol.AllowPrivate {
+					ips, rerr := net.DefaultResolver.LookupIPAddr(ctx, host)
+					if rerr != nil {
+						return nil, rerr
+					}
+					for _, ip := range ips {
+						if !ipIsPublic(ip.IP) {
+							return nil, fmt.Errorf("probe refused: %s resolves to non-public %s (SSRF guard)", host, ip.IP)
+						}
+					}
+				}
+				return d.DialContext(ctx, network, net.JoinHostPort(host, port))
+			},
+		},
+	}
 	u := strings.TrimSuffix(m.Endpoint, "/") + "/swarm/v1/health"
 	reachable := false
-	if resp, err := probeClient.Get(u); err == nil {
+	if resp, err := client.Get(u); err == nil {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 64))
 		resp.Body.Close()
-		reachable = strings.TrimSpace(string(body)) == "ok"
+		reachable = resp.StatusCode == http.StatusOK && strings.TrimSpace(string(body)) == "ok"
 	}
 	a.mu.Lock()
 	if cur, ok := a.members[string(m.ID)]; ok && cur.Epoch == m.Epoch {
@@ -697,9 +926,6 @@ func (a *APIServer) probeReachable(m swarm.Member) {
 	}
 	a.mu.Unlock()
 }
-
-// probeClient is the bounded probe transport (2s hard bound).
-var probeClient = &http.Client{Timeout: 2 * time.Second}
 
 func (a *APIServer) handleSync(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -793,6 +1019,15 @@ func (a *APIServer) handleLeave(w http.ResponseWriter, r *http.Request) {
 	cur.Epoch++
 	a.members[lr.NodeID] = cur
 	a.revision++
+	// a leaving member has no further directive delivery path (F28)
+	if p, ok := a.opsPending[lr.NodeID]; ok {
+		delete(a.opsPending, lr.NodeID)
+		if oerr := a.saveOpsLocked(); oerr != nil {
+			a.opsPending[lr.NodeID] = p // persist failed: keep (member is revoked anyway)
+		} else {
+			a.appendAuditLocked("expired", lr.NodeID, p.Action, p.OpID)
+		}
+	}
 	serr := a.saveMembers()
 	a.mu.Unlock()
 	if serr != nil {
@@ -832,7 +1067,43 @@ func (a *APIServer) handleInventory(w http.ResponseWriter, r *http.Request) {
 // (public bootstrap surface; cacheable by the optional CF guest with exact
 // byte verification).
 func (a *APIServer) handleDiscovery(w http.ResponseWriter, r *http.Request) {
+	body, err := a.SignedDiscoveryEnvelope()
+	if err != nil {
+		http.Error(w, "signing failed", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(body)
+}
+
+// SignedDiscoveryEnvelope builds the controller-SIGNED coarse discovery
+// document (public bootstrap surface; cacheable/publishable by the guest
+// with exact byte verification). It returns the SAME wire bytes served on
+// GET /swarm/v1/discovery and accepted by the guest's POST /publish — the
+// envelope plus the exact signed payload bytes for thin-client
+// verification. Must NOT be called with a.mu held.
+func (a *APIServer) SignedDiscoveryEnvelope() ([]byte, error) {
 	a.mu.Lock()
+	doc := a.discoveryDocLocked()
+	env, err := a.signJSON(doc)
+	a.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	var parsed swarm.Signed
+	if err := json.Unmarshal(env, &parsed); err != nil {
+		return nil, err
+	}
+	return json.Marshal(map[string]any{
+		"payload":     json.RawMessage(parsed.Payload),
+		"key_id":      parsed.KeyID,
+		"signature":   base64.StdEncoding.EncodeToString(parsed.Signature),
+		"payload_b64": base64.StdEncoding.EncodeToString(parsed.Payload),
+	})
+}
+
+// discoveryDocLocked builds the coarse doc (must hold a.mu).
+func (a *APIServer) discoveryDocLocked() DiscoveryDoc {
 	regions := map[string]bool{}
 	count := 0
 	for _, m := range a.members {
@@ -850,30 +1121,94 @@ func (a *APIServer) handleDiscovery(w http.ResponseWriter, r *http.Request) {
 		NetworkID: a.networkID,
 		MasterAPI: a.masterAPI,
 		NodeCount: count,
+		Guests:    append([]string(nil), a.guests...),
 		UpdatedAt: time.Now().Unix(),
 	}
 	for reg := range regions {
 		doc.Regions = append(doc.Regions, reg)
 	}
 	sort.Strings(doc.Regions)
-	env, err := a.signJSON(doc)
+	return doc
+}
+
+// SetGuestLocators records the operator-configured Guest Discovery URLs
+// (served inside the signed discovery document, F17).
+func (a *APIServer) SetGuestLocators(urls []string) {
+	a.mu.Lock()
+	a.guests = append([]string(nil), urls...)
 	a.mu.Unlock()
-	if err != nil {
-		http.Error(w, "signing failed", http.StatusInternalServerError)
+}
+
+// StartGuestPublisher pushes the signed discovery document to every
+// configured guest whenever the registry revision CHANGES, rate-bounded to
+// minInterval (never per heartbeat; CONTRACT §0.3 quota discipline).
+// Best-effort: a failed push retries on the next tick; the swarm keeps
+// working with zero guests (no-CF mode). onError receives push errors for
+// operator-visible logging (diagnostics only).
+func (a *APIServer) StartGuestPublisher(ctx context.Context, minInterval time.Duration, onError func(url string, err error)) {
+	if len(a.guests) == 0 {
 		return
 	}
-	// envelope + the EXACT signed payload bytes for thin-client verification
-	var parsed swarm.Signed
-	if err := json.Unmarshal(env, &parsed); err != nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
+	if minInterval <= 0 {
+		minInterval = 60 * time.Second
 	}
-	jsonResp(w, map[string]any{
-		"payload":     json.RawMessage(parsed.Payload),
-		"key_id":      parsed.KeyID,
-		"signature":   base64.StdEncoding.EncodeToString(parsed.Signature),
-		"payload_b64": base64.StdEncoding.EncodeToString(parsed.Payload),
-	})
+	client := &http.Client{Timeout: 10 * time.Second}
+	go func() {
+		lastOKRev := int64(-1)
+		t := time.NewTicker(minInterval)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				a.mu.Lock()
+				rev := a.revision
+				a.mu.Unlock()
+				if rev == lastOKRev {
+					continue // nothing changed since the last successful push
+				}
+				body, err := a.SignedDiscoveryEnvelope()
+				if err != nil {
+					continue
+				}
+				allOK := true
+				a.mu.Lock()
+				guests := append([]string(nil), a.guests...)
+				a.mu.Unlock()
+				for _, g := range guests {
+					req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSuffix(g, "/")+"/publish", bytes.NewReader(body))
+					if err != nil {
+						allOK = false
+						if onError != nil {
+							onError(g, err)
+						}
+						continue
+					}
+					req.Header.Set("Content-Type", "application/json")
+					resp, err := client.Do(req)
+					if err != nil {
+						allOK = false
+						if onError != nil {
+							onError(g, err)
+						}
+						continue
+					}
+					io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+					resp.Body.Close()
+					if resp.StatusCode/100 != 2 {
+						allOK = false
+						if onError != nil {
+							onError(g, fmt.Errorf("guest %s answered %d", g, resp.StatusCode))
+						}
+					}
+				}
+				if allOK {
+					lastOKRev = rev
+				}
+			}
+		}
+	}()
 }
 
 func (a *APIServer) handleManifest(w http.ResponseWriter, r *http.Request) {
@@ -959,6 +1294,21 @@ func (a *APIServer) StartSweeper(ctx interface{ Done() <-chan struct{} }) {
 				for id, m := range a.members {
 					switch m.Health {
 					case "revoked", "draining":
+						continue
+					}
+					// The controller's own record (NodeActive=1) is refreshed,
+					// never aged out: the sweeper used to degrade the
+					// controller+node member to suspect/offline while the daemon
+					// was alive (verified defect — no heartbeat loop updates it;
+					// the controller IS the authority on its own liveness).
+					if id == a.selfID {
+						m.LastSeen = now
+						if m.Health == "suspect" || m.Health == "offline" {
+							m.Health = "healthy"
+							m.Epoch++
+							a.members[id] = m
+							dirty = true
+						}
 						continue
 					}
 					age := now.Sub(m.LastSeen)
@@ -1109,12 +1459,16 @@ func (a *APIServer) saveErr(fn func() error) error {
 
 // ---- F22: typed maintenance ops (operator-only route + durable queue) ----
 
-// pendingOp is one queued maintenance directive (delivered exactly once,
-// in the target node's next heartbeat response).
+// pendingOp is one queued maintenance directive. F28: it stays pending
+// until the node ACKS durable application (AppliedOp), expires, or is
+// superseded — it is NOT deleted merely because it was sent.
 type pendingOp struct {
-	Env    json.RawMessage `json:"env"`    // controller-Signed MaintenanceDirective envelope
-	Action string          `json:"action"` // drain | resume
-	OpID   int64           `json:"op_id"`
+	Env         json.RawMessage `json:"env"`    // controller-Signed MaintenanceDirective envelope
+	Action      string          `json:"action"` // drain | resume | restart | repair
+	OpID        int64           `json:"op_id"`
+	IssuedAt    int64           `json:"issued_at"`
+	ExpiresAt   int64           `json:"expires_at"`
+	DeliveredAt int64           `json:"delivered_at,omitempty"` // first delivery time (audit/diagnostics)
 }
 
 // opsFile is the durable ops state: the pending queue + the controller-
@@ -1124,7 +1478,7 @@ type opsFile struct {
 	NextOpID int64                `json:"next_op_id"`
 }
 
-func (a *APIServer) opsPath() string { return filepath.Join(a.stateDir, "ops.json") }
+func (a *APIServer) opsPath() string   { return filepath.Join(a.stateDir, "ops.json") }
 func (a *APIServer) auditPath() string { return filepath.Join(a.stateDir, "ops_audit.jsonl") }
 
 // loadOps restores the durable ops state (NewAPIServerState path). A
@@ -1211,11 +1565,12 @@ func (a *APIServer) appendAuditLocked(event, nodeID, action string, opID int64) 
 
 // handleAdminOps is the operator-only typed maintenance route (F22):
 // POST /swarm/v1/admin/ops {action, node_id, note} with the operator
-// bearer. The action set is CLOSED (drain|resume|diagnostic) — anything
-// else, including command-shaped payloads, is a 400. drain/resume queue
-// a controller-SIGNED directive (durable, delivered exactly once in the
-// target's next heartbeat response); diagnostic is the read-only member
-// view. No generic remote execution surface exists by construction.
+// bearer. The action set is CLOSED (drain|resume|restart|repair|
+// diagnostic) — anything else, including command-shaped payloads, is a
+// 400. The four directive actions queue a controller-SIGNED, expiry-
+// bounded directive (F28: kept pending until the node acks durable
+// application); diagnostic is the read-only member view. No generic
+// remote execution surface exists by construction.
 func (a *APIServer) handleAdminOps(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method", http.StatusMethodNotAllowed)
@@ -1251,26 +1606,39 @@ func (a *APIServer) handleAdminOps(w http.ResponseWriter, r *http.Request) {
 			Operator string `json:"operator"`
 		}{Member: cur, HBHigh: a.hbHigh[req.NodeID], Operator: "diagnostic"}
 		jsonResp(w, view)
-	case swarm.ActionDrain, swarm.ActionResume:
+	case swarm.ActionDrain, swarm.ActionResume, swarm.ActionRestart, swarm.ActionRepair:
 		if _, ok := a.members[req.NodeID]; !ok {
 			http.Error(w, "not a member", http.StatusNotFound)
 			return
 		}
+		now := time.Now().Unix()
 		opID := a.opsNext
 		a.opsNext++
 		d := swarm.MaintenanceDirective{
-			OpID:     opID,
-			NodeID:   req.NodeID,
-			Action:   req.Action,
-			IssuedAt: time.Now().Unix(),
-			Note:     req.Note,
+			OpID:      opID,
+			NodeID:    req.NodeID,
+			Action:    req.Action,
+			IssuedAt:  now,
+			ExpiresAt: now + swarm.DirectiveExpirySec, // F28: bounded life, never infinite retry
+			Note:      req.Note,
 		}
 		env, err := a.signJSON(d)
 		if err != nil {
 			http.Error(w, "signing failed", http.StatusInternalServerError)
 			return
 		}
-		a.opsPending[req.NodeID] = pendingOp{Env: env, Action: req.Action, OpID: opID}
+		// F28: a newer directive for the same node supersedes an unacked one
+		// (the node's OpID replay guard makes double-application impossible).
+		if prev, ok := a.opsPending[req.NodeID]; ok && prev.OpID != opID {
+			delete(a.opsPending, req.NodeID)
+			if serr := a.saveOpsLocked(); serr != nil {
+				a.opsPending[req.NodeID] = prev // persist failed: keep the old state
+				http.Error(w, "ops persistence failed: "+serr.Error(), http.StatusInternalServerError)
+				return
+			}
+			a.appendAuditLocked("superseded", req.NodeID, prev.Action, prev.OpID)
+		}
+		a.opsPending[req.NodeID] = pendingOp{Env: env, Action: req.Action, OpID: opID, IssuedAt: now, ExpiresAt: d.ExpiresAt}
 		if serr := a.saveOpsLocked(); serr != nil {
 			// fail-visible: never acknowledge a directive the
 			// controller could not persist
@@ -1279,11 +1647,11 @@ func (a *APIServer) handleAdminOps(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		a.appendAuditLocked("queued", req.NodeID, req.Action, opID)
-		jsonResp(w, map[string]any{"queued": true, "op_id": opID, "action": req.Action, "node_id": req.NodeID})
+		jsonResp(w, map[string]any{"queued": true, "op_id": opID, "action": req.Action, "node_id": req.NodeID, "expires_at": d.ExpiresAt})
 	default:
 		// closed typed set: unknown actions (including command-
 		// looking payloads) are refused with 400 — never executed,
 		// never logged as an operator intent.
-		http.Error(w, fmt.Sprintf("unknown action %q (closed set: drain | resume | diagnostic)", req.Action), http.StatusBadRequest)
+		http.Error(w, fmt.Sprintf("unknown action %q (closed set: drain | resume | restart | repair | diagnostic)", req.Action), http.StatusBadRequest)
 	}
 }

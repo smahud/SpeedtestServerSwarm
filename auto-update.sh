@@ -41,6 +41,111 @@ MANIFEST_URL="${STS_MANIFEST_URL:-}"        # per-arch signed manifest URL
 STS_GITHUB_TOKEN="${STS_GITHUB_TOKEN:-}"     # private-repo asset access (optional)
 STS_ALLOW_ROLLBACK="${STS_ALLOW_ROLLBACK:-0}"
 
+# ---- strict SemVer 2.0.0 precedence (F27) -----------------------------------
+# `sort -V` is NOT SemVer: it sorts "1.4.0" BEFORE "1.4.0-beta.1" (wrong:
+# a prerelease has LOWER precedence than its release). These functions
+# implement the spec exactly: numeric core fields, prerelease < release,
+# numeric prerelease identifiers compared numerically (and lower than
+# alphanumeric ones), ASCII lexical order for alphanumeric identifiers,
+# shorter identifier set < longer when all preceding are equal, build
+# metadata IGNORED for precedence. Malformed versions are REJECTED (nonzero
+# exit) — never silently compared.
+semver_re='^([0-9]+)\.([0-9]+)\.([0-9]+)(-([0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*))?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+
+# semver_split V maj min pat pre — splits V (build metadata stripped) into
+# the four globals named by args 2-5. Rejects malformed versions and
+# numeric identifiers with leading zeros (SemVer 2.0.0 §9).
+semver_split() {
+  local v="$1"
+  [[ "$v" =~ $semver_re ]] || return 2
+  local maj="${BASH_REMATCH[1]}" min="${BASH_REMATCH[2]}" pat="${BASH_REMATCH[3]}" pre="${BASH_REMATCH[5]}"
+  local n
+  for n in "$maj" "$min" "$pat"; do
+    [[ "$n" =~ ^0[0-9] ]] && return 2   # no leading zeros in core fields
+  done
+  if [ -n "$pre" ]; then
+    local id
+    local IFS='.'
+    for id in $pre; do
+      [ -n "$id" ] || return 2          # no empty identifier ("..", leading/trailing dot)
+      if [[ "$id" =~ ^[0-9]+$ ]]; then
+        [[ "$id" =~ ^0[0-9] ]] && return 2  # numeric prerelease ids: no leading zeros
+      elif [[ ! "$id" =~ ^[0-9A-Za-z-]+$ ]]; then
+        return 2
+      fi
+    done
+  fi
+  printf -v "$2" '%s' "$maj"
+  printf -v "$3" '%s' "$min"
+  printf -v "$4" '%s' "$pat"
+  printf -v "$5" '%s' "$pre"
+}
+
+# semver_id_class ID → 0 numeric | 1 alphanumeric (numeric sorts lower)
+semver_id_class() { [[ "$1" =~ ^[0-9]+$ ]] && echo 0 || echo 1; }
+
+# semver_pre_cmp PRE1 PRE2 → echo -1|0|1 (prerelease precedence; empty
+# prerelease is HIGHER than any non-empty one per spec)
+semver_pre_cmp() {
+  local a="$1" b="$2"
+  if [ "$a" = "$b" ]; then echo 0; return 0; fi
+  if [ -z "$a" ] && [ -n "$b" ]; then echo 1; return 0; fi
+  if [ -n "$a" ] && [ -z "$b" ]; then echo -1; return 0; fi
+  local ia=() ib=() x
+  local IFS='.'
+  for x in $a; do ia+=("$x"); done
+  for x in $b; do ib+=("$x"); done
+  local i len=${#ia[@]}; [ ${#ib[@]} -lt "$len" ] && len=${#ib[@]}
+  local ca cb na nb
+  for ((i=0; i<len; i++)); do
+    if [ "${ia[$i]}" = "${ib[$i]}" ]; then continue; fi
+    ca="$(semver_id_class "${ia[$i]}")"; cb="$(semver_id_class "${ib[$i]}")"
+    if [ "$ca" -ne "$cb" ]; then       # numeric (0) < alphanumeric (1)
+      [ "$ca" -lt "$cb" ] && echo -1 || echo 1
+      return 0
+    fi
+    if [ "$ca" = "0" ]; then           # both numeric: numeric comparison
+      na=$((10#${ia[$i]})); nb=$((10#${ib[$i]}))
+      [ "$na" -lt "$nb" ] && echo -1 || echo 1
+      return 0
+    fi
+    # both alphanumeric: lexical ASCII
+    [[ "${ia[$i]}" < "${ib[$i]}" ]] && echo -1 || echo 1
+    return 0
+  done
+  # all shared positions equal: the SHORTER set has lower precedence
+  [ ${#ia[@]} -lt ${#ib[@]} ] && echo -1 || echo 1
+}
+
+# semver_cmp A B → echo -1|0|1 (A precedes B / equal / A is newer). Malformed
+# input → exit 2 (fail closed; caller must refuse, never guess).
+semver_cmp() {
+  local a1 a2 a3 a4 b1 b2 b3 b4
+  semver_split "$1" a1 a2 a3 a4 || { echo "auto-update: malformed SemVer $1" >&2; return 2; }
+  semver_split "$2" b1 b2 b3 b4 || { echo "auto-update: malformed SemVer $2" >&2; return 2; }
+  local f
+  for f in 1 2 3; do
+    local av bv
+    eval "av=\$a$f; bv=\$b$f"
+    if [ "$av" != "$bv" ]; then
+      [ "$av" -lt "$bv" ] && echo -1 || echo 1
+      return 0
+    fi
+  done
+  semver_pre_cmp "$a4" "$b4"
+}
+
+# test hook (documented; used by tests/installer/semver_test.sh only)
+if [ "${1:-}" = "--semver-cmp" ] && [ $# -eq 3 ]; then
+  semver_cmp "$2" "$3"
+  exit $?
+fi
+# same hook for validity alone
+if [ "${1:-}" = "--semver-valid" ] && [ $# -eq 2 ]; then
+  semver_split "$2" _mj _mn _pt _pr >/dev/null 2>&1 && echo valid || echo invalid
+  exit 0
+fi
+
 ARCH="$(uname -m)"
 case "$ARCH" in
   x86_64) ARCH_TAG="amd64" ;;
@@ -266,6 +371,12 @@ PY
   MF_ARCH="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["arch"])' "$1")"
   MF_SHA="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["sha256"])' "$1")"
   MF_URL="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["url"])' "$1")"
+  # F27: the manifest version must be VALID SemVer before any comparison —
+  # a malformed version can never reach the precedence logic.
+  if ! semver_split "$MF_VERSION" _vmj _vmn _vpt _vpre >/dev/null 2>&1; then
+    echo "auto-update: manifest version '$MF_VERSION' is not valid SemVer — refusing" >&2
+    return 2
+  fi
   if [ "$MF_ARCH" != "$ARCH_TAG" ]; then
     echo "auto-update: manifest arch $MF_ARCH does not match this host ($ARCH_TAG) — refusing" >&2
     return 2
@@ -273,8 +384,14 @@ PY
   return 0
 }
 
-ver_newer() { # $1 newer than $2 (sort -V)
-  [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ]
+# ver_newer A B: strict SemVer precedence (F27) — A is strictly newer than B.
+# Malformed versions are rejected upstream (verify_manifest validates
+# MF_VERSION; the installed version file is validated here) — a malformed
+# value can never be treated as "newer" by guesswork.
+ver_newer() { # $1 newer than $2 (SemVer 2.0.0; NOT sort -V)
+  local r
+  r="$(semver_cmp "$1" "$2")" || return 2
+  [ "$r" = "1" ]
 }
 
 # ============================================================================
@@ -289,7 +406,25 @@ verify_manifest "$TMP/manifest.json" || exit 1
 
 cur="$(cat "$VERSION_FILE" 2>/dev/null || echo none)"
 new="$MF_VERSION"
+# F27: BOTH sides of the comparison must be valid SemVer. A malformed
+# INSTALLED version is a corruption signal — refuse (fail closed) rather
+# than guess a precedence. A malformed MANIFEST version was already
+# refused by verify_manifest.
+if [ "$cur" != "none" ]; then
+  if ! semver_split "$cur" _cmj _cmn _cpt _cpre >/dev/null 2>&1; then
+    echo "auto-update: installed version '$cur' is not valid SemVer — refusing (reinstall to repair; recovery downgrade requires STS_ALLOW_ROLLBACK=1 with a valid manifest)" >&2
+    exit 1
+  fi
+fi
 if [ "$cur" = "$new" ]; then
+  # equal version: verify the installed binary still matches the signed
+  # manifest digest (installed-version integrity, F27) — a no-op that
+  # also DETECTS tampering instead of blindly trusting the version file.
+  actual_now="$(sha256sum "$BIN" 2>/dev/null | awk '{print $1}')"
+  if [ -n "$actual_now" ] && [ "$actual_now" != "$MF_SHA" ]; then
+    echo "auto-update: installed binary sha256 no longer matches the signed manifest for $new — refusing (tampered binary? reinstall)" >&2
+    exit 1
+  fi
   echo "auto-update: already at $new"
   exit 0
 fi

@@ -26,6 +26,15 @@ import (
 )
 
 // hbReq builds a correctly signed heartbeat at the given sequence.
+// hbAckReq builds a heartbeat that ACKS durable application of directive
+// opID (F28) — the ack is signed like every other heartbeat field.
+func hbAckReq(nodeID string, priv ed25519.PrivateKey, endpoint string, seq int64, at int64, opID int64) HeartbeatRequest {
+	hb := hbReq(nodeID, priv, endpoint, seq, at)
+	hb.AppliedOp = opID
+	hb.Sig = ed25519.Sign(priv, []byte(hb.Binder()))
+	return hb
+}
+
 func hbReq(nodeID string, priv ed25519.PrivateKey, endpoint string, seq int64, at int64) HeartbeatRequest {
 	hb := HeartbeatRequest{
 		NodeID:   nodeID,

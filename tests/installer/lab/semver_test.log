@@ -1,0 +1,50 @@
+== F27: prerelease vs release precedence (the sort -V defect) ==
+  PASS  cmp(1.4.0-beta.1, 1.4.0) = -1
+  PASS  cmp(1.4.0, 1.4.0-beta.1) = 1
+  PASS  cmp(1.4.0-beta.1, 1.4.0-beta.2) = -1
+  PASS  cmp(1.4.0-beta.2, 1.4.0-beta.1) = 1
+  PASS  cmp(1.4.0-beta.9, 1.4.0-beta.10) = -1
+  PASS  cmp(1.4.0-beta.10, 1.4.0-beta.9) = 1
+  PASS  cmp(1.4.0-beta.1, 1.4.0-beta.1) = 0
+  PASS  cmp(1.4.0-beta.1+build.5, 1.4.0-beta.1) = 0
+  PASS  cmp(1.4.0-beta.2, 1.4.0) = -1
+  PASS  cmp(1.4.0-beta.1, 1.4.0-beta.2) = -1
+== F27: numeric core fields ==
+  PASS  cmp(1.4.0, 1.4.1) = -1
+  PASS  cmp(1.4.1, 1.4.0) = 1
+  PASS  cmp(1.4.0, 1.10.0) = -1
+  PASS  cmp(1.10.0, 1.9.0) = 1
+  PASS  cmp(1.4.0, 2.0.0) = -1
+  PASS  cmp(2.0.0, 1.99.99) = 1
+== F27: prerelease identifier rules (spec §11.4) ==
+  PASS  cmp(1.4.0-alpha, 1.4.0-beta) = -1
+  PASS  cmp(1.4.0-1, 1.4.0-alpha) = -1
+  PASS  cmp(1.4.0-alpha, 1.4.0-1) = 1
+  PASS  cmp(1.4.0-1, 1.4.0-2) = -1
+  PASS  cmp(1.4.0-1, 1.4.0-1.0) = -1
+  PASS  cmp(1.4.0-1.0, 1.4.0-1) = 1
+  PASS  cmp(1.4.0-rc.1, 1.4.0) = -1
+  PASS  cmp(1.4.0-1.2.3, 1.4.0-1.2.4) = -1
+== F27: malformed versions REJECTED (fail closed) ==
+  PASS  cmp(1.4, 1.4.0) REJECTED (malformed, fail closed)
+  PASS  cmp(1.4.0.1, 1.4.0) REJECTED (malformed, fail closed)
+  PASS  cmp(v1.4.0, 1.4.0) REJECTED (malformed, fail closed)
+  PASS  cmp(1.04.0, 1.4.0) REJECTED (malformed, fail closed)
+  PASS  cmp(1.4.0-01, 1.4.0) REJECTED (malformed, fail closed)
+  PASS  cmp(, 1.4.0) REJECTED (malformed, fail closed)
+  PASS  cmp(1.4.0-, 1.4.0) REJECTED (malformed, fail closed)
+  PASS  cmp(1.4.0-a..b, 1.4.0) REJECTED (malformed, fail closed)
+  PASS  cmp(1.4.0-beta, garbage) REJECTED (malformed, fail closed)
+  PASS  cmp(latest, 1.4.0) REJECTED (malformed, fail closed)
+== F27: validity hook ==
+  PASS  valid(1.4.0-beta.2) = valid
+  PASS  valid(1.4.0+build.1) = valid
+  PASS  valid(0.0.1) = valid
+  PASS  valid(10.20.30-rc.1+meta) = valid
+  PASS  valid(1.4) = invalid
+  PASS  valid(1.4.0-01) = invalid
+  PASS  valid(1.4.0.1) = invalid
+== F27: the ORIGINAL sort -V defect, restated for the record ==
+  PASS  sort -V behavior differs on this host (comparator still spec-verified above)
+
+semver_test: 42 passed, 0 failed

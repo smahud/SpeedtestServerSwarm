@@ -277,16 +277,26 @@ inbound requirement.
   audited, service-scoped operations only — no generic remote shell, no
   command propagation among peers, no shared root passwords, no hidden
   persistence. The typed maintenance substrate is IMPLEMENTED (V4
-  Phase B): controller-only `POST /swarm/v1/admin/ops` with the operator
-  bearer token (fail-closed; command-like actions are rejected as 400),
-  typed actions `drain|resume|diagnostic` ONLY, controller-SIGNED
-  directives delivered inside heartbeat responses and verified node-side
-  (pinned signer + node-target match + closed action set + monotonic
-  OpID replay guard + admin-authorized durable consent), bounded audit
-  ring + durable `ops_audit.jsonl`, pending queue `ops.json`. A node
-  reflects `drain` honestly in self-reported health and durably in
-  `agent_state.json`. NOT yet implemented: `restart`/`repair` typed ops
-  and real-host authorization evidence — MANAGED_READY is therefore
+  Phase B + V6 completion): controller-only `POST /swarm/v1/admin/ops`
+  with the operator bearer token (fail-closed; command-like actions are
+  rejected as 400), typed actions `drain|resume|restart|repair|
+  diagnostic` ONLY, controller-SIGNED, expiry-bounded directives
+  delivered inside heartbeat responses and verified node-side (pinned
+  signer + node-target match + closed action set + monotonic OpID
+  replay guard + expiry check + admin-authorized durable consent),
+  bounded audit ring + durable `ops_audit.jsonl` with the full lifecycle
+  `queued|delivered|applied|expired|superseded`. F28 reliability: a
+  directive stays PENDING until the node ACKS durable application
+  (`applied_op` in the next SIGNED heartbeat — a lost HTTP response can
+  no longer lose a command; application persists to maintenance.json
+  BEFORE the ack advances; idempotent retry across response loss AND
+  node restarts). `restart` performs a graceful self-restart through
+  the normal signal path (systemd Restart=always brings the unit back;
+  an intentional `systemctl stop` is still respected; refused without a
+  supervisor wired). `repair` runs the bounded self-checks and writes
+  `maintenance_report.json`. A node reflects `drain` honestly in
+  self-reported health and durably in `agent_state.json`. Real-host
+  authorization evidence is operator-gated — MANAGED_READY is therefore
   still NOT claimed; a freshly installed native node is standalone-safe,
   not managed-ready.
 - Existing UAEG on VPS-0/VPS-1 is a development asset: unchanged,
@@ -298,20 +308,39 @@ inbound requirement.
 ## 6. Guest (Cloudflare Worker) — optional, discovery-only
 
 Frozen to DISCOVERY ONLY (direct-edge lanes removed; hybrid migration
-deferred). The guest caches the controller-SIGNED coarse discovery
-document in a volatile isolate Map and attempts signature verification
-when configured. This is an incomplete implementation: unverified records
-can still be cached/served, and there is no durable independent recovery
-or proven node consumer. F17 remains OPEN. Target: §0.3 (any authorized
-node, persistent verified minimal public bootstrap locators, fail-closed
-consumption, no private registry, no admin credentials, no relay). No-CF
-mode remains mandatory. Live deployment is OPERATOR-OPTIONAL and currently
-NOT verified (PENDING).
+deferred). V6/F17 closure: the guest persists the last-known-good
+controller-SIGNED coarse discovery document in Workers KV (cold-isolate
+restore verified), accepts republication of ALREADY-SIGNED records on
+POST /publish (Ed25519-verified against the pinned controller anchor,
+freshness + monotonicity guards — a bad record never replaces a good
+one; per-IP rate limit; no tokens, no authority granted), refreshes
+from the origin TTL-bounded (never per heartbeat), and answers honest
+503s when it has nothing verified. ANY authorized node can refresh ANY
+guest (the record carries the controller's signature — that is the
+authorization). The controller publishes the signed discovery document
+to operator-configured guests on membership revision changes
+(rate-bounded 60s), and the document itself carries the verified guest
+locators. Node consumer: STS_GUEST_BOOTSTRAP is the last-resort verified
+recovery path — a node with a dead seed and empty peer cache learns the
+controller locator from the guest's signed document (anchor-verified;
+forged records are never adopted) and enrolls. Runtime tests run the
+worker on real workerd (miniflare). No private registry, no admin
+credentials, no relay; no-CF mode unaffected. Live deployment is
+OPERATOR-OPTIONAL.
 
 ## 7. Installer and lifecycle
 
 Two stable entrypoints, `install-controller.sh` and `install-node.sh`
-(pinned release tag), sharing installer/install-core.sh. First run
+(pinned release tag), sharing installer/install-core.sh. F26 chain of
+trust: the REVIEWED LAUNCHERS pin the installer core's sha256 for the
+tag; the core embeds the release trust anchor and the updater's pinned
+sha256; the binary must match an Ed25519-SIGNED per-arch manifest
+(version bound to the tag, arch bound to the host, digest bound to the
+bytes); reruns revalidate the installed binary against the ROOT-OWNED
+trusted manifest in the workspace trust dir (never daemon-writable
+state); a tampered binary with a matching same-channel sidecar is
+refused; missing/tampered trusted metadata is repaired from the
+verified channel or the install fails CLOSED. First run
 prepares ONLY the two config templates (.env + OoklaServer.properties) in
 a deterministic role workspace and stops in CONFIG_REQUIRED (exit 10) —
 no service, no enrollment, no user, no firewall change before both files
@@ -367,41 +396,47 @@ Measurement results are never manipulated.
 ## 9. What is explicitly NOT done yet (honest list)
 
 - Real VPS-2 deployment and real-systemd reboot/crash soak (PENDING —
-  operator executes the verified install command on the v1.4.0-beta.1
-  release).
-- Offline root-of-trust hierarchy; client-cert mutual TLS on control.
-  The v1.4.0-beta.1 release signer was generated in the agent sandbox
-  (public half committed as `templates/release.pub`); ROTATE it through a
-  true offline ceremony before production-final promotion.
-- Typed maintenance `restart`/`repair` operations and real-host
-  authorization evidence (F22 substrate for `drain|resume|diagnostic`
-  IS implemented and lab-tested; MANAGED_READY not claimed).
-- Signed-release ceremony remainder (F20): the unpublished preparation kit reportedly contains signed
-  per-arch manifests, checksums, a minimal SBOM, build-provenance notes
-  and SHA-pinned CI actions; SLSA provenance attestation and a full
-  reproducible-build program are PENDING.
-- Durable Cloudflare guest storage (F17, Phase C): worker cache Map is
-  per-isolate volatile; KV persistence PENDING. Live CF deployment
-  operator-optional (PENDING). The guest is optional discovery-only and
-  NOT required for the node/controller path.
-- 100/1000-node runtime lab + resource metrics (F23, Phase C) —
-  100-identity simulation is not 100 real daemons.
+  operator executes the verified install command on the v1.4.0-beta.2
+  release; that deployment IS the production beta acceptance start).
+- Offline root-of-trust hierarchy; client-cert mutual TLS on control
+  (documented known gap: the controller signer is the online anchor;
+  message-level Ed25519 signatures + operator bearer protect the
+  control plane today).
+- Real-host authorization evidence for typed maintenance (drain/resume/
+  restart/repair are implemented and lab-tested end-to-end; the
+  real-VPS authorization demonstration is operator-gated; MANAGED_READY
+  not claimed).
+- F20 ceremony remainder: the v1.4.0-beta.2 release signer (keypair #4,
+  public half `templates/release.pub`, DER SHA-256 d7f1d31b…01c55) was
+  generated in the agent sandbox — same custody model as beta.1; ROTATE
+  through a true offline ceremony before production-final promotion.
+  SLSA provenance attestation and a full reproducible-build program
+  remain PENDING (deterministic double builds + SBOM + provenance notes
+  ARE in the kit).
+- Live Cloudflare guest deployment is operator-optional (the worker is
+  implemented, runtime-tested on real workerd with KV persistence, and
+  deployable from any authorized node; live operation is the operator's
+  decision).
+- Official-client fresh-run evidence and the authorized VPS-0/VPS-1/VPS-2
+  real-world gates (operator-gated; see §0.4).
 - Hybrid (direct-edge) migration: FROZEN by decision; legacy experiments
   preserved, not activated.
 
-V4 Phase A closed at lab level: F15 (gossip during outage/restart), F16
-(dynamic verified locator + durable last-known-good), F18 (replay-safe
-heartbeat acceptance + transactional persistence), F25 (VERSION file).
-V4 Phase B closed at lab level and MERGED to main (PR #3 @ `66b6d7f`):
-F15/F18 residuals (four independent agent loops, honest selfHealth,
-functional probe), F19 (role-aware signed updater), F21 (installer
-privilege hardening), F22 substrate (typed controller-signed
-maintenance directives), F20 substrate (signed-manifest verification
-chain). See report/REQUIREMENT_TRACEABILITY.md for the full matrix and
-report/2026-11-29-v4-phase-b.md for session evidence. Current version:
-**1.4.0-beta.1** (source version / unpublished preparation at 6 Dec 2026;
-latest published release v1.3.0; not BETA_READY or BETA_DEPLOYED).
-F26–F29 and residual F17/F20/F22/F23 remain open. Do not publish or use the
-old kit as a feature-complete beta. Rebuild and verify after closure.
-See docs/context/CURRENT_STATE.md and the V5 audit/execution contract.
-Production beta and final acceptance follow §0.4.
+CLOSED at lab level by the V6 session (evidence:
+report/REQUIREMENT_TRACEABILITY.md + report/2026-12-05-v6-beta-completion.md):
+F26 (signed install chain, launcher pins, root-owned trusted metadata),
+F27 (strict SemVer updater comparator), F28 (pending-until-ack directives
+with expiry/supersede/idempotent retry), F29 (endpoint admission policy,
+SSRF-safe no-redirect probes, serialized fail-visible durable sequences,
+honest native-readiness selfHealth), F22 remainder (restart/repair typed
+ops), F17 (Guest KV persistence + signature-verified publish from any
+authorized node + controller push + node bootstrap consumer, runtime-
+tested on real workerd), F23 (100 real daemons: convergence 6.1s,
+recovery 1.5–4.5s, server CPU-per-byte overhead 0.4–4.1% (≤5% target),
+RSS ~13.7 MB/daemon; 1000-identity production-path stress p95 3.7 ms;
+measured rev-skip optimization). Plus: CI push trigger repaired (was a
+plain YAML string — only PR triggers ever fired), controller+node
+self-record sweeper decay fixed, updater equal-version tamper detection
+added. Current version: **1.4.0-beta.2** (source; the signed release kit
+is cut from the exact tested final commit). Production beta and final
+acceptance follow §0.4.

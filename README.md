@@ -9,10 +9,11 @@ All contributors and agents MUST read CONTRACT §0, this README, and
 [docs/context/START_HERE.md](docs/context/START_HERE.md) before changing
 code. Preserve the binding architectural target; update both documents
 with verified behavior, never weaken requirements without operator
-approval. Source version: **1.4.0-beta.1** (unpublished preparation);
-latest published release: **v1.3.0** as of 6 Dec 2026.
-**NOT BETA_READY — VPS-2 NOT deployed.** See the current checkpoint and
-CONTRACT §9; F26–F29 and residual blockers remain open.
+approval. Source version: **1.4.0-beta.2** (V6 completion; F17/F23 closed,
+F26–F29 closed at lab level — see CONTRACT §9 and
+report/REQUIREMENT_TRACEABILITY.md); latest published release: **v1.3.0**.
+VPS-2 NOT deployed (operator executes the verified install command;
+that deployment starts the production beta acceptance, CONTRACT §0.4).
 
 **What it is:** an OoklaServer-compatible native speedtest server plus a
 cooperative swarm control plane: durable Ed25519 node identities, explicit
@@ -83,28 +84,30 @@ claimed; measurement results are never manipulated. See
 
 ## Install (Linux, amd64/arm64)
 
-**HOLD — example candidate URLs below are NOT verified live installation
-commands.** The beta tag/assets are not published at this checkpoint.
-Do not run them on VPS-2 or publish the old kit as feature-complete beta.
-The next agent must close the blockers, rebuild/sign, publish and test
-actual URLs, then replace these examples with verified commands.
-
 Separate one-command installers with the SAME config-first flow: first run
 prepares the two config files in a deterministic workspace and stops with
 `STATUS=CONFIG_REQUIRED` (exit 10); you edit the files, record consent, and
-rerun the SAME command to install, enable, start and verify.
+rerun the SAME command to install, enable, start and verify. Every
+root-executed byte is signature-verified (F26): the launcher pins the
+installer core's sha256, the core embeds the release trust anchor + the
+updater pin, and the binary must match an Ed25519-signed per-arch
+manifest (version/arch/digest bound). A tampered binary with a matching
+checksum sidecar is refused.
 
 Controller (VPS-0):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.4.0-beta.1/install-controller.sh | bash
+curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.4.0-beta.2/install-controller.sh | bash
 ```
 
 Node (VPS-2 and beyond):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.4.0-beta.1/install-node.sh | bash
+curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.4.0-beta.2/install-node.sh | bash
 ```
+
+These commands are pinned to the verified v1.4.0-beta.2 release (see
+docs/context/CURRENT_STATE.md for the release verification record).
 
 Workspaces (deterministic):
 
@@ -194,6 +197,10 @@ reference sections. Never commit `.env`; parse as data; mode 600.
 | `NodeActive` | controller only | opt-in dual role (see above) |
 | `STS_MANIFEST_URL` | both (opt-in) | per-arch SIGNED update manifest URL — the ONLY trigger for `auto-update.sh`; absent = updater stays idle |
 | `STS_ALLOW_ROLLBACK` | both (recovery) | `1` = explicit operator-approved recovery downgrade (anti-rollback is otherwise monotonic) |
+| `STS_GUEST_URLS` | controller (opt-in) | comma-separated Guest Discovery worker URLs: served inside the SIGNED discovery document and pushed the signed document on membership changes (rate-bounded 60s) |
+| `STS_GUEST_BOOTSTRAP` | node (opt-in) | comma-separated Guest Discovery URLs used as the LAST-RESORT verified recovery path when every configured/learned controller locator is dead |
+| `STS_EXTRA_ENDPOINT_PORTS` | controller | optional advertised ports admitted by the endpoint policy besides 8080 (comma-separated; default: 8080 only) |
+| `STS_ALLOW_PRIVATE_ENDPOINTS` | controller (LAB ONLY) | `1` admits loopback/private node endpoints — loud, for the on-host loopback lab; never in production |
 
 ## Trust, consent, and how nodes join
 
@@ -215,25 +222,55 @@ reference sections. Never commit `.env`; parse as data; mode 600.
    verified snapshots (durable last-known-good `master_locator.json`):
    a controller that moves (old URL dead) is re-learned through peer
    gossip without operator intervention.
-5. Signed maintenance (V4 Phase B, substrate): the controller exposes a
-   typed, audited admin-operations route
-   (`POST /swarm/v1/admin/ops`, operator bearer) with actions
-   `drain|resume|diagnostic` ONLY; directives are controller-signed,
-   delivered inside heartbeat responses, and verified node-side before
-   applying (admin-authorized durable consent required). `restart`/
-   `repair` typed ops and real-host authorization evidence are NOT yet
-   implemented — MANAGED_READY is not claimed.
-6. Signed update channel (V4 Phase B, opt-in): the installer places
-   `auto-update.sh` plus the release trust anchor
-   (`templates/release.pub` → `$WORKDIR/trust/release.pub`) in the
-   workspace. Setting `STS_MANIFEST_URL` in the role `.env` enables the
-   role-aware updater: it verifies the openssl-ed25519 signed manifest
+5. Signed maintenance (F22, complete at lab level): the controller
+   exposes a typed, audited admin-operations route
+   (`POST /swarm/v1/admin/ops`, operator bearer) with the closed action
+   set `drain|resume|restart|repair|diagnostic` ONLY; directives are
+   controller-signed and expiry-bounded, delivered inside heartbeat
+   responses, and verified node-side before applying (pinned anchor +
+   node-target match + closed action set + OpID replay guard + expiry +
+   admin-authorized durable consent). F28 reliability: a directive stays
+   pending until the node ACKS durable application in a SIGNED heartbeat
+   (`applied_op`), so a lost HTTP response can no longer lose a command;
+   the audit trail records queued → delivered → applied (or expired/
+   superseded). `restart` performs a graceful self-restart through the
+   system manager (refused if no supervisor is wired); `repair` runs the
+   bounded self-checks and writes `maintenance_report.json`. Real-host
+   authorization evidence is operator-gated — MANAGED_READY is not
+   claimed.
+6. Signed update channel (F19/F20/F26/F27, opt-in): the installer
+   places the sha256-pinned `auto-update.sh` plus the release trust
+   anchor (embedded in the pinned installer core →
+   `$WORKDIR/trust/release.pub`) in the workspace. Setting
+   `STS_MANIFEST_URL` in the role `.env` enables the role-aware updater:
+   it verifies the openssl-ed25519 signed manifest
    `{version, arch, sha256, url, signature}` against that anchor, binds
-   arch, enforces monotonic anti-rollback (explicit recovery override
-   `STS_ALLOW_ROLLBACK=1`), swaps transactionally with crash recovery,
-   probes the new binary per role before committing, and restores
-   last-known-good on failure. No `STS_MANIFEST_URL` = the updater does
-   nothing.
+   arch, enforces STRICT SemVer 2.0.0 precedence (prerelease ordering
+   per spec — `1.4.0-beta.1 < 1.4.0-beta.2 < 1.4.0`; malformed versions
+   are rejected fail-closed; the equal-version no-op re-verifies the
+   installed binary against the signed digest), enforces monotonic
+   anti-rollback (explicit recovery override `STS_ALLOW_ROLLBACK=1`),
+   swaps transactionally with crash recovery, probes the new binary per
+   role before committing, and restores last-known-good on failure. No
+   `STS_MANIFEST_URL` = the updater does nothing.
+
+7. Guest Discovery (F17, CONTRACT §0.3 — implementation complete,
+   deployment operator-optional): the Cloudflare Worker persists the
+   controller-SIGNED discovery document in Workers KV (cold-isolate
+   restore) and accepts republication of ALREADY-SIGNED records
+   (`POST /publish`, Ed25519-verified against the pinned controller
+   anchor, freshness + monotonicity guards, rate-limited) — any
+   authorized node can refresh any guest because the record itself
+   carries the controller's signature; no tokens, no authority, no
+   private data. The controller pushes the signed document to the
+   configured guests (`STS_GUEST_URLS`) on membership revision changes
+   (rate-bounded, never per heartbeat) and the document carries the
+   verified guest locators. Nodes treat `STS_GUEST_BOOTSTRAP` guests as
+   the last-resort VERIFIED recovery path: a node with a dead seed and
+   an empty peer cache learns the controller locator from the guest's
+   signed document and enrolls (a forged document is never adopted).
+   No-CF operation is unaffected — the node/controller path never
+   depends on the guest.
 
 The controller signer public key (for STS_TRUST_PUB) is at
 `/var/lib/speedtestserver/controller_signer.json` on VPS-0 (operator
@@ -245,8 +282,9 @@ reads it and hands it to node operators out-of-band).
 go build ./... && go vet ./...
 go test ./... -count=1            # full unit + e2e (harness builds the daemon)
 go test ./... -race -count=1
-tests/installer/run.sh            # installer + updater lab (L1-L10 + U0-U8)
-cd guest && npx tsc --noEmit      # CF guest typecheck
+tests/installer/run.sh            # installer + updater lab (L1-L10 + K1-K9 + semver + U0-U8)
+bash tests/scale/run.sh           # F23 scale lab: 100 real daemons + 1000-identity stress
+cd guest && npm ci && npx tsc --noEmit && npx vitest run   # CF guest typecheck + RUNTIME tests (workerd)
 ```
 
 ## Documents

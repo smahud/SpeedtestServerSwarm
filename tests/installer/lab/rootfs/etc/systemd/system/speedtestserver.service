@@ -1,0 +1,29 @@
+[Unit]
+Description=SpeedtestServerSwarm controller
+Documentation=https://github.com/smahud/SpeedtestServerSwarm
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=speedtestserver
+Group=speedtestserver
+WorkingDirectory=/home/z/my-project/SpeedtestServerSwarm/tests/installer/lab/rootfs/opt/speedtestserver
+EnvironmentFile=/home/z/my-project/SpeedtestServerSwarm/tests/installer/lab/rootfs/opt/speedtestserver/.env
+ExecStart=/home/z/my-project/SpeedtestServerSwarm/tests/installer/lab/rootfs/opt/speedtestserver/bin/speedtestserver -config /home/z/my-project/SpeedtestServerSwarm/tests/installer/lab/rootfs/opt/speedtestserver/OoklaServer.properties -state /home/z/my-project/SpeedtestServerSwarm/tests/installer/lab/rootfs/var/lib/speedtestserver
+# lifecycle contract (V3 §7.1): unexpected exits (including clean unexpected
+# exit) restart automatically; CONFIG_INVALID (78) never restarts; an
+# intentional systemctl stop is respected by systemd itself.
+Restart=always
+RestartPreventExitStatus=78
+RestartSec=5s
+# hardening (F21): non-root native/control plane; the service writes ONLY
+# its state dir — the binary/config/workspace stay root-owned read-only.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/home/z/my-project/SpeedtestServerSwarm/tests/installer/lab/rootfs/var/lib/speedtestserver
+
+[Install]
+WantedBy=multi-user.target

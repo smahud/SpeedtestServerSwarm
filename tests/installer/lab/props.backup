@@ -1,0 +1,42 @@
+# ============================================================================
+# OoklaServer.properties — SpeedtestServerSwarm example (8080-only default)
+# ----------------------------------------------------------------------------
+# This follows the OFFICIAL OoklaServer.properties grammar (same key names,
+# same SSL semantics as the official binary; see docs/architecture/
+# protocol-parity.md for the empirical evidence). The project port policy:
+# 8080 is the ONLY mandatory inbound port. Additional ports are OPTIONAL
+# and simply advertised; never make 5060/8443/22 or UAEG ports mandatory.
+# ============================================================================
+
+# ---- PORTS (single source of truth for this daemon) -----------------------
+OoklaServer.tcpPorts = 8080
+OoklaServer.udpPorts = 8080
+OoklaServer.httpPorts = 8080
+
+# OPTIONAL extra port example (uncomment if you really need it; the daemon
+# binds every configured port with full protocol parity):
+# OoklaServer.tcpPorts = 8080,5060
+# OoklaServer.udpPorts = 8080,5060
+
+# ---- DOMAINS (official semantics) ------------------------------------------
+OoklaServer.allowedDomains = *.speedtest.net, *.ookla.com
+# OoklaServer.excludeDefaultDomains = false
+# OoklaServer.userAgentFilterEnabled = false
+
+# ---- TLS (official openSSL.server.* semantics) -----------------------------
+# Pair valid   -> chain loaded, LetsEncrypt path inactive.
+# Pair invalid -> error logged, SELF-SIGNED fallback (server keeps serving).
+# useLetsEncrypt=false + no pair -> TLS context NOT initialized (plaintext).
+# Defaults match the official binary (internal issuer inactive here):
+# openSSL.server.certificateFile = /etc/speedtestserver/fullchain.pem
+# openSSL.server.privateKeyFile = /etc/speedtestserver/privkey.pem
+# OoklaServer.ssl.useLetsEncrypt = true
+
+# ---- RATE / TRACKING (official defaults) -----------------------------------
+# OoklaServer.maxHeadersSize = 65536
+# OoklaServer.slowUploadResponseMs = 2500
+# OoklaServer.ipTracking.maxConnPerIp = 500
+# OoklaServer.ipTracking.gcIntervalMinutes = 5
+# OoklaServer.ipTracking.maxIdleAgeMinutes = 35
+# OoklaServer.ipTracking.slidingWindowBucketLengthMinutes = 5
+# OoklaServer.ipTracking.maxConnPerBucketPerIp = 20000

@@ -40,6 +40,8 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		s.wg.Add(1)
 		go s.acceptLoop(l)
 	}
+	// all TCP+UDP listeners bound: the native plane is READY (F29 signal)
+	s.ready.Store(true)
 	<-ctx.Done()
 	s.Close()
 	return nil
@@ -329,6 +331,7 @@ func (s *Server) closeAll() {
 
 // Close stops all listeners and UDP responders.
 func (s *Server) Close() {
+	s.ready.Store(false) // F29: readiness is honest through shutdown too
 	s.closeMu.Lock()
 	defer s.closeMu.Unlock()
 	if !s.closeDone {

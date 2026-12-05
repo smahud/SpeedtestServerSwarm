@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [main, "integration/**"]
+    branches: [main, "integration/**", "v6/**"]
   pull_request:
 
 jobs:
@@ -23,17 +23,41 @@ jobs:
         run: go test ./tests/e2e/ -count=1 -v
       - name: Race (full internal suite)
         run: go test ./internal/... -race -count=1
-      - name: Cross-build
+      - name: Cross-build (release configuration)
         run: |
-          GOOS=linux   GOARCH=amd64 go build -o /dev/null ./cmd/speedtestserver
-          GOOS=linux   GOARCH=arm64 go build -o /dev/null ./cmd/speedtestserver
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /dev/null ./cmd/speedtestserver
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o /dev/null ./cmd/speedtestserver
       - name: Installer shell syntax
         run: |
-          bash -n install-controller.sh install-node.sh installer/install-core.sh
-          bash -n tests/installer/run.sh
-      - name: Installer integration lab (prefix + systemctl shim)
+          bash -n install-controller.sh install-node.sh installer/install-core.sh auto-update.sh
+          bash -n tests/installer/run.sh tests/installer/semver_test.sh
+      - name: Installer + updater + F26/F27 lab (L + K + semver + U series)
         run: |
           bash tests/installer/run.sh
-      - name: Guest worker typecheck
+      - name: Guest worker typecheck + RUNTIME tests (workerd via miniflare)
         run: |
-          cd guest && npm install --no-audit --no-fund && npx tsc --noEmit && cd ..
+          cd guest
+          npm ci --no-audit --no-fund
+          npx tsc --noEmit
+          npx vitest run
+
+  scale-lab:
+    # F23 evidence, reproducible: 100 real daemons + 1000-identity stress.
+    # Separate job: ~5 minutes, ~1.5 GiB RSS.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: '1.23'
+      - name: Scale lab (convergence <=120s, recovery <=300s, <=5% CPU/byte)
+        run: |
+          STS_SCALE_REPORT="$PWD/scale-report.json" bash tests/scale/run.sh
+      - name: Archive scale evidence
+        if: always()
+        uses: actions/upload-artifact@694cdabd8bdb0f10b2cea11669e1bf5453eed0a6 # v4.2.0
+        with:
+          name: scale-lab-report
+          path: |
+            scale-report.json
+          if-no-files-found: ignore

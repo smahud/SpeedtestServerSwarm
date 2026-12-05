@@ -75,12 +75,40 @@ sha256sum "$ASSETS/speedtestserver-linux-$ARCH_TAG" | awk '{print $1"  speedtest
   > "$ASSETS/speedtestserver-linux-$ARCH_TAG.sha256"
 cp "$ROOT/templates/env.controller" "$ROOT/templates/env.node" \
    "$ROOT/templates/OoklaServer.properties" "$ASSETS/"
-# release channel assets (F20 substrate): the updater + its trust anchor are
-# installed into the role WORKDIR by the installer
+# release channel assets (F20/F26): the updater, its trust anchor and the
+# SIGNED per-arch manifest are installed/verified by the installer. The lab
+# signs with its own keypair; the installer pins it via the documented
+# STS_ANCHOR_FILE hook (production embeds the real anchor in the pinned
+# core — same verification path, different key).
 [ -f "$ROOT/auto-update.sh" ] && cp "$ROOT/auto-update.sh" "$ASSETS/auto-update.sh"
 [ -f "$LAB/relkey.pem" ] || openssl genpkey -algorithm ed25519 -out "$LAB/relkey.pem" >/dev/null 2>&1
-[ -f "$ASSETS/release.pub" ] || openssl pkey -in "$LAB/relkey.pem" -pubout -out "$ASSETS/release.pub" >/dev/null 2>&1
-note "lab prefix: $PREFIX (assets: local release dir)"
+openssl pkey -in "$LAB/relkey.pem" -pubout -out "$ASSETS/release.pub" >/dev/null 2>&1
+export STS_ANCHOR_FILE="$ASSETS/release.pub"
+export STS_UPDATER_SHA256="$(sha256sum "$ROOT/auto-update.sh" | awk '{print $1}')"
+lab_version="$("$ASSETS/speedtestserver-linux-$ARCH_TAG" -state "$LAB" -status 2>/dev/null | grep '^STATUS_JSON=' | cut -d= -f2- | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')"
+[ -n "$lab_version" ] || lab_version="$(cat "$ROOT/VERSION")"
+sign_lab_manifest() { # $1=binary path $2=version $3=out manifest [$4=key] — signs {version,arch,sha256,url,signature}
+  local key="${4:-$LAB/relkey.pem}"
+  python3 - "$1" "$2" "$3" "$key" "$ARCH_TAG" <<'PY'
+import json, sys, subprocess, hashlib, base64, tempfile, os
+binpath, version, out, key, arch = sys.argv[1:6]
+sha = hashlib.sha256(open(binpath, "rb").read()).hexdigest()
+url = "https://example.invalid/speedtestserver"
+canon = json.dumps({"arch": arch, "sha256": sha, "url": url, "version": version}, sort_keys=True, separators=(",", ":")).encode()
+# openssl pkeyutl -rawin requires a seekable input FILE (cannot pipe)
+fd, tmp = tempfile.mkstemp()
+os.write(fd, canon); os.close(fd)
+try:
+    sig = subprocess.run(["openssl", "pkeyutl", "-sign", "-inkey", key, "-rawin", "-in", tmp],
+                         capture_output=True, check=True).stdout
+finally:
+    os.unlink(tmp)
+doc = {"version": version, "arch": arch, "sha256": sha, "url": url, "signature": base64.b64encode(sig).decode()}
+open(out, "w").write(json.dumps(doc))
+PY
+}
+sign_lab_manifest "$ASSETS/speedtestserver-linux-$ARCH_TAG" "$lab_version" "$ASSETS/manifest-linux-$ARCH_TAG.json"
+note "lab prefix: $PREFIX (assets: local release dir; signed manifest version $lab_version)"
 
 WORKNODE="$PREFIX/opt/speedtestserver-node"
 WORKCTRL="$PREFIX/opt/speedtestserver"
@@ -99,6 +127,7 @@ printf 'OoklaServer.tcpPorts = 8080\nOoklaServer.udpPorts = 8080\nOoklaServer.ht
   > "$WORKCTRL/OoklaServer.properties"
 ctrl_log="$LAB/controller.log"
 STS_BIND_HOST=127.0.0.1 STS_ROLE=controller STS_CONTROL_TOKEN=lab-admin-token \
+  STS_ALLOW_PRIVATE_ENDPOINTS=1 \
   STS_ADVERTISE_ENDPOINT=http://127.0.0.1:8080 \
   "$ASSETS/speedtestserver-linux-$ARCH_TAG" \
   -config "$WORKCTRL/OoklaServer.properties" -state "$STATEC" >"$ctrl_log" 2>&1 &
@@ -277,6 +306,173 @@ run_updater() { # $1=role workdir $2=manifest url, extra env via prefix
     bash "$wd/auto-update.sh" )
   return $?
 }
+
+# ============================================================================
+echo "K-series: F26 signed first-install / rerun / channel verification"
+K_WORK="$LAB/k-series"
+mkdir -p "$K_WORK"
+run_k_installer() { # isolated prefix per case: $1=prefix
+  STS_INSTALLER_PREFIX="$1" STS_SYSTEMCTL="$HERE/systemctl-shim.sh" \
+    STS_ASSET_DIR="$K_WORK/assets-$2" STS_SKIP_USER=1 STS_ANCHOR_FILE="$K_WORK/anchor-$2.pub" \
+    STS_UPDATER_SHA256="$K_UPDATER_SHA" bash "$ROOT/installer/install-core.sh" node --accept-terms
+  return $?
+}
+k_env() { # $1=prefix: writes a minimal valid .env + properties
+  mkdir -p "$1/opt/speedtestserver-node"
+  cat > "$1/opt/speedtestserver-node/.env" <<'EOF'
+NodeName="K-Node"
+NodeAddress="Jl. K No. 1"
+NodeCity="Lumajang"
+NodeProvince="Jawa Timur"
+NodeCountry="Indonesia"
+STS_ROLE=node
+STS_MASTER_API=http://127.0.0.1:1
+STS_ADVERTISE_ENDPOINT=http://127.0.0.1:8080
+STS_BIND_HOST=127.0.0.3
+EOF
+  printf 'OoklaServer.tcpPorts = 8080\nOoklaServer.udpPorts = 8080\nOoklaServer.httpPorts = 8080\nOoklaServer.ssl.useLetsEncrypt = false\n' \
+    > "$1/opt/speedtestserver-node/OoklaServer.properties"
+}
+# fresh keypair + asset set PER CASE (isolated, deterministic)
+k_assets() { # $1=dir — copies assets + a fresh anchor
+  mkdir -p "$1"
+  cp "$ASSETS/speedtestserver-linux-$ARCH_TAG" "$ASSETS/speedtestserver-linux-$ARCH_TAG.sha256" \
+     "$ASSETS/env.node" "$ASSETS/OoklaServer.properties" "$ASSETS/auto-update.sh" "$1/"
+  openssl genpkey -algorithm ed25519 -out "$1/relkey.pem" 2>/dev/null
+  openssl pkey -in "$1/relkey.pem" -pubout -out "$1/anchor.pub" 2>/dev/null
+}
+K_UPDATER_SHA="$(sha256sum "$ROOT/auto-update.sh" | awk '{print $1}')"
+
+# K1 — happy path: signed manifest accepted; trust dir populated
+k_assets "$K_WORK/assets-k1"
+sign_lab_manifest "$K_WORK/assets-k1/speedtestserver-linux-$ARCH_TAG" "$lab_version" "$K_WORK/assets-k1/manifest-linux-$ARCH_TAG.json" "$K_WORK/assets-k1/relkey.pem"
+cp "$K_WORK/assets-k1/anchor.pub" "$K_WORK/anchor-k1.pub"
+K1="$K_WORK/prefix-k1"; mkdir -p "$K1"; k_env "$K1"
+out="$(run_k_installer "$K1" k1 2>&1)"; rc=$?
+if [ "$rc" = "0" ] && echo "$out" | grep -q 'STATUS=NATIVE_READY_PENDING_ENROLLMENT\|STATUS=ENROLLED'; then
+  ok "K1 signed first install passes"
+else
+  bad "K1 signed first install: rc=$rc $(echo "$out" | tail -3)"
+fi
+[ -f "$K1/opt/speedtestserver-node/trust/manifest-linux-$ARCH_TAG.json" ] && ok "K1 trusted manifest installed" || bad "K1 trusted manifest missing"
+[ -f "$K1/opt/speedtestserver-node/trust/release.pub" ] && ok "K1 trust anchor installed" || bad "K1 trust anchor missing"
+
+# K2 — tampered binary WITH a matching sidecar (the F26 defect scenario):
+# the manifest is signed over the PRISTINE binary; the attacker replaces
+# the binary AND the same-channel sidecar. The old installer verified only
+# the sidecar (same channel) and PASSED; the signed manifest catches it.
+k_assets "$K_WORK/assets-k2"
+sign_lab_manifest "$K_WORK/assets-k2/speedtestserver-linux-$ARCH_TAG" "$lab_version" "$K_WORK/assets-k2/manifest-linux-$ARCH_TAG.json" "$K_WORK/assets-k2/relkey.pem"
+printf '\x00TAMPERED' >> "$K_WORK/assets-k2/speedtestserver-linux-$ARCH_TAG"
+sha256sum "$K_WORK/assets-k2/speedtestserver-linux-$ARCH_TAG" | awk '{print $1"  speedtestserver-linux-'"$ARCH_TAG"'"}' > "$K_WORK/assets-k2/speedtestserver-linux-$ARCH_TAG.sha256"
+cp "$K_WORK/assets-k2/anchor.pub" "$K_WORK/anchor-k2.pub"
+K2="$K_WORK/prefix-k2"; mkdir -p "$K2"; k_env "$K2"
+out="$(run_k_installer "$K2" k2 2>&1)"; rc=$?
+if [ "$rc" != "0" ] && echo "$out" | grep -q 'STATUS=INSTALL_FAILED'; then
+  ok "K2 tampered binary + matching sidecar REFUSED (manifest digest mismatch)"
+else
+  bad "K2 tampered binary accepted: rc=$rc $(echo "$out" | tail -3)"
+fi
+
+# K3 — manifest signed by the WRONG key
+k_assets "$K_WORK/assets-k3"
+sign_lab_manifest "$K_WORK/assets-k3/speedtestserver-linux-$ARCH_TAG" "$lab_version" "$K_WORK/assets-k3/manifest-linux-$ARCH_TAG.json" "$K_WORK/assets-k3/relkey.pem"
+openssl genpkey -algorithm ed25519 -out "$K_WORK/assets-k3/otherkey.pem" 2>/dev/null
+openssl pkey -in "$K_WORK/assets-k3/otherkey.pem" -pubout -out "$K_WORK/anchor-k3.pub" 2>/dev/null # anchor = DIFFERENT key
+K3="$K_WORK/prefix-k3"; mkdir -p "$K3"; k_env "$K3"
+out="$(run_k_installer "$K3" k3 2>&1)"; rc=$?
+if [ "$rc" != "0" ] && echo "$out" | grep -q 'STATUS=INSTALL_FAILED'; then
+  ok "K3 wrong-key manifest REFUSED"
+else
+  bad "K3 wrong-key manifest accepted: rc=$rc $(echo "$out" | tail -3)"
+fi
+
+# K4 — manifest version does not match the release tag
+k_assets "$K_WORK/assets-k4"
+sign_lab_manifest "$K_WORK/assets-k4/speedtestserver-linux-$ARCH_TAG" "9.9.9-wrong" "$K_WORK/assets-k4/manifest-linux-$ARCH_TAG.json" "$K_WORK/assets-k4/relkey.pem"
+cp "$K_WORK/assets-k4/anchor.pub" "$K_WORK/anchor-k4.pub"
+K4="$K_WORK/prefix-k4"; mkdir -p "$K4"; k_env "$K4"
+out="$(run_k_installer "$K4" k4 2>&1)"; rc=$?
+if [ "$rc" != "0" ] && echo "$out" | grep -q 'does not match release'; then
+  ok "K4 version-mismatch manifest REFUSED"
+else
+  bad "K4 version mismatch accepted: rc=$rc $(echo "$out" | tail -3)"
+fi
+
+# K5 — missing manifest (fail closed, no sidecar fallback)
+k_assets "$K_WORK/assets-k5"
+cp "$K_WORK/assets-k5/anchor.pub" "$K_WORK/anchor-k5.pub"
+K5="$K_WORK/prefix-k5"; mkdir -p "$K5"; k_env "$K5"
+out="$(run_k_installer "$K5" k5 2>&1)"; rc=$?
+if [ "$rc" != "0" ] && echo "$out" | grep -q 'STATUS=INSTALL_FAILED'; then
+  ok "K5 missing manifest REFUSED (fail closed)"
+else
+  bad "K5 missing manifest accepted: rc=$rc $(echo "$out" | tail -3)"
+fi
+
+# K6 — rerun with a TAMPERED installed binary: trusted manifest catches it
+K6="$K_WORK/prefix-k6"
+cp -r "$K1" "$K6" 2>/dev/null
+printf '\x01EVIL' >> "$K6/opt/speedtestserver-node/bin/speedtestserver"
+out="$(STS_INSTALLER_PREFIX="$K6" STS_SYSTEMCTL="$HERE/systemctl-shim.sh" \
+  STS_ASSET_DIR="$K_WORK/assets-k1" STS_SKIP_USER=1 STS_ANCHOR_FILE="$K_WORK/anchor-k1.pub" \
+  STS_UPDATER_SHA256="$K_UPDATER_SHA" bash "$ROOT/installer/install-core.sh" node --accept-terms 2>&1)"; rc=$?
+if [ "$rc" = "11" ] && echo "$out" | grep -q 'STATUS=CONFIG_INVALID'; then
+  ok "K6 tampered installed binary REFUSED on rerun (trusted manifest)"
+else
+  bad "K6 tampered installed binary passed rerun: rc=$rc $(echo "$out" | tail -3)"
+fi
+
+# K7 — rerun with a TAMPERED trusted manifest: re-verified, repaired or refused
+K7="$K_WORK/prefix-k7"
+cp -r "$K1" "$K7" 2>/dev/null
+printf 'x' >> "$K7/opt/speedtestserver-node/trust/manifest-linux-$ARCH_TAG.json"
+out="$(STS_INSTALLER_PREFIX="$K7" STS_SYSTEMCTL="$HERE/systemctl-shim.sh" \
+  STS_ASSET_DIR="$K_WORK/assets-k1" STS_SKIP_USER=1 STS_ANCHOR_FILE="$K_WORK/anchor-k1.pub" \
+  STS_UPDATER_SHA256="$K_UPDATER_SHA" bash "$ROOT/installer/install-core.sh" node --accept-terms 2>&1)"; rc=$?
+if [ "$rc" = "0" ] && echo "$out" | grep -q 'trusted manifest repaired\|signed manifest OK'; then
+  ok "K7 tampered trusted manifest REPAIRED from the verified release channel"
+else
+  bad "K7 tampered trusted manifest handling: rc=$rc $(echo "$out" | tail -3)"
+fi
+
+# K8 — tampered UPDATER in the channel: sha pin refuses
+k_assets "$K_WORK/assets-k8"
+printf '\x00evil' >> "$K_WORK/assets-k8/auto-update.sh"
+sign_lab_manifest "$K_WORK/assets-k8/speedtestserver-linux-$ARCH_TAG" "$lab_version" "$K_WORK/assets-k8/manifest-linux-$ARCH_TAG.json" "$K_WORK/assets-k8/relkey.pem"
+cp "$K_WORK/assets-k8/anchor.pub" "$K_WORK/anchor-k8.pub"
+K8="$K_WORK/prefix-k8"; mkdir -p "$K8"; k_env "$K8"
+out="$(run_k_installer "$K8" k8 2>&1)"; rc=$?
+if [ "$rc" != "0" ] && echo "$out" | grep -q 'STATUS=INSTALL_FAILED'; then
+  ok "K8 tampered updater REFUSED (sha256 pin, fail closed)"
+else
+  bad "K8 tampered updater accepted: rc=$rc $(echo "$out" | tail -3)"
+fi
+
+# K9 — LAUNCHER pin: a tampered core never executes
+K9_CORE="$K_WORK/core-tampered.sh"
+sed 's/^set -u/echo pwned > "\/tmp\/sts-pwned-marker"; set -u/' "$ROOT/installer/install-core.sh" > "$K9_CORE"
+K9_GOOD_SHA="$(sha256sum "$ROOT/installer/install-core.sh" | awk '{print $1}')"
+rm -f /tmp/sts-pwned-marker
+# drive the launcher's real DOWNLOAD path (file:// via curl) so the pin
+# check executes against fetched bytes
+out="$(env -u STS_CORE_FILE STS_CORE_URL="file://$K9_CORE" STS_CORE_SHA256="$K9_GOOD_SHA" bash "$ROOT/install-controller.sh" 2>&1)"; rc=$?
+if [ "$rc" = "12" ] && echo "$out" | grep -q 'REFUSING to execute'; then
+  ok "K9 tampered installer core REFUSED by the launcher sha pin"
+else
+  bad "K9 launcher pin: rc=$rc $(echo "$out" | tail -2)"
+fi
+[ -f /tmp/sts-pwned-marker ] && bad "K9 tampered core EXECUTED despite the pin" || ok "K9 tampered core never executed"
+rm -f /tmp/sts-pwned-marker
+
+# ---- F27: strict SemVer comparator unit table (before the updater flows) ----
+echo "== SemVer comparator table (F27) =="
+if bash "$HERE/semver_test.sh" > "$LAB/semver_test.log" 2>&1; then
+  ok "F27 semver table ($(grep -c '^  PASS' "$LAB/semver_test.log") cases)"
+else
+  bad "F27 semver table FAILED (see $LAB/semver_test.log)"
+  cat "$LAB/semver_test.log" | grep FAIL || true
+fi
 
 # U0 — the node is reinstalled STANDALONE on 127.0.0.1 (controller dead: the
 # node now owns 8080 alone; the native plane + health route must be up).
