@@ -144,7 +144,7 @@ Created: $(date -u +%Y-%m-%dT%H:%M:%SZ)
 
 PackageName: speedtestserver-linux-amd64
 SPDXID: SPDXRef-Package-amd64
-PackageDownloadLocation: $URL_AMD64_PLACEHOLDER
+PackageDownloadLocation: https://github.com/smahud/SpeedtestServerSwarm/releases/download/'$TAG'/speedtestserver-linux-amd64
 PackageChecksum: SHA256: $(sha256sum "$OUT/speedtestserver-linux-amd64" | awk '{print $1}')
 
 PackageName: speedtestserver-linux-arm64
@@ -156,7 +156,6 @@ SPDXID: SPDXRef-Runtime
 PackageVersion: $GO_VERSION
 ExternalRef: SECURITY cpe23Type cpe:2.3:a:golang:go:${GO_VERSION#go}
 EOF
-sed -i "s|$URL_AMD64_PLACEHOLDER|https://github.com/smahud/SpeedtestServerSwarm/releases/download/$TAG/speedtestserver-linux-amd64|" "$OUT/SBOM.spdx"
 
 cat > "$OUT/BUILD_PROVENANCE.md" <<EOF
 # Build provenance — $TAG
