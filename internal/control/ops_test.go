@@ -104,20 +104,32 @@ func TestAdminOpsTypedActionsOnly(t *testing.T) {
 	if code != http.StatusOK || !strings.Contains(string(body), `"queued":true`) {
 		t.Fatalf("drain queue: %d %s", code, body)
 	}
-	// heartbeat delivers the directive exactly ONCE
+	// F28: the directive is delivered in the heartbeat response but STAYS
+	// PENDING until the node ACKS durable application (applied_op) — a
+	// lost HTTP response can no longer lose the command.
 	if _, hb := post(t, mux, "/swarm/v1/heartbeat", hbReq(nodeID, priv, "https://only-actions.example:8080", 1, time.Now().Unix())); !strings.Contains(string(hb), `"op":`) {
 		t.Fatalf("first heartbeat after queue must carry the directive: %s", hb)
 	}
-	if _, hb2 := post(t, mux, "/swarm/v1/heartbeat", hbReq(nodeID, priv, "https://only-actions.example:8080", 2, time.Now().Unix())); strings.Contains(string(hb2), `"op":`) {
-		t.Fatalf("directive re-delivered on the next heartbeat: %s", hb2)
+	// unacked → re-delivered (idempotent retry, F28 contract)
+	if _, hb2 := post(t, mux, "/swarm/v1/heartbeat", hbReq(nodeID, priv, "https://only-actions.example:8080", 2, time.Now().Unix())); !strings.Contains(string(hb2), `"op":`) {
+		t.Fatalf("unacked directive must be re-delivered until acked (F28): %s", hb2)
 	}
-	// durable audit trail
+	// ack (applied_op=1) retires the directive; no further delivery
+	if _, hb3 := post(t, mux, "/swarm/v1/heartbeat", hbAckReq(nodeID, priv, "https://only-actions.example:8080", 3, time.Now().Unix(), 1)); strings.Contains(string(hb3), `"op":`) {
+		t.Fatalf("acked directive must no longer be delivered: %s", hb3)
+	}
+	if _, hb4 := post(t, mux, "/swarm/v1/heartbeat", hbAckReq(nodeID, priv, "https://only-actions.example:8080", 4, time.Now().Unix(), 1)); strings.Contains(string(hb4), `"op":`) {
+		t.Fatalf("repeated ack must be an idempotent no-op: %s", hb4)
+	}
+	// durable audit trail: queued → delivered → applied
 	audit, err := os.ReadFile(filepath.Join(dir, "ops_audit.jsonl"))
 	if err != nil {
 		t.Fatalf("ops_audit.jsonl: %v", err)
 	}
-	if !strings.Contains(string(audit), `"event":"queued"`) || !strings.Contains(string(audit), `"event":"delivered"`) {
-		t.Fatalf("audit incomplete: %s", audit)
+	for _, ev := range []string{`"event":"queued"`, `"event":"delivered"`, `"event":"applied"`} {
+		if !strings.Contains(string(audit), ev) {
+			t.Fatalf("audit incomplete (want %s): %s", ev, audit)
+		}
 	}
 }
 

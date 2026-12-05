@@ -141,6 +141,7 @@ func TestDaemonControllerNodeE2E(t *testing.T) {
 	cEnv := map[string]string{
 		"STS_BIND_HOST":     "127.0.0.1",
 		"STS_ROLE":          "controller",
+		"STS_ALLOW_PRIVATE_ENDPOINTS": "1", // lab: loopback endpoints (F29 policy)
 		"STS_CONTROL_TOKEN": token,
 		"ADDR":              "127.0.0.1:8080",
 	}
@@ -253,6 +254,7 @@ func TestDaemonNodeActiveMatrix(t *testing.T) {
 	env := map[string]string{
 		"STS_BIND_HOST":     "127.0.0.1",
 		"STS_ROLE":          "controller",
+		"STS_ALLOW_PRIVATE_ENDPOINTS": "1", // lab: loopback endpoints (F29 policy)
 		"STS_CONTROL_TOKEN": "tok",
 		"ADDR":              "127.0.0.1:8080",
 	}
@@ -278,6 +280,7 @@ func TestDaemonNodeActiveMatrix(t *testing.T) {
 	env2 := map[string]string{
 		"STS_BIND_HOST":          "127.0.0.1",
 		"STS_ROLE":               "controller",
+		"STS_ALLOW_PRIVATE_ENDPOINTS": "1", // lab: loopback endpoints (F29 policy)
 		"STS_CONTROL_TOKEN":      "tok",
 		"NodeActive":             "1",
 		"STS_ADVERTISE_ENDPOINT": "http://127.0.0.1:8080",
@@ -321,6 +324,7 @@ func TestDaemonNodeActiveMatrix(t *testing.T) {
 	env3 := map[string]string{
 		"STS_BIND_HOST":     "127.0.0.1",
 		"STS_ROLE":          "controller",
+		"STS_ALLOW_PRIVATE_ENDPOINTS": "1", // lab: loopback endpoints (F29 policy)
 		"STS_CONTROL_TOKEN": "tok",
 		"NodeActive":        "maybe",
 		"ADDR":              "127.0.0.1:8080",
@@ -415,6 +419,7 @@ func TestDaemonTwoNodePeerExchange(t *testing.T) {
 	cEnv := map[string]string{
 		"STS_BIND_HOST":          "127.0.0.1",
 		"STS_ROLE":               "controller",
+		"STS_ALLOW_PRIVATE_ENDPOINTS": "1", // lab: loopback endpoints (F29 policy)
 		"STS_CONTROL_TOKEN":      "tok3",
 		"STS_ADVERTISE_ENDPOINT": "http://127.0.0.1:8080",
 		"ADDR":                   "127.0.0.1:8080",

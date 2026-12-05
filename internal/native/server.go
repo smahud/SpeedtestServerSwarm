@@ -30,6 +30,10 @@ type Server struct {
 
 	conns      int64 // atomic
 	cmdCounter atomic.Int64
+	// ready is set once ALL configured listeners (TCP+UDP) are bound and
+	// cleared on Close — the honest native-plane readiness signal consumed
+	// by the agent's selfHealth (F29) and the repair report (F22).
+	ready atomic.Bool
 
 	listeners []net.Listener
 	udps      []*net.UDPConn
@@ -151,6 +155,11 @@ func (s *Server) emit(kind string, fields map[string]any) {
 
 // UUID returns the per-process instance UUID (SERVERID).
 func (s *Server) UUID() string { return s.uuid }
+
+// Ready reports whether the native plane has all listeners bound and is
+// not closed (F29: agent selfHealth must reflect REAL native readiness,
+// never enrollment state alone).
+func (s *Server) Ready() bool { return s.ready.Load() }
 
 func (s *Server) initUUID() error {
 	if s.uuid != "" {

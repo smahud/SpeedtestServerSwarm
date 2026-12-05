@@ -44,6 +44,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -204,6 +205,11 @@ func main() {
 			log.Printf("CONFIG_INVALID: controller registry: %v", cerr)
 			os.Exit(exitConfigInvalid)
 		}
+		// F29: production endpoint admission policy — STRICT by default
+		// (public addresses, port 8080 only, plus explicitly configured
+		// optional advertised ports). The single loud lab allowance is
+		// STS_ALLOW_PRIVATE_ENDPOINTS=1 (loopback lab on this same host).
+		ctrl.SetEndpointPolicy(controllerEndpointPolicy())
 		ctrl.SetMasterAPI(firstNonEmpty(advertise, masterAPI))
 		ctrl.SetPolicy(&swarm.Policy{
 			NetworkID:    ctrl.NetworkID(),
@@ -390,6 +396,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	nativeSrvPtr.Store(srv) // F29: the agent readiness hook reads the REAL server
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -409,6 +416,57 @@ func main() {
 		log.Fatal(err)
 	}
 	time.Sleep(50 * time.Millisecond)
+}
+
+// nativeSrvPtr holds the running native server so the agent's readiness
+// hook (F29) can read the REAL listener state without ordering
+// dependencies between agent start and server bind.
+var nativeSrvPtr atomic.Pointer[native.Server]
+
+// nativeReadyHook reports genuine native-plane readiness (F29): the agent
+// reports "healthy" only when the measurement listeners are really bound.
+func nativeReadyHook() bool {
+	if srv := nativeSrvPtr.Load(); srv != nil {
+		return srv.Ready()
+	}
+	return false // not started yet: honestly NOT healthy
+}
+
+// selfRestart performs the F22 `restart` typed maintenance action: a
+// graceful self-termination through the normal signal path (ctx cancel,
+// listener drain, clean exit). The systemd unit's Restart=always brings
+// the service back; an intentional `systemctl stop` remains respected
+// (systemd does not restart deliberate stops).
+func selfRestart() {
+	log.Printf("maintenance: restart directive - graceful self-restart (SIGTERM; supervisor restarts the unit)")
+	_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
+}
+
+// controllerEndpointPolicy (F29) builds the daemon's endpoint admission
+// policy: STRICT in production (public addresses, port 8080 plus
+// explicitly configured optional ports), with the single loud lab
+// allowance STS_ALLOW_PRIVATE_ENDPOINTS=1 for the on-host loopback lab.
+func controllerEndpointPolicy() control.EndpointPolicy {
+	if os.Getenv("STS_ALLOW_PRIVATE_ENDPOINTS") == "1" {
+		log.Printf("WARNING: STS_ALLOW_PRIVATE_ENDPOINTS=1 - private/loopback node endpoints ADMITTED (LAB ONLY; never use in production)")
+		return control.LabEndpointPolicy()
+	}
+	var extra []int
+	for _, v := range strings.Split(os.Getenv("STS_EXTRA_ENDPOINT_PORTS"), ",") {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			continue
+		}
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 65535 {
+			log.Printf("CONFIG_INVALID: STS_EXTRA_ENDPOINT_PORTS has bad entry %q (comma-separated port numbers only)", v)
+			os.Exit(exitConfigInvalid)
+		}
+		if n != 8080 {
+			extra = append(extra, n)
+		}
+	}
+	return control.StrictEndpointPolicy(extra...)
 }
 
 // operatorAuth builds the operator-auth predicate for admin routes: the
@@ -477,6 +535,12 @@ func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string
 		Version:        daemonVersion,
 		StateDir:       state,
 		HTTPClient:     nodeHTTPClient(),
+		// F29: honest selfHealth needs the REAL native readiness signal;
+		// F22: restart directives need a graceful restart path (self-
+		// SIGTERM — systemd Restart=always brings the unit back; an
+		// intentional systemctl stop remains respected by systemd).
+		NativeHealthy: nativeReadyHook,
+		SelfRestart:   selfRestart,
 		EnrollEvery:    durEnv("STS_ENROLL_INTERVAL", 30*time.Second),
 		GossipEvery:    durEnv("STS_GOSSIP_INTERVAL", 60*time.Second),
 		HeartbeatEvery: durEnv("STS_HEARTBEAT_INTERVAL", 30*time.Second),

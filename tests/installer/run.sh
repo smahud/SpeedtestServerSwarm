@@ -278,6 +278,15 @@ run_updater() { # $1=role workdir $2=manifest url, extra env via prefix
   return $?
 }
 
+# ---- F27: strict SemVer comparator unit table (before the updater flows) ----
+echo "== SemVer comparator table (F27) =="
+if bash "$HERE/semver_test.sh" > "$LAB/semver_test.log" 2>&1; then
+  ok "F27 semver table ($(grep -c '^  PASS' "$LAB/semver_test.log") cases)"
+else
+  bad "F27 semver table FAILED (see $LAB/semver_test.log)"
+  cat "$LAB/semver_test.log" | grep FAIL || true
+fi
+
 # U0 — the node is reinstalled STANDALONE on 127.0.0.1 (controller dead: the
 # node now owns 8080 alone; the native plane + health route must be up).
 kill $CTRL_PID 2>/dev/null; sleep 1
