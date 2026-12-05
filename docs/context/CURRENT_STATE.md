@@ -160,6 +160,27 @@ ports, crash-restart vs intentional stop, UAEG non-interference, 7-day
 soak. PRODUCTION_FINAL only after these pass on the SAME functional
 release; defects → fix + new beta.
 
+## Post-release follow-up on main (2026-12-06, after the beta.2 tag)
+
+- CI push trigger repair immediately exposed a latent test race in
+  TestHeartbeatSeqDurableAcrossRestart (the cancelled agent's in-flight
+  allocation fires its hook after cancel()); de-flaked deterministically
+  (quiescence wait; test-only change, no product impact).
+- F23 follow-up: the rev-skip optimization was COMPLETED on the SYNC loop
+  (heartbeat+gossip already skipped identical revisions; sync did not —
+  visible as CPU/byte overhead on faster hosts like the GitHub runner),
+  and the A/B verdict metric moved to phase-aggregated scheduler-tick
+  accounting (per-round schedstat sums are non-monotonic under thread
+  churn). Local scale lab with both: server CPU/byte 0.109 vs 0.106
+  ms/MB (overhead -3.5%, target ≤5%) — ALL TARGETS MET; CI on main
+  HEAD 064caa0 GREEN (both jobs).
+- These are POST-RELEASE improvements on main: the v1.4.0-beta.2 release
+  tag stands at 5962783 with its own green CI (47576592798); the
+  improvements ship in the next beta or via the signed update channel
+  after operator acceptance (CONTRACT §0.4: promote the SAME functional
+  implementation the operator accepted; a version/signing-metadata-only
+  refresh after acceptance is the documented path).
+
 ## Remaining gates (all operator-only; none silently waived)
 
 1. VPS-0 controller deployment (prerequisite above) + authorized
