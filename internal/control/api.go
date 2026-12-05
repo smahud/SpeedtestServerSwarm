@@ -974,7 +974,18 @@ func (a *APIServer) handleSync(w http.ResponseWriter, r *http.Request) {
 		jsonResp(w, swarm.SyncResult{OK: false, Reason: "internal error"})
 		return
 	}
-	jsonResp(w, swarm.SyncResult{OK: true, Snapshot: asRaw(snapshot)})
+	// F23: carry the revision (same skip-identical optimization as heartbeats)
+	syncRev := int64(0)
+	var syncEnv struct {
+		Payload json.RawMessage `json:"payload"`
+	}
+	if json.Unmarshal(snapshot, &syncEnv) == nil {
+		var sdoc swarm.SnapshotDoc
+		if json.Unmarshal(syncEnv.Payload, &sdoc) == nil {
+			syncRev = sdoc.Revision
+		}
+	}
+	jsonResp(w, swarm.SyncResult{OK: true, Snapshot: asRaw(snapshot), SnapshotRev: syncRev})
 }
 
 // handleLeave processes a signed leave announcement: the member is

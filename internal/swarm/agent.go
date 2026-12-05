@@ -803,7 +803,8 @@ func (a *Agent) syncOnce(ctx context.Context, client *http.Client) error {
 	if err := json.Unmarshal(body, &res); err != nil {
 		return fmt.Errorf("sync parse: %w", err)
 	}
-	if len(res.Snapshot) > 0 {
+	// F23: skip re-verify/re-apply when we already hold this revision
+	if len(res.Snapshot) > 0 && !(res.SnapshotRev > 0 && res.SnapshotRev == a.gos.EnvelopeRevision()) {
 		var env Signed
 		if err := json.Unmarshal(res.Snapshot, &env); err != nil {
 			return fmt.Errorf("sync snapshot parse: %w", err)
@@ -1404,7 +1405,8 @@ func (s SyncRequest) Binder() string {
 
 // SyncResult carries the controller-signed snapshot.
 type SyncResult struct {
-	OK       bool            `json:"ok"`
-	Reason   string          `json:"reason,omitempty"`
-	Snapshot json.RawMessage `json:"snapshot,omitempty"` // Signed envelope
+	OK          bool            `json:"ok"`
+	Reason      string          `json:"reason,omitempty"`
+	Snapshot    json.RawMessage `json:"snapshot,omitempty"`     // Signed envelope
+	SnapshotRev int64           `json:"snapshot_rev,omitempty"` // F23: skip re-applying identical revisions
 }

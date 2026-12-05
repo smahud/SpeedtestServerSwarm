@@ -413,30 +413,26 @@ func agentState(path string) string {
 	return v.State
 }
 
-// procCPUNs returns the process CPU time in NANOSECONDS, summed over ALL
-// threads (/proc/<pid>/task/*/schedstat field 1 — the per-process file
-// covers only the main thread). Precise: /proc/stat's 10ms ticks are far
-// too coarse for per-byte accounting.
-func procCPUNs(pid int) int64 {
-	var total int64
-	taskDir := fmt.Sprintf("/proc/%d/task", pid)
-	entries, err := os.ReadDir(taskDir)
+// procCPU returns the process CPU time in 10ms scheduler ticks
+// (utime+stime from /proc/<pid>/stat, summed over the process). At the
+// scalelab's aggregate volume (hundreds of GB per phase) the 10ms
+// granularity is well below measurement error. (Per-thread schedstat
+// sums proved UNRELIABLE under load: worker-thread churn makes the sum
+// non-monotonic between reads.)
+func procCPU(pid int) int64 {
+	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
 	if err != nil {
 		return 0
 	}
-	for _, e := range entries {
-		b, err := os.ReadFile(filepath.Join(taskDir, e.Name(), "schedstat"))
-		if err != nil {
-			continue
+	if i := strings.LastIndex(string(b), ")"); i >= 0 {
+		rest := strings.Fields(string(b)[i+1:])
+		if len(rest) >= 13 {
+			ut, _ := strconv.ParseInt(rest[11], 10, 64)
+			st, _ := strconv.ParseInt(rest[12], 10, 64)
+			return ut + st
 		}
-		f := strings.Fields(string(b))
-		if len(f) < 1 {
-			continue
-		}
-		v, _ := strconv.ParseInt(f[0], 10, 64)
-		total += v
 	}
-	return total
+	return 0
 }
 
 func procRSS(pid int) int64 {
@@ -520,25 +516,25 @@ func throughputTrial(host string, dur time.Duration) float64 {
 
 // measureThroughputAB runs INTERLEAVED baseline/swarm rounds (controller
 // down/up), cancelling slow background drift on a shared host. The F23
-// verdict metric is the SERVER's CPU-ns per byte under identical load
-// (host-independent bound on throughput regression); Mbps medians are
+// verdict metric is the SERVER's CPU cost per transferred byte, aggregated
+// per phase over ALL rounds (hundreds of GB per phase — 10ms scheduler
+// ticks are far below error at that volume; per-round accounting was
+// rejected: thread churn makes small deltas unreliable). Mbps medians are
 // reported alongside.
 func measureThroughputAB(bin, ctrlDir string, ctrlProc **exec.Cmd, target *nodeProc, rounds int) (baseMbps, swarmMbps, baseCPU, swarmCPU float64) {
 	var baseL, swarmL []float64
-	var baseCPUAgg, swarmCPUAgg float64
+	var baseTicks, swarmTicks int64
 	var baseBytes, swarmBytes float64
 	for r := 0; r < rounds; r++ {
 		// baseline: controller DOWN (nodes pending; same daemon set)
 		stopDaemon(*ctrlProc)
 		time.Sleep(4 * time.Second) // let nodes go pending + quiesce
-		cpu0 := procCPUNs(target.cmd.Process.Pid)
+		t0 := procCPU(target.cmd.Process.Pid)
 		for t := 0; t < 2; t++ {
 			baseL = append(baseL, throughputTrial(target.ip, 2*time.Second))
 		}
-		cpu1 := procCPUNs(target.cmd.Process.Pid)
-		baseCPUAgg += float64(cpu1 - cpu0)
-		baseBytesAccum := 0.0
-		_ = baseBytesAccum
+		baseTicks += procCPU(target.cmd.Process.Pid) - t0
+		baseBytes += (baseL[len(baseL)-1] + baseL[len(baseL)-2]) * 1e6 / 8 * 2
 
 		// swarm: controller UP, converged, heartbeats + gossip active
 		*ctrlProc = startDaemon(bin, ctrlDir, map[string]string{
@@ -551,27 +547,20 @@ func measureThroughputAB(bin, ctrlDir string, ctrlProc **exec.Cmd, target *nodeP
 		}, filepath.Join(ctrlDir, fmt.Sprintf("daemon-round-%d.log", r)))
 		waitHealth("127.100.0.1", 15*time.Second)
 		waitAllEnrolled(target, 60*time.Second)
-		cpu0 = procCPUNs(target.cmd.Process.Pid)
+		t1 := procCPU(target.cmd.Process.Pid)
 		for t := 0; t < 2; t++ {
 			swarmL = append(swarmL, throughputTrial(target.ip, 2*time.Second))
 		}
-		cpu1 = procCPUNs(target.cmd.Process.Pid)
-		swarmCPUAgg += float64(cpu1 - cpu0)
+		swarmTicks += procCPU(target.cmd.Process.Pid) - t1
+		swarmBytes += (swarmL[len(swarmL)-1] + swarmL[len(swarmL)-2]) * 1e6 / 8 * 2
 	}
-	// bytes: Mbps * 1e6 bits/s * seconds / 8 = bytes; each phase ran 2*rounds seconds of streaming
-	_ = baseBytes
-	_ = swarmBytes
+	if baseBytes <= 0 || swarmBytes <= 0 || baseTicks < 50 || swarmTicks < 50 {
+		fatal("throughput A/B: CPU accounting unreadable (too few ticks)")
+	}
 	baseMbps = pct(baseL, 50)
 	swarmMbps = pct(swarmL, 50)
-	baseCPU = baseCPUAgg / (2 * float64(rounds)) / 1e6            // ms per second-of-stream
-	swarmCPU = swarmCPUAgg / (2 * float64(rounds)) / 1e6
-	// normalize per MB transferred: MB per trial-second = Mbps/8
-	if baseMbps > 0 {
-		baseCPU = baseCPU / (baseMbps / 8)
-	}
-	if swarmMbps > 0 {
-		swarmCPU = swarmCPU / (swarmMbps / 8)
-	}
+	baseCPU = float64(baseTicks) * 10.0 / (baseBytes / (1 << 20))   // ticks(10ms) -> ms per MiB
+	swarmCPU = float64(swarmTicks) * 10.0 / (swarmBytes / (1 << 20))
 	return baseMbps, swarmMbps, baseCPU, swarmCPU
 }
 
