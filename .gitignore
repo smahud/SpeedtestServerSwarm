@@ -5,3 +5,6 @@
 /lab/
 /release/
 node_modules/
+# lab outputs
+/tests/scale/scalelab/scalelab
+tests/installer/lab/
