@@ -1,7 +1,59 @@
-# Current state — V6 architecture lock, NOT BETA_READY
+# Current state — V6 beta completion: all lab gates closed, release candidate phase
 
-Updated 2026-11-29 WIB (V4 Phase B session). This checkpoint is the live
-handoff for the next agent session.
+Updated 2026-12-05/06 WIB (V6 session, branch v6/beta-completion). This
+checkpoint is the live handoff for the next agent session. Read
+START_HERE.md first; CONTRACT §0 is binding.
+
+## V6 session summary (this checkpoint's authority)
+
+Operator executed MASTER_PROMPT_V6_SWARM_BETA_COMPLETION.md. Implemented,
+tested and evidenced on branch `v6/beta-completion`:
+
+- **F26** signed install chain (launcher core pins, embedded anchor,
+  updater pin, signed-manifest binary verification, root-owned trusted
+  manifest, fail-closed everywhere) — lab K1–K9.
+- **F27** strict SemVer 2.0.0 updater comparator — 42-case table.
+- **F28** pending-until-signed-ack maintenance directives (expiry,
+  supersede, idempotent retry across response loss AND restarts,
+  durable-application-before-ack with rollback).
+- **F29** endpoint admission policy (strict daemon default; loopback lab
+  allowance), SSRF-safe probes (no redirects, HTTP 200, dial-time
+  resolved-IP guard, bounded concurrency), serialized fail-visible
+  durable sequences, honest native-readiness selfHealth.
+- **F22 remainder**: restart (graceful, supervisor-gated) + repair
+  (bounded checks + report) typed ops; full audit lifecycle.
+- **F17**: Guest KV persistence (cold-isolate restore),
+  signature-verified publish from ANY authorized node, controller push
+  (rate-bounded), node bootstrap consumer (verified last-resort recovery)
+  — runtime-tested on real workerd (W1–W10) + Go integration (G1–G3).
+- **F23**: 100 REAL daemons — convergence 6.1s (≤120s), recovery 1.5–4.5s
+  (≤300s), server CPU-per-byte overhead 0.4% (worst 4.1%, ≤5%), RSS
+  13.7MB/daemon; 1000-identity production-path stress p95 3.7ms; measured
+  rev-skip optimization. Evidence report/2026-12-05-scale-lab-f23.json.
+- Bonus verified defects fixed: CI push trigger (plain YAML string since
+  the first CI commit), controller+node self-record sweeper decay,
+  updater equal-version tamper detection.
+- Release signer ROTATED to keypair #4 (templates/release.pub DER SHA-256
+  d7f1d31b…01c55); private half off-repo for the operator release kit.
+- Version coherence 1.4.0-beta.2 across VERSION/daemon/installers.
+
+Full matrix: report/REQUIREMENT_TRACEABILITY.md; session evidence:
+report/2026-12-05-v6-beta-completion.md. All tests green (unit+e2e+race,
+94 installer-lab checks, scale lab ALL TARGETS MET twice, workerd runtime
+tests).
+
+## Release status (updated live during the release phase)
+
+- v1.4.0-beta.2 signed kit: built from the exact tested final commit
+  (deterministic double builds, per-arch Ed25519 manifests vs keypair #4,
+  SHA256SUMS, SBOM, provenance notes). See the release record appended
+  below when published; the old v1.4.0-beta.1 kit from 7502568 is
+  superseded and must never be published.
+- BETA_READY gate (CONTRACT §0.4): signed published candidate + verified
+  live-URL installation + zero known critical/high blockers. The release
+  record below carries the live-URL verification evidence.
+- BETA_DEPLOYED starts when the OPERATOR deploys VPS-2 with the new
+  script (never the agent).
 
 ## Latest operator decision and verified checkpoint — 6 December 2026
 
