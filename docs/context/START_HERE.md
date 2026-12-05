@@ -2,15 +2,18 @@
 This is the mandatory entry point for every new coding-agent session, regardless of model, vendor, or toolchain. No ChatGPT memory is required.
 
 ## Read order
-**Latest execution contract (V5):** [MASTER_PROMPT_V5_FINAL_PRODUCTION_BETA.md](MASTER_PROMPT_V5_FINAL_PRODUCTION_BETA.md) — read in full before work. Includes the post-PR#4 audit and F26–F29; preserves V4 acceptance criteria. Publication alone is NOT completion.
+**MANDATORY FIRST:** root [CONTRACT.md §0](../../CONTRACT.md) and [README.md](../../README.md), updated 6 Dec 2026. Official unmodified Ookla client only; cooperative self-healing swarm; Guest Discovery from any authorized node; VPS-2 operator deployment starts production beta. These are binding targets, not implemented claims. Do not weaken them.
 
-**Latest binding delivery target:** [PRODUCTION_BETA_VPS2_EXECUTION.md](PRODUCTION_BETA_VPS2_EXECUTION.md). Read before executing any phase. [V4 master prompt archive](MASTER_PROMPT_SPEEDTESTSERVERSWARM_V4_ENTERPRISE_READINESS.md) supplies the full historical execution context.
+**Latest execution contract (V6):** [MASTER_PROMPT_V6_SWARM_BETA_COMPLETION.md](MASTER_PROMPT_V6_SWARM_BETA_COMPLETION.md). Execute remaining V5 work under the binding §0 contract. BETA_READY before handoff; BETA_DEPLOYED when operator installs VPS-2 and verifies cooperative serving. Read V5 below for detailed technical closure.
+**Previous execution contract (V5; technical closure retained):** [MASTER_PROMPT_V5_FINAL_PRODUCTION_BETA.md](MASTER_PROMPT_V5_FINAL_PRODUCTION_BETA.md) — read in full before work. Includes the post-PR#4 audit and F26–F29; preserves V4 acceptance criteria. Publication alone is NOT completion.
+
+**Prior delivery target (read with CONTRACT §0 clarification):** [PRODUCTION_BETA_VPS2_EXECUTION.md](PRODUCTION_BETA_VPS2_EXECUTION.md). Read before executing any phase. [V4 master prompt archive](MASTER_PROMPT_SPEEDTESTSERVERSWARM_V4_ENTERPRISE_READINESS.md) supplies the full historical execution context.
 
 **Cross-repo operator milestone (1 Dec 2026):** [OPERATOR_MILESTONE_2026-12-01.md](OPERATOR_MILESTONE_2026-12-01.md) — target server VPS1 is now a registered Ookla server (Server ID 75239, VERIFIED-AUTO); VPS-2 classified STC Functional, NOT deployed; the planned swarm pilot tests ID 75239 from VPS0/VPS-2.
 
 1. [CURRENT_STATE.md](CURRENT_STATE.md) — latest checkpoint, actual work/evidence, blockers and next action.
 2. [ENTERPRISE_PRODUCTION_READINESS_TARGET_V4.md](ENTERPRISE_PRODUCTION_READINESS_TARGET_V4.md) — current target, invariant contract, independent audit F15–F24 and enterprise qualification.
-3. [REQUIREMENT TRACEABILITY](../../report/REQUIREMENT_TRACEABILITY.md) — current requirement/evidence matrix for T01–T18 and F01–F25 (refresh after every milestone).
+3. [REQUIREMENT TRACEABILITY](../../report/REQUIREMENT_TRACEABILITY.md) — current requirement/evidence matrix for T01–T18 and F01–F29 (refresh after every milestone).
 4. [V3 execution prompt](MASTER_PROMPT_SPEEDTESTSERVERSWARM_V3_UNIFIED_COMPLETION.md) — full preceding execution requirements.
 5. [V2 historical prompt](MASTER_PROMPT_SPEEDTESTSERVERSWARM_P2P_SELF_HEALING_V2.md) — original P2P/installer/ToS requirements, T01–T18.
 6. [Post-V2 audit handoff](SpeedtestServerSwarm_AUDIT_HANDOFF_2026-11-29.md) — F01–F14 and baseline decisions.
@@ -21,7 +24,7 @@ Read complete documents, not only filenames or summaries; split into chunks if c
 
 ## Session discipline
 - Fetch current main and all visible branches/worktrees; identify unmerged unique work and consolidate safely. Never force-push or blindly delete refs. Never regress native parity.
-- Create or refresh a requirement/evidence matrix for T01–T18 and F01–F24 plus new verified findings; retain every historical requirement and record superseded decisions with rationale.
+- Create or refresh a requirement/evidence matrix for T01–T18 and F01–F29 plus new verified findings; retain every historical requirement and record superseded decisions with rationale.
 - Execute, test and fix real code; distinguish LAB, REAL, PARTIAL, FAIL, BLOCKED, NOT_RUN. No fabricated evidence. No release claim if a mandatory gate is open.
 - At each milestone write a concise report/ record with commit, commands, environment, evidence and residual risks; update CURRENT_STATE.md; commit and push safe tested changes and the checkpoint. README and CONTRACT must stay synchronized with verified implementation. A new agent must be able to continue without reading any external chat.
 - If operator-only action, credentials, deployment, long-duration soak or external service approval is needed, record exact next step and gate; continue unrelated feasible tasks. Never invent permission, credentials, successful tests or elapsed time.
