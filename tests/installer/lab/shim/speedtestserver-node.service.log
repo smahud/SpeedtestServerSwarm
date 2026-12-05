@@ -1,5 +1,0 @@
-2026/12/05 21:34:11 ports from /home/z/my-project/SpeedtestServerSwarm/tests/installer/lab/rootfs/opt/speedtestserver-node/OoklaServer.properties: tcp=[8080] udp=[8080] http=[8080]
-2026/12/05 21:34:11 TLS: no custom pair and useLetsEncrypt not disabled — generating self-signed certificate (official default parity; internal LE issuer unavailable in this daemon)
-2026/12/05 21:34:11 TLS: generating self-signed certificate (no custom pair configured) — official binary fallback parity; NOT publicly trusted
-2026/12/05 21:34:11 swarm agent: node=n-b966cfe75fd4eb7d53f38430640c94f6 state=standalone master=http://127.0.0.1:8080 anchor=false
-2026/12/05 21:34:11 speedtestserver 1.4.0-beta.2 starting: role=node nodeActive=false ports=[8080]
