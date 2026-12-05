@@ -5,11 +5,14 @@ every role, 8080 as the only mandatory inbound port.
 
 **Read first:** [CONTRACT.md](CONTRACT.md) is the current binding product
 contract (roles, trust, installer flow, what is and is NOT implemented).
-The historical context documents under `docs/context/` are superseded by
-it and kept as history. Current version: **1.4.0-beta.1** (production
-beta prerelease — signed manifest + trust anchor; see
-[CONTRACT.md](CONTRACT.md) §7 for the update channel and §9 for the
-honest not-done-yet list).
+All contributors and agents MUST read CONTRACT §0, this README, and
+[docs/context/START_HERE.md](docs/context/START_HERE.md) before changing
+code. Preserve the binding architectural target; update both documents
+with verified behavior, never weaken requirements without operator
+approval. Source version: **1.4.0-beta.1** (unpublished preparation);
+latest published release: **v1.3.0** as of 6 Dec 2026.
+**NOT BETA_READY — VPS-2 NOT deployed.** See the current checkpoint and
+CONTRACT §9; F26–F29 and residual blockers remain open.
 
 **What it is:** an OoklaServer-compatible native speedtest server plus a
 cooperative swarm control plane: durable Ed25519 node identities, explicit
@@ -24,6 +27,52 @@ peers, or the Cloudflare guest; no per-session cross-VPS aggregation is
 claimed; measurement results are never manipulated. See
 `docs/architecture/feasibility.md`.
 
+## Binding product target (CONTRACT §0)
+
+- **Official Ookla clients only:** authentic unmodified Speedtest CLI
+  is the mandatory end-to-end measurement standard; preserve official
+  web, mobile and desktop compatibility. No custom/modified client,
+  substitute measurement protocol, synthetic results or manipulation.
+  Internal probes/tests are diagnostics, never official-client acceptance.
+- **One cooperative swarm:** centralized administrative authority,
+  decentralized verified discovery, independent native measurement.
+  Every authorized member automatically learns, persists and exchanges
+  topology, peer and controller locators, roles/capabilities, freshness
+  and membership/revocation information; transitive P2P recovery after
+  outages, IP changes, long offline periods and restart whenever a
+  trusted reachable path exists. No manual full-registry injection.
+- **Together serving real clients:** eligible nodes serve authentic
+  independent official-client sessions as one cooperating infrastructure;
+  verify selection/distribution against real client behavior. No relay
+  through controller/peer/Guest, no unsupported per-session multi-VPS
+  pooling, no inflated results. If official protocol prevents a desired
+  property, record the limitation and seek operator decision, not a
+  custom-client workaround.
+- **Guest Discovery from ANY authorized node:** Cloudflare Free optional,
+  persistent verified discovery records/approved public bootstrap locators
+  and automatic Guest sharing/consumption, no fixed controller origin
+  dependency, no shared API tokens, no administrative authority, no
+  private registry or payload relay. No-CF operation remains mandatory.
+  This is a required target, not completed F17 implementation.
+- **VPS-0** persistent controller (seed speedtest.yapsidarussalam.or.id);
+  **VPS-1** existing reference, reported registered Ookla ID 75239;
+  **VPS-2** STC Functional, operator-only clean deployment using new script.
+  Read the [cross-repo milestone](docs/context/OPERATOR_MILESTONE_2026-12-01.md).
+  F/STC/H/E classes are distinct from controller/node/Guest authority.
+  UAEG is protected existing infrastructure, not a new-node dependency.
+- **Keep it simple:** Go, one binary, systemd, existing state, two role
+  entrypoints/common core, one signed updater, bounded gossip, one
+  controller authority. Enterprise quality through evidence, not
+  extra frameworks. Hybrid payload migration stays frozen.
+- **Release gates:** BETA_READY = all mandatory pre-deployment gates
+  closed and verified signed installer available. BETA_DEPLOYED =
+  operator installs VPS-2 with the new script and the network
+  automatically learns/shares and cooperatively serves real official
+  clients. PRODUCTION_FINAL = same functional beta passes manual and
+  required real-world acceptance; defects require fix/retest. Official
+  hosting acceptance is separate. Neither green CI nor publication
+  alone is production beta. See CONTRACT §0.4.
+
 ## Roles
 
 | Role | What runs | Selection |
@@ -33,6 +82,12 @@ claimed; measurement results are never manipulated. See
 | node | native daemon + swarm agent (heartbeat, sync, peer gossip) | `STS_ROLE=node` |
 
 ## Install (Linux, amd64/arm64)
+
+**HOLD — example candidate URLs below are NOT verified live installation
+commands.** The beta tag/assets are not published at this checkpoint.
+Do not run them on VPS-2 or publish the old kit as feature-complete beta.
+The next agent must close the blockers, rebuild/sign, publish and test
+actual URLs, then replace these examples with verified commands.
 
 Separate one-command installers with the SAME config-first flow: first run
 prepares the two config files in a deterministic workspace and stops with
