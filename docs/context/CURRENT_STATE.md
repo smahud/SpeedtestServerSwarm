@@ -1,7 +1,33 @@
-# Current state — post-Phase-B, production beta v1.4.0-beta.1
+# Current state — V6 architecture lock, NOT BETA_READY
 
 Updated 2026-11-29 WIB (V4 Phase B session). This checkpoint is the live
 handoff for the next agent session.
+
+## Latest operator decision and verified checkpoint — 6 December 2026
+
+Root [CONTRACT §0](../../CONTRACT.md) (cd3912a) and [README](../../README.md)
+(c7f5da5) now lock original architecture, official unmodified Ookla client
+only, automatic transitive sharing, any-authorized-node Guest Discovery,
+cooperative native serving, and deployment-defined production beta.
+[MASTER_PROMPT_V6_SWARM_BETA_COMPLETION.md](MASTER_PROMPT_V6_SWARM_BETA_COMPLETION.md)
+(494719e) is the latest execution contract; V5 technical findings and
+all non-conflicting gates remain mandatory.
+
+Verified pre-doc main 80890e543cb1f9f86c772202e99d94252eba3fd1;
+comparison to f009728 showed documentation-only changes. No V5 code
+closure visible; latest published release v1.3.0, source 1.4.0-beta.1.
+CI 46710780749 success on 80890e5, not proof of new implementation.
+F26–F29 and residual F17/F20/F22/F23 remain open, plus original gates.
+VPS-1 reported registered official ID 75239 (1 Dec; see operator milestone);
+VPS-2 STC Functional, NOT deployed; protect existing VPS/UAEG.
+No source, runtime, credentials, release or VPS changed by this doc update.
+BETA_READY = verified feature-complete signed release and actual tested
+installer after pre-deployment gates. BETA_DEPLOYED = operator installs
+VPS-2 using new script; nodes/controller/configured Guest automatically
+learn/share and serve actual official clients cooperatively. PRODUCTION_FINAL
+only after manual and required real acceptance. Current verdict NO-GO.
+Next: implement/test/push remaining V5/V6 requirements; do NOT simply
+publish old kit or use custom client. No operator deployment yet.
 
 ## Post-PR#4 independent audit / V5 handoff (30 November 2026 WIB)
 
@@ -90,14 +116,14 @@ the agent sandbox deliverables (`download/release-v1.4.0-beta.1/` +
   the VPS-2 handoff release notes). PAT is read from
   `STS_RELEASE_PAT` or prompted; never written to any file.
 
-PUBLICATION is the single operator-gated step remaining (the agent has
+HISTORICAL KIT NOTE ONLY (superseded by V5/V6): publication was described as the single operator-gated step for that incomplete kit (the agent had
 no GitHub release-write capability): run
 `bash cut-release-publish.sh` with a Contents Read & Write PAT.
 
-## Exact next actions (operator / next agent session)
+## Historical kit actions (SUPERSEDED — do not execute until V6 closure)
 
 1. Publish: `cd release-v1.4.0-beta.1 && STS_RELEASE_PAT=<PAT> bash
-   cut-release-publish.sh` (or paste a PAT to the agent to run it).
+   cut-release-publish.sh` (owner runs locally; never paste a PAT into chat).
 2. LIVE-URL verification (not template fetch): fetch installer + binary
    + manifest URLs exactly as an operator would; byte-compare against
    the kit; run a clean disposable-lab install through the live URLs.
