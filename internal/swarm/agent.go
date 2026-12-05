@@ -758,8 +758,11 @@ func (a *Agent) heartbeatOnce(ctx context.Context, client *http.Client) error {
 	if !res.OK {
 		return fmt.Errorf("heartbeat rejected: %s", res.Reason)
 	}
-	// the heartbeat response carries the fresh signed snapshot — apply it
-	if len(res.Snapshot) > 0 {
+	// the heartbeat response carries the fresh signed snapshot — apply it,
+	// UNLESS our registry already holds exactly this revision (F23 measured
+	// optimization: steady-state heartbeats no longer re-verify/re-apply an
+	// unchanged N-member envelope).
+	if len(res.Snapshot) > 0 && !(res.SnapshotRev > 0 && res.SnapshotRev == a.gos.EnvelopeRevision()) {
 		var env Signed
 		if err := json.Unmarshal(res.Snapshot, &env); err != nil {
 			return fmt.Errorf("heartbeat snapshot parse: %w", err)
@@ -858,6 +861,11 @@ func (a *Agent) gossipRound(ctx context.Context, client *http.Client) {
 		}
 		var resp GossipState
 		if err := json.Unmarshal(body, &resp); err != nil {
+			continue
+		}
+		if resp.Rev > 0 && resp.Rev <= a.gos.EnvelopeRevision() {
+			// the peer holds the same-or-older revision: nothing to apply (F23)
+			a.gos.PeerOK(m.Endpoint)
 			continue
 		}
 		if err := a.applyEnvelope(resp.Snapshot); err == nil {
@@ -1375,10 +1383,11 @@ func (h HeartbeatRequest) Binder() string {
 // (F22) may carry ONE controller-signed typed maintenance directive
 // envelope in Op — delivered exactly once by the controller.
 type HeartbeatResult struct {
-	OK       bool            `json:"ok"`
-	Reason   string          `json:"reason,omitempty"`
-	Snapshot json.RawMessage `json:"snapshot,omitempty"` // Signed envelope
-	Op       json.RawMessage `json:"op,omitempty"`       // Signed MaintenanceDirective envelope
+	OK          bool            `json:"ok"`
+	Reason      string          `json:"reason,omitempty"`
+	Snapshot    json.RawMessage `json:"snapshot,omitempty"`     // Signed envelope
+	SnapshotRev int64           `json:"snapshot_rev,omitempty"` // F23: skip re-applying identical revisions
+	Op          json.RawMessage `json:"op,omitempty"`           // Signed MaintenanceDirective envelope
 }
 
 // SyncRequest is the signed pull of the authoritative member snapshot.

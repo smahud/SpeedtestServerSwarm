@@ -848,7 +848,20 @@ func (a *APIServer) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 	if cur.Role != "controller" {
 		go a.probeReachable(cur)
 	}
-	jsonResp(w, swarm.HeartbeatResult{OK: true, Snapshot: asRaw(snapshot), Op: opEnv})
+	// F23: carry the snapshot revision so the node can SKIP re-parsing an
+	// identical snapshot (measured bottleneck: full re-verify/re-apply of an
+	// unchanged N-member envelope on every heartbeat of every node).
+	snapRev := int64(0)
+	var envDoc struct {
+		Payload json.RawMessage `json:"payload"`
+	}
+	if json.Unmarshal(snapshot, &envDoc) == nil {
+		var doc swarm.SnapshotDoc
+		if json.Unmarshal(envDoc.Payload, &doc) == nil {
+			snapRev = doc.Revision
+		}
+	}
+	jsonResp(w, swarm.HeartbeatResult{OK: true, Snapshot: asRaw(snapshot), SnapshotRev: snapRev, Op: opEnv})
 }
 
 // probeReachable verifies the advertised endpoint serves the REAL project
