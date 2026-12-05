@@ -55,7 +55,7 @@ jobs:
           STS_SCALE_REPORT="$PWD/scale-report.json" bash tests/scale/run.sh
       - name: Archive scale evidence
         if: always()
-        uses: actions/upload-artifact@a056150a8f0f6df8a2c4a2b13a834d11a46b3041 # v4.2.0
+        uses: actions/upload-artifact@694cdabd8bdb0f10b2cea11669e1bf5453eed0a6 # v4.2.0
         with:
           name: scale-lab-report
           path: |
