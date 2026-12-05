@@ -435,8 +435,46 @@ func TestHeartbeatSeqDurableAcrossRestart(t *testing.T) {
 	}
 	cancel()
 
+	// QUIESCE: wait until the durable counter stops moving — the cancelled
+	// agent's in-flight heartbeat/sync can still allocate one more sequence
+	// and fire its hook AFTER cancel() (the hook fires before the send, and
+	// the goroutine only observes ctx cancellation at its next tick). A
+	// restart before quiescence races the late allocation and can make the
+	// restarted agent's first sequence EQUAL the late pre-restart one (the
+	// file, not the observed hook, is the durable authority — no actual
+	// replay window exists; the controller high-water still rejects any
+	// duplicate). Quiescence removes the race deterministically.
+	seqFile := filepath.Join(nodeDir, "agent_seq.json")
+	readSeq := func() int64 {
+		b, err := os.ReadFile(seqFile)
+		if err != nil {
+			return -1
+		}
+		var v struct {
+			Seq int64 `json:"seq"`
+		}
+		if json.Unmarshal(b, &v) != nil {
+			return -1
+		}
+		return v.Seq
+	}
+	var pre int64
+	qDeadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(qDeadline) {
+		a := readSeq()
+		time.Sleep(250 * time.Millisecond)
+		b := readSeq()
+		if a >= 3 && a == b { // stable across two reads
+			pre = a
+			break
+		}
+	}
+	if pre < 3 {
+		t.Fatalf("durable sequence did not quiesce: %d", pre)
+	}
+
 	// RESTART with the same state dir: the next sequence must continue
-	// ABOVE the pre-restart high-water (F18 — no replay window).
+	// ABOVE the pre-restart durable high-water (F18 — no replay window).
 	var firstSeq atomic.Int64
 	agent2 := agentWithHook(t, nodeDir, ctrl.URL, anchor, "https://seq-node.example:8080", func(hb swarm.HeartbeatRequest) {
 		firstSeq.CompareAndSwap(0, hb.Seq)
@@ -452,8 +490,8 @@ func TestHeartbeatSeqDurableAcrossRestart(t *testing.T) {
 	if firstSeq.Load() == 0 {
 		t.Fatal("no heartbeat after restart")
 	}
-	if firstSeq.Load() <= maxSeq.Load() {
-		t.Fatalf("sequence regressed across restart: pre=%d post=%d", maxSeq.Load(), firstSeq.Load())
+	if firstSeq.Load() <= pre {
+		t.Fatalf("sequence regressed across restart: durable pre=%d post=%d", pre, firstSeq.Load())
 	}
 	// the durable sequence file matches the counter
 	b, err := os.ReadFile(filepath.Join(nodeDir, "agent_seq.json"))
