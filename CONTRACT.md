@@ -5,8 +5,174 @@ This is the CURRENT contract of record. It supersedes the historical
 `docs/context/MASTER_PROMPT_...V2.md` and
 `docs/context/SpeedtestServerSwarm_AUDIT_HANDOFF_2026-11-29.md`). Where
 this file and older documents disagree, this file wins. Honesty rule:
-features listed here are IMPLEMENTED and lab-tested unless explicitly
-marked otherwise; untested items say so.
+implementation descriptions are evidence-qualified; the mandatory target
+in §0 is distinct from implemented/lab-tested behavior. Untested or incomplete
+items remain open.
+
+## 0. Binding architecture, original target and release acceptance (operator decision, 2026-12-06)
+
+The product is a cooperative native Speedtest server swarm, not merely a
+fleet inventory or a parallel test-client campaign. The goal is for eligible
+nodes to cooperate as one discoverable, self-healing infrastructure serving
+real, unmodified Ookla clients. Centralized administrative authority,
+decentralized knowledge/discovery, independent native measurement endpoints.
+Preserve the original target; do not quietly replace it with a custom-client
+solution, a benchmarking-only tool, or a dashboard. The following are
+MANDATORY TARGETS, not assertions that they are already implemented.
+Sections 1–9 describe the implementation and remaining gaps. Where an older
+document conflicts with this explicit operator decision, this section wins.
+README must agree with this contract. Any change to an architectural
+invariant or acceptance gate requires explicit operator approval and a
+dated rationale; do not redefine a failed or incomplete requirement as
+optional to get a green report.
+
+### 0.1 Official Ookla clients ONLY
+
+The server adapts to the client, never the reverse. Mandatory end-to-end
+measurement standard: authentic, unmodified Ookla Speedtest CLI obtained
+from an authorized official source; preserve compatibility with the
+official web (speedtest.net), desktop and mobile clients wherever their
+actual transports apply. Record client provenance/version and actual
+results; verify official Host Tester manually with operator involvement.
+No custom/modified Speedtest client, unofficial replacement, custom
+measurement protocol, client patch/plugin, or synthetic result may be
+used to satisfy a compatibility, performance, or beta gate. Internal unit
+tests, protocol fixtures, HTTP health probes and control-plane harnesses
+remain valid diagnostic tools ONLY, never substitutes for actual official
+measurement. Read the parent repository's official-client research and
+HTTPS/WSS work as reference, not as permission to change the contract.
+Do not bypass portal/CAPTCHA, impersonate another registered server, submit
+misattributed results, or manipulate measurements or ranking. A genuine
+test against the intended registered endpoint may use the official result
+normally; isolated candidate tests must not publish misleading public
+results. If official client cannot legitimately discover a candidate, record
+the limitation and use authorized testing/official operator acceptance,
+not a custom-client workaround.
+
+### 0.2 Cooperation and topology
+
+VPS-0 is the persistent Master Controller, bootstrap
+speedtest.yapsidarussalam.or.id:8080; AI sessions and UAEG are development
+and authorized administration tools, not runtime dependencies. Controller
+is the only administrative/policy authority. NodeActive is absent from
+ALL default templates; only operator-added NodeActive=1 activates the
+controller's native node role. Other nodes have no controller privileges.
+VPS-1 is an existing reference and reported official Ookla F-Node
+(ID 75239, 1 Dec 2026; verify before authorized pilot). Protect its current
+production and UAEG services. VPS-2 is STC Functional per operator,
+not yet deployed with this project; operator performs its clean beta
+installation. Additional eligible nodes join through the same installer.
+F/STC/H/E classifications from the parent SWARM_NODE_MODEL are inventory/
+capability distinctions, not new administrative roles or proof of
+official approval. A registered F-Node and its capacity must meet the
+current external hosting requirements independently. 8080 is the only
+mandatory inbound port for Swarm; official hosting requirements are
+separate (do not silently change properties or open other ports).
+
+Every enrolled authorized member must automatically learn, retain, exchange
+and reconcile verified swarm information: controller locator, peer
+identities, usable advertised endpoints, capabilities/roles, freshness,
+membership changes and revocations. Knowledge propagates transitively over
+bounded peers, not only via controller polling. Test sparse chain
+node81 -> node98 -> node76 -> node54 -> node198 -> controller, long-offline
+rejoin, cold restart, changed node/controller IP, stale DNS, partition
+and recovery, with no manual full-registry injection. All reachable
+authorized participants converge on valid current information. During
+controller outage, existing native services and authorized peer discovery
+continue; peer/guest cannot issue policy or promote themselves. Node-owned
+endpoint changes may be learned through authenticated records within
+controller-authorized scope; authority, revocation, freshness and
+conflicts must remain verifiable. If every trusted path is unreachable,
+recovery is impossible until one returns; never promise otherwise.
+Persist trusted discovery state and verify actual network interactions.
+
+**Serving clients together** means eligible native endpoints participate
+in one cooperative infrastructure, with automatic topology/capacity
+awareness and safe admission/availability behavior; multiple genuine
+independent official-client sessions can use different eligible nodes.
+Validate any selection or distribution mechanism against actual official
+client behavior and legitimate advertised endpoints. The controller,
+peers and Guest do not relay measurement payload; do not invent an
+unsupported mechanism that pools several VPS into a single official
+client measurement. No synthetic capacity, inflated results, identity
+spoofing, or bypass of Ookla selection/monitoring. If a desired
+distribution property cannot be achieved under official protocol and
+policy, document the evidence and exact limitation, mark it unresolved
+and obtain operator decision rather than silently change the target.
+Parallel official-CLI runs against VPS-1 measure VPS-1, not VPS-2 hosting
+capacity or end-user single-session aggregation. Pilot separately,
+authorized, bounded and non-disruptive. Campaign execution is not a
+replacement for actual cooperative server operation.
+
+### 0.3 Guest Discovery — any authorized node, never a mandatory dependency
+
+Cloudflare Free Guest Discovery may be provisioned/associated with ANY
+authorized node (including controller, VPS-1, VPS-2 or later nodes), not
+only VPS-0. Deployment is optional; implementation and lab verification
+are mandatory. Worker runs on Cloudflare. Node operators may supply their
+own scoped CF credential locally, only with permission; no token sharing
+via gossip, no zone changes to unrelated/registered services, no
+controller private signing key or administrative authority in Guest.
+Use existing Worker with simple persistent last-known-good verified
+discovery storage (e.g. KV within current Free-tier limits). Allow
+authorized nodes to publish/refresh already-signed approved discovery
+records through scoped access, and all members to learn and use verified
+Guest locators without a fixed controller-origin dependency. Minimal
+approved public bootstrap locator(s) and freshness/revision/network
+metadata only as needed for recovery; no full private registry, physical
+addresses, secret keys/tokens or private network endpoints in public
+Guest records. This clarifies the older no-endpoints rule: a deliberately
+public signed bootstrap locator may be necessary for discovery, never
+arbitrary member endpoint dumps. Verify trust, network, signer scope,
+revision, expiry and revocation at every consumer, reject bad records
+without replacing last-known-good, and avoid refresh per heartbeat.
+Cold isolate restart, origin loss, another node's Guest, stale/invalid
+records, quota exhaustion, and no-CF operation must be tested. No payload
+relay, traffic proxy, admin or required paid service. Hybrid/E-Node
+payload migration remains frozen until controller/node acceptance and
+explicit operator approval.
+
+### 0.4 Production beta is the VPS-2 deployment and operational acceptance
+
+Distinguish three gates:
+- **BETA_READY / installer handoff:** all mandatory implementation and
+  pre-deployment lab/security/compatibility gates evidenced, zero known
+  unresolved critical/high blockers, signed tested release candidate
+  available at real verified URLs, README/CONTRACT accurate. VPS-2 not
+  yet deployed. No beta-ready claim based on green CI, kit or tag alone.
+- **BETA_DEPLOYED / acceptance in progress:** operator deploys VPS-2 using
+  the NEW project's verified configuration-first URL script. Controller,
+  native nodes, P2P discovery and configured Guest automatically learn
+  and share verified information, including new-node identity, membership
+  and endpoint changes, without manual registry editing. The network
+  cooperatively serves authentic official-client sessions through eligible
+  native endpoints; prove actual results, not just enrollment. Test
+  8080-only Swarm operation, signed lifecycle/update/rollback, restart/
+  reboot, outage and recovery, accurate health and authorized management.
+  The actual beta acceptance starts here, not at publication.
+- **PRODUCTION_FINAL:** the same feature-complete beta passes operator
+  manual acceptance and required real-world stability/compatibility gates;
+  no unresolved mandatory defects. Promote that functional implementation,
+  not a different untested build. If a defect appears, fix and retest a
+  new beta. Official hosting submission/acceptance for each candidate is
+  a separate operator/third-party gate. Never claim zero possible bugs or
+  formal certification.
+
+Keep Go, one binary, systemd, existing file-backed state, two installer
+entrypoints with one common core, one signed updater, bounded gossip and
+one controller authority. Dedicated hosts and explicit versioned revocable
+owner consent, least privilege, authorized typed maintenance only through
+the product; general root administration only via a separate legitimate
+owner-provisioned channel. Preserve UAEG without making it mandatory.
+No new architecture, dependency or infrastructure unless a measured
+necessity is documented and approved. Enterprise grade = evidence-based
+correctness, security, performance, reliability and maintainability,
+not more frameworks. Preserve T01–T18, F01–F29 and subsequent verified
+findings; close all feasible gates, mark operator-only checks honestly.
+The V5 execution target and previous audit remain binding unless expressly
+clarified here. Update README, CONTRACT, traceability and CURRENT_STATE
+with each verified milestone; source/tests and checkpoint must be pushed,
+not left solely in an ephemeral agent session.
 
 ## 1. Product and roles
 
@@ -133,12 +299,14 @@ inbound requirement.
 
 Frozen to DISCOVERY ONLY (direct-edge lanes removed; hybrid migration
 deferred). The guest caches the controller-SIGNED coarse discovery
-document (no endpoints, no exact addresses, no keys), verifies it with the
-pinned signer when configured, serves last-known-good under origin outage
-with bounded staleness, backs off on refresh, holds no admin credentials
-and relays nothing. No-CF mode is fully supported — nodes are independent
-of the guest. Live deployment is OPERATOR-OPTIONAL and currently NOT
-deployed (PENDING).
+document in a volatile isolate Map and attempts signature verification
+when configured. This is an incomplete implementation: unverified records
+can still be cached/served, and there is no durable independent recovery
+or proven node consumer. F17 remains OPEN. Target: §0.3 (any authorized
+node, persistent verified minimal public bootstrap locators, fail-closed
+consumption, no private registry, no admin credentials, no relay). No-CF
+mode remains mandatory. Live deployment is OPERATOR-OPTIONAL and currently
+NOT verified (PENDING).
 
 ## 7. Installer and lifecycle
 
@@ -208,7 +376,7 @@ Measurement results are never manipulated.
 - Typed maintenance `restart`/`repair` operations and real-host
   authorization evidence (F22 substrate for `drain|resume|diagnostic`
   IS implemented and lab-tested; MANAGED_READY not claimed).
-- Signed-release ceremony remainder (F20): the beta ships signed
+- Signed-release ceremony remainder (F20): the unpublished preparation kit reportedly contains signed
   per-arch manifests, checksums, a minimal SBOM, build-provenance notes
   and SHA-pinned CI actions; SLSA provenance attestation and a full
   reproducible-build program are PENDING.
@@ -231,5 +399,9 @@ privilege hardening), F22 substrate (typed controller-signed
 maintenance directives), F20 substrate (signed-manifest verification
 chain). See report/REQUIREMENT_TRACEABILITY.md for the full matrix and
 report/2026-11-29-v4-phase-b.md for session evidence. Current version:
-**1.4.0-beta.1** (production beta prerelease; SemVer target 1.4.0
-after beta acceptance).
+**1.4.0-beta.1** (source version / unpublished preparation at 6 Dec 2026;
+latest published release v1.3.0; not BETA_READY or BETA_DEPLOYED).
+F26–F29 and residual F17/F20/F22/F23 remain open. Do not publish or use the
+old kit as a feature-complete beta. Rebuild and verify after closure.
+See docs/context/CURRENT_STATE.md and the V5 audit/execution contract.
+Production beta and final acceptance follow §0.4.
