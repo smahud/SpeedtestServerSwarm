@@ -211,6 +211,14 @@ func main() {
 		// STS_ALLOW_PRIVATE_ENDPOINTS=1 (loopback lab on this same host).
 		ctrl.SetEndpointPolicy(controllerEndpointPolicy())
 		ctrl.SetMasterAPI(firstNonEmpty(advertise, masterAPI))
+		// F17: operator-configured Guest Discovery locators travel inside the
+		// signed discovery document, and republication to them is rate-bounded
+		// (revision-change driven, never per heartbeat). Optional: no guests
+		// configured = pure no-CF operation (nothing changes for the swarm).
+		if guests := csvEnv("STS_GUEST_URLS"); len(guests) > 0 {
+			ctrl.SetGuestLocators(guests)
+			log.Printf("guest discovery: %d locator(s) served in the signed discovery document", len(guests))
+		}
 		ctrl.SetPolicy(&swarm.Policy{
 			NetworkID:    ctrl.NetworkID(),
 			Revision:     1,
@@ -269,6 +277,9 @@ func main() {
 		signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
 		go func() { <-sigs; cancel() }()
 		ctrl.StartSweeper(ctx)
+		ctrl.StartGuestPublisher(ctx, 60*time.Second, func(u string, err error) {
+			log.Printf("guest publish %s: %v", u, err)
+		})
 		go func() {
 			<-ctx.Done()
 			shutdownWithTimeout(srv)
@@ -409,6 +420,9 @@ func main() {
 	}
 	if ctrl != nil && role == "controller" {
 		ctrl.StartSweeper(ctx)
+		ctrl.StartGuestPublisher(ctx, 60*time.Second, func(u string, err error) {
+			log.Printf("guest publish %s: %v", u, err)
+		})
 	}
 
 	log.Printf("speedtestserver %s starting: role=%s nodeActive=%v ports=%v", daemonVersion, role, nodeActive, portList)
@@ -529,18 +543,21 @@ func nodeHTTPClient() *http.Client {
 func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string) (*swarm.Agent, error) {
 	store := consent.NewStore(state)
 	agent, err := swarm.NewAgent(swarm.AgentConfig{
-		MasterAPI:      masterAPI,
-		Role:           "node",
-		Endpoint:       advertise,
-		Version:        daemonVersion,
-		StateDir:       state,
-		HTTPClient:     nodeHTTPClient(),
+		MasterAPI:  masterAPI,
+		Role:       "node",
+		Endpoint:   advertise,
+		Version:    daemonVersion,
+		StateDir:   state,
+		HTTPClient: nodeHTTPClient(),
+		// F17: last-resort verified locator recovery through Guest
+		// Discovery (optional; empty = pure no-CF operation).
+		GuestBootstrap: csvEnv("STS_GUEST_BOOTSTRAP"),
 		// F29: honest selfHealth needs the REAL native readiness signal;
 		// F22: restart directives need a graceful restart path (self-
 		// SIGTERM — systemd Restart=always brings the unit back; an
 		// intentional systemctl stop remains respected by systemd).
-		NativeHealthy: nativeReadyHook,
-		SelfRestart:   selfRestart,
+		NativeHealthy:  nativeReadyHook,
+		SelfRestart:    selfRestart,
 		EnrollEvery:    durEnv("STS_ENROLL_INTERVAL", 30*time.Second),
 		GossipEvery:    durEnv("STS_GOSSIP_INTERVAL", 60*time.Second),
 		HeartbeatEvery: durEnv("STS_HEARTBEAT_INTERVAL", 30*time.Second),
@@ -715,6 +732,23 @@ func defaultStateDir(role string) string {
 		return "/var/lib/speedtestserver"
 	}
 	return "/var/lib/speedtestserver-node"
+}
+
+// csvEnv reads a comma-separated env var into a clean bounded list.
+func csvEnv(name string) []string {
+	v := strings.TrimSpace(os.Getenv(name))
+	if v == "" {
+		return nil
+	}
+	parts := strings.Split(v, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p != "" && len(p) <= 256 && len(out) < 8 {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func envOr(newKey, legacyKey, def string) string {

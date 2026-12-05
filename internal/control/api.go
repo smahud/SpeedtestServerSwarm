@@ -27,9 +27,10 @@
 package control
 
 import (
+	"bytes"
+	"context"
 	"crypto/ed25519"
 	"encoding/base64"
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -151,6 +152,12 @@ type DiscoveryDoc struct {
 	MasterAPI string   `json:"master_api,omitempty"`
 	NodeCount int      `json:"node_count"`
 	Regions   []string `json:"regions,omitempty"`
+	// Guest locators (F17/CONTRACT §0.3): the operator-configured Guest
+	// Discovery workers serving THIS network's signed records. They travel
+	// inside the SIGNED document, so every consumer (node, guest, thin
+	// client) learns verified guest locators without a fixed controller-
+	// origin dependency. Minimal public bootstrap metadata ONLY.
+	Guests    []string `json:"guest_locators,omitempty"`
 	UpdatedAt int64    `json:"updated_at"`
 }
 
@@ -193,6 +200,10 @@ type APIServer struct {
 	// bounded probe concurrency guard.
 	epPolicy EndpointPolicy
 	probeSem chan struct{}
+	// guests are the operator-configured Guest Discovery locators served
+	// inside the signed discovery document (F17). Push-based republication
+	// to them is rate-bounded by StartGuestPublisher.
+	guests []string
 	// selfID is the controller's own member record (NodeActive=1). The
 	// health sweeper refreshes it instead of aging it out — the controller
 	// is the authority over its own liveness while it is running.
@@ -261,7 +272,7 @@ func NewAPIServerState(trust *swarm.Trust, signer ed25519.PrivateKey, terms, sta
 		hbHigh:       map[string]int64{},
 		roleGrants:   map[string]string{},
 		opsPending:   map[string]pendingOp{},
-		opsNext:      1, // OpID 0 is never issued (node high-water starts at 0)
+		opsNext:      1,                   // OpID 0 is never issued (node high-water starts at 0)
 		epPolicy:     LabEndpointPolicy(), // library default; the daemon installs the strict policy
 		probeSem:     make(chan struct{}, 8),
 		stateDir:     stateDir,
@@ -1043,7 +1054,43 @@ func (a *APIServer) handleInventory(w http.ResponseWriter, r *http.Request) {
 // (public bootstrap surface; cacheable by the optional CF guest with exact
 // byte verification).
 func (a *APIServer) handleDiscovery(w http.ResponseWriter, r *http.Request) {
+	body, err := a.SignedDiscoveryEnvelope()
+	if err != nil {
+		http.Error(w, "signing failed", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(body)
+}
+
+// SignedDiscoveryEnvelope builds the controller-SIGNED coarse discovery
+// document (public bootstrap surface; cacheable/publishable by the guest
+// with exact byte verification). It returns the SAME wire bytes served on
+// GET /swarm/v1/discovery and accepted by the guest's POST /publish — the
+// envelope plus the exact signed payload bytes for thin-client
+// verification. Must NOT be called with a.mu held.
+func (a *APIServer) SignedDiscoveryEnvelope() ([]byte, error) {
 	a.mu.Lock()
+	doc := a.discoveryDocLocked()
+	env, err := a.signJSON(doc)
+	a.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	var parsed swarm.Signed
+	if err := json.Unmarshal(env, &parsed); err != nil {
+		return nil, err
+	}
+	return json.Marshal(map[string]any{
+		"payload":     json.RawMessage(parsed.Payload),
+		"key_id":      parsed.KeyID,
+		"signature":   base64.StdEncoding.EncodeToString(parsed.Signature),
+		"payload_b64": base64.StdEncoding.EncodeToString(parsed.Payload),
+	})
+}
+
+// discoveryDocLocked builds the coarse doc (must hold a.mu).
+func (a *APIServer) discoveryDocLocked() DiscoveryDoc {
 	regions := map[string]bool{}
 	count := 0
 	for _, m := range a.members {
@@ -1061,30 +1108,94 @@ func (a *APIServer) handleDiscovery(w http.ResponseWriter, r *http.Request) {
 		NetworkID: a.networkID,
 		MasterAPI: a.masterAPI,
 		NodeCount: count,
+		Guests:    append([]string(nil), a.guests...),
 		UpdatedAt: time.Now().Unix(),
 	}
 	for reg := range regions {
 		doc.Regions = append(doc.Regions, reg)
 	}
 	sort.Strings(doc.Regions)
-	env, err := a.signJSON(doc)
+	return doc
+}
+
+// SetGuestLocators records the operator-configured Guest Discovery URLs
+// (served inside the signed discovery document, F17).
+func (a *APIServer) SetGuestLocators(urls []string) {
+	a.mu.Lock()
+	a.guests = append([]string(nil), urls...)
 	a.mu.Unlock()
-	if err != nil {
-		http.Error(w, "signing failed", http.StatusInternalServerError)
+}
+
+// StartGuestPublisher pushes the signed discovery document to every
+// configured guest whenever the registry revision CHANGES, rate-bounded to
+// minInterval (never per heartbeat; CONTRACT §0.3 quota discipline).
+// Best-effort: a failed push retries on the next tick; the swarm keeps
+// working with zero guests (no-CF mode). onError receives push errors for
+// operator-visible logging (diagnostics only).
+func (a *APIServer) StartGuestPublisher(ctx context.Context, minInterval time.Duration, onError func(url string, err error)) {
+	if len(a.guests) == 0 {
 		return
 	}
-	// envelope + the EXACT signed payload bytes for thin-client verification
-	var parsed swarm.Signed
-	if err := json.Unmarshal(env, &parsed); err != nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
+	if minInterval <= 0 {
+		minInterval = 60 * time.Second
 	}
-	jsonResp(w, map[string]any{
-		"payload":     json.RawMessage(parsed.Payload),
-		"key_id":      parsed.KeyID,
-		"signature":   base64.StdEncoding.EncodeToString(parsed.Signature),
-		"payload_b64": base64.StdEncoding.EncodeToString(parsed.Payload),
-	})
+	client := &http.Client{Timeout: 10 * time.Second}
+	go func() {
+		lastOKRev := int64(-1)
+		t := time.NewTicker(minInterval)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				a.mu.Lock()
+				rev := a.revision
+				a.mu.Unlock()
+				if rev == lastOKRev {
+					continue // nothing changed since the last successful push
+				}
+				body, err := a.SignedDiscoveryEnvelope()
+				if err != nil {
+					continue
+				}
+				allOK := true
+				a.mu.Lock()
+				guests := append([]string(nil), a.guests...)
+				a.mu.Unlock()
+				for _, g := range guests {
+					req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSuffix(g, "/")+"/publish", bytes.NewReader(body))
+					if err != nil {
+						allOK = false
+						if onError != nil {
+							onError(g, err)
+						}
+						continue
+					}
+					req.Header.Set("Content-Type", "application/json")
+					resp, err := client.Do(req)
+					if err != nil {
+						allOK = false
+						if onError != nil {
+							onError(g, err)
+						}
+						continue
+					}
+					io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+					resp.Body.Close()
+					if resp.StatusCode/100 != 2 {
+						allOK = false
+						if onError != nil {
+							onError(g, fmt.Errorf("guest %s answered %d", g, resp.StatusCode))
+						}
+					}
+				}
+				if allOK {
+					lastOKRev = rev
+				}
+			}
+		}
+	}()
 }
 
 func (a *APIServer) handleManifest(w http.ResponseWriter, r *http.Request) {
@@ -1339,8 +1450,8 @@ func (a *APIServer) saveErr(fn func() error) error {
 // until the node ACKS durable application (AppliedOp), expires, or is
 // superseded — it is NOT deleted merely because it was sent.
 type pendingOp struct {
-	Env         json.RawMessage `json:"env"`     // controller-Signed MaintenanceDirective envelope
-	Action      string          `json:"action"`  // drain | resume | restart | repair
+	Env         json.RawMessage `json:"env"`    // controller-Signed MaintenanceDirective envelope
+	Action      string          `json:"action"` // drain | resume | restart | repair
 	OpID        int64           `json:"op_id"`
 	IssuedAt    int64           `json:"issued_at"`
 	ExpiresAt   int64           `json:"expires_at"`
@@ -1354,7 +1465,7 @@ type opsFile struct {
 	NextOpID int64                `json:"next_op_id"`
 }
 
-func (a *APIServer) opsPath() string { return filepath.Join(a.stateDir, "ops.json") }
+func (a *APIServer) opsPath() string   { return filepath.Join(a.stateDir, "ops.json") }
 func (a *APIServer) auditPath() string { return filepath.Join(a.stateDir, "ops_audit.jsonl") }
 
 // loadOps restores the durable ops state (NewAPIServerState path). A

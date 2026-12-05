@@ -1,9 +1,7 @@
-# local state
-*.pid
-pid
-daemon.pid
-guest/node_modules/
-.env
-*.local
-/tests/e2e/.e2e-bin/
-tests/installer/lab/
+# build outputs
+/speedtestserver
+*.test
+# local lab / release artifacts never belong in the repo
+/lab/
+/release/
+node_modules/

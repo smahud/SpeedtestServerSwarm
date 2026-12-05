@@ -4,10 +4,16 @@
   "scripts": {
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit",
-    "test": "tsc --noEmit"
+    "test": "vitest run"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261128.1",
+    "@noble/ed25519": "^3.2.0",
+    "@noble/hashes": "^2.4.0",
+    "esbuild": "^0.28.2",
+    "miniflare": "^4.20260730.0",
     "typescript": "5.6",
-    "@cloudflare/workers-types": "^5.20261128.1"
-  }
+    "vitest": "^4.1.12"
+  },
+  "type": "module"
 }
