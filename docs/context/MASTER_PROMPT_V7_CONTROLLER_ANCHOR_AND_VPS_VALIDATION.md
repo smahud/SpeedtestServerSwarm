@@ -234,8 +234,13 @@ static; `DiscoveryDoc` has Guest locators but `SnapshotDoc` does not;
 automatic Agent/P2P Guest-list adoption is not proven; Worker
 `SWARM_ORIGIN` is static and does not roll over automatically. Current
 `POST /publish` verifies the controller-signed record, not the caller's
-NodeID. Worker source/workerd tests are useful substrate, not proof of
-complete provisioning, registration or propagation. Close F31/T20.
+NodeID. Origin refresh can cache/serve a record marked unverified when
+`TRUST_PUB` is absent; with an anchor it verifies signature but not full
+NetworkID/freshness/monotonicity/revocation. The Agent Guest consumer
+verifies signature but does not yet enforce NetworkID/freshness/expiry/
+revision before adopting `master_api`. Worker source/workerd tests are
+useful substrate, not proof of complete provisioning, registration,
+strict consumer validation or propagation. Close F31/T20.
 
 ### 2.7 Owner consent and host-administration boundary
 
