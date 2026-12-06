@@ -99,10 +99,12 @@ implement it, do not change ToS to `tos-2026-12-06`, and do not change
   Worker origin rollover + full consumer validation + fail-closed without
   anchor on real workerd W1-W16, authenticated Guest registration route,
   optional installer provisioning with local-only credentials).
-- Remaining BETA_READY gates: signed v1.4.0-beta.3 release from the exact
-  green main commit (release key custody per the V7B record), VPS-0
-  controller LIVE and verified, VPS-1 read-only qualification (COMPLETE),
-  live Guest trust pinning (operator-optional), VPS-2 operator handoff kit.
+- BETA_READY gates are CLOSED (6 Dec continuation session): signed
+  v1.4.0-beta.3 published from green main `1c2020e`; VPS-0 controller
+  LIVE and verified; VPS-1 read-only qualification complete; Guest
+  TRUST_PUB pinned/verified; VPS-2 handoff kit live. VPS-2 deployment
+  remains operator-only, after which manual acceptance + 7-day soak
+  apply.
 - T22: qualify VPS-0 and VPS-1 with operator-authorized credentials before
   VPS-2; protect VPS-1 and UAEG, default VPS-1 to read-only. VPS-1
   read-only qualification is COMPLETE (real official Ookla CLI,

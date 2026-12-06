@@ -11,24 +11,19 @@ and [docs/context/START_HERE.md](docs/context/START_HERE.md) before changing
 code. These documents define the canonical terms and authority boundaries;
 historical prompts never override them.
 
-Source/release candidate: **v1.4.0-beta.2** (published 5 Dec 2026; main
-contains later changes). **VPS-2 is NO-GO / NOT deployed.** The V7b
-production-beta-closure session (6 Dec 2026) implemented and lab-verified
-F30/T19 (durable independent locator revision, operator
-Change/Force Re-announce with mandatory preflight, all-ingress locator
-adoption, bounded direct push, signed ack coverage, real-daemon migration
-matrix + a 100-daemon scale-lab migration phase) and F31/T20 (signed
-Guest-list propagation, Worker origin rollover with full consumer
-validation and fail-closed-without-anchor, authenticated Guest
-registration, optional installer provisioning) — see
-[docs/context/MASTER_PROMPT_V7B_PRODUCTION_BETA_CLOSURE.md](docs/context/MASTER_PROMPT_V7B_PRODUCTION_BETA_CLOSURE.md)
-for the exact evidence and the V6a record for the stabilization baseline.
-BETA_READY additionally requires the signed v1.4.0-beta.3 release from the
-exact green main commit, the VPS-0 controller live and verified (in
-progress), VPS-1 read-only qualification (COMPLETE: real official Ookla
-CLI, non-publishing, EXIT=0) and the VPS-2 operator handoff kit. Do not
-use beta.2 for VPS-2 or claim BETA_READY until the current binding gates
-pass.
+Source/release: **v1.4.0-beta.3** (published 6 Dec 2026 from the exact
+green main commit `1c2020e`, CI run 47663317254). **VPS-2 is NOT deployed
+— operator-only next step.** The V7b session implemented and lab-verified
+F30/T19 and F31/T20
+([docs/context/MASTER_PROMPT_V7B_PRODUCTION_BETA_CLOSURE.md](docs/context/MASTER_PROMPT_V7B_PRODUCTION_BETA_CLOSURE.md)),
+and the 6 Dec continuation session
+([report/2026-12-06-v7b-continuation-controller-live.md](report/2026-12-06-v7b-continuation-controller-live.md))
+closed the remaining BETA_READY gates: signed beta.3 PUBLISHED; VPS-0
+controller LIVE and verified (discovery 200 signed); VPS-1 read-only
+qualification re-verified (official CLI campaign 9/9, EXIT=0,
+non-publishing); Guest Worker TRUST_PUB pinned and verified; VPS-2
+handoff kit LIVE. BETA_READY is established; the operator alone deploys
+VPS-2 with the verified installer, then manual acceptance + 7-day soak.
 
 **What it is:** an OoklaServer-compatible native speedtest server plus a
 cooperative swarm control plane: durable Ed25519 node identities, explicit
@@ -153,19 +148,18 @@ checksum sidecar is refused.
 Controller (VPS-0):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/<NEXT-VERIFIED-BETA-TAG>/install-controller.sh | bash
+curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.4.0-beta.3/install-controller.sh | bash
 ```
 
 Node (VPS-2 and beyond):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/<NEXT-VERIFIED-BETA-TAG>/install-node.sh | bash
+curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.4.0-beta.3/install-node.sh | bash
 ```
 
-HOLD: replace `<NEXT-VERIFIED-BETA-TAG>` only after F30/F31 and
-T19/T20/T22/T23 plus all prior mandatory gates close, VPS-0/VPS-1
-qualification is evidenced, and a new exact-SHA signed release has green
-CI. Do NOT deploy beta.2 to VPS-2.
+v1.4.0-beta.3 is the VERIFIED release tag (all BETA_READY gates closed —
+see report/2026-12-06-v7b-continuation-controller-live.md). Do NOT deploy
+beta.2 or older tags to VPS-2.
 
 Workspaces (deterministic):
 

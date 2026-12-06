@@ -1,24 +1,27 @@
-# Current state — V7B implementation complete / release+VPS-0 in progress / VPS-2 NO-GO
+# Current state — BETA_READY gates CLOSED / VPS-2 operator-only next step
 
-Updated: 2026-12-06 WIB (during the V7B production-beta-closure session).
+Updated: 2026-12-07 WIB (V7B continuation close-out; execution record:
+report/2026-12-06-v7b-continuation-controller-live.md).
 This is the current handoff checkpoint. Read
 [`START_HERE.md`](START_HERE.md), the binding [`CONTRACT.md`](../../CONTRACT.md)
 and [canonical roles and authority](../architecture/roles-and-authority.md)
 first. The ACTIVE execution record is
 [MASTER_PROMPT_V7B_PRODUCTION_BETA_CLOSURE.md](MASTER_PROMPT_V7B_PRODUCTION_BETA_CLOSURE.md).
 
-## VERDICT: NOT YET BETA_READY — VPS-2 must remain undeployed
+## VERDICT: BETA_READY — pre-deployment gates closed; VPS-2 is the operator's next action
 
-F30/T19 and F31/T20 are IMPLEMENTED and PASS_LAB on the
-`v7b/production-beta-closure` branch (every commit CI-green on its exact
-SHA). Remaining BETA_READY gates: the signed v1.4.0-beta.3 release from
-the exact merged main commit (release key custody in the V7B record), the
-VPS-0 controller LIVE and verified (read-only preflight complete; the
-legacy non-enrolled parent-repo daemon on 8080 must be replaced with
-backup + rollback), VPS-1 read-only qualification (COMPLETE), and the
-VPS-2 operator handoff kit. BETA_READY is NOT established by this
-checkpoint. VPS-2 has NOT been deployed with this project; the operator
-alone performs that deployment after a verified handoff.
+Per the 6 Dec continuation session
+(report/2026-12-06-v7b-continuation-controller-live.md): the signed
+v1.4.0-beta.3 release is PUBLISHED from the exact green main commit
+`1c2020e` (CI 47663317254); the VPS-0 controller is LIVE and verified
+(plaintext HTTP :8080, CONTROLLER_READY, /swarm/v1/discovery 200 signed,
+durable locator_rev); VPS-1 read-only qualification COMPLETE and
+re-verified (official CLI campaign 9/9 servers EXIT=0, non-publishing);
+the Guest Worker TRUST_PUB is pinned to the controller signer public key
+(trust_pinned=true, verified=true). The VPS-2 handoff kit is LIVE (13
+release assets + README install flow). VPS-2 has NOT been deployed; the
+operator alone performs that deployment (CONTRACT §0.4), then manual
+acceptance + the 7-day soak.
 
 ## Canonical architecture correction — binding
 
@@ -110,9 +113,9 @@ TERMS_OF_SERVICE.md, 6 Dec 2026 V7b session.)
 |---|---|---|
 | F30 / T19 | Stable controller identity vs mutable locator; independent durable `locator_revision`; authenticated Change/Force Re-announce; all-ingress Agent adoption; direct push, P2P propagation, acknowledgement and truthful status | **PASS_LAB (V7b)** — 12 real-daemon tests + 100-daemon scale-lab migration phase (100/100 applied + 100/100 acked in 2.2s, target <=120s) |
 | F31 / T20 | Optional installer-driven Cloudflare Worker/KV provisioning; authenticated/auditable Guest registration; automatic signed Guest-list propagation; origin rollover; strict Worker-origin and Agent consumer validation; cross-Guest recovery; live trust validation | **PASS_LAB (V7b)** — workerd W1–W16 + 3 Go integration suites; live Worker TRUST_PUB pin + live deployment remain operator actions (optional) |
-| T22 | Authorized real VPS-0 qualification and read-only VPS-1 qualification before VPS-2 | VPS-1 read-only: **COMPLETE (PASS_REAL)**; VPS-0: read-only preflight complete, controller deployment from the signed release IN PROGRESS |
+| T22 | Authorized real VPS-0 qualification and read-only VPS-1 qualification before VPS-2 | VPS-1 read-only: **COMPLETE (PASS_REAL)**; VPS-0: **COMPLETE — controller LIVE and verified** (6 Dec continuation session) |
 | T23 | Every pushed commit has an exact-SHA GitHub Actions run and is green before next milestone | GREEN on every V7b commit (runs 47655665024, 47657012770, 47657583310, 47658204150, 47658599186); all-branch push coverage intact |
-| Signed release | v1.4.0-beta.3 from the exact green main commit, signed manifests, verified live URLs | PENDING (this session's next step; never publish unsigned) |
+| Signed release | v1.4.0-beta.3 from the exact green main commit, signed manifests, verified live URLs | **DONE — PUBLISHED** 6 Dec 14:57 UTC from main `1c2020e` (CI 47663317254) |
 | F32 / T21 | Mandatory controller root-equivalent host authority | WITHDRAWN — NOT A REQUIREMENT |
 
 Preserve T01–T20 and T22–T23, F01–F31, and all non-conflicting V2–V6
@@ -124,16 +127,18 @@ scope. Do not silently drop other historical gates.
 These are dated observations from 6 December 2026, not claims of current
 live status:
 
-- **VPS-0 (revalidated 6 Dec 2026 V7b, read-only, via operator-authorized
-  UAEG):** Debian 13 x86_64; DNS → 125.164.211.195 (the host itself);
-  valid LE certificate (SAN exact domain, to 2027-02-25); port 8080 is
-  held by the PARENT-repo `speedtestserver` daemon — state
-  `enrolled:false`, `consent_ver:tos-2026-11-27`, empty registry (the
-  frozen hybrid experiment; NO swarm/controller state; it must be
-  replaced by the V7b controller install per the documented operator
-  prerequisite, with backup + rollback); no firewall rules; UAEG on 3902
-  healthy (key yapsi-darussalam, all permissions). `/swarm/v1/discovery`
-  still answers 404 because the Swarm Controller is not deployed yet.
+- **VPS-0 (revalidated 6 Dec 2026 continuation session, post-deploy):**
+  Debian 13 x86_64; DNS → 125.164.211.195. The legacy parent-repo daemon
+  was backed up and stowed (`/root/legacy-speedtestserver-backup-20261206*`)
+  and the v1.4.0-beta.3 CONTROLLER is LIVE: `speedtestserver.service`
+  active (plaintext HTTP :8080 via `OoklaServer.ssl.useLetsEncrypt = false`
+  + no cert pair), `/swarm/v1/health` → ok, `/swarm/v1/discovery` → 200
+  signed (network_id net-cab5e1b2, locator_rev 2), admin
+  `/swarm/v1/members` → 200, consent durable (node n-878cd6ff…,
+  tos-2026-11-29), controller signer PUB64 `112e5f2e…e9f7fd`. UAEG on
+  3902 healthy. Product finding (open): the daemon's self-signed-TLS
+  default vs the installer's plain-HTTP health probe is inconsistent —
+  see the session record's product findings before the next release.
 - **VPS-1 (revalidated 6 Dec 2026 V7b, read-only, zero modifications):**
   Debian 13 x86_64; `speedtestserver.service` = PARENT-repo native daemon
   (NOT the Swarm controller, `enrolled:false`, untouched); TLS
@@ -143,30 +148,32 @@ live status:
   EXIT=0 462.3/152.9 Mbps ping 62.8ms loss 0.39% persisted=false; server
   48532 EXIT=0 488.1/78.6 Mbps persisted=false. Server ID 75239 remains
   operator-reported.
-- **Cloudflare Guest Worker:** recorded deployment URL
-  `https://speedtestserver-guest.lumajangnetworks.workers.dev`, with
-  Workers KV bound. At the last observation `TRUST_PUB` was unset;
-  `/discovery` and `/publish` returned honest 503 responses. It is not
-  a trusted usable Guest path until the correct VPS-0 public key is pinned
-  and signed discovery is verified. Do not expose Cloudflare credentials.
+- **Cloudflare Guest Worker:** deployment URL
+  `https://speedtestserver-guest.lumajangnetworks.workers.dev`, Workers KV
+  bound. TRUST_PUB is PINNED to the VPS-0 controller signer public key
+  (additive secret binding, 6 Dec continuation session);
+  `/healthz` reports trust_pinned=true, kv_bound=true, verified=true, and
+  `/discovery` serves the signature-verified controller discovery document
+  (TTL-bounded origin refresh, re-signed by the controller). Do not expose
+  Cloudflare credentials.
 - **VPS-2:** STC Functional per operator; NOT deployed with this project.
   Operator-only deployment after BETA_READY.
 
 ## Next safe sequence
 
-1. V7b implementation (Phases A, B, C) is complete on
-   `v7b/production-beta-closure` with green exact-SHA CI per commit.
-   Merge to main, then cut the signed v1.4.0-beta.3 release from the
-   exact green main commit (release signer custody: private half never
-   in the repo; delivered to the operator via sandbox deliverables).
-2. Deploy the V7b controller on VPS-0 with the VERIFIED release install
-   command (backup the legacy non-enrolled parent-repo daemon first),
-   export the controller PUBLIC trust key, verify /swarm/v1/discovery
-   (200 + signature), locator revision durability and force re-announce.
-3. VPS-1 stays read-only (COMPLETE — no further action; protect it).
-4. Only after all BETA_READY gates pass, publish the verified VPS-2
-   installer handoff kit. The operator deploys VPS-2 and performs
-   acceptance. Do not implement withdrawn F32/T21.
+1. DONE — v1.4.0-beta.3 merged, signed, published from main `1c2020e`
+   (CI 47663317254 green).
+2. DONE — VPS-0 controller deployed from the verified release installer
+   (legacy daemon backed up + stowed first); trust key exported;
+   discovery verified 200 + signature (continuation session record).
+3. DONE/HELD — VPS-1 stays read-only (COMPLETE; re-verified end-to-end
+   by the 6 Dec official-CLI campaign, 9/9 servers EXIT=0).
+4. REMAINING (operator-only) — deploy VPS-2 with `install-node.sh` @
+   v1.4.0-beta.3, `STS_MASTER_API=http://speedtest.yapsidarussalam.or.id:8080`,
+   `STS_TRUST_PUB=112e5f2e17b393beaacd38e577ca586a83a2073de9620a7caf742a0419e9f7fd`,
+   ToS `tos-2026-11-29` via `--accept-terms`; then manual acceptance +
+   7-day soak (PRODUCTION_BETA_VPS2_EXECUTION.md). Do not implement
+   withdrawn F32/T21.
 
 ## Historical V6 record — archival only
 
