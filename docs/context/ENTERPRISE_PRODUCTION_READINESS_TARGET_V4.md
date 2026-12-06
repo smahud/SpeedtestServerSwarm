@@ -1,3 +1,6 @@
+> **Current architecture clarification (6 Dec 2026):** This V4 target remains a historical source of non-conflicting enterprise/security/acceptance gates. For current entity names and authority boundaries, follow [CONTRACT.md](../../CONTRACT.md) and [canonical roles and authority](../architecture/roles-and-authority.md). A Guest Discovery Worker is an external Cloudflare Worker, not a VPS/node role. Controller authority does not imply OS-root access; optional `--admin-authorized` consent is limited to typed project-service maintenance, while general host administration remains on a separate owner-provisioned channel. F32/T21 root-equivalent Controller authority is withdrawn.
+
+
 # Enterprise production readiness — V4 target and independent post-V3 audit
 Date: 2026-11-29 WIB. Audit source baseline: main@a96ee3c211e47108b1c9fed9d7fc1e1c1eb1e4ab (v1.3.0). This is an operator-requested TARGET, not a claim that implementation or deployment is complete. Keep the historical files unchanged; this document and the latest operator instructions control outstanding acceptance criteria. Do not let a description of incomplete implementation silently weaken the target.
 
