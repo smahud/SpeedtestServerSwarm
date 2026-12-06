@@ -376,7 +376,7 @@ inbound requirement.
   diagnostic` ONLY, controller-SIGNED, expiry-bounded directives
   delivered inside heartbeat responses and verified node-side (pinned
   signer + node-target match + closed action set + monotonic OpID
-  replay guard + expiry check + admin-authorized durable consent),
+  replay guard + expiry check + mandatory controller root-authority consent; this V6 typed-only path is a partial substrate until F32 is implemented),
   bounded audit ring + durable `ops_audit.jsonl` with the full lifecycle
   `queued|delivered|applied|expired|superseded`. F28 reliability: a
   directive stays PENDING until the node ACKS durable application
