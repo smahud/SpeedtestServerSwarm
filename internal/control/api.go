@@ -451,6 +451,11 @@ func (a *APIServer) Mux(auth func(*http.Request) bool, role string) *http.ServeM
                 // configured. No token in URLs, page source or logs.
                 m.HandleFunc("GET /swarm/v1/admin/discovery/status", wrap(a.handleAdminDiscoveryStatus))
                 m.HandleFunc("POST /swarm/v1/admin/discovery/announce", wrap(a.handleAdminDiscoveryAnnounce))
+                // F31/T20 (V7b): operator-only authenticated/auditable Guest
+                // locator registration (approve/revoke) — the provisioning
+                // node submits its Worker URL here; approval persists the
+                // list and force re-announces so every node learns it.
+                m.HandleFunc("POST /swarm/v1/admin/guests", wrap(a.handleAdminGuests))
         }
         return m
 }

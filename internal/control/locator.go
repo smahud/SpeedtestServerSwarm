@@ -277,6 +277,145 @@ func (a *APIServer) handleAdminDiscoveryStatus(w http.ResponseWriter, r *http.Re
         jsonResp(w, a.DiscoveryStatus())
 }
 
+// GuestsRequest is the operator Guest registration action (F31/T20 §5.2
+// step 9-10: submit the provisioned Worker URL for authenticated, auditable
+// Controller approval; persist the approved list).
+type GuestsRequest struct {
+        Approve []string `json:"approve,omitempty"` // guest URLs to add to the approved list
+        Revoke  []string `json:"revoke,omitempty"`  // guest URLs to remove from the approved list
+}
+
+// GuestsResult reports the approved list and the re-announcement outcome.
+type GuestsResult struct {
+        OK            bool     `json:"ok"`
+        Reason        string   `json:"reason,omitempty"`
+        Guests        []string `json:"guest_locators"`
+        LocatorRev    int64    `json:"locator_rev"` // the re-announce revision that carries the new list
+        Pushed        int      `json:"pushed"`
+        PushFailed    int      `json:"push_failed"`
+        GuestsPushed  int      `json:"guests_pushed"`
+        GuestsFailed  int      `json:"guests_failed"`
+}
+
+// handleAdminGuests serves POST /swarm/v1/admin/guests (operator bearer
+// auth via wrap): approve/revoke Guest Discovery Worker URLs. Approval
+// persists the list durably (locator.json), audits it, and FORCE
+// RE-ANNOUNCES the current locator so every node learns the new approved
+// guest list through the signed snapshot (no .env edits, F31 §5.1).
+// Guest URLs must be public HTTPS (they are served to every node).
+func (a *APIServer) handleAdminGuests(w http.ResponseWriter, r *http.Request) {
+        if r.Method != http.MethodPost {
+                http.Error(w, "method", http.StatusMethodNotAllowed)
+                return
+        }
+        var req GuestsRequest
+        if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil {
+                http.Error(w, "bad json", http.StatusBadRequest)
+                return
+        }
+        res := a.ApproveGuests(r.Context(), req)
+        code := http.StatusOK
+        if !res.OK {
+                code = http.StatusBadRequest
+        }
+        w.Header().Set("Content-Type", "application/json")
+        w.WriteHeader(code)
+        jsonResp(w, res)
+}
+
+// validGuestURL validates an approved Guest locator: public HTTPS only
+// (nodes and workers fetch it from anywhere; no userinfo/query/fragment).
+func validGuestURL(u string) error {
+        if u == "" {
+                return errors.New("empty guest URL")
+        }
+        if len(u) > 512 {
+                return errors.New("guest URL too long")
+        }
+        p, err := url.Parse(u)
+        if err != nil {
+                return fmt.Errorf("guest URL parse: %w", err)
+        }
+        if p.Scheme != "https" {
+                return fmt.Errorf("guest URL must be https, got %q", p.Scheme)
+        }
+        if p.Host == "" {
+                return errors.New("guest URL missing host")
+        }
+        if p.User != nil || p.RawQuery != "" || p.Fragment != "" {
+                return errors.New("guest URL must not carry userinfo/query/fragment")
+        }
+        return nil
+}
+
+// ApproveGuests updates the approved Guest locator list and re-announces
+// (programmatic entry point; also used by tests).
+func (a *APIServer) ApproveGuests(ctx context.Context, req GuestsRequest) GuestsResult {
+        // validate every candidate URL first (fail closed: nothing changes on refusal)
+        for _, g := range append(append([]string(nil), req.Approve...), req.Revoke...) {
+                if err := validGuestURL(g); err != nil {
+                        return GuestsResult{Reason: fmt.Sprintf("invalid guest URL %q: %v", g, err)}
+                }
+        }
+        if len(req.Approve) > 8 {
+                return GuestsResult{Reason: "too many guests (max 8)"}
+        }
+
+        a.mu.Lock()
+        cur := append([]string(nil), a.loc.Guests...)
+        a.mu.Unlock()
+        // apply the set difference (bounded, deduplicated, order-stable)
+        revoke := map[string]bool{}
+        for _, g := range req.Revoke {
+                revoke[g] = true
+        }
+        next := make([]string, 0, len(cur)+len(req.Approve))
+        seen := map[string]bool{}
+        for _, g := range cur {
+                if !revoke[g] && !seen[g] {
+                        seen[g] = true
+                        next = append(next, g)
+                }
+        }
+        for _, g := range req.Approve {
+                if !seen[g] && !revoke[g] {
+                        seen[g] = true
+                        next = append(next, g)
+                }
+        }
+
+        a.mu.Lock()
+        a.guests = next
+        a.loc.Guests = append([]string(nil), next...)
+        if err := a.persistLocatorLocked(); err != nil {
+                // rollback: nothing is announced or approved on a failed persist
+                a.guests = cur
+                a.loc.Guests = cur
+                a.mu.Unlock()
+                return GuestsResult{Reason: "durable persist failed (nothing changed): " + err.Error()}
+        }
+        a.appendAuditLocked("guests_approved", "", "", a.loc.Revision)
+        master := a.loc.MasterAPI
+        a.mu.Unlock()
+
+        // force re-announce the CURRENT locator so every node + guest learns the
+        // new approved list through signed state (bounded push + publication).
+        ann := a.AnnounceLocator(ctx, AnnounceRequest{MasterAPI: master})
+        res := GuestsResult{
+                OK:           ann.OK,
+                Guests:       next,
+                LocatorRev:   ann.LocatorRev,
+                Pushed:       ann.Pushed,
+                PushFailed:   ann.PushFailed,
+                GuestsPushed: ann.GuestsPushed,
+                GuestsFailed: ann.GuestsFailed,
+        }
+        if !ann.OK {
+                res.Reason = "guest list persisted, but the re-announcement failed: " + ann.Reason
+        }
+        return res
+}
+
 // DiscoveryStatus builds the status document (also usable programmatically
 // by tests and the daemon status surface).
 func (a *APIServer) DiscoveryStatus() DiscoveryStatus {
