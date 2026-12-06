@@ -2,7 +2,10 @@ name: ci
 
 on:
   push:
-    branches: [main, "integration/**", "v6/**"]
+    # T23: every pushed commit on every branch must run CI before the next
+    # milestone/commit. ["**"] matches all branches (GitHub glob semantics);
+    # pull_request below has no branch filter, so every PR runs CI as well.
+    branches: ["**"]
   pull_request:
 
 jobs:
