@@ -233,7 +233,7 @@ func TestHeartbeatNotStarvedBySlowController(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
-	go agent.Run(ctx)
+	runAgent(t, agent, ctx, cancel)
 	waitFor(t, 3*time.Second, "enrollment", func() bool { return agent.State() == "enrolled" })
 
 	// measure a 3s window: with independent goroutines syncs keep flowing
@@ -289,7 +289,7 @@ func TestMaintenanceDirectiveLifecycle(t *testing.T) {
 	nodeIDBox.Store(agent.NodeID())
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
-	go agent.Run(ctx)
+	runAgent(t, agent, ctx, cancel)
 	waitFor(t, 3*time.Second, "enrollment", func() bool { return agent.State() == "enrolled" })
 
 	// 1. operator drains the node
@@ -313,7 +313,7 @@ func TestMaintenanceDirectiveLifecycle(t *testing.T) {
 	})
 	ctx2, cancel2 := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel2()
-	go agent2.Run(ctx2)
+	runAgent(t, agent2, ctx2, cancel2)
 	waitFor(t, 4*time.Second, "drain state after restart", func() bool {
 		hb, ok := lastHB.Load().(swarm.HeartbeatRequest)
 		return ok && hb.Health == "draining"
@@ -369,7 +369,7 @@ func TestDirectiveRefusedWithoutAdminConsent(t *testing.T) {
 	agent := directiveAgent(t, dir, srv.URL, anchor, false, nil) // NO admin authorization recorded
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	go agent.Run(ctx)
+	runAgent(t, agent, ctx, cancel)
 	waitFor(t, 3*time.Second, "enrollment", func() bool { return agent.State() == "enrolled" })
 
 	// a correctly controller-signed drain directive arrives...
@@ -407,7 +407,7 @@ func TestDirectiveVerificationNegative(t *testing.T) {
 	agent := directiveAgent(t, dir, srv.URL, anchor, true, nil) // consent WITH admin auth
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	go agent.Run(ctx)
+	runAgent(t, agent, ctx, cancel)
 	waitFor(t, 3*time.Second, "enrollment", func() bool { return agent.State() == "enrolled" })
 
 	// the directive envelope is signed by a FOREIGN key (not the pinned
@@ -443,7 +443,7 @@ func TestDirectivePolicyNegative(t *testing.T) {
 	agent := directiveAgent(t, dir, srv.URL, anchor, true, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	go agent.Run(ctx)
+	runAgent(t, agent, ctx, cancel)
 	waitFor(t, 3*time.Second, "enrollment", func() bool { return agent.State() == "enrolled" })
 	nodeID := string(agent.NodeID())
 

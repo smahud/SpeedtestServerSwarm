@@ -121,7 +121,7 @@ func TestV6DirectivePendingUntilAckAcrossRestart(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
-	go agent.Run(ctx)
+	runAgent(t, agent, ctx, cancel)
 	waitFor(t, 3*time.Second, "enrollment", func() bool { return agent.State() == "enrolled" })
 
 	code, body := v6AdminOp(t, ctrlURL, tok, "drain", string(agent.NodeID()))
@@ -149,7 +149,7 @@ func TestV6DirectivePendingUntilAckAcrossRestart(t *testing.T) {
 	})
 	ctx2, cancel2 := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel2()
-	go agent2.Run(ctx2)
+	runAgent(t, agent2, ctx2, cancel2)
 	waitFor(t, 4*time.Second, "restarted agent draining", func() bool { return agent2.State() == "draining" })
 	waitFor(t, 4*time.Second, "ack survives restart", func() bool {
 		hb, ok := lastHB.Load().(swarm.HeartbeatRequest)
@@ -179,7 +179,7 @@ func TestV6RestartDirectiveEndToEnd(t *testing.T) {
 	agent := v6Agent(t, dir, ctrlURL, anchor, func() bool { return true }, func() { fired.Store(true) }, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
-	go agent.Run(ctx)
+	runAgent(t, agent, ctx, cancel)
 	waitFor(t, 3*time.Second, "enrollment", func() bool { return agent.State() == "enrolled" })
 
 	code, body := v6AdminOp(t, ctrlURL, tok, "restart", string(agent.NodeID()))
@@ -202,7 +202,7 @@ func TestV6RepairDirectiveEndToEnd(t *testing.T) {
 	agent := v6Agent(t, dir, ctrlURL, anchor, func() bool { return true }, nil, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
-	go agent.Run(ctx)
+	runAgent(t, agent, ctx, cancel)
 	waitFor(t, 3*time.Second, "enrollment", func() bool { return agent.State() == "enrolled" })
 
 	code, body := v6AdminOp(t, ctrlURL, tok, "repair", string(agent.NodeID()))
@@ -236,7 +236,7 @@ func TestV6SelfHealthHonestNativeSignal(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
-	go agent.Run(ctx)
+	runAgent(t, agent, ctx, cancel)
 	waitFor(t, 3*time.Second, "enrollment", func() bool { return agent.State() == "enrolled" })
 	waitFor(t, 5*time.Second, "healthy while native up", func() bool {
 		hb, ok := lastHB.Load().(swarm.HeartbeatRequest)

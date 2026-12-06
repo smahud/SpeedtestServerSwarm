@@ -102,7 +102,7 @@ func TestAgentEnrollsOverNetwork(t *testing.T) {
 	agent := nodeAgent(t, nodeDir, ctrl.URL, anchor, "https://node-a.example:8080")
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()
-	go agent.Run(ctx)
+	runAgent(t, agent, ctx, cancel)
 	waitForState(t, agent, "enrolled", 5*time.Second)
 
 	// T-A2: the agent applied the controller-signed snapshot: member present
@@ -126,7 +126,7 @@ func TestAgentEnrollsOverNetwork(t *testing.T) {
 	}
 	ctx2, cancel2 := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel2()
-	go agent2.Run(ctx2)
+	runAgent(t, agent2, ctx2, cancel2)
 	waitForState(t, agent2, "enrolled", 5*time.Second)
 
 	// identity file actually exists with safe perms
@@ -170,7 +170,7 @@ func TestAgentRefusesWithoutConsent(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	go agent.Run(ctx)
+	runAgent(t, agent, ctx, cancel)
 	time.Sleep(1 * time.Second)
 	if agent.State() == "enrolled" {
 		t.Fatal("agent enrolled without consent — consent bypassed")
@@ -197,7 +197,7 @@ func TestAgentPendingWhenMasterUnreachable(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 700*time.Millisecond)
 	defer cancel()
-	go agent.Run(ctx)
+	runAgent(t, agent, ctx, cancel)
 	time.Sleep(400 * time.Millisecond)
 	if agent.State() != "pending" && agent.State() != "standalone" {
 		t.Fatalf("unreachable master should keep agent pending/standalone, got %q", agent.State())
@@ -236,7 +236,7 @@ func TestMasterRegistrySurvivesRestart(t *testing.T) {
 	agent := nodeAgent(t, nodeDir, ctrl.URL, anchor, "https://node-c.example:8080")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	go agent.Run(ctx)
+	runAgent(t, agent, ctx, cancel)
 	waitForState(t, agent, "enrolled", 4*time.Second)
 
 	// durable members.json contains the member with the key bound
