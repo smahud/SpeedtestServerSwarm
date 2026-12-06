@@ -85,7 +85,7 @@ implement it, do not migrate ToS to `tos-2026-11-29`, and do not alter
 | ID | Requirement | Current status |
 |---|---|---|
 | F30 / T19 | Stable controller identity vs mutable locator; independent durable `locator_revision`; authenticated Change/Force Re-announce; all-ingress Agent adoption; direct push, P2P propagation, acknowledgement and truthful status | OPEN |
-| F31 / T20 | Optional installer-driven Cloudflare Worker/KV provisioning; authenticated/auditable Guest registration; automatic signed Guest-list propagation; origin rollover; cross-Guest recovery; live trust validation | OPEN |
+| F31 / T20 | Optional installer-driven Cloudflare Worker/KV provisioning; authenticated/auditable Guest registration; automatic signed Guest-list propagation; origin rollover; strict Worker-origin and Agent consumer validation; cross-Guest recovery; live trust validation | OPEN |
 | T22 | Authorized real VPS-0 qualification and read-only VPS-1 qualification before VPS-2 | BLOCKED / NOT RUN in this session |
 | T23 | Every pushed commit has an exact-SHA GitHub Actions run and is green before next milestone | FAIL at main HEAD `18df36d`; branch coverage incomplete |
 | F32 / T21 | Mandatory controller root-equivalent host authority | WITHDRAWN — NOT A REQUIREMENT |
