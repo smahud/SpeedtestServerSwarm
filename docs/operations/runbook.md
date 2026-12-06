@@ -1,102 +1,145 @@
-# Operator runbook — install / update / leave / recovery
+# Operator runbook — current project operations
 
-## Install (fresh node)
+Status: aligned to canonical architecture on 6 December 2026. This runbook
+is subordinate to [CONTRACT.md](../../CONTRACT.md), the
+[canonical roles and authority model](../architecture/roles-and-authority.md)
+and [CURRENT_STATE.md](../context/CURRENT_STATE.md). Do not execute a
+historical command below unless it is explicitly revalidated against the
+current signed release.
 
-```
-git clone https://github.com/smahud/SpeedtestServerSwarm
-cd SpeedtestServerSwarm && go build -o speedtestserver ./cmd/speedtestserver
-sudo ./install.sh            # idempotent; least-privilege systemd unit
-sudo systemctl start speedtestserver
-```
+## 1. Architecture and roles
 
-Ports come from `OoklaServer.properties` (default `5060,8080`; 8080
-mandatory, fail-closed).
+- VPS-0: one Master Controller. Master Discovery is the signed
+  `/swarm/v1/discovery` API served by that Controller.
+- VPS-1/VPS-2/later VPS: native Swarm Nodes running Ookla-compatible
+  measurement service plus Swarm Agent.
+- Cloudflare Guest Discovery: zero or more optional external Workers,
+  shared by all nodes. A Guest Worker is not a VPS, member role, controller
+  replica, administrator or measurement proxy.
+- The Controller is the sole Swarm policy authority. It does not gain
+  general OS-root access to nodes. The implemented maintenance surface is
+  limited to signed/audited typed project-service operations; optional
+  `--admin-authorized` consent applies only to that typed capability.
+  General host administration, if needed, remains on a separate legitimate
+  owner-provisioned authenticated channel outside the Swarm protocol.
 
-Verify (both ports must answer):
+## 2. Install (current release process)
 
-```
-python3 - <<'PY'
-import socket
-for port in (5060, 8080):
-    s = socket.create_connection(("YOURHOST", port), 3); s.settimeout(3)
-    s.sendall(b"HI\n")
-    print(port, "->", s.recv(128))
-    s.close()
-PY
-```
+VPS-2 is NOT deployed and remains operator-only. Do not use the published
+`v1.4.0-beta.2` as the VPS-2 handoff candidate. Current main has a red
+exact-SHA CI check and F30/F31/T19/T20/T22/T23 are not closed; see
+[CURRENT_STATE.md](../context/CURRENT_STATE.md).
 
-→ each must reply `HELLO 2.11 ...`.
+After BETA_READY is independently evidenced and a new signed release is
+published, use only the two verified release entrypoints:
 
-## Update (automatic, staged)
+- Controller: `install-controller.sh`
+- Native node: `install-node.sh`
 
-`auto-update.sh` converges each node to the newest SIGNED release:
-fetch manifest → verify ed25519 (embedded trust anchor) + SHA-256 → swap
-atomically → health check → rollback to last-known-good on failure. Nodes
-stagger updates (jitter), never synchronized restarts. If a Master outage
-coincides, nodes still verify releases through the repository + peer
-announcements.
+The exact tag/URL must come from the verified release handoff; do not
+replace the placeholder with a guessed version.
 
-## Leave / uninstall
+The first invocation is configuration-first: it prepares the role
+workspace `.env` and official-format `OoklaServer.properties`, then
+stops at `CONFIG_REQUIRED` without installing/starting the service.
+The operator edits the required fields, reviews the ToS and explicitly
+accepts it, then reruns the same verified entrypoint. Use
+`--admin-authorized` only if the owner separately consents to the
+bounded typed project-maintenance capability.
 
-`sudo ./install.sh --uninstall` — stops and removes the service, unit, and
-local identity. Announce departure to reachable peers; records expire by
-staleness.
+Port 8080 is the only mandatory inbound Swarm port. Native service uses
+TCP+UDP as required by the official properties; control/gossip share the
+project's 8080 surface. Other ports are optional and must be configured
+through `OoklaServer.properties`. Do not assume 5060 or any other port is
+mandatory. Preserve unrelated services, firewall, DNS and UAEG.
 
-## Recovery
+## 3. Controller bootstrap and discovery
 
-**Master unreachable:** fresh enrollments wait (retry with jitter). Old
-nodes keep serving + cooperating via peers. Nothing breaks for users.
+The initial bootstrap locator is
+`speedtest.yapsidarussalam.or.id:8080`. It is a mutable address, not the
+Controller identity. Preserve the persistent signer and NetworkID during
+ordinary domain/IP changes.
 
-**Master relocation (signed manifest):** publish manifest rev+1 signed by
-the master key; nodes verify through any reachable trusted path (discovery
-DNS, peer gossip) and converge. Rollback/replay/conflict rejected in code.
+A valid Controller deployment must serve a controller-signed
+`/swarm/v1/discovery` document. A generic HTTP 200 or unrelated service
+response is not sufficient. The public Controller signing key is exported
+from VPS-0 by the operator and pinned out-of-band by nodes/Workers. Never
+copy the private signing key off VPS-0.
 
-**Trust rotation (planned cadence: yearly or on suspicion):** operator
-signs a key-rotation manifest with the ROOT key offline; nodes accept the
-new master key only via that manifest. Full compromise recovery (root
-suspected): new network ID, new root anchor shipped in a signed release,
-manual re-enrollment — see architecture.md "recovery" and SECURITY.md.
+The manual Change/Force Re-announce operation, independent locator
+revision, all-ingress Agent adoption, durable acknowledgements and
+dashboard coverage are still open F30/T19 work. Do not claim this workflow
+is implemented until its tests pass.
 
-**Node crash/reboot:** systemd Restart=on-failure; identity persisted on
-disk survives; membership recovers via gossip.
+## 4. Cloudflare Guest Discovery (optional)
 
-## Cloudflare Guest (optional, per contributing operator)
+A Guest Worker runs on Cloudflare, not on the VPS that provisions it. Any
+authorized node's operator may choose to provision/associate a Worker
+using that operator's own permitted, scoped Cloudflare access. The Worker
+is shared by the whole NetworkID; one Worker is not required per node.
 
-One Worker per operator account, metadata mirror ONLY. Failure mode is
-graceful: native service and peer sync never depend on it. Never give the
-Guest anything but public control-plane data; never route payload to it.
+Target installer behavior when enabled: provision Worker + Workers KV,
+deploy project Worker code, pin the Controller PUBLIC key, set the initial
+origin, verify health, and submit the URL for authenticated/auditable
+Controller approval. Cloudflare credentials are provisioning-only and
+must never be placed in the Worker, Controller registry, gossip, another
+VPS, Git or reports.
 
-## 2026-11-28 — v1.1.1 ALPN fix + signed auto-update path
+Current implementation does NOT yet perform installer-driven Worker/KV
+provisioning or registration. Controller `STS_GUEST_URLS` and node
+`STS_GUEST_BOOTSTRAP` are still static. Automatic Guest-list propagation
+and Worker origin rollover remain F31/T20 OPEN. A deployed Worker with
+missing/wrong `TRUST_PUB` is not a trusted discovery path. The Worker
+validates the controller-signed record, not the publishing caller's
+NodeID. No-CF mode must remain fully operational.
 
-- v1.1.0 regression (fixed in v1.1.1): `NextProtos [h2, http/1.1]` offered
-  h2 with no HTTP/2 implementation. Proof from the public internet: negotiate
-  h2 on :8080, send the HTTP/2 preface, server answers NetGauge `ERROR\n`
-  instead of a SETTINGS frame — h2-preferring clients (hosted tester /
-  browsers) failed the HTTPS check. Parity: reference TLSSocket sets no
-  ALPN callback; official Poco binary serves none → daemon advertises ONLY
-  `http/1.1`. h2-preferring clients now land on http/1.1 and get 200 OK.
-- Certificates verified from the public internet (strict, chain-validating):
-  VPS-1 :8080 & :3902 — Let's Encrypt wildcard `*.lumajangnetworks.my.id`,
-  chain complete, TLS 1.3, expires 2027-01-08; VPS-0 :3902 — Let's Encrypt
-  `speedtest.yapsidarussalam.or.id`, expires 2027-02-25 (:8080 not yet
-  deployed, operator gate G1–G7; :443 serves siakad, a different app).
-- OoklaServer.properties parity audited against the official reference: all
-  protocol-relevant keys supported (ports/domains/UA filter/ipTracking/
-  clientAuthToken/websocket frame limit/verificationMode none implied/
-  minimumTLSProtocol 1.2). `openSSL.server.certificateFile` accepts
-  fullchain.pem (chain verified served complete). Tuning-only keys
-  (workerThreadPool.*, metricTopIpCount, useIPv6/addresses) are Go-runtime
-  equivalents (bind-all default matches official defaults).
-- Signed auto-update path now exists: release v1.1.1 ships `manifest.json`
-  (ed25519 signature over canonical {version,sha256,url}, verified by
-  `auto-update.sh` against the embedded trust anchor `trust_release.pub`)
-  — **operator one-liner to deploy v1.1.1 on VPS-1**:
-  ```
-  sudo STS_MANIFEST_URL=https://github.com/smahud/SpeedtestServerSwarm/releases/download/v1.1.1/manifest.json \
-       STS_GITHUB_TOKEN=<repo-token> \
-       /opt/speedtestserver/auto-update.sh
-  ```
-  Prereq (once): `sudo install -m0644 trust_release.pub /opt/speedtestserver/trust/release.pub`
-  (token is REQUIRED while the repo is private — release assets 404 anonymously;
-  fetch `trust_release.pub` from the same release assets)
-  Health probe built in (HI→HELLO on :8080, rollback on failure).
+Guest stores/serves only minimal controller-signed public discovery data.
+It must never receive controller private keys, node private keys,
+Cloudflare deployment tokens, operator bearer tokens, exact physical
+addresses, private registry data, admin credentials or measurement payload.
+
+## 5. Recovery and maintenance
+
+**Controller unreachable:** existing native services continue; nodes use
+their durable state and bounded P2P gossip. New authoritative enrollment
+or policy changes wait for a trusted Controller path. No node promotes
+itself to Controller.
+
+**Guest fallback:** when direct Controller and known peer paths fail, a
+node may query an approved Guest Worker and adopt only a fresh,
+network-matching record whose Controller signature verifies against its
+pinned trust anchor. A cached Guest record does not prove that the
+Controller is currently online. If all trusted paths are unavailable,
+rediscovery cannot be guaranteed.
+
+**Maintenance:** use only authenticated Controller typed operations
+(`drain|resume|restart|repair|diagnostic`) with the required explicit
+typed-maintenance consent. Do not add shell commands, arbitrary scripts,
+shared root passwords or peer/Guest authority. Respect the owner's
+separate administration channel for any general host-level task.
+
+**Leave:** `speedtestserver --leave` / the current verified uninstall
+procedure follows the signed leave/revocation policy. Confirm exact
+entrypoint/flags from the release README; do not use legacy `install.sh`.
+
+## 6. Protected infrastructure
+
+- VPS-1 is an existing official Ookla F-Node reference. Default to
+  read-only qualification. Do not replace its production Ookla service,
+  change ports/properties/DNS/firewall/systemd or alter UAEG without
+  separate explicit authorization.
+- VPS-0 changes require a read-only preflight, service/port ownership
+  identification, backup and explicit operator authorization.
+- VPS-2 is operator-deployed only after BETA_READY.
+- Never put SSH credentials, API tokens, private keys, cookies, raw
+  environment files, exact private physical addresses or sensitive logs
+  in GitHub, reports or this runbook.
+
+## 7. Historical records
+
+Older entries in this file's Git history refer to the V1/V2 hybrid
+prototype, including 5060/8080, `install.sh`, per-operator Guest wording,
+and early trust/manifest commands. They are historical only and must not
+be used as current deployment instructions. See
+[`deployment-vps1.md`](deployment-vps1.md) and
+[`vps0-gate.md`](vps0-gate.md) for dated records, not current status.
