@@ -128,6 +128,16 @@ live status:
 6. Only after all BETA_READY gates pass, prepare the verified VPS-2
    installer handoff. The operator deploys VPS-2 and performs acceptance.
 
+## Historical V6 record — archival only
+
+Everything below this note is a dated V6 release/session record. Preserve it
+as historical evidence, not as the current decision or active implementation
+instruction. Any old statement below that treats F32/T21 as a mandatory
+root-equivalent Controller authority, uses ToS `tos-2026-12-06`, or calls
+VPS-2 BETA_READY is superseded by the canonical correction above. F32/T21
+are withdrawn; the current ToS remains `tos-2026-11-29`. Use the current
+CONTRACT, START_HERE, corrected V7 prompt and traceability for present work.
+
 ## V6 session summary (what was implemented, tested and evidenced)
 
 Executed MASTER_PROMPT_V6_SWARM_BETA_COMPLETION.md on branch
