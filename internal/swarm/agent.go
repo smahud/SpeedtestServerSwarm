@@ -538,19 +538,38 @@ func (a *Agent) attemptEnroll(ctx context.Context, client *http.Client) error {
         return lastErr
 }
 
-// guestCandidates returns the configured guest bootstrap URLs (bounded,
-// deduplicated against the active locator).
+// guestCandidates returns the controller-announced (verified, signed
+// snapshot) Guest URLs MERGED with the operator-configured bootstrap list
+// (F31/T20: nodes do not need manual .env edits after registration — the
+// approved list propagates inside the signed snapshot/discovery state).
+// Bounded, deduplicated against the active locator.
 func (a *Agent) guestCandidates() []string {
-        if len(a.cfg.GuestBootstrap) == 0 {
-                return nil
-        }
+        a.mu.Lock()
+        learned := append([]string(nil), a.guests...)
+        bootstrap := append([]string(nil), a.cfg.GuestBootstrap...)
+        a.mu.Unlock()
         act := a.master()
-        out := make([]string, 0, len(a.cfg.GuestBootstrap))
-        for _, g := range a.cfg.GuestBootstrap {
+        out := make([]string, 0, len(learned)+len(bootstrap))
+        add := func(g string) {
                 if g == "" || g == act {
-                        continue
+                        return
+                }
+                for _, e := range out {
+                        if e == g {
+                                return
+                        }
+                }
+                if len(out) >= 8 {
+                        return // bounded
                 }
                 out = append(out, g)
+        }
+        // announced (verified) list first, operator bootstrap as extra fallback
+        for _, g := range learned {
+                add(g)
+        }
+        for _, g := range bootstrap {
+                add(g)
         }
         return out
 }

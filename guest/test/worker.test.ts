@@ -256,4 +256,131 @@ describe('guest worker (F17): publish + persistent verified discovery', () => {
     const served2 = (await got2.json()) as { payload: DocShape };
     expect(served2.payload.master_api).toBe('https://origin-controller.example.com:8080');
   });
+
+  // ---- V7b F31/T20 worker-origin trust + rollover ------------------------------
+
+  it('W11 origin refresh FAILS CLOSED without the anchor: a validly-signed origin doc is never cached/served as trusted', async () => {
+    const originDoc = await signedDoc(docFor(nextTs(), 'https://anchorless.example.com:8080'));
+    const originServer = createServer((req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(originDoc);
+    });
+    await new Promise<void>((resolve) => originServer.listen(0, '127.0.0.1', resolve));
+    const port = (originServer.address() as { port: number }).port;
+    tCleanup(() => new Promise<void>((resolve) => originServer.close(() => resolve())));
+
+    // NO TRUST_PUB: the refresh must refuse the (unverifiable) document
+    const mf = await makeWorker({ SWARM_ORIGIN: `http://127.0.0.1:${port}` });
+    const got = await fetchFrom(mf, '/discovery');
+    expect(got.status).toBe(503); // honest: nothing trusted to serve
+    const h = await ((await fetchFrom(mf, '/healthz')).json() as Promise<Record<string, unknown>>);
+    expect(h.trust_pinned).toBe(false);
+  });
+
+  it('W12 ORIGIN ROLLOVER: the refresh follows the announced master_api; the old origin may die', async () => {
+    // origin1 (configured bootstrap) and origin2 (the ANNOUNCED, moved
+    // controller address — dialable local listeners standing in for the
+    // public URLs; the signed master_api points at origin2).
+    let body1 = 'pending';
+    let hits2 = 0;
+    let body2 = 'pending';
+    const mkServer = (serve: () => string, onHit?: () => void): Promise<[import('node:http').Server, number]> => {
+      const srv = createServer((_req, res) => {
+        onHit?.();
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(serve());
+      });
+      return new Promise((resolve) => {
+        srv.listen(0, '127.0.0.1', () => resolve([srv, (srv.address() as { port: number }).port]));
+      });
+    };
+    const [s1, p1] = await mkServer(() => body1);
+    const [s2, p2] = await mkServer(() => body2, () => hits2++);
+    tCleanup(() => new Promise<void>((resolve) => s1.close(() => resolve())));
+    tCleanup(() => new Promise<void>((resolve) => s2.close(() => resolve())));
+    // origin1's doc ANNOUNCES the moved controller (master_api = origin2,
+    // locator_rev 2); origin2's own doc (locator_rev 3) keeps serving there.
+    body1 = await signedDoc({ ...docFor(nextTs()), master_api: `http://127.0.0.1:${p2}`, locator_rev: 2, fallbacks: [] });
+    body2 = await signedDoc({ ...docFor(nextTs()), master_api: `http://127.0.0.1:${p2}`, locator_rev: 3, fallbacks: [] });
+
+    const persistDir = mkdtempSync(join(tmpdir(), 'guest-kv-rollover-'));
+    // bootstrap from origin1 with a 1s TTL so the test can observe rollover
+    const mf = await makeWorker({ TRUST_PUB, SWARM_ORIGIN: `http://127.0.0.1:${p1}`, DISCOVERY_TTL: '1' }, persistDir);
+    const got1 = await fetchFrom(mf, '/discovery');
+    expect(got1.status).toBe(200);
+    const served1 = (await got1.json()) as { payload: DocShape & { locator_rev?: number } };
+    expect(served1.payload.locator_rev).toBe(2);
+
+    // origin1 DIES; TTL passes; the refresh must follow the ANNOUNCED
+    // master_api (origin2) — not stay dependent on the bootstrap origin.
+    await new Promise((r) => s1.close(() => r(undefined)));
+    await new Promise((r) => setTimeout(r, 1200));
+    const got2 = await fetchFrom(mf, '/discovery');
+    expect(got2.status).toBe(200);
+    const served2 = (await got2.json()) as { payload: DocShape & { locator_rev?: number } };
+    expect(served2.payload.locator_rev).toBe(3);
+    expect(hits2).toBeGreaterThanOrEqual(1);
+
+    // the rollover origin is durable: a COLD ISOLATE with the bootstrap
+    // origin dead still refreshes via the announced master_api.
+    const mf2 = await makeWorker({ TRUST_PUB, SWARM_ORIGIN: `http://127.0.0.1:${p1}`, DISCOVERY_TTL: '1' }, persistDir);
+    await new Promise((r) => setTimeout(r, 1200));
+    const got3 = await fetchFrom(mf2, '/discovery');
+    expect(got3.status).toBe(200);
+    const h = (await (await fetchFrom(mf2, '/healthz')).json()) as Record<string, unknown>;
+    expect(String(h.origin_source)).toContain('announced');
+  });
+
+  it('W13 refuses a validly-SIGNED record from a FOREIGN network (403), LKG kept', async () => {
+    const mf = await makeWorker({ TRUST_PUB });
+    const good = await signedDoc({ ...docFor(nextTs()), locator_rev: 10 });
+    expect((await fetchFrom(mf, '/publish', { method: 'POST', body: good })).status).toBe(200);
+
+    // signed by the SAME controller key, but a different network id
+    const foreign = await signedDoc({ ...docFor(nextTs()), network_id: 'net-foreign', locator_rev: 11 });
+    const resp = await fetchFrom(mf, '/publish', { method: 'POST', body: foreign });
+    expect(resp.status).toBe(403);
+
+    const got = await fetchFrom(mf, '/discovery');
+    expect(got.status).toBe(200);
+    const served = (await got.json()) as { payload: DocShape & { locator_rev?: number } };
+    expect(served.payload.locator_rev).toBe(10); // LKG kept
+  });
+
+  it('W14 refuses an EXPIRED signed announcement (lease ended), LKG kept', async () => {
+    const mf = await makeWorker({ TRUST_PUB });
+    const good = await signedDoc({ ...docFor(nextTs()), locator_rev: 20 });
+    expect((await fetchFrom(mf, '/publish', { method: 'POST', body: good })).status).toBe(200);
+
+    const expired = await signedDoc({
+      ...docFor(nextTs()),
+      locator_rev: 21,
+      expires_at: Math.floor(Date.now() / 1000) - 3600,
+    });
+    const resp = await fetchFrom(mf, '/publish', { method: 'POST', body: expired });
+    expect(resp.status).toBe(422);
+  });
+
+  it('W15 refuses a STALE locator revision even with a newer updated_at (409)', async () => {
+    const mf = await makeWorker({ TRUST_PUB });
+    const cur = await signedDoc({ ...docFor(nextTs()), locator_rev: 30 });
+    expect((await fetchFrom(mf, '/publish', { method: 'POST', body: cur })).status).toBe(200);
+
+    // newer updated_at BUT older locator_rev: refused by the locator guard
+    const staleRev = await signedDoc({ ...docFor(nextTs()), locator_rev: 29 });
+    const resp = await fetchFrom(mf, '/publish', { method: 'POST', body: staleRev });
+    expect(resp.status).toBe(409);
+    expect(String((await resp.json() as Promise<{ error: string }>).error)).toContain('locator');
+  });
+
+  it('W16 refuses a CONFLICTING master_api at the SAME locator revision (409)', async () => {
+    const mf = await makeWorker({ TRUST_PUB });
+    const cur = await signedDoc({ ...docFor(nextTs()), locator_rev: 40, master_api: 'https://a.example.com:8080' });
+    expect((await fetchFrom(mf, '/publish', { method: 'POST', body: cur })).status).toBe(200);
+
+    const conflict = await signedDoc({ ...docFor(nextTs()), locator_rev: 40, master_api: 'https://b.example.com:8080' });
+    const resp = await fetchFrom(mf, '/publish', { method: 'POST', body: conflict });
+    expect(resp.status).toBe(409);
+    expect(String((await resp.json() as Promise<{ error: string }>).error)).toContain('conflicting');
+  });
 });
