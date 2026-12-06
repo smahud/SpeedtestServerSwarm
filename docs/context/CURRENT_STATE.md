@@ -1,4 +1,4 @@
-# Current state — V6 COMPLETE: BETA_READY (v1.4.0-beta.2 published + live-verified)
+# Current state — post-V6 audit 2026-12-06: VPS-2 NO-GO pending F30–F32
 
 Updated 2026-12-06 WIB (V6 session end). This checkpoint is the live
 handoff for the next agent session. Read START_HERE.md first; CONTRACT §0
@@ -11,6 +11,90 @@ gates are evidenced, zero known unresolved critical/high blockers, the
 signed release candidate is PUBLISHED at real verified URLs with a
 TESTED live-URL installer. VPS-2 is NOT deployed (operator-only; that
 deployment starts BETA_DEPLOYED — the production beta acceptance).
+
+## Latest operator clarification and independent repository audit — 6 December 2026
+
+**Current decision: DO NOT DEPLOY VPS-2 with v1.4.0-beta.2.** V6
+delivered substantial source/test/release work and its original
+pre-deployment BETA_READY claim is retained as historical context. The
+operator has now clarified an additional mandatory controller relocation
+workflow, dynamic Guest propagation, mandatory root-equivalent controller
+authority, and real VPS-0/VPS-1 validation before VPS-2. These requirements
+are binding in the updated root CONTRACT §0 and README.
+
+### Latest repository and CI
+- main HEAD at audit: `254ed3f09738608a07186ae4d49ebcc121400d7a`.
+- PR #5 V6 beta completion is merged.
+- Latest published release: `v1.4.0-beta.2`, tag commit
+  `5962783ce4b493ee86883f528e94691f0e5b8971`, release CI
+  `47576592798` green.
+- Main post-release source commit `064caa0c156e29165f6e4a9584202a6ca6bd341f`
+  had CI `47579975096` green.
+- Latest main commit `254ed3f` is documentation-only, but its CI
+  `47580259048` is RED: build/vet passed, scale-lab passed, unit suite
+  failed at `TestControllerMigrationViaPeerGossip` with TempDir cleanup
+  error ("directory not empty"). Fix the deterministic test cleanup race;
+  do not claim latest main CI green.
+- The workflow push filter is `main`, `integration/**`, `v6/**`;
+  ensure every V7 working branch triggers CI. Operator requires every
+  pushed commit to have a green GitHub Actions result before the next
+  milestone/commit.
+- Release beta.2 predates the later main follow-up commit(s) and does not
+  contain the new F30–F32 work. The next VPS-2 candidate must be rebuilt,
+  signed and live-URL tested from the exact final green main SHA (likely
+  v1.4.0-beta.3; verify tag availability before choosing).
+
+### New mandatory gaps
+- **F30/T19:** no controller dashboard/API manual change/force
+  re-announcement. `SetMasterAPI` is not a durable locator update and
+  does not advance an independent locator revision. `SnapshotDoc.Revision`
+  is membership revision. Inbound `NodeMux` applies the snapshot to
+  Gossiper but does not update Agent active locator. The current migration
+  test uses a fake rescuer and a sentinel enrollment to bump membership
+  revision, not the real NodeMux chain or manual operator action.
+- **F31/T20:** `DiscoveryDoc` includes Guest locators but `SnapshotDoc`
+  does not; Agent GuestBootstrap remains static `STS_GUEST_BOOTSTRAP`.
+  Automatic Guest-list propagation to all nodes is not proven. Guest
+  Worker has a configured `SWARM_ORIGIN`; it must follow a newer verified
+  signed controller locator after migration.
+- **F32/T21:** current V6 ToS/implementation allowed only optional
+  `--admin-authorized` typed service operations, conflicting with the
+  original operator decision that every dedicated node grants the
+  controller root-equivalent administrative authority. ToS has now been
+  clarified to `tos-2026-12-06`; the code's `ToSVersion`, installer,
+  consent migration and secure controller-only root executor still need
+  implementation and testing. No node/peer/Guest admin authority.
+- **T22:** agent must use the operator-supplied VPS credentials to
+  validate VPS-0 and VPS-1 before VPS-2. Credentials must never be written
+  to GitHub, reports, logs or artifacts. VPS-1 must remain read-only unless
+  the operator explicitly authorizes changes.
+- **T23:** latest main CI must be green, and every pushed development
+  commit must trigger CI and pass before the next milestone.
+
+### Infrastructure state from the last recorded live observation
+- VPS-0 `speedtest.yapsidarussalam.or.id:8080/swarm/v1/discovery`
+  returned 404; the Swarm controller was not deployed there at that time.
+  Agent must revalidate and, if authorized, safely install/verify it
+  without disrupting existing services or UAEG.
+- VPS-1 (45.126.249.250, reported official Ookla ID 75239) was live and
+  serving the parent project's native surface; it was not a Swarm member
+  in the recorded check and was not modified. V6 CLI runs were official,
+  unmodified, non-publishing/hosts-override evidence; they are not proof
+  of live Swarm membership. Agent must revalidate read-only.
+- Cloudflare Worker was deployed at
+  `https://speedtestserver-guest.lumajangnetworks.workers.dev` with KV,
+  but `TRUST_PUB` was unset; live /discovery and /publish returned 503.
+  Pin the correct VPS-0 controller public key only after verifying the
+  controller identity and ensure live discovery/publish work.
+- VPS-2 is not deployed. The operator alone performs VPS-2 installation
+  after a new signed release and a verified handoff.
+
+### Binding design documents
+- [CONTRACT §0](../../CONTRACT.md), especially §0.2.1–§0.2.2.
+- [README](../../README.md).
+- [Controller discovery architecture](../architecture/controller-discovery.md).
+- [Requirement traceability](../../report/REQUIREMENT_TRACEABILITY.md).
+- Latest execution prompt: [MASTER_PROMPT_V7_CONTROLLER_ANCHOR_AND_VPS_VALIDATION.md](MASTER_PROMPT_V7_CONTROLLER_ANCHOR_AND_VPS_VALIDATION.md).
 
 ## V6 session summary (what was implemented, tested and evidenced)
 
@@ -206,11 +290,11 @@ only, automatic transitive sharing, any-authorized-node Guest Discovery,
 cooperative native serving, and deployment-defined production beta.
 [MASTER_PROMPT_V6_SWARM_BETA_COMPLETION.md](MASTER_PROMPT_V6_SWARM_BETA_COMPLETION.md)
 (494719e) is the latest execution contract; V5 technical findings and
-all non-conflicting gates remain mandatory. The V6 session CLOSED all its
-mandatory implementation work (see above and the traceability matrix);
-the verdict moved from NO-GO to BETA_READY. BETA_DEPLOYED starts when the
-operator deploys VPS-2. PRODUCTION_FINAL only after manual and required
-real acceptance.
+all non-conflicting gates remain mandatory. The V6 session closed its original lab implementation scope and published
+beta.2. The 6 Dec operator clarification adds F30–F32/T19–T23; current
+VPS-2 verdict is NO-GO until those gaps, live VPS-0/VPS-1 validation and
+green CI are complete. BETA_DEPLOYED starts only when the operator deploys
+VPS-2 with the new verified release.
 
 ## Post-PR#4 independent audit / V5 handoff (30 November 2026 WIB)
 
