@@ -215,7 +215,7 @@ The authority boundaries are:
 The Worker is not attached exclusively to the node that deployed it. A
 single approved Worker can be used by VPS-1, VPS-2 and all later nodes.
 Several independent Workers may exist for resilience. A new Worker URL
-must be authenticated/auditablely approved by the Controller and included
+must be approved through an authenticated, auditable Controller workflow by the Controller and included
 in its signed Guest locator list before it is treated as a trusted path.
 
 The target installer workflow is optional at deployment time but mandatory
