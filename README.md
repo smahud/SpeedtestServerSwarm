@@ -14,10 +14,12 @@ historical prompts never override them.
 Source/release candidate: **v1.4.0-beta.2** (published 5 Dec 2026; main
 contains later follow-up changes). Latest published tag: **v1.4.0-beta.2**.
 **VPS-2 is NO-GO / NOT deployed.** F30/T19 controller locator re-announce,
-F31/T20 automatic Guest propagation/provisioning, T22 real VPS-0/VPS-1
-qualification and T23 green CI remain open. Main HEAD
-`18df36d6f1c70260d72ccde1c7800360d3402f8b` has CI run
-`47612205577` failing in the unit-test job; scale-lab passed. Do not use
+F31/T20 automatic Guest propagation/provisioning and T22 real VPS-0/VPS-1
+qualification remain open. The V6a stabilization milestone (canonical docs
+merge, CI all-branch push coverage, flaky-test root-cause fix) completed on
+6 Dec 2026 — see
+[docs/context/MASTER_PROMPT_V6A_DOCUMENTATION_AND_CI_STABILIZATION.md](docs/context/MASTER_PROMPT_V6A_DOCUMENTATION_AND_CI_STABILIZATION.md)
+and CURRENT_STATE.md for the exact-SHA CI baseline. Do not use
 beta.2 for VPS-2 or claim BETA_READY until the current binding gates pass.
 
 **What it is:** an OoklaServer-compatible native speedtest server plus a

@@ -21,10 +21,14 @@ context.
    CI status, evidence, live-infrastructure observations and blockers.
 6. [Requirement traceability](../../report/REQUIREMENT_TRACEABILITY.md) —
    requirement IDs and LAB/REAL/BLOCKED/NOT_RUN evidence.
-7. [V7 execution prompt](MASTER_PROMPT_V7_CONTROLLER_ANCHOR_AND_VPS_VALIDATION.md)
+7. [V6a execution record](MASTER_PROMPT_V6A_DOCUMENTATION_AND_CI_STABILIZATION.md)
+   — what the V6a stabilization milestone (docs unification, CI all-branch
+   coverage, flaky-test root cause) actually did, with exact SHAs and CI
+   run IDs; the pre-V7 stabilization baseline.
+8. [V7 execution prompt](MASTER_PROMPT_V7_CONTROLLER_ANCHOR_AND_VPS_VALIDATION.md)
    — execution instructions, interpreted only under the current
    CONTRACT and canonical architecture documents.
-8. [`TERMS_OF_SERVICE.md`](../../TERMS_OF_SERVICE.md) and
+9. [`TERMS_OF_SERVICE.md`](../../TERMS_OF_SERVICE.md) and
    [`SECURITY.md`](../../SECURITY.md) — owner consent, administration
    boundary and security rules.
 
@@ -96,9 +100,9 @@ implement it, do not change ToS to `tos-2026-12-06`, and do not change
 - T22: qualify VPS-0 and VPS-1 with operator-authorized credentials before
   VPS-2; protect VPS-1 and UAEG, default VPS-1 to read-only.
 - T23: every pushed commit must trigger CI and reach GREEN on that exact
-  SHA before the next milestone. The current workflow push filter covers
-  only `main`, `integration/**` and `v6/**`; fix branch coverage before
-  relying on a new branch family.
+  SHA before the next milestone. V6a repaired the workflow push filter to
+  all branches (`["**"]`); do not reintroduce branch filters,
+  `continue-on-error` or any CI bypass.
 - VPS-2 is operator-deployed only, after BETA_READY. It has NOT been
   deployed with this project.
 - Published `v1.4.0-beta.2` is NOT cleared for VPS-2. Current main HEAD

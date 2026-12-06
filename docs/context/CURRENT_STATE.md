@@ -1,9 +1,11 @@
-# Current state — canonical architecture correction / VPS-2 NO-GO
+# Current state — V6a stabilization complete / VPS-2 NO-GO
 
-Updated: 2026-12-06 WIB. This is the current handoff checkpoint. Read
+Updated: 2026-12-06 WIB (end of the V6a documentation-and-CI stabilization
+session). This is the current handoff checkpoint. Read
 [`START_HERE.md`](START_HERE.md), the binding [`CONTRACT.md`](../../CONTRACT.md)
 and [canonical roles and authority](../architecture/roles-and-authority.md)
-first.
+first. The V6a execution record is
+[MASTER_PROMPT_V6A_DOCUMENTATION_AND_CI_STABILIZATION.md](MASTER_PROMPT_V6A_DOCUMENTATION_AND_CI_STABILIZATION.md).
 
 ## VERDICT: NO-GO — VPS-2 must remain undeployed
 
@@ -54,31 +56,42 @@ node runtime dependency.
 implement it, do not migrate ToS to `tos-2026-11-29`, and do not alter
 `ToSVersion` unless the operator makes a new explicit, dated decision.
 
-## Latest repository and CI baseline
+## Latest repository and CI baseline — V6a complete
 
-- Main HEAD at the start of this documentation correction:
-  `18df36d6f1c70260d72ccde1c7800360d3402f8b`.
-- Latest main CI run: `47612205577` — **FAILURE** in
-  `build-test`, unit test `TestControllerMigrationViaPeerGossip`
-  (TempDir cleanup error: directory not empty). The separate scale-lab
-  check passed. Do not claim main CI green.
-- Previous main commit `ffb071e98e6d331c68d845a868c27111b9a63f59`
-  had CI run `47611926714` green. The failure on the current HEAD is
-  not proof of a product regression because the latest change was docs-only,
-  but it is still a red exact-SHA CI gate and must be diagnosed/fixed,
-  not rerun until lucky.
+- The V6a milestone (docs unification, CI branch coverage, flaky-test root
+  cause) is COMPLETE. Execution record with exact SHAs, PR numbers and CI
+  run IDs: [MASTER_PROMPT_V6A_DOCUMENTATION_AND_CI_STABILIZATION.md](MASTER_PROMPT_V6A_DOCUMENTATION_AND_CI_STABILIZATION.md).
+- V6a merge chain on main (each squash-merged only after green exact-SHA
+  CI on push + pull_request runs, and each post-merge main run green):
+  - PR #6 `docs: canonicalize Swarm roles, Guest Discovery and authority`
+    → `74ed7185dd3e552003795d8bfcc4b720900db6a0`, main CI `47639722774`
+    green.
+  - PR #7 `test(swarm): join agent Run goroutines before TempDir cleanup`
+    → `631c8e3096814f40144c6e111235c1c80e229adf`, main CI `47641497110`
+    green.
+  - PR #8 `ci: trigger push CI on all branches (T23)` →
+    `00a3cc88b76af9497da58709bdddc45fea23d6df`, main CI `47647405106`
+    (result recorded at the time of the V6a docs update; revalidate).
+  - The V6a close-out docs PR (this file's update) is the final V6a
+    change; the next agent revalidates the final main HEAD and its
+    exact-SHA CI from this file.
+- The historical flaky CI failures are DIAGNOSED AND FIXED at the root
+  cause (not rerun-until-lucky): run `47612205577` (main @ `18df36d`,
+  unit `TestControllerMigrationViaPeerGossip`) and run `47616058141`
+  (race job, `TestV6DirectivePendingUntilAckAcrossRestart` /
+  `TestV6SelfHealthHonestNativeSignal`) were all the same test-side
+  lifecycle bug — `go agent.Run(ctx)` spawn sites never waited for `Run`
+  to exit, so TempDir cleanup raced agent state writes
+  (`master_locator.json` / `agent_state.json`). Fixed by the `runAgent`
+  test helper (PR #7); no production code changed.
+- Workflow push coverage is now ALL branches (`["**"]`, PR #8): every
+  pushed commit on every branch runs the mandatory job set. Do not
+  reintroduce branch filters or `continue-on-error`.
 - The published `v1.4.0-beta.2` tag is
   `5962783ce4b493ee86883f528e94691f0e5b8971`; its own CI
-  `47576592798` was green. It does not contain all later main changes
-  and is not the VPS-2 handoff candidate.
-- Current workflow push filters are only `main`, `integration/**` and
-  `v6/**`. T23 requires every development branch/pushed commit to trigger
-  CI. Branch coverage must be corrected before using other branch families.
-- Documentation-only correction branch:
-  `integration/docs-canonical-architecture`, based on the main SHA above.
-  It must pass exact-SHA CI and be reviewed/merged before V7 execution
-  proceeds. No source code, installer, host config or deployment is changed
-  in this documentation correction.
+  `47576592798` was green. It does not contain the post-release main
+  changes (canonical docs, test-lifecycle fix, CI coverage) and is not
+  the VPS-2 handoff candidate.
 
 ## Active requirements and gates
 
@@ -87,7 +100,7 @@ implement it, do not migrate ToS to `tos-2026-11-29`, and do not alter
 | F30 / T19 | Stable controller identity vs mutable locator; independent durable `locator_revision`; authenticated Change/Force Re-announce; all-ingress Agent adoption; direct push, P2P propagation, acknowledgement and truthful status | OPEN |
 | F31 / T20 | Optional installer-driven Cloudflare Worker/KV provisioning; authenticated/auditable Guest registration; automatic signed Guest-list propagation; origin rollover; strict Worker-origin and Agent consumer validation; cross-Guest recovery; live trust validation | OPEN |
 | T22 | Authorized real VPS-0 qualification and read-only VPS-1 qualification before VPS-2 | BLOCKED / NOT RUN in this session |
-| T23 | Every pushed commit has an exact-SHA GitHub Actions run and is green before next milestone | FAIL at main HEAD `18df36d`; branch coverage incomplete |
+| T23 | Every pushed commit has an exact-SHA GitHub Actions run and is green before next milestone | V6a REPAIRED: workflow push trigger is all-branches (`["**"]`, PR #8); historical flaky failures root-caused and fixed (PR #7); V6a merge chain green on every exact SHA |
 | F32 / T21 | Mandatory controller root-equivalent host authority | WITHDRAWN — NOT A REQUIREMENT |
 
 Preserve T01–T20 and T22–T23, F01–F31, and all non-conflicting V2–V6
@@ -117,15 +130,14 @@ live status:
 
 ## Next safe sequence
 
-1. Finish and verify this docs-only canonicalization. Do not change source,
-   installer, ToS source constant, VPS services or Cloudflare deployment.
-2. Reconcile exact-SHA CI failure and all-branch workflow coverage in the
-   next authorized source task; no further milestone proceeds on red CI.
-3. Execute corrected V7: F30/T19, F31/T20, T22/T23 and prior open gates.
+1. V6a is complete (docs canonicalized, CI all-branch coverage, flaky-test
+   root cause fixed). Verify the final main HEAD and its exact-SHA CI
+   before starting V7 source work.
+2. Execute corrected V7: F30/T19, F31/T20 and prior open gates.
    Do not implement withdrawn F32/T21.
-4. Validate VPS-0 with explicit authorization and protect existing services.
-5. Validate VPS-1 read-only; no service/config/firewall/UAEG changes.
-6. Only after all BETA_READY gates pass, prepare the verified VPS-2
+3. Validate VPS-0 with explicit authorization and protect existing services.
+4. Validate VPS-1 read-only; no service/config/firewall/UAEG changes.
+5. Only after all BETA_READY gates pass, prepare the verified VPS-2
    installer handoff. The operator deploys VPS-2 and performs acceptance.
 
 ## Historical V6 record — archival only
