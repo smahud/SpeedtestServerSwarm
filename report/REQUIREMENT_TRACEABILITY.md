@@ -25,12 +25,14 @@ host administration, if needed, stays on a separate owner-provisioned
 channel outside the Swarm protocol. F32/T21 root-equivalent authority was
 withdrawn and is not an implementation gate.
 
-**Current baseline:** main `18df36d6f1c70260d72ccde1c7800360d3402f8b`;
-CI run `47612205577` FAIL (unit test TempDir cleanup error in
-`TestControllerMigrationViaPeerGossip`), scale-lab PASS. Push filters
-currently cover only `main`, `integration/**`, `v6/**`; all-branch
-coverage remains a T23 gap. Latest published beta.2 is not cleared for
-VPS-2. VPS-0/VPS-1/Guest observations are dated and must be revalidated.
+**Current baseline (V6a close):** the V6a stabilization milestone
+completed on 6 Dec 2026 — canonical docs merged (PR #6), CI push trigger
+repaired to all branches (PR #8), and the historical flaky failures
+root-caused and fixed in test infrastructure (PR #7). Exact SHAs, PR
+numbers and CI run IDs are in
+[MASTER_PROMPT_V6A_DOCUMENTATION_AND_CI_STABILIZATION.md](../docs/context/MASTER_PROMPT_V6A_DOCUMENTATION_AND_CI_STABILIZATION.md)
+and CURRENT_STATE.md. Latest published beta.2 is not cleared for VPS-2.
+VPS-0/VPS-1/Guest observations are dated and must be revalidated.
 
 ## Evidence baseline
 
@@ -119,7 +121,7 @@ F32/T21 root-equivalent controller authority is withdrawn.
 | T20 | Guest URLs automatically learned/shared by every node and approved Worker; Worker origin follows newest verified controller locator; optional installer provisioning from any authorized node; authenticated/auditable registration; cached Guest never claims Controller online | OPEN | Worker/KV provisioned by installer; scoped credential stays on provisioning host; signed Guest-list propagation through Snapshot/P2P; cross-Guest update; old-origin failure/new-origin refresh; KV cold isolate; live TRUST_PUB pin; /discovery 200 with valid signature; origin refresh fails closed without anchor and validates NetworkID/freshness/monotonicity/revocation; Agent consumer validates NetworkID/freshness/expiry/revision before adopting master_api; no-CF path |
 | T21 | Mandatory controller root-equivalent authority on dedicated nodes | WITHDRAWN | Not an implementation requirement. Do not create ToS migration, root executor or root-authority tests without a new explicit dated operator decision. |
 | T22 | Pre-VPS2 real-host qualification: validate VPS-0 and VPS-1 using operator-authorized credentials; verify domain/TLS/8080, signer/NetworkID, Guest trust and official Ookla behavior; protect UAEG and VPS-1 production | BLOCKED / NOT RUN | Redacted commands/outputs, exact service state, read-only VPS-1 proof, VPS-0 Controller validation if deployment is authorized; no VPS-2 deployment by agent |
-| T23 | Every pushed development commit has a GitHub Actions run and reaches green before next milestone; no CI bypass or branch-filter holes | FAIL at latest main HEAD | Main `18df36d6f1c70260d72ccde1c7800360d3402f8b`, run `47612205577`: build-test unit failure in `TestControllerMigrationViaPeerGossip` TempDir cleanup; scale-lab passed. Push filter covers only main/integration/**/v6/** and must be expanded to all development branches. |
+| T23 | Every pushed development commit has a GitHub Actions run and reaches green before next milestone; no CI bypass or branch-filter holes | **V6a REPAIRED** | Push trigger is all-branches (`["**"]`, PR #8, run 47641633475/47641688933 green). Historical flaky failures 47612205577/47616058141 were test-side TempDir-vs-agent-lifecycle races, root-caused and fixed by the `runAgent` join helper (PR #7, runs 47640278339/47641020036 green). V6a merge chain green on every exact SHA (post-merge main runs 47639722774, 47641497110, 47647405106). Keep CI enforcement intact. |
 
 ### Active findings
 
@@ -141,19 +143,24 @@ F32/T21 root-equivalent controller authority is withdrawn.
   the correct pinned Controller public key is not a working trusted Guest.
 - VPS-2 was not deployed and remains operator-only.
 
-### Repository/CI baseline
+### Repository/CI baseline — V6a close
 
-- Latest main HEAD: `18df36d6f1c70260d72ccde1c7800360d3402f8b`.
-- Latest CI run: `47612205577` FAIL; build/vet and scale-lab passed,
-  unit test `TestControllerMigrationViaPeerGossip` failed on TempDir
-  cleanup. Previous main `ffb071e98e6d331c68d845a868c27111b9a63f59`
-  run `47611926714` was green.
+- The V6a merge chain (PR #6 → `74ed7185`, PR #7 → `631c8e30`,
+  PR #8 → `00a3cc88`) is squash-merged with green exact-SHA CI before
+  each merge (push + pull_request runs) and green post-merge main runs
+  (`47639722774`, `47641497110`, `47647405106`). The V6a close-out docs
+  PR is the final V6a change; revalidate the final main HEAD from
+  CURRENT_STATE.md.
+- The historical CI failures (`47612205577` on main, `47616058141` on the
+  docs branch race job) are closed at the root cause by PR #7
+  (test-side TempDir-vs-agent-lifecycle race; see the V6a execution record
+  and PR #7 body for the reproduction evidence).
 - Published `v1.4.0-beta.2` tag `5962783ce4b493ee86883f528e94691f0e5b8971`,
   CI `47576592798` green, but it predates later main changes and is not
   cleared for VPS-2.
-- Current workflow push filter covers only main, integration/** and v6/**.
-  Fix branch coverage under T23 before relying on other development branch
-  families. No red CI may be merged or reported as green.
+- Workflow push trigger covers ALL branches (`["**"]`, PR #8). No red CI
+  may be merged or reported as green; do not reintroduce branch filters
+  or `continue-on-error`.
 
 ## Enterprise framework mapping (Phase E scope — engineering alignment only, no certification claims)
 
