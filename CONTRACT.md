@@ -215,7 +215,13 @@ Cold isolate restart, origin loss, another node's Guest, stale/invalid
 records, quota exhaustion, and no-CF operation must be tested. No payload
 relay, traffic proxy, admin or required paid service. Hybrid/E-Node
 payload migration remains frozen until controller/node acceptance and
-explicit operator approval.
+explicit operator approval. Every node and approved Guest must automatically
+learn, persist and share the current signed Guest locator list; a new
+Guest locator must not require editing every node's `.env`. Guest refresh
+origin must follow the newest verified controller locator, with the
+configured `SWARM_ORIGIN` used only as initial bootstrap/fallback.
+This complete propagation/origin-rollover requirement is F31/T20 and
+remains OPEN despite the V6 Worker KV/publish lab substrate.
 
 ### 0.4 Production beta is the VPS-2 deployment and operational acceptance
 
@@ -223,8 +229,12 @@ Distinguish three gates:
 - **BETA_READY / installer handoff:** all mandatory implementation and
   pre-deployment lab/security/compatibility gates evidenced, zero known
   unresolved critical/high blockers, signed tested release candidate
-  available at real verified URLs, README/CONTRACT accurate. VPS-2 not
-  yet deployed. No beta-ready claim based on green CI, kit or tag alone.
+  available at real verified URLs, README/CONTRACT accurate. VPS-0 controller
+  is installed and live with signed discovery, stable identity and current
+  locator; deployed Guest (if present) has the verified controller trust
+  key and serves valid signed data. VPS-1 official F-Node is independently
+  validated read-only using operator credentials, without disturbing
+  Ookla/UAEG. VPS-2 not yet deployed. No beta-ready claim based on green CI, kit or tag alone.
 - **BETA_DEPLOYED / acceptance in progress:** operator deploys VPS-2 using
   the NEW project's verified configuration-first URL script. Controller,
   native nodes, P2P discovery and configured Guest automatically learn
@@ -243,6 +253,19 @@ Distinguish three gates:
   a separate operator/third-party gate. Never claim zero possible bugs or
   formal certification.
 
+### 0.5 Commit, CI and evidence discipline
+
+Every pushed source or documentation commit MUST trigger the required
+GitHub Actions workflow and reach GREEN on that exact commit SHA before
+the next logical milestone/commit is treated as complete. All development
+branches must be covered by push triggers; no skipped jobs, disabled
+checks, `continue-on-error`, branch-filter holes, red merges or manual
+claims of success. Run focused and full local checks before committing,
+push promptly, wait for CI, diagnose and fix failures deterministically.
+A flaky test is a defect to fix, not a reason to rerun until lucky.
+The final main HEAD and exact signed release tag both require green CI.
+Traceability and reports must record exact SHA, workflow run and result.
+
 Keep Go, one binary, systemd, existing file-backed state, two installer
 entrypoints with one common core, one signed updater, bounded gossip and
 one controller authority. Dedicated hosts and explicit versioned revocable
@@ -252,7 +275,7 @@ Preserve UAEG without making it a runtime dependency.
 No new architecture, dependency or infrastructure unless a measured
 necessity is documented and approved. Enterprise grade = evidence-based
 correctness, security, performance, reliability and maintainability,
-not more frameworks. Preserve T01–T21, F01–F32 and subsequent verified
+not more frameworks. Preserve T01–T23, F01–F32 and subsequent verified
 findings; close all feasible gates, mark operator-only checks honestly.
 The V5 execution target and previous audit remain binding unless expressly
 clarified here. Update README, CONTRACT, traceability and CURRENT_STATE
