@@ -89,9 +89,14 @@ Current implementation does NOT yet perform installer-driven Worker/KV
 provisioning or registration. Controller `STS_GUEST_URLS` and node
 `STS_GUEST_BOOTSTRAP` are still static. Automatic Guest-list propagation
 and Worker origin rollover remain F31/T20 OPEN. A deployed Worker with
-missing/wrong `TRUST_PUB` is not a trusted discovery path. The Worker
-validates the controller-signed record, not the publishing caller's
-NodeID. No-CF mode must remain fully operational.
+missing/wrong `TRUST_PUB` is not a trusted discovery path. The current
+origin-refresh path may serve a record marked `unverified` when the trust
+key is absent; with a key, it does not yet enforce all
+NetworkID/freshness/monotonicity/revocation checks. The current Agent
+consumer also lacks full NetworkID/freshness/expiry/revision checks.
+Treat Guest recovery as NOT production-trusted until F31/T20 closes these
+gaps. The Worker validates the controller-signed record, not the publishing
+caller's NodeID. No-CF mode must remain fully operational.
 
 Guest stores/serves only minimal controller-signed public discovery data.
 It must never receive controller private keys, node private keys,
