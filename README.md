@@ -307,18 +307,24 @@ reference sections. Never commit `.env`; parse as data; mode 600.
 
 7. Guest Discovery (F17 substrate; see CONTRACT §0.3): the optional
    Cloudflare Worker source provides `GET /discovery`, `POST /publish`
-   and `GET /healthz`. The Worker verifies the controller signature on
-   published records, applies freshness/monotonicity/rate limits, and can
-   persist last-known-good state in Workers KV when the KV binding exists.
-   Its current publisher check authenticates the signed record, not the
-   publishing caller's NodeID. The controller currently uses static
-   `STS_GUEST_URLS`; nodes use static `STS_GUEST_BOOTSTRAP`. The Worker
-   still has a configured `SWARM_ORIGIN`, and current installer code does
-   not provision Worker/KV or register a Guest automatically. Therefore
-   F17's Worker/runtime substrate is lab-tested, but automatic installer
-   provisioning, approved locator propagation, cross-Guest sharing and
-   origin rollover remain OPEN under F31/T20. Deployment is optional;
-   the capability and no-CF behavior are mandatory targets.
+   and `GET /healthz`. For `POST /publish`, the Worker verifies the
+   controller signature and applies freshness/monotonicity/rate limits; it
+   can persist last-known-good state in Workers KV when the KV binding
+   exists. This does not authenticate the publishing caller's NodeID.
+   The origin-refresh path can currently cache/serve a record marked
+   unverified when `TRUST_PUB` is unset; with an anchor it verifies
+   signature but not full NetworkID/freshness/monotonicity/revocation
+   policy. The Agent Guest consumer currently verifies signature but does
+   not enforce the complete NetworkID/freshness/expiry/revision policy.
+   The controller currently uses static `STS_GUEST_URLS`; nodes use
+   static `STS_GUEST_BOOTSTRAP`. The Worker still has configured
+   `SWARM_ORIGIN`, and the installer does not provision Worker/KV or
+   register a Guest automatically. Therefore F17 is a lab-tested Worker
+   substrate, not trusted end-to-end recovery. Automatic installer
+   provisioning, approval, strict consumer validation, approved locator
+   propagation, cross-Guest sharing and origin rollover remain OPEN under
+   F31/T20. Deployment is optional; the capability and no-CF behavior are
+   mandatory targets.
 
 The controller signer public key (for STS_TRUST_PUB) is at
 `/var/lib/speedtestserver/controller_signer.json` on VPS-0 (operator
