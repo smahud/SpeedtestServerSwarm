@@ -9,57 +9,72 @@ close newly identified real gaps. Do not deploy VPS-2; the operator does.
 ## 0. Authority and non-negotiable documents
 
 Read the latest main version of these documents completely before work:
-1. `README.md`
-2. `CONTRACT.md` — binding §0.1–§0.5
-3. `TERMS_OF_SERVICE.md` — version `tos-2026-12-06`
-4. `docs/architecture/controller-discovery.md`
-5. `docs/context/START_HERE.md`
-6. `docs/context/CURRENT_STATE.md`
-7. `report/REQUIREMENT_TRACEABILITY.md`
-8. V6 report `report/2026-12-05-v6-beta-completion.md`
-9. V6 prompt `docs/context/MASTER_PROMPT_V6_SWARM_BETA_COMPLETION.md`
-10. V5/V4/V3/V2 requirements, ToS/security/installer/runbooks and learning
-    research as referenced by START_HERE.
+
+1. `CONTRACT.md` — binding product, role, trust, host-administration and
+   acceptance contract.
+2. `README.md` — user-facing implementation state and VPS-2 hold.
+3. `docs/architecture/roles-and-authority.md` — canonical entity glossary.
+4. `docs/architecture/controller-discovery.md` — controller locator and
+   Guest lifecycle.
+5. `docs/context/START_HERE.md` — mandatory continuity and safety rules.
+6. `docs/context/CURRENT_STATE.md` — current exact SHA, CI, blockers and
+   last recorded infrastructure observations.
+7. `report/REQUIREMENT_TRACEABILITY.md` — evidence matrix.
+8. `TERMS_OF_SERVICE.md` — current source-matched version
+   `tos-2026-11-29`.
+9. `SECURITY.md`, relevant installer/runbooks and V6 evidence report
+   `report/2026-12-05-v6-beta-completion.md`.
+10. `docs/context/MASTER_PROMPT_V6_SWARM_BETA_COMPLETION.md` — preserve
+    its tested work and all non-conflicting requirements as history.
 
 Read-only companion references:
 - `smahud/SpeedtestServer`: CONTRACT, README, START_HERE,
-  SWARM_NODE_MODEL, official CLI testing guide, protocol parity, Host Tester,
-  and PR #4/#5 research (locate exact files from the tree).
+  SWARM_NODE_MODEL, official CLI testing guide, protocol parity, Host Tester
+  and relevant research.
 - `smahud/uaeg`: only to understand and preserve existing authorized
-  development/administration paths. Do not modify companion repos unless
-  explicitly authorized.
+  development/administration paths. Do not modify companion repositories
+  unless explicitly authorized.
 
-CONTRACT and README are binding. Do not weaken, delete or relabel a failed
-requirement as optional. User's latest clarification supersedes older
-implementation assumptions where they conflict.
+**Authority order:** CONTRACT and the canonical roles document are binding.
+This prompt is an execution plan, not a competing architecture. If any
+prompt, source comment, report or old document conflicts with CONTRACT or
+the canonical role glossary, stop and correct the discrepancy before
+implementing it. Do not infer a new role, authority or feature from a
+historical label.
 
 ## 1. Current verified baseline — recheck before acting
 
-At the 6 Dec audit:
-- Latest main: `254ed3f09738608a07186ae4d49ebcc121400d7a`.
-- PR #5 V6 beta completion merged.
-- Published `v1.4.0-beta.2` tag:
-  `5962783ce4b493ee86883f528e94691f0e5b8971`; its CI
-  `47576592798` green.
-- Post-release main code commit `064caa0c156e29165f6e4a9584202a6ca6bd341f`
-  CI `47579975096` green.
-- Latest main docs commit `254ed3f` CI `47580259048` RED:
-  build/vet and scale-lab pass; unit test failed at
-  `TestControllerMigrationViaPeerGossip` with TempDir cleanup error
-  ("directory not empty"). Fix the actual deterministic cleanup race.
-- CI push filter currently covers main, integration/** and v6/** only.
-  Ensure every V7 work branch triggers CI (prefer all branches).
-- V6 F26–F29, F22 typed operations, F17 Worker substrate and F23 lab scale
-  work is valuable and should be preserved.
-- V6 did NOT deploy the Swarm controller on VPS-0 or make the live Guest
-  functional. VPS-2 was not deployed. Do not use beta.2 as the VPS-2 handoff.
-- New operator gates F30–F32 and T19–T23 are OPEN. Current VPS-2 verdict
-  is NO-GO until they close.
+At the 6 Dec 2026 repository audit:
 
-Re-fetch main, all branches, PRs, tags, releases, CI and source diffs.
-Review the ancestry of all old branches for unique unmerged work. Preserve
-user work; no force-push; no duplicate implementations. Do not assume this
-checkpoint is still current.
+- Main HEAD: `18df36d6f1c70260d72ccde1c7800360d3402f8b`.
+- Latest main CI run `47612205577`: **FAILURE** in `build-test`,
+  unit test `TestControllerMigrationViaPeerGossip` with TempDir cleanup
+  error ("directory not empty"). Separate scale-lab check passed. Fix the
+  deterministic failure; do not rerun until lucky.
+- Previous main commit `ffb071e98e6d331c68d845a868c27111b9a63f59`
+  had CI run `47611926714` green.
+- Published `v1.4.0-beta.2` tag
+  `5962783ce4b493ee86883f528e94691f0e5b8971`, CI
+  `47576592798` green. The tag predates later main changes and is NOT
+  cleared for VPS-2.
+- Current CI push filters cover only `main`, `integration/**` and
+  `v6/**`. T23 requires every development branch and every pushed commit
+  to trigger all mandatory jobs; fix the workflow branch coverage.
+- V6 F26–F29, F22 typed operations, F17 Worker source/runtime substrate
+  and F23 lab scale work are valuable and must be preserved.
+- V6 did not deploy this project's Controller on VPS-0. The recorded
+  Cloudflare Worker had KV but no `TRUST_PUB` and returned 503 for
+  discovery/publish. VPS-2 was not deployed.
+- F30/T19 and F31/T20 remain OPEN; T22 is BLOCKED/NOT RUN; T23 is FAIL
+  at the latest main HEAD. F32/T21 root-equivalent host authority is
+  WITHDRAWN and must NOT be implemented.
+
+Re-fetch main, all branches, PRs, tags, releases, CI and source diffs
+before acting. The documentation correction branch
+`integration/docs-canonical-architecture` must be reviewed and merged
+with green exact-SHA CI before continuing V7 source work. Preserve unique
+user work; no force-push, blind branch deletion or duplicate subsystems.
+Do not assume this checkpoint remains current.
 
 ## 2. Product invariants
 
@@ -74,19 +89,39 @@ Record client provenance/version and genuine test observations. Use only
 authorized, non-disruptive tests. Do not bypass CAPTCHA/portal or publish
 misattributed results.
 
-### 2.2 Cooperative native swarm
+### 2.2 Cooperative native swarm and canonical entity model
+
 Centralized administration, decentralized verified discovery, independent
-native measurement endpoints. Every authorized node learns, retains,
-exchanges and reconciles current verified NetworkID/controller locator,
-peer identities/endpoints, roles/capabilities, Guest locators, membership,
-freshness and revocations. Bounded transitive P2P gossip; no full mesh.
-Controller outage must not stop existing native service or authorized
-peer discovery. No node promotes itself to controller. The “1000 nodes”
-scenario is up to 1000 members of the SAME NetworkID; unrelated NetworkIDs
-are not federated implicitly.
+native measurement endpoints. The topology is exactly:
+
+- One **Master Controller** on VPS-0: the single Swarm policy and
+  administrative authority.
+- **Master Discovery**: the signed `/swarm/v1/discovery` API served by
+  that Controller; not a separate VPS, Worker or controller replica.
+- Zero or more **Swarm Nodes** on VPS hosts: native Ookla-compatible
+  measurement service plus the per-node Swarm Agent.
+- Zero or more **Guest Discovery Workers** on Cloudflare: optional external
+  shared cache/courier for controller-signed public discovery only.
+
+A Guest Worker is NOT a VPS, Swarm Node, daemon runtime role, membership
+principal, controller replica, administrator or measurement endpoint. A
+Worker provisioned by any authorized node's operator is shared by the
+entire NetworkID, not owned exclusively by the provisioning node. Do not
+use "guest node", "node+guest server" or "Cloudflare node" to describe it.
+Legacy/internal `node+guest` membership strings do not redefine this
+architecture and must be audited separately from documentation changes.
+
+Every authorized node learns, retains, exchanges and reconciles current
+verified NetworkID/controller locator, peer identities/endpoints,
+roles/capabilities, approved Guest locators, membership, freshness and
+revocations. Bounded transitive P2P gossip; no full mesh. Controller
+outage must not stop existing native service or authorized peer discovery.
+No node promotes itself to Controller. The “1000 nodes” scenario is up
+to 1000 members of the SAME NetworkID; unrelated NetworkIDs are not
+federated implicitly.
 
 Eligible native endpoints cooperate to serve genuine independent official
-client sessions. No payload relay through controller/peer/Guest and no
+client sessions. No payload relay through Controller/peer/Guest and no
 unsupported single-session multi-VPS aggregation. Prove distribution via
 actual official client behavior; if impossible under official protocol,
 record evidence and ask the operator, never build a custom client.
@@ -157,35 +192,75 @@ peer and a sentinel enrollment to bump membership revision. Replace/add
 real daemon tests with NodeMux and real gossip chain; cover no membership
 change, inbound gossip, cold restart, offline rejoin and forged locator.
 
-### 2.6 Guest Discovery is the deputy courier, not commander
-Any authorized node may provision/associate a Cloudflare Worker using its
-own scoped credentials and permission. Controller's approved signed Guest
-list determines trusted Guest URLs; new Guest registration is authenticated
-and auditable. Guest is a last-known-good signed bulletin cache/courier:
-no admin authority, root, policy, signing key, enrollment, node promotion,
-private registry, physical addresses, secrets or measurement payload.
+### 2.6 Guest Discovery Worker — external Cloudflare cache, not a node
 
-Guest Worker must:
-- persist last-known-good verified signed discovery in KV;
-- accept already-signed current records from any authorized node after
-  verifying the pinned controller key, NetworkID, revision, freshness,
-  expiry and monotonicity;
-- never replace good data with forged/stale/conflicting records;
-- automatically follow the newest verified controller locator as refresh
-  origin; `SWARM_ORIGIN` is initial bootstrap/fallback, not permanent
-  dependence on VPS-0's old domain;
-- share its locator list in signed controller state so nodes and other
-  Guests automatically learn it;
-- distinguish live controller health from cached/stale data;
-- work with no-CF mode, bounded KV writes and no paid requirement.
+Any authorized node's operator may optionally provision/associate a
+Cloudflare Worker using that operator's own permitted, appropriately
+scoped Cloudflare credentials. The Worker runs on Cloudflare, not on the
+VPS. It is shared by the whole NetworkID; the provisioning node does not
+own it exclusively and gains no Swarm authority.
 
-Current gap: DiscoveryDoc has `guest_locators`, but SnapshotDoc does not;
-Agent GuestBootstrap is static `STS_GUEST_BOOTSTRAP`; no proof all nodes
-automatically adopt updated Guest URLs. Live Worker was reported with
-TRUST_PUB unset and /discovery,/publish 503. Close F31/T20. After VPS-0
-controller signer is verified, pin its PUBLIC key in Guest and verify live
-/healthz, /discovery (200 and signature-valid), /publish (authorized
-signed record accepted), KV cold restart and new-origin update.
+The Master Controller's approved signed Guest locator list determines
+which Worker URLs nodes may trust as discovery paths. New Worker
+registration must be authenticated and auditable through the Controller.
+A Worker has no policy, admin, root, signing, enrollment, membership,
+revocation or measurement authority. It cannot promote a node, issue
+commands or relay measurement payload.
+
+The target Worker/installer workflow must:
+- be optional at install time but available as an automated installer path
+  when the operator enables it and provides local Cloudflare permission;
+- create/configure the Worker and Workers KV, deploy project Worker code,
+  pin the Controller PUBLIC key, set initial origin, health-check and
+  submit the Worker URL for Controller approval;
+- persist and serve the last-known-good controller-signed public discovery
+  record from KV; memory-only operation is degraded, not durable;
+- accept already-signed records only after checking controller signature,
+  NetworkID, freshness, expiry and monotonicity; never replace good data
+  with forged/stale/conflicting data;
+- propagate the approved signed Guest locator list automatically to every
+  node and approved Worker through signed discovery/P2P; no per-node
+  manual `.env` edits;
+- follow the newest verified controller locator for origin refresh;
+  `SWARM_ORIGIN` is bootstrap/fallback only;
+- distinguish cached/stale discovery from live Controller health;
+- keep Cloudflare credentials local to provisioning; never put them in
+  Worker, registry, gossip, another VPS, reports or repository;
+- preserve a fully working no-Cloudflare path and never relay measurement.
+
+**Current code gaps:** installer does not provision Worker/KV or register
+the returned URL; `STS_GUEST_URLS` and `STS_GUEST_BOOTSTRAP` remain
+static; `DiscoveryDoc` has Guest locators but `SnapshotDoc` does not;
+automatic Agent/P2P Guest-list adoption is not proven; Worker
+`SWARM_ORIGIN` is static and does not roll over automatically. Current
+`POST /publish` verifies the controller-signed record, not the caller's
+NodeID. Worker source/workerd tests are useful substrate, not proof of
+complete provisioning, registration or propagation. Close F31/T20.
+
+### 2.7 Owner consent and host-administration boundary
+
+Every managed node must be a dedicated host and require explicit,
+durable, versioned and revocable owner consent. The current ToS/source
+version is `tos-2026-11-29`.
+
+The Controller is the sole Swarm policy and maintenance authority, but
+this does NOT grant unrestricted operating-system root access. The current
+product supports a bounded controller-signed typed maintenance set:
+`drain|resume|restart|repair|diagnostic`. The separate
+`--admin-authorized` flag is optional consent for this typed
+project-service administration only.
+
+General host-root administration, if needed, remains on a separate
+legitimate owner-provisioned authenticated channel outside the public
+Swarm protocol. Preserve existing UAEG; it is not a runtime dependency
+for a new node. No generic remote shell, arbitrary command execution,
+shared root password, hidden persistence or peer/Guest command authority.
+
+The cryptographic “root of trust” is not an operating-system root account.
+Do not add mandatory root-equivalent Controller access, an arbitrary
+privileged executor or a ToS version migration. **F32/T21 are withdrawn
+and must not be implemented** without a new explicit, dated operator
+decision.
 
 ### 2.7 Mandatory root-equivalent controller authority
 The original operator decision is binding: only dedicated VPS/server for
@@ -213,27 +288,30 @@ root-managed readiness until real-host authorization is demonstrated.
 
 ## 3. New requirements to close
 
-- **F30 / T19 P0:** controller stable identity, separate durable
-  locator_revision, manual dashboard/API change + force re-announce,
-  bounded direct push + Guest + transitive P2P, node apply/ack through
-  every ingress, observed health and coverage reporting.
-- **F31 / T20 P1:** automatic signed Guest locator propagation to every
-  node/Guest, Guest origin rollover from latest verified locator, any-node
-  provisioning/association, live TRUST_PUB/Worker verification.
-- **F32 / T21 P0:** mandatory root-equivalent controller authority and
-  ToS version migration; real controller-only privileged execution.
+- **F30 / T19 P0:** stable Controller identity, separate durable
+  `locator_revision`, operator-only Change/Force Re-announce, signed
+  locator state, bounded direct push, Guest publication, transitive real
+  daemon P2P, all-ingress Agent adoption, durable apply/ack, honest
+  health/coverage and cold-restart/offline-rejoin tests. OPEN.
+- **F31 / T20 P1:** optional installer-driven Cloudflare Worker/KV
+  provisioning from any authorized node, authenticated/auditable Guest
+  registration, automatic signed Guest-list propagation to every node
+  and Worker, origin rollover from latest verified locator, cross-Guest
+  recovery, live TRUST_PUB/Worker verification and no-CF path. OPEN.
+- **T21 / F32:** WITHDRAWN by operator correction. Do not implement
+  root-equivalent controller authority or migrate ToS for this.
 - **T22:** use operator-supplied credentials to qualify VPS-0 and VPS-1
-  before VPS-2. Credentials are appended by the operator BELOW this prompt
-  in the private handoff; never request that they be committed or copied
-  into docs/reports.
-- **T23:** every pushed commit has a GitHub Actions run and is green before
-  the next milestone/commit. No skipped CI, disabled jobs, branch-filter
-  holes, continue-on-error or fabricated green state.
+  before VPS-2. Credentials never enter Git, reports, logs or artifacts;
+  VPS-1 defaults read-only.
+- **T23:** every pushed commit has a GitHub Actions run and reaches GREEN
+  on that exact SHA before the next milestone. No skipped CI, disabled
+  jobs, branch-filter holes, `continue-on-error` or fabricated green state.
 
-Preserve and revalidate ALL prior T01–T18, F01–F29. V6 closed-lab work is
-not to be repeated without a failing reproduction. Preserve F23 scale
-results, but re-run after code changes. Add new regression evidence and
-update traceability to T01–T23/F01–F32.
+Preserve and revalidate ALL prior T01–T20 and F01–F31. V6 closed-lab
+work is not to be repeated without a failing reproduction. Preserve F23
+scale results, but re-run after relevant code changes. Update traceability
+to T01–T20, T22–T23 and F01–F31; explicitly mark T21/F32 WITHDRAWN, not
+OPEN.
 
 ## 4. VPS-0 and VPS-1 qualification using operator credentials
 
@@ -318,7 +396,7 @@ diagnostic checklist for the operator.
 
 ## 6. Release and acceptance
 
-Do not deploy beta.2 to VPS-2. After F30–F32/T19–T23 and all old gates
+Do not deploy beta.2 to VPS-2. After F30/F31, T19/T20, T22/T23 and all old gates
 close, cut the next unused coherent SemVer prerelease (likely
 `1.4.0-beta.3`; check tag availability), built from the exact green main
 SHA. Verify signer, manifests, SBOM/provenance, binary architecture/digest,
@@ -341,7 +419,7 @@ controller/peer/Guest information; locator changes and force re-announce
 propagate transitively; controller online/offline and member acknowledgments
 are accurate; the native swarm cooperatively serves real original official
 Ookla clients. Prove restart, outage, IP/domain change, offline rejoin,
-Guest failover, maintenance/root authority and rollback without manual
+Guest failover, typed maintenance/authorization and rollback without manual
 per-node registry edits.
 
 **PRODUCTION_FINAL:** same functional beta passes operator manual
@@ -353,20 +431,22 @@ Ookla hosting acceptance remains a separate operator/third-party gate.
 
 Update README, CONTRACT, ToS, controller discovery architecture, security,
 installer/runbooks, START_HERE, CURRENT_STATE, traceability and evidence
-reports as each verified milestone completes. Do not claim unimplemented
-dashboard, root authority, live Guest or VPS integration. Preserve historical
+reports as each verified milestone completes. Do not claim unimplemented dashboard, automatic Guest provisioning,
+root authority, live Guest functionality or VPS integration. Preserve historical
 V6 evidence with accurate LAB vs REAL labels.
 
 Final response must include:
 - exact final main/release SHA, PRs/branch disposition and CI run IDs;
-- F01–F32 and T01–T23 evidence matrix with LAB/REAL/BLOCKED/NOT_RUN;
+- F01–F31 and T01–T20/T22–T23 evidence matrix with LAB/REAL/BLOCKED/NOT_RUN;
+  mark F32/T21 WITHDRAWN, not OPEN;
 - controller identity fingerprint/NetworkID and locator revision (public
   info only), manual reannounce behavior and propagation/ack coverage;
 - Guest URLs/status without secrets, current origin and trust verification;
 - VPS-0 validation evidence and exact deployment state;
 - VPS-1 read-only validation evidence and confirmation no service changed;
 - official Ookla CLI provenance/version and non-publishing/live test details;
-- root-authority ToS/consent/executor proof and real-host scope;
+- typed-maintenance consent/authorization proof and real-host scope; no
+  mandatory root-equivalent authority;
 - exact next-beta release URLs, checksums/manifests and config-first commands;
 - VPS-2 operator checklist, expected status, rollback and diagnostics;
 - every remaining blocker, explicit BETA_READY GO/NO-GO.
@@ -374,6 +454,7 @@ Final response must include:
 Never claim VPS-2 deployed. Never include supplied credentials or private
 key material in output or GitHub.
 
-START NOW: recover current main and V6 work, fix CI red, close F30–F32 and
-T19–T23, qualify VPS-0/VPS-1 with the operator's private credentials, and
+START NOW: merge the canonical documentation correction only after exact-SHA
+CI is green; then fix CI red/branch coverage, close F30/F31 and T19/T20,
+complete T22/T23, qualify VPS-0/VPS-1 with operator-authorized credentials, and
 deliver a genuinely verified next beta for the operator to deploy on VPS-2.
