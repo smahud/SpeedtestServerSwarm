@@ -89,8 +89,10 @@ implement it, do not change ToS to `tos-2026-12-06`, and do not change
   truthful dashboard/API health/coverage — OPEN.
 - F31/T20: installer-driven optional Cloudflare Worker/KV provisioning,
   authenticated/auditable Guest registration, automatic signed Guest-list
-  propagation to all nodes/Workers, Worker origin rollover, cross-Guest
-  recovery and live trust verification — OPEN.
+  propagation to all nodes/Workers, Worker origin rollover, strict
+  Worker-origin and Agent consumer validation (NetworkID/freshness/
+  monotonicity/expiry/revocation), cross-Guest recovery and live trust
+  verification — OPEN.
 - T22: qualify VPS-0 and VPS-1 with operator-authorized credentials before
   VPS-2; protect VPS-1 and UAEG, default VPS-1 to read-only.
 - T23: every pushed commit must trigger CI and reach GREEN on that exact
