@@ -1,6 +1,17 @@
 # MASTER PROMPT V7 — Controller Anchor, Force Rediscovery & Real VPS Qualification
 ## Continue V6; deliver a verified VPS-2 production-beta handoff
 
+> **Baseline correction (6 Dec 2026, V7b session):** section 1 below is the
+> ORIGINAL 6 Dec 2026 audit snapshot and is HISTORICAL. It records main HEAD
+> `18df36d`, a failing main CI run and pre-V6a CI branch filters — all
+> superseded by the V6a stabilization milestone (final merge chain
+> PR #6 → #7 → #8 → #9; final main HEAD `c96de331c371dd161c8643f38e1d63533e9b17eb`
+> with green CI run `47648923946`; push trigger covers ALL branches). For the
+> live baseline always read
+> [CURRENT_STATE.md](CURRENT_STATE.md). The binding requirements of this
+> prompt (F30/T19, F31/T20, T22, T23; F32/T21 withdrawn) remain active and
+> are continued under the V7B execution record.
+
 Repository: https://github.com/smahud/SpeedtestServerSwarm
 Operator decision/clarification: 6 December 2026.
 This is a focused continuation, NOT a redesign. Keep working V6 source and

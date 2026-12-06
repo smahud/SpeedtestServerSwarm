@@ -53,8 +53,12 @@ channel outside the public Swarm protocol. Preserve UAEG; it is not a new
 node runtime dependency.
 
 **F32/T21 root-equivalent controller authority is withdrawn.** Do not
-implement it, do not migrate ToS to `tos-2026-11-29`, and do not alter
+implement it, do not migrate ToS to `tos-2026-12-06`, and do not alter
 `ToSVersion` unless the operator makes a new explicit, dated decision.
+(`tos-2026-12-06` names the WITHDRAWN V7-draft ToS revision that accompanied
+root-equivalent authority; the ACTIVE source-matched version remains
+`tos-2026-11-29` — verified against `internal/swarm.ToSVersion` and
+TERMS_OF_SERVICE.md, 6 Dec 2026 V7b session.)
 
 ## Latest repository and CI baseline — V6a complete
 
@@ -71,10 +75,13 @@ implement it, do not migrate ToS to `tos-2026-11-29`, and do not alter
     green.
   - PR #8 `ci: trigger push CI on all branches (T23)` →
     `00a3cc88b76af9497da58709bdddc45fea23d6df`, main CI `47647405106`
-    (result recorded at the time of the V6a docs update; revalidate).
-  - The V6a close-out docs PR (this file's update) is the final V6a
-    change; the next agent revalidates the final main HEAD and its
-    exact-SHA CI from this file.
+    green (revalidated at the V6a close).
+  - PR #9 `docs(context): record V6a stabilization completion and real
+    baseline` → main HEAD `c96de331c371dd161c8643f38e1d63533e9b17eb`,
+    main CI run `47648923946` (push) SUCCESS — `build-test` and
+    `scale-lab` both green on that exact SHA (revalidated 6 Dec 2026,
+    V7b session). PR #9 is the final V6a change; this is the V7b
+    starting baseline.
 - The historical flaky CI failures are DIAGNOSED AND FIXED at the root
   cause (not rerun-until-lucky): run `47612205577` (main @ `18df36d`,
   unit `TestControllerMigrationViaPeerGossip`) and run `47616058141`
@@ -131,9 +138,10 @@ live status:
 ## Next safe sequence
 
 1. V6a is complete (docs canonicalized, CI all-branch coverage, flaky-test
-   root cause fixed). Verify the final main HEAD and its exact-SHA CI
-   before starting V7 source work.
-2. Execute corrected V7: F30/T19, F31/T20 and prior open gates.
+   root cause fixed; final merge chain PR #6 → #7 → #8 → #9, each with
+   green exact-SHA CI). The verified starting baseline for source work is
+   main HEAD `c96de331c371dd161c8643f38e1d63533e9b17eb` (CI `47648923946`).
+2. Execute V7b: F30/T19, F31/T20 and prior open gates.
    Do not implement withdrawn F32/T21.
 3. Validate VPS-0 with explicit authorization and protect existing services.
 4. Validate VPS-1 read-only; no service/config/firewall/UAEG changes.
