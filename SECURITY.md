@@ -45,11 +45,15 @@ a Guest Worker is never a node, controller replica or administrator.
 - **Guest Worker:** optional Cloudflare discovery cache only. It receives
   the controller PUBLIC trust key, never the private signer, operator
   bearer, Cloudflare deployment token, node private key or host-admin
-  credentials. It validates controller-signed records and serves public
-  discovery; it cannot enroll/revoke nodes, sign policy, issue commands
+  credentials. It cannot enroll/revoke nodes, sign policy, issue commands
   or relay measurement payload. Current `POST /publish` validates the
-  record signature, not the publishing caller's NodeID; do not overstate
-  per-node publisher authentication.
+  record signature, not the publishing caller's NodeID. The origin-refresh
+  path can cache/serve an `unverified` record when TRUST_PUB is absent;
+  with an anchor it verifies signature but does not yet enforce full
+  NetworkID/freshness/monotonicity/revocation policy. The Agent Guest
+  consumer also lacks full NetworkID/freshness/expiry/revision validation.
+  Therefore current Guest source is not yet trusted end-to-end recovery;
+  fail closed until F31/T20 is implemented and tested.
 - **Data plane:** each native Swarm Node independently serves Ookla-
   compatible measurement traffic. No shared secret is placed in the
   repository; per-connection state stays with the socket owner; spoofed-IP
