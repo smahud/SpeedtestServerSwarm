@@ -124,8 +124,8 @@ It is NOT the trust anchor and is NOT permanently hard-coded. The trust
 anchor is the persistent controller signing identity / NetworkID. Ordinary
 domain, public IP, TLS endpoint or network-route changes MUST preserve the
 same controller signer, NetworkID and node identities. Key rotation is a
-separate root-authorized transition, never an accidental side effect of
-changing an address.
+separate, explicitly authorized cryptographic trust-anchor transition,
+never an accidental side effect of changing an address.
 
 The signed discovery state MUST carry a monotonic `locator_revision`
 independent of the membership registry revision, current canonical
@@ -290,9 +290,17 @@ and node code still uses static `STS_GUEST_URLS` and
 Worker still has a configured `SWARM_ORIGIN`; automatic origin rollover
 is not implemented. The current `POST /publish` verifies the signed
 controller record, not the caller's NodeID; do not describe it as
-per-node-authenticated publishing. F17 is a tested Worker substrate, not
-complete installer-to-network integration. These remaining requirements
-are F31/T20 and remain OPEN. No-CF operation must remain fully functional.
+per-node-authenticated publishing. In addition, the current origin
+refresh path can cache/serve a document marked unverified when `TRUST_PUB`
+is unset; with an anchor configured it verifies the signature but does not
+yet enforce the full NetworkID, updated-at freshness, monotonic revision
+and revocation checks. The current Agent Guest consumer verifies the
+signature before extracting `master_api`, but does not yet enforce the
+complete NetworkID/freshness/expiry/revision policy. This is not an
+end-to-end trusted recovery path. Production consumers must fail closed
+until all these checks exist and are tested. F17 is a tested Worker
+substrate, not complete installer-to-network integration. These remaining
+requirements are F31/T20 and remain OPEN. No-CF operation must remain fully functional.
 
 ### 0.4 Production beta is the VPS-2 deployment and operational acceptance
 
