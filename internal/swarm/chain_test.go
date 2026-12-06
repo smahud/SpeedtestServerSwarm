@@ -331,7 +331,7 @@ func chainAgent(t *testing.T, cn *chainNode, ctrlURL, endpoint string) (*swarm.A
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
-	go agent.Run(ctx)
+	runAgent(t, agent, ctx, cancel)
 	return agent, cancel
 }
 

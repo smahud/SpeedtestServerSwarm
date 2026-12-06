@@ -210,7 +210,7 @@ func TestGossipContinuesDuringControllerOutage(t *testing.T) {
 	agent := agentWithHook(t, nodeDir, ctrl.URL, anchor, "https://outage-node.example:8080", nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	go agent.Run(ctx)
+	runAgent(t, agent, ctx, cancel)
 	waitForState(t, agent, "enrolled", 5*time.Second)
 
 	// the controller dies (VPS-0 outage): three heartbeat failures move the
@@ -229,7 +229,7 @@ func TestGossipContinuesDuringControllerOutage(t *testing.T) {
 	agent2 := agentWithHook(t, nodeDir, ctrl.URL, anchor, "https://outage-node.example:8080", nil)
 	ctx2, cancel2 := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel2()
-	go agent2.Run(ctx2)
+	runAgent(t, agent2, ctx2, cancel2)
 	waitForState(t, agent2, "pending", 5*time.Second)
 	base2 := hits.Load()
 	waitHitsGrow(t, hits, base2, 4*time.Second)
@@ -282,7 +282,7 @@ func TestControllerMigrationViaPeerGossip(t *testing.T) {
 	agent := agentWithHook(t, nodeDir, srvA.URL, anchor, "https://migrating-node.example:8080", nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	go agent.Run(ctx)
+	runAgent(t, agent, ctx, cancel)
 	waitForState(t, agent, "enrolled", 5*time.Second)
 
 	// ---- the controller MIGRATES: the old URL dies, the same signer +
@@ -318,7 +318,7 @@ func TestControllerMigrationViaPeerGossip(t *testing.T) {
 	agent2 := agentWithHook(t, nodeDir, srvA.URL, anchor, "https://migrating-node.example:8080", nil)
 	ctx2, cancel2 := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel2()
-	go agent2.Run(ctx2)
+	runAgent(t, agent2, ctx2, cancel2)
 	waitForState(t, agent2, "enrolled", 8*time.Second)
 	time.Sleep(400 * time.Millisecond)
 	docB2 := membersDoc(t, srvB.URL)
@@ -377,7 +377,7 @@ func TestForgedLocatorNeverAdopted(t *testing.T) {
 	agent := agentWithHook(t, nodeDir, ctrl.URL, anchor, "https://forged-locator.example:8080", nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	go agent.Run(ctx)
+	runAgent(t, agent, ctx, cancel)
 	waitForState(t, agent, "enrolled", 5*time.Second)
 
 	// the controller dies; the ONLY peer pushes the forged locator
@@ -422,7 +422,7 @@ func TestHeartbeatSeqDurableAcrossRestart(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	go agent.Run(ctx)
+	runAgent(t, agent, ctx, cancel)
 	waitForState(t, agent, "enrolled", 5*time.Second)
 
 	// several successful heartbeats advance the durable counter
@@ -481,7 +481,7 @@ func TestHeartbeatSeqDurableAcrossRestart(t *testing.T) {
 	})
 	ctx2, cancel2 := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel2()
-	go agent2.Run(ctx2)
+	runAgent(t, agent2, ctx2, cancel2)
 	waitForState(t, agent2, "enrolled", 5*time.Second)
 	deadline = time.Now().Add(5 * time.Second)
 	for firstSeq.Load() == 0 && time.Now().Before(deadline) {

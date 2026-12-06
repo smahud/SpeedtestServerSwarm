@@ -113,7 +113,7 @@ func TestF17ControllerPublishesSignedDiscoveryToGuest(t *testing.T) {
 	agent := f17Agent(t, dir, srv.URL, srv.URL, anchor, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	go agent.Run(ctx)
+	runAgent(t, agent, ctx, cancel)
 	waitFor(t, 4*time.Second, "enrollment", func() bool { return agent.State() == "enrolled" })
 
 	waitFor(t, 5*time.Second, "guest publish after revision change", func() bool {
@@ -195,7 +195,7 @@ func TestF17GuestBootstrapRecoversControllerLocator(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
-	go agent.Run(ctx)
+	runAgent(t, agent, ctx, cancel)
 	waitFor(t, 6*time.Second, "enrollment via guest-learned locator", func() bool { return agent.State() == "enrolled" })
 
 	// durable recovery: master_locator.json holds the guest-learned target
@@ -218,7 +218,7 @@ func TestF17GuestBootstrapRecoversControllerLocator(t *testing.T) {
 	agent2.SetGuestBootstrap([]string{guestSrv.URL})
 	ctx2, cancel2 := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel2()
-	go agent2.Run(ctx2)
+	runAgent(t, agent2, ctx2, cancel2)
 	waitFor(t, 6*time.Second, "cold-restart enrollment via durable guest-learned locator", func() bool {
 		return agent2.State() == "enrolled"
 	})
@@ -266,7 +266,7 @@ func TestF17ForgedGuestDocumentNeverAdopted(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	go agent.Run(ctx)
+	runAgent(t, agent, ctx, cancel)
 	time.Sleep(2 * time.Second)
 	if agent.State() == "enrolled" {
 		t.Fatal("enrolled through a FORGED guest document (must never happen)")
