@@ -215,21 +215,25 @@ tests, CI green on the exact release commit).
   (TTL-bounded origin refresh). The worker was deployed with the
   operator-provided scoped credential; no tokens live in the repo.
 
-## Operator VPS-2 deployment (BETA_DEPLOYED starts here — never the agent)
+## Historical beta.2 install examples — HOLD / DO NOT EXECUTE (superseded by V7)
+
+The commands below are placeholders until V7 closes F30–F32/T19–T23,
+VPS-0/VPS-1 validation completes, a new release is signed, and its URLs
+are verified. Do not substitute beta.2.
 
 Controller (VPS-0):
 ```bash
-curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.4.0-beta.2/install-controller.sh | bash
+curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/<NEXT-VERIFIED-BETA-TAG>/install-controller.sh | bash
 # edit /opt/speedtestserver/.env (STS_CONTROL_TOKEN, STS_ADVERTISE_ENDPOINT)
 # rerun the SAME command with --accept-terms
 ```
 Node (VPS-2):
 ```bash
-curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.4.0-beta.2/install-node.sh | bash
+curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/<NEXT-VERIFIED-BETA-TAG>/install-node.sh | bash
 # edit /opt/speedtestserver-node/.env (NodeName/NodeAddress/NodeCity/
 #   NodeProvince/NodeCountry, STS_MASTER_API=https://speedtest.yapsidarussalam.or.id:8080,
 #   STS_ADVERTISE_ENDPOINT=http(s)://<vps2-host>:8080, STS_TRUST_PUB=<from VPS-0 operator>)
-# rerun the SAME command with --accept-terms [--admin-authorized]
+# rerun the SAME command with --accept-terms (ToS tos-2026-12-06)
 ```
 Prerequisites: inbound TCP+UDP 8080 only; outbound DNS/HTTPS; consent via
 --accept-terms; rollback = rerun the previous release's command
