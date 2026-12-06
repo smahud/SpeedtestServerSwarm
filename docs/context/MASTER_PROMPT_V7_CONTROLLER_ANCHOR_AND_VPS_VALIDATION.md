@@ -262,29 +262,30 @@ privileged executor or a ToS version migration. **F32/T21 are withdrawn
 and must not be implemented** without a new explicit, dated operator
 decision.
 
-### 2.7 Mandatory root-equivalent controller authority
-The original operator decision is binding: only dedicated VPS/server for
-this project; every managed node installer requires explicit current ToS
-consent granting the Master Controller root-equivalent administrative
-authority for project operation, maintenance, updates, recovery and
-operator-authorized root-level commands. This is NOT optional
-`--admin-authorized` consent and NOT satisfied by V6's small typed-only
-operation set.
+### 2.7 Owner consent and host-administration boundary
 
-Implement a secure local privileged executor on each node and a
-controller-to-node authenticated/encrypted, controller-signed channel over
-the existing mandatory 8080 control surface. Include identity binding,
-replay/sequence protection, expiry, durable audit, revocation and safe
-execution. Only controller can originate root actions; no peer/Guest/node
-authority. No shared root password and no unauthenticated public shell.
-Do not silently reduce the controller to a fixed small typed allowlist;
-the operator requires UAEG-equivalent root-level capability. Preserve
-existing UAEG during development; it is not a new-node runtime dependency.
+Every managed node must be a dedicated host and require explicit,
+durable, versioned and revocable owner consent. The current ToS/source
+version is `tos-2026-11-29`.
 
-ToS is now `tos-2026-12-06`. Update Go `ToSVersion`, installer flags,
-consent records, enrollment proofs, tests and docs. Existing old consent
-must fail closed and require re-acceptance of the new version. Do not claim
-root-managed readiness until real-host authorization is demonstrated.
+The Controller is the sole Swarm policy and maintenance authority, but
+this does NOT grant unrestricted operating-system root access. The current
+product supports a bounded controller-signed typed maintenance set:
+`drain|resume|restart|repair|diagnostic`. The separate
+`--admin-authorized` flag is optional consent for this typed
+project-service administration only.
+
+General host-root administration, if needed, remains on a separate
+legitimate owner-provisioned authenticated channel outside the public
+Swarm protocol. Preserve existing UAEG; it is not a runtime dependency
+for a new node. No generic remote shell, arbitrary command execution,
+shared root password, hidden persistence or peer/Guest command authority.
+
+The cryptographic “root of trust” is not an operating-system root account.
+Do not add mandatory root-equivalent Controller access, an arbitrary
+privileged executor or a ToS version migration. **F32/T21 are withdrawn
+and must not be implemented** without a new explicit, dated operator
+decision.
 
 ## 3. New requirements to close
 
