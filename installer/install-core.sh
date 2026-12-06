@@ -114,7 +114,7 @@ BINDIR="$WORKDIR/bin"
 UNITFILE="$PREFIX/etc/systemd/system/$UNIT_NAME"
 SYSTEMCTL="${STS_SYSTEMCTL:-systemctl}"
 TEMPLATE_BASE="${STS_ASSET_DIR:-}"
-RELEASE_TAG="${STS_RELEASE_TAG:-v1.4.0-beta.2}"
+RELEASE_TAG="${STS_RELEASE_TAG:-v1.4.0-beta.3}"
 ENV_FILE="$WORKDIR/.env"
 PROPS_FILE="$WORKDIR/OoklaServer.properties"
 BIN="$BINDIR/speedtestserver"
@@ -127,7 +127,7 @@ TRUSTDIR="$WORKDIR/trust"
 # Lab hook: STS_ANCHOR_FILE replaces the embedded anchor (tests sign with
 # their own keypair); production NEVER sets it.
 RELEASE_ANCHOR_PEM="-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEAv7gnA2ImOiLZwYd88wOds3e7X39XSexvUQBAtUHa9/A=
+MCowBQYDK2VwAyEAj3/pjk6GNaQFj0lREpu9YihaCDDzob74QsBbVfx8jMk=
 -----END PUBLIC KEY-----"
 UPDATER_SHA256="534de3d32769121a5686bb4e09cdb0f43d76b2e21399472c124daf709e379093"
 
