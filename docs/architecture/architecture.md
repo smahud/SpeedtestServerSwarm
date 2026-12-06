@@ -129,8 +129,11 @@ Worker URL. Controller `STS_GUEST_URLS` and node
 `STS_GUEST_BOOTSTRAP` remain static configuration. Guest locators are
 present in `DiscoveryDoc` but not yet propagated through `SnapshotDoc`
 and all Agent/P2P ingress paths. Worker origin remains configured through
-`SWARM_ORIGIN`. These are open F31/T20 requirements; do not describe the
-target lifecycle as implemented.
+`SWARM_ORIGIN`. Origin refresh may serve an unverified record without
+TRUST_PUB; with an anchor it does not yet enforce full NetworkID/freshness/
+monotonicity/revocation, and the Agent consumer lacks full
+NetworkID/freshness/expiry/revision checks. These are open F31/T20
+requirements; do not describe the target lifecycle as implemented.
 
 ## 6. Native data-plane feasibility
 
