@@ -86,6 +86,91 @@ conflicts must remain verifiable. If every trusted path is unreachable,
 recovery is impossible until one returns; never promise otherwise.
 Persist trusted discovery state and verify actual network interactions.
 
+### 0.2.1 Stable controller identity, mutable locator and manual re-announcement
+
+The initial bootstrap locator is `speedtest.yapsidarussalam.or.id:8080`.
+It is NOT the trust anchor and is NOT permanently hard-coded. The trust
+anchor is the persistent controller signing identity / NetworkID. Ordinary
+domain, public IP, TLS endpoint or network-route changes MUST preserve the
+same controller signer, NetworkID and node identities. Key rotation is a
+separate root-authorized transition, never an accidental side effect of
+changing an address.
+
+The signed discovery state MUST carry a monotonic `locator_revision`
+independent of the membership registry revision, current canonical
+controller API locator, bounded fallback locator(s), publication/expiry
+metadata, NetworkID and the approved Guest locator list. A locator-only
+change or manual force re-announce MUST advance this revision even when
+no node joins or leaves. Persist it atomically before publish/ack. Every
+node must apply it through ALL ingress paths (enroll, heartbeat, sync,
+inbound/outbound P2P gossip, Guest recovery), update BOTH its verified
+gossip state and active Agent locator, persist last-known-good state, and
+ack the applied locator revision. Same-revision conflict, stale revision,
+foreign NetworkID, bad signature, expired record and unsafe endpoint are
+rejected. A newer signed locator overrides the original configured seed;
+the seed remains a last-resort bootstrap only.
+
+The controller MUST provide an operator-only dashboard action/API to
+**Change / Force Re-announce Controller Locator**. It preflights the new
+endpoint (scheme/port/DNS/public-address/TLS/real health + signed
+discovery with the same NetworkID/key), persists and signs a new locator
+revision, audits the action, pushes to reachable known nodes with bounded
+concurrency/retries, publishes to configured Guests, and relies on bounded
+P2P gossip for transitive propagation. It must report revision, timestamp,
+current/fallback locators, observed controller health, Guest publish state,
+known member count, acknowledgements, and offline/stale/unknown members.
+No full registry editing on nodes. If no dashboard exists, implement the
+smallest secure controller-only operator surface needed; do not build an
+unrelated SPA. The old locator should remain reachable during a grace
+period when feasible; redirects are not a migration strategy.
+
+“Online” is observed from recent health + signature-valid discovery/sync,
+not inferred from a cached Guest document. Status must distinguish online,
+suspect, offline and unknown, with last successful observation and lease
+age. A Guest may serve last-known-good data while the controller is down,
+but must label it cached/stale and has no command authority.
+
+Controller relocation must propagate to every REACHABLE authorized member
+of the SAME NetworkID through direct push, P2P and/or Guest. Offline or
+partitioned nodes converge automatically when any trusted path returns.
+If all trusted paths are unavailable, recovery is impossible until one
+returns; do not promise magical delivery. The “1000 nodes” target means
+1000 members of this same swarm, not implicit federation of unrelated
+NetworkIDs. See [controller discovery architecture](docs/architecture/controller-discovery.md).
+
+**Current implementation gap (6 Dec 2026):** V6 has passive F16 locator
+adoption from signed snapshots, but no manual locator update/force-announce
+route or dashboard; `SetMasterAPI` does not advance a dedicated locator
+revision; the inbound `NodeMux` applies snapshots to Gossiper without
+updating Agent locator state; and the migration test uses a fake rescuer
+peer plus a sentinel membership revision. These are NOT proof of the
+workflow above. Track as F30/T19 and close before VPS-2 deployment.
+
+### 0.2.2 Mandatory controller root authority on dedicated nodes
+
+The original operator policy remains binding: a node installer is for a
+dedicated OoklaServer/Swarm host, not a mixed-use/shared VPS. By accepting
+the current ToS and enrolling, the host owner MUST explicitly grant the
+Master Controller root-equivalent administrative authority over that
+dedicated host for project operation, maintenance, updates, recovery and
+operator-authorized system-level commands. This is mandatory for managed
+swarm membership, not an optional `--admin-authorized` feature. Consent is
+versioned, identity-bound, explicit and revocable by leaving/revocation.
+
+Only the Master Controller may issue such administration. Ordinary nodes,
+peers and Guest Workers have NO administrative/root authority and cannot
+delegate it. The controller-to-node privileged channel is authenticated,
+encrypted, controller-signed, replay/expiry protected and audited, and
+uses the mandatory 8080 control surface (no additional inbound port
+required). A local privileged executor may run with root privileges.
+Do not expose an unauthenticated shell, share root passwords, or accept
+commands from peer/Guest sources. The controller must retain the
+UAEG-equivalent ability to perform authorized root-level work; reducing
+this to a small fixed typed-action allowlist is NOT equivalent and requires
+explicit operator approval. Dedicated-host consent and non-interference
+with unrelated systems remain mandatory. See ToS version
+`tos-2026-12-06` and F32/T21.
+
 **Serving clients together** means eligible native endpoints participate
 in one cooperative infrastructure, with automatic topology/capacity
 awareness and safe admission/availability behavior; multiple genuine
@@ -161,13 +246,13 @@ Distinguish three gates:
 Keep Go, one binary, systemd, existing file-backed state, two installer
 entrypoints with one common core, one signed updater, bounded gossip and
 one controller authority. Dedicated hosts and explicit versioned revocable
-owner consent, least privilege, authorized typed maintenance only through
-the product; general root administration only via a separate legitimate
-owner-provisioned channel. Preserve UAEG without making it mandatory.
+owner consent are mandatory. Preserve the controller's exclusive
+root-equivalent authority from §0.2.2; node/peer/Guest must never gain it.
+Preserve UAEG without making it a runtime dependency.
 No new architecture, dependency or infrastructure unless a measured
 necessity is documented and approved. Enterprise grade = evidence-based
 correctness, security, performance, reliability and maintainability,
-not more frameworks. Preserve T01–T18, F01–F29 and subsequent verified
+not more frameworks. Preserve T01–T21, F01–F32 and subsequent verified
 findings; close all feasible gates, mark operator-only checks honestly.
 The V5 execution target and previous audit remain binding unless expressly
 clarified here. Update README, CONTRACT, traceability and CURRENT_STATE
@@ -212,7 +297,7 @@ inbound requirement.
   cannot re-enroll.
 - Consent: durable, identity-bound, version-pinned ToS acceptance
   (`consent.json`); no enrollment without it; malformed/stale records fail
-  closed (see TERMS_OF_SERVICE.md, version `tos-2026-11-29`).
+  closed (see TERMS_OF_SERVICE.md, version `tos-2026-12-06`).
 - Trust anchors: the controller signer is a persistent Ed25519 key
   (state dir, 0600). All membership data travels ONLY inside
   controller-SIGNED snapshot envelopes (members + revision + MasterAPI +
@@ -273,11 +358,19 @@ inbound requirement.
 
 ## 5. Administration and UAEG continuity
 
-- Controller is the only initiator of project maintenance. Typed,
-  audited, service-scoped operations only — no generic remote shell, no
-  command propagation among peers, no shared root passwords, no hidden
-  persistence. The typed maintenance substrate is IMPLEMENTED (V4
-  Phase B + V6 completion): controller-only `POST /swarm/v1/admin/ops`
+- Controller is the ONLY administrative authority. The V6 typed
+  maintenance substrate is implemented at lab level, but is NOT the full
+  original operator requirement: controller root-equivalent administration
+  on every dedicated, explicitly consenting managed node is mandatory
+  (CONTRACT §0.2.2 / ToS `tos-2026-12-06`). The node's local privileged
+  executor must accept authenticated, encrypted, controller-signed,
+  replay/expiry-protected and audited root-level operations through the
+  8080 control surface. Controller may perform project/system maintenance,
+  update, recovery and operator-authorized root commands. No node, peer or
+  Guest can originate, relay as authority, alter or delegate commands.
+  No shared root password or unauthenticated public shell. This must not be
+  reduced to the current typed action set without operator approval.
+- Current V6 typed operations substrate: controller-only `POST /swarm/v1/admin/ops`
   with the operator bearer token (fail-closed; command-like actions are
   rejected as 400), typed actions `drain|resume|restart|repair|
   diagnostic` ONLY, controller-SIGNED, expiry-bounded directives
@@ -295,10 +388,9 @@ inbound requirement.
   an intentional `systemctl stop` is still respected; refused without a
   supervisor wired). `repair` runs the bounded self-checks and writes
   `maintenance_report.json`. A node reflects `drain` honestly in
-  self-reported health and durably in `agent_state.json`. Real-host
-  authorization evidence is operator-gated — MANAGED_READY is therefore
-  still NOT claimed; a freshly installed native node is standalone-safe,
-  not managed-ready.
+  self-reported health and durably in `agent_state.json`. The root-equivalent executor, mandatory ToS consent and real-host
+  authorization evidence remain OPEN (F32/T21); MANAGED_READY is NOT
+  claimed.
 - Existing UAEG on VPS-0/VPS-1 is a development asset: unchanged,
   untouched, no credential rotation, no port/config change. Nodes never
   require UAEG or another public port to enroll.
