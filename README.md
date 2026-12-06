@@ -9,11 +9,13 @@ All contributors and agents MUST read CONTRACT §0, this README, and
 [docs/context/START_HERE.md](docs/context/START_HERE.md) before changing
 code. Preserve the binding architectural target; update both documents
 with verified behavior, never weaken requirements without operator
-approval. Source version: **1.4.0-beta.2** (V6 completion; F17/F23 closed,
-F26–F29 closed at lab level — see CONTRACT §9 and
-report/REQUIREMENT_TRACEABILITY.md); latest published release: **v1.3.0**.
-VPS-2 NOT deployed (operator executes the verified install command;
-that deployment starts the production beta acceptance, CONTRACT §0.4).
+approval. Source/release candidate: **v1.4.0-beta.2** (published 5 Dec 2026;
+post-release main contains follow-up changes). Latest release tag:
+**v1.4.0-beta.2**. This is NOT cleared for VPS-2 after the 6 Dec
+controller-rediscovery/root-authority clarifications. Main HEAD at the
+latest audit has a failing CI run; see CURRENT_STATE.md. VPS-2 NOT deployed.
+Do not use beta.2 for VPS-2 until F30–F32/T19–T21, VPS-0/VPS-1
+validation and a new exact-SHA green signed release are complete.
 
 **What it is:** an OoklaServer-compatible native speedtest server plus a
 cooperative swarm control plane: durable Ed25519 node identities, explicit
@@ -74,6 +76,39 @@ claimed; measurement results are never manipulated. See
   hosting acceptance is separate. Neither green CI nor publication
   alone is production beta. See CONTRACT §0.4.
 
+## Controller identity and force rediscovery (CONTRACT §0.2.1)
+
+The initial bootstrap seed is `speedtest.yapsidarussalam.or.id:8080`.
+It is a mutable network locator, NOT the cryptographic anchor. The stable
+anchor is the persistent controller signer / NetworkID. A domain/IP/TLS
+migration must preserve that identity and every node identity.
+
+The target controller dashboard provides **Change / Force Re-announce
+Controller Locator**. It validates the new primary/fallback endpoint,
+increments a durable signed `locator_revision` independent of membership
+revision, publishes to reachable nodes and Guest workers, and relies on
+bounded P2P gossip for transitive propagation. Every node must apply and
+persist the locator through direct controller, inbound/outbound gossip and
+Guest paths, then acknowledge the revision. Dashboard reports actual
+health, revision, Guest state and member acknowledgement coverage. Offline
+members update when a trusted path returns; no system can reach a node when
+all paths are down.
+
+Guest is the deputy courier/cache, not a second controller: it serves the
+last-known-good controller-signed record, follows the newest verified
+controller locator, and has no policy, admin or root authority. Any
+authorized node may provision/associate a Guest; the controller's signed
+Guest list determines which Guest URLs are trusted. See
+[controller discovery architecture](docs/architecture/controller-discovery.md).
+
+**Implementation status at 6 Dec 2026:** V6 contains passive signed-snapshot
+locator adoption and Guest KV/publish groundwork. Manual dashboard/API
+re-announcement, independent locator revision, complete inbound-gossip
+Agent adoption, and automatic Guest-list propagation are not yet proven.
+The repository currently has no dashboard UI. These are open F30/F31,
+T19/T20 acceptance requirements; do not mark them complete from the
+existing F16/F17 lab tests alone.
+
 ## Roles
 
 | Role | What runs | Selection |
@@ -97,17 +132,18 @@ checksum sidecar is refused.
 Controller (VPS-0):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.4.0-beta.2/install-controller.sh | bash
+curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/<NEXT-VERIFIED-BETA-TAG>/install-controller.sh | bash
 ```
 
 Node (VPS-2 and beyond):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.4.0-beta.2/install-node.sh | bash
+curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/<NEXT-VERIFIED-BETA-TAG>/install-node.sh | bash
 ```
 
-These commands are pinned to the verified v1.4.0-beta.2 release (see
-docs/context/CURRENT_STATE.md for the release verification record).
+HOLD: replace `<NEXT-VERIFIED-BETA-TAG>` only after the next release has
+closed F30–F32/T19–T21, VPS-0/VPS-1 runtime validation, and exact-SHA CI.
+Do NOT deploy beta.2 to VPS-2.
 
 Workspaces (deterministic):
 
@@ -189,7 +225,7 @@ reference sections. Never commit `.env`; parse as data; mode 600.
 | `STS_ROLE` | both | node / controller |
 | `STS_MASTER_API` | node | controller discovery seed |
 | `STS_ADVERTISE_ENDPOINT` | both | advertised endpoint (moves under node key via signed heartbeat) |
-| `STS_TRUST_PUB` | node | controller signer pubkey (64 hex) — pins trust, enables P2P gossip |
+| `STS_TRUST_PUB` | node | controller signer pubkey (64 hex) — pins trust, enables P2P gossip and signed locator updates |
 | `STS_CONTROL_TOKEN` | controller | operator admin bearer (members/inventory routes) |
 | `STS_HEARTBEAT_INTERVAL` / `STS_GOSSIP_INTERVAL` / `STS_ENROLL_INTERVAL` | node | seconds |
 | `STS_BIND_HOST` | both | bind one address (multi-homed hosts; lab aliases) |
