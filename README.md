@@ -241,7 +241,7 @@ reference sections. Never commit `.env`; parse as data; mode 600.
 ## Trust, consent, and how nodes join
 
 1. Installer records durable, identity-bound ToS consent
-   (`consent.json`, version `tos-2026-11-29`) — only via the explicit
+   (`consent.json`, version `tos-2026-12-06`) — only via the explicit
    `--accept-terms` operator step.
 2. Node enrolls: challenge → full-metadata signed proof → member record
    with the key bound; the controller answers with the SIGNED membership
@@ -265,7 +265,7 @@ reference sections. Never commit `.env`; parse as data; mode 600.
    controller-signed and expiry-bounded, delivered inside heartbeat
    responses, and verified node-side before applying (pinned anchor +
    node-target match + closed action set + OpID replay guard + expiry +
-   admin-authorized durable consent). F28 reliability: a directive stays
+   mandatory controller root-authority consent (F32 remains open in code)). F28 reliability: a directive stays
    pending until the node ACKS durable application in a SIGNED heartbeat
    (`applied_op`), so a lost HTTP response can no longer lose a command;
    the audit trail records queued → delivered → applied (or expired/
