@@ -215,7 +215,7 @@ The authority boundaries are:
 The Worker is not attached exclusively to the node that deployed it. A
 single approved Worker can be used by VPS-1, VPS-2 and all later nodes.
 Several independent Workers may exist for resilience. A new Worker URL
-must be approved through an authenticated, auditable Controller workflow by the Controller and included
+must be approved through an authenticated, auditable Controller workflow and included
 in its signed Guest locator list before it is treated as a trusted path.
 
 The target installer workflow is optional at deployment time but mandatory
@@ -243,7 +243,16 @@ Current implementation gaps:
 - Worker `SWARM_ORIGIN` is configured statically; automatic rollover to
   the newest verified controller locator is not implemented.
 - A live Worker without the correct pinned `TRUST_PUB` cannot be treated
-  as a working trusted discovery path.
+  as a working trusted discovery path. Current origin refresh can cache/serve
+  a record marked unverified when the anchor is absent; with an anchor it
+  verifies the signature but does not yet enforce full NetworkID,
+  updated-at freshness, monotonic revision and revocation policy.
+- The current Agent Guest consumer verifies the controller signature but
+  does not yet enforce NetworkID/freshness/expiry/revision before adopting
+  `master_api`. This must be fixed at the consumer, not assumed from the
+  Worker response.
+- Current `POST /publish` authenticates record content, not the caller's
+  NodeID. It is public signed-record republication, not per-node auth.
 - Workers KV persistence must be verified from the actual binding; a
   memory-only Worker is degraded and is not durable last-known-good storage.
 
