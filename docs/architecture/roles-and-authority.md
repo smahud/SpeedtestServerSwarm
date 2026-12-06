@@ -84,7 +84,25 @@ A Guest Worker:
 
 The Worker is a cache/courier, not a deputy administrator. It cannot create or alter controller-signed information, enroll/revoke/promote nodes, issue commands, change policy or carry measurement payload.
 
-**Important implementation distinction:** the current Worker validates the controller signature on the record being published; it does not authenticate the publishing HTTP caller as a particular Swarm NodeID. A valid public signed record can therefore be republished by a caller who possesses it. This is content authenticity, not per-node identity authorization, and it grants no administrative privilege. Documentation and tests must not claim the Worker has authenticated the publishing node unless a separate authenticated mechanism is actually implemented.
+**Important implementation distinctions:** the current Worker validates the
+controller signature on a record sent to `POST /publish`; it does not
+authenticate the publishing HTTP caller as a particular Swarm NodeID. A
+valid public signed record can therefore be republished by a caller who
+possesses it. This is content authenticity, not per-node identity
+authorization, and grants no administrative privilege.
+
+The current origin-refresh path is weaker than the target: if
+`TRUST_PUB` is unset, it can cache/serve an origin document marked
+`unverified`; when an anchor is set, the current refresh path verifies
+the signature but does not enforce the full NetworkID, updated-at
+freshness, monotonic revision and revocation checks required by the
+contract. The current Agent Guest consumer verifies the signature before
+extracting `master_api`, but does not yet enforce the complete
+NetworkID/freshness/expiry/revision policy. Consumers must not treat such
+records as trusted until those checks are implemented and tested. The
+production target is fail-closed: no trusted anchor or invalid/stale/
+foreign-network record means no adoption and an honest unavailable/stale
+status, never silent acceptance.
 
 ## 5. How Guest provisioning is intended to work
 
@@ -101,7 +119,16 @@ Target workflow:
 
 The Worker is shared by the whole Swarm; it is not bound to the provisioning node. Several independent Workers may exist for resilience. Deployment is optional, but installer integration, trust validation, propagation and no-CF behavior are mandatory product capabilities.
 
-**Current implementation status:** the Worker source and workerd/KV runtime tests exist, but the normal controller/node installer does not yet provision Cloudflare resources or automatically register the returned URL. Current code still has static `STS_GUEST_URLS` / `STS_GUEST_BOOTSTRAP` configuration paths. Dynamic Guest-list propagation and Worker origin rollover are open F31/T20 work. Do not describe the target workflow as already implemented.
+**Current implementation status:** the Worker source and workerd/KV runtime
+tests exist, but the normal controller/node installer does not yet
+provision Cloudflare resources or automatically register the returned URL.
+Current code still has static `STS_GUEST_URLS` / `STS_GUEST_BOOTSTRAP`
+configuration paths. Dynamic Guest-list propagation and Worker origin
+rollover are open F31/T20 work. Origin refresh does not yet enforce the
+full signed network/freshness/monotonicity policy, and Agent consumption
+does not yet enforce NetworkID/freshness/expiry; do not claim a secure
+end-to-end recovery path until those are closed. Do not describe the
+target workflow as already implemented.
 
 ## 6. Data-plane boundary
 
