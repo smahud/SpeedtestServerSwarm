@@ -262,31 +262,6 @@ privileged executor or a ToS version migration. **F32/T21 are withdrawn
 and must not be implemented** without a new explicit, dated operator
 decision.
 
-### 2.7 Owner consent and host-administration boundary
-
-Every managed node must be a dedicated host and require explicit,
-durable, versioned and revocable owner consent. The current ToS/source
-version is `tos-2026-11-29`.
-
-The Controller is the sole Swarm policy and maintenance authority, but
-this does NOT grant unrestricted operating-system root access. The current
-product supports a bounded controller-signed typed maintenance set:
-`drain|resume|restart|repair|diagnostic`. The separate
-`--admin-authorized` flag is optional consent for this typed
-project-service administration only.
-
-General host-root administration, if needed, remains on a separate
-legitimate owner-provisioned authenticated channel outside the public
-Swarm protocol. Preserve existing UAEG; it is not a runtime dependency
-for a new node. No generic remote shell, arbitrary command execution,
-shared root password, hidden persistence or peer/Guest command authority.
-
-The cryptographic “root of trust” is not an operating-system root account.
-Do not add mandatory root-equivalent Controller access, an arbitrary
-privileged executor or a ToS version migration. **F32/T21 are withdrawn
-and must not be implemented** without a new explicit, dated operator
-decision.
-
 ## 3. New requirements to close
 
 - **F30 / T19 P0:** stable Controller identity, separate durable
