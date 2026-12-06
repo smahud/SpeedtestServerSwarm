@@ -25,9 +25,12 @@ context.
    — what the V6a stabilization milestone (docs unification, CI all-branch
    coverage, flaky-test root cause) actually did, with exact SHAs and CI
    run IDs; the pre-V7 stabilization baseline.
-8. [V7 execution prompt](MASTER_PROMPT_V7_CONTROLLER_ANCHOR_AND_VPS_VALIDATION.md)
-   — execution instructions, interpreted only under the current
-   CONTRACT and canonical architecture documents.
+8. [V7B execution record](MASTER_PROMPT_V7B_PRODUCTION_BETA_CLOSURE.md)
+   — the ACTIVE execution prompt/record: F30/T19 + F31/T20 closure,
+   real VPS qualification, signed release and the VPS-2 operator handoff.
+9. [V7 execution prompt](MASTER_PROMPT_V7_CONTROLLER_ANCHOR_AND_VPS_VALIDATION.md)
+   — SUPERSEDED by V7B; execution instructions, interpreted only under
+   the current CONTRACT and canonical architecture documents.
 9. [`TERMS_OF_SERVICE.md`](../../TERMS_OF_SERVICE.md) and
    [`SECURITY.md`](../../SECURITY.md) — owner consent, administration
    boundary and security rules.
@@ -87,22 +90,27 @@ implement it, do not change ToS to `tos-2026-12-06`, and do not change
 
 ## 4. Current delivery gates
 
-- F30/T19: stable controller identity vs mutable locator, independent
-  durable `locator_revision`, authenticated Change/Force Re-announce,
-  complete ingress adoption, P2P propagation, acknowledgements and
-  truthful dashboard/API health/coverage — OPEN.
-- F31/T20: installer-driven optional Cloudflare Worker/KV provisioning,
-  authenticated/auditable Guest registration, automatic signed Guest-list
-  propagation to all nodes/Workers, Worker origin rollover, strict
-  Worker-origin and Agent consumer validation (NetworkID/freshness/
-  monotonicity/expiry/revocation), cross-Guest recovery and live trust
-  verification — OPEN.
+- F30/T19: CLOSED at lab level by V7b (durable independent
+  `locator_revision`, operator Change/Force Re-announce with mandatory
+  preflight, all-ingress locator adoption, bounded direct push, signed
+  ack, truthful coverage; 12 real-daemon migration tests + a 100-daemon
+  scale-lab migration phase, all green).
+- F31/T20: CLOSED at lab level by V7b (signed Guest-list propagation,
+  Worker origin rollover + full consumer validation + fail-closed without
+  anchor on real workerd W1-W16, authenticated Guest registration route,
+  optional installer provisioning with local-only credentials).
+- Remaining BETA_READY gates: signed v1.4.0-beta.3 release from the exact
+  green main commit (release key custody per the V7B record), VPS-0
+  controller LIVE and verified, VPS-1 read-only qualification (COMPLETE),
+  live Guest trust pinning (operator-optional), VPS-2 operator handoff kit.
 - T22: qualify VPS-0 and VPS-1 with operator-authorized credentials before
-  VPS-2; protect VPS-1 and UAEG, default VPS-1 to read-only.
+  VPS-2; protect VPS-1 and UAEG, default VPS-1 to read-only. VPS-1
+  read-only qualification is COMPLETE (real official Ookla CLI,
+  non-publishing, EXIT=0). VPS-0 deployment is in progress.
 - T23: every pushed commit must trigger CI and reach GREEN on that exact
-  SHA before the next milestone. V6a repaired the workflow push filter to
-  all branches (`["**"]`); do not reintroduce branch filters,
-  `continue-on-error` or any CI bypass.
+  SHA before the next milestone (V6a repaired the push filter to all
+  branches `["**"]`; every V7b commit has a green run). Do not
+  reintroduce branch filters, `continue-on-error` or any CI bypass.
 - VPS-2 is operator-deployed only, after BETA_READY. It has NOT been
   deployed with this project.
 - Published `v1.4.0-beta.2` is NOT cleared for VPS-2. Current main HEAD

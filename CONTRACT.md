@@ -169,13 +169,15 @@ returns; do not promise magical delivery. The “1000 nodes” target means
 1000 members of this same swarm, not implicit federation of unrelated
 NetworkIDs. See [controller discovery architecture](docs/architecture/controller-discovery.md).
 
-**Current implementation gap (6 Dec 2026):** V6 has passive F16 locator
-adoption from signed snapshots, but no manual locator update/force-announce
-route or dashboard; `SetMasterAPI` does not advance a dedicated locator
-revision; the inbound `NodeMux` applies snapshots to Gossiper without
-updating Agent locator state; and the migration test uses a fake rescuer
-peer plus a sentinel membership revision. These are NOT proof of the
-workflow above. Track as F30/T19 and close before VPS-2 deployment.
+**Current implementation status (V7b, 6 Dec 2026):** the durable independent
+`locator_revision`, the operator Change/Force Re-announce action
+(`POST /swarm/v1/admin/discovery/announce` + `GET /swarm/v1/admin/discovery/status`),
+the all-ingress Agent locator adoption (inbound gossip included), bounded
+fallback locators, signed locator-ack tracking and real daemon-level
+migration tests (incl. a 100-daemon scale-lab phase) are IMPLEMENTED and
+lab-tested on the `v7b/production-beta-closure` workstream. See the V7B
+execution record for the exact evidence; real-host VPS-0 deployment and
+operator acceptance remain the live gates.
 
 ### 0.2.2 Owner authorization, typed maintenance and host boundary
 
@@ -281,26 +283,21 @@ origin loss/rollover, cross-Guest sharing, quota/backoff, stale/invalid
 records and no-CF operation. No payload relay, traffic proxy, admin
 authority or required paid Cloudflare service is allowed.
 
-**Current implementation status:** Worker source and workerd/KV runtime
-tests exist. The current installer does NOT automatically deploy Worker
-resources, create/bind KV or register the resulting URL. Current controller
-and node code still uses static `STS_GUEST_URLS` and
-`STS_GUEST_BOOTSTRAP`; `DiscoveryDoc` contains Guest locators but
-`SnapshotDoc` does not, and dynamic Agent adoption is not proven. The
-Worker still has a configured `SWARM_ORIGIN`; automatic origin rollover
-is not implemented. The current `POST /publish` verifies the signed
-controller record, not the caller's NodeID; do not describe it as
-per-node-authenticated publishing. In addition, the current origin
-refresh path can cache/serve a document marked unverified when `TRUST_PUB`
-is unset; with an anchor configured it verifies the signature but does not
-yet enforce the full NetworkID, updated-at freshness, monotonic revision
-and revocation checks. The current Agent Guest consumer verifies the
-signature before extracting `master_api`, but does not yet enforce the
-complete NetworkID/freshness/expiry/revision policy. This is not an
-end-to-end trusted recovery path. Production consumers must fail closed
-until all these checks exist and are tested. F17 is a tested Worker
-substrate, not complete installer-to-network integration. These remaining
-requirements are F31/T20 and remain OPEN. No-CF operation must remain fully functional.
+**Current implementation status (V7b, 6 Dec 2026):** the Worker enforces
+the full consumer policy (signature, NetworkID, freshness, expiry,
+monotonic revision) on BOTH origin refresh and publish, FAILS CLOSED
+without the pinned anchor (an unverified origin document is never cached
+or served), and follows the newest VERIFIED controller locator (origin
+rollover; `SWARM_ORIGIN` is bootstrap/fallback only). The approved Guest
+list travels inside the controller-SIGNED snapshot, is learned and
+persisted by every node (no `.env` edits), and the authenticated/auditable
+controller registration route (`POST /swarm/v1/admin/guests`) persists the
+list and force re-announces it. Optional installer-driven Cloudflare
+provisioning exists (`installer/guest-provision.sh`, local credentials
+only, fail-closed). Workerd runtime tests W1–W16 and real-daemon Go
+integration tests cover the matrix; live Worker TRUST_PUB pinning and a
+recorded live deployment are the remaining operator actions. F31/T20 is
+closed at lab level; deployment itself remains optional.
 
 ### 0.4 Production beta is the VPS-2 deployment and operational acceptance
 
@@ -498,21 +495,25 @@ controller-signature verification, last-known-good KV persistence when
 bound, cold-isolate restore, freshness/monotonicity checks, size limits,
 rate limiting and honest failure when no valid record exists.
 
-The current controller uses static `STS_GUEST_URLS` and nodes use static
-`STS_GUEST_BOOTSTRAP` for last-resort recovery. `DiscoveryDoc` carries
-Guest locators, but `SnapshotDoc` and the complete Agent/P2P path do not
-yet provide automatic Guest-list adoption. The Worker uses configured
-`SWARM_ORIGIN`; it does not yet follow a new verified controller locator.
-The installer does not provision Cloudflare Workers/KV or register a
-Worker URL automatically. Current `POST /publish` validates the
-controller-signed record, not the publishing caller's node identity.
-
-Therefore the existing Worker is a useful tested substrate, but F31/T20
-automatic provisioning, approval, cross-node propagation, cross-Guest
-sharing and origin rollover remain OPEN. Deployment itself is optional.
-No-CF operation must remain unaffected. No private registry, credentials,
-controller private key, admin authority or measurement payload may enter
-the Worker.
+V7b (6 Dec 2026): the approved Guest list now ALSO travels inside the
+controller-SIGNED snapshot (`SnapshotDoc.guest_locators`); every node
+learns and persists it without `.env` edits; the Agent Guest consumer
+enforces the full NetworkID/freshness/expiry/revision policy before
+adopting `master_api`; the Worker origin follows the newest VERIFIED
+controller locator (rollover — `SWARM_ORIGIN` is bootstrap/fallback
+only) and fails closed without the pinned anchor; the authenticated
+controller registration route (`POST /swarm/v1/admin/guests`) persists
+the approved list durably and force re-announces it to the whole
+NetworkID; optional installer-driven provisioning exists
+(`installer/guest-provision.sh`, operator-local Cloudflare credentials
+that never leave the provisioning host). `POST /publish` still
+authenticates the RECORD, not the publishing caller's NodeID — content
+authenticity, not per-node authorization, which grants no privilege.
+F31/T20 is closed at lab level (workerd W1–W16 + real-daemon Go tests);
+the live Worker TRUST_PUB pin and any live deployment are operator
+actions. Deployment itself remains optional. No-CF operation remains
+fully functional. No private registry, credentials, controller private
+key, admin authority or measurement payload may enter the Worker.
 
 ## 7. Installer and lifecycle
 

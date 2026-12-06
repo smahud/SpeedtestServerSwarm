@@ -12,15 +12,23 @@ code. These documents define the canonical terms and authority boundaries;
 historical prompts never override them.
 
 Source/release candidate: **v1.4.0-beta.2** (published 5 Dec 2026; main
-contains later follow-up changes). Latest published tag: **v1.4.0-beta.2**.
-**VPS-2 is NO-GO / NOT deployed.** F30/T19 controller locator re-announce,
-F31/T20 automatic Guest propagation/provisioning and T22 real VPS-0/VPS-1
-qualification remain open. The V6a stabilization milestone (canonical docs
-merge, CI all-branch push coverage, flaky-test root-cause fix) completed on
-6 Dec 2026 — see
-[docs/context/MASTER_PROMPT_V6A_DOCUMENTATION_AND_CI_STABILIZATION.md](docs/context/MASTER_PROMPT_V6A_DOCUMENTATION_AND_CI_STABILIZATION.md)
-and CURRENT_STATE.md for the exact-SHA CI baseline. Do not use
-beta.2 for VPS-2 or claim BETA_READY until the current binding gates pass.
+contains later changes). **VPS-2 is NO-GO / NOT deployed.** The V7b
+production-beta-closure session (6 Dec 2026) implemented and lab-verified
+F30/T19 (durable independent locator revision, operator
+Change/Force Re-announce with mandatory preflight, all-ingress locator
+adoption, bounded direct push, signed ack coverage, real-daemon migration
+matrix + a 100-daemon scale-lab migration phase) and F31/T20 (signed
+Guest-list propagation, Worker origin rollover with full consumer
+validation and fail-closed-without-anchor, authenticated Guest
+registration, optional installer provisioning) — see
+[docs/context/MASTER_PROMPT_V7B_PRODUCTION_BETA_CLOSURE.md](docs/context/MASTER_PROMPT_V7B_PRODUCTION_BETA_CLOSURE.md)
+for the exact evidence and the V6a record for the stabilization baseline.
+BETA_READY additionally requires the signed v1.4.0-beta.3 release from the
+exact green main commit, the VPS-0 controller live and verified (in
+progress), VPS-1 read-only qualification (COMPLETE: real official Ookla
+CLI, non-publishing, EXIT=0) and the VPS-2 operator handoff kit. Do not
+use beta.2 for VPS-2 or claim BETA_READY until the current binding gates
+pass.
 
 **What it is:** an OoklaServer-compatible native speedtest server plus a
 cooperative swarm control plane: durable Ed25519 node identities, explicit
@@ -247,8 +255,8 @@ reference sections. Never commit `.env`; parse as data; mode 600.
 | `NodeActive` | controller only | opt-in dual role (see above) |
 | `STS_MANIFEST_URL` | both (opt-in) | per-arch SIGNED update manifest URL — the ONLY trigger for `auto-update.sh`; absent = updater stays idle |
 | `STS_ALLOW_ROLLBACK` | both (recovery) | `1` = explicit operator-approved recovery downgrade (anti-rollback is otherwise monotonic) |
-| `STS_GUEST_URLS` | controller (current transitional config) | Static comma-separated Guest URLs placed in signed DiscoveryDoc and published by current code; not yet the target automatic registration/propagation mechanism |
-| `STS_GUEST_BOOTSTRAP` | node (current transitional config) | Static comma-separated last-resort Guest URLs; dynamic signed Guest-list adoption is still open (F31/T20) |
+| `STS_GUEST_URLS` | controller (bootstrap seed) | Initial comma-separated Guest URLs; the durable approved list lives in locator.json and is managed by the authenticated registration route `POST /swarm/v1/admin/guests` (persist + force re-announce) |
+| `STS_GUEST_BOOTSTRAP` | node (last-resort seed) | Static comma-separated last-resort Guest URLs; the controller-ANNOUNCED signed Guest list is learned automatically from snapshots (durable, no .env edits) and takes precedence |
 | `STS_EXTRA_ENDPOINT_PORTS` | controller | optional advertised ports admitted by the endpoint policy besides 8080 (comma-separated; default: 8080 only) |
 | `STS_ALLOW_PRIVATE_ENDPOINTS` | controller (LAB ONLY) | `1` admits loopback/private node endpoints — loud, for the on-host loopback lab; never in production |
 
@@ -271,7 +279,21 @@ reference sections. Never commit `.env`; parse as data; mode 600.
    freezes), and the controller locator is learned dynamically from
    verified snapshots (durable last-known-good `master_locator.json`):
    a controller that moves (old URL dead) is re-learned through peer
-   gossip without operator intervention.
+   gossip without operator intervention. V7b (F30/T19): the locator now
+   carries an INDEPENDENT durable `locator_revision` with bounded
+   fallbacks; EVERY ingress path (enroll/heartbeat/sync/inbound+outbound
+   gossip/direct push/Guest) applies it through the Agent's single
+   verified apply; nodes ack the applied revision in signed heartbeats.
+   The operator changes or force re-announces the controller locator
+   through a preflighted, audited, bounded-push admin route:
+
+```bash
+# status: current locator revision, per-member truthful ack coverage
+curl -fsS https://speedtest.yapsidarussalam.or.id:8080/swarm/v1/admin/discovery/status   -H "Authorization: Bearer $STS_CONTROL_TOKEN"
+# change / force re-announce (preflight: DNS, public address, TLS, no
+# redirects, /swarm/v1/discovery signed by the SAME signer + NetworkID)
+curl -fsS -X POST https://speedtest.yapsidarussalam.or.id:8080/swarm/v1/admin/discovery/announce   -H "Authorization: Bearer $STS_CONTROL_TOKEN" -H "Content-Type: application/json"   -d '{"master_api":"https://speedtest.yapsidarussalam.or.id:8080","fallbacks":[]}'
+```
 5. Signed maintenance (F22, complete at lab level): the controller
    exposes a typed, audited admin-operations route
    (`POST /swarm/v1/admin/ops`, operator bearer) with the closed action
@@ -307,24 +329,29 @@ reference sections. Never commit `.env`; parse as data; mode 600.
    role before committing, and restores last-known-good on failure. No
    `STS_MANIFEST_URL` = the updater does nothing.
 
-7. Guest Discovery (F17 substrate; see CONTRACT §0.3): the optional
-   Cloudflare Worker source provides `GET /discovery`, `POST /publish`
-   and `GET /healthz`. For `POST /publish`, the Worker verifies the
-   controller signature and applies freshness/monotonicity/rate limits; it
-   can persist last-known-good state in Workers KV when the KV binding
-   exists. This does not authenticate the publishing caller's NodeID.
-   The origin-refresh path can currently cache/serve a record marked
-   unverified when `TRUST_PUB` is unset; with an anchor it verifies
-   signature but not full NetworkID/freshness/monotonicity/revocation
-   policy. The Agent Guest consumer currently verifies signature but does
-   not enforce the complete NetworkID/freshness/expiry/revision policy.
-   The controller currently uses static `STS_GUEST_URLS`; nodes use
-   static `STS_GUEST_BOOTSTRAP`. The Worker still has configured
-   `SWARM_ORIGIN`, and the installer does not provision Worker/KV or
-   register a Guest automatically. Therefore F17 is a lab-tested Worker
-   substrate, not trusted end-to-end recovery. Automatic installer
-   provisioning, approval, strict consumer validation, approved locator
-   propagation, cross-Guest sharing and origin rollover remain OPEN under
+7. Guest Discovery (F17 substrate + V7b F31/T20 closure; CONTRACT §0.3):
+   the optional Cloudflare Worker provides `GET /discovery`,
+   `POST /publish` and `GET /healthz`. `POST /publish` verifies the
+   controller signature and applies freshness/monotonicity/rate limits;
+   it does NOT authenticate the publishing caller's NodeID (content
+   authenticity only, no privilege). Since V7b the origin refresh FAILS
+   CLOSED without the pinned anchor (an unverified origin document is
+   never cached or served), enforces NetworkID/freshness/expiry/locator-
+   revision on BOTH refresh and publish, and follows the newest VERIFIED
+   controller locator (origin rollover; `SWARM_ORIGIN` is
+   bootstrap/fallback only). The approved Guest list travels inside the
+   controller-SIGNED snapshot: every node learns and persists it without
+   `.env` edits, and the Agent Guest consumer enforces the full policy
+   before adopting `master_api`. The authenticated controller
+   registration route `POST /swarm/v1/admin/guests` (operator bearer)
+   approves/revoes Worker URLs, persists the list durably and force
+   re-announces it to the whole NetworkID. Optional installer
+   provisioning: `installer/guest-provision.sh` (run explicitly by the
+   provisioning node's operator; Cloudflare credentials stay LOCAL,
+   fail-closed validation, `--dry-run` support). Workerd runtime tests
+   W1–W16 + real-daemon Go integration tests verify the matrix; the live
+   Worker TRUST_PUB pin and any live deployment are operator actions.
+   Remaining operator-gated items live under
    F31/T20. Deployment is optional; the capability and no-CF behavior are
    mandatory targets.
 
