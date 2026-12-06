@@ -412,8 +412,8 @@ Ookla hosting acceptance remains a separate operator/third-party gate.
 
 Update README, CONTRACT, ToS, controller discovery architecture, security,
 installer/runbooks, START_HERE, CURRENT_STATE, traceability and evidence
-reports as each verified milestone completes. Do not claim unimplemented dashboard, automatic Guest provisioning,
-root authority, live Guest functionality or VPS integration. Preserve historical
+reports as each verified milestone completes. Do not claim an unimplemented dashboard, automatic Guest provisioning,
+controller-wide host-root access, live Guest functionality or VPS integration. Preserve historical
 V6 evidence with accurate LAB vs REAL labels.
 
 Final response must include:
