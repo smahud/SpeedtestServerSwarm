@@ -26,6 +26,37 @@ invariant or acceptance gate requires explicit operator approval and a
 dated rationale; do not redefine a failed or incomplete requirement as
 optional to get a green report.
 
+### 0.0 Canonical entities, roles and terminology
+
+The canonical topology is **one Master Controller on VPS-0, zero or more
+native Swarm Nodes on VPS hosts, and zero or more Guest Discovery Workers
+running on Cloudflare**.
+
+- **Master Controller:** the single control/policy authority for this
+  NetworkID. Initially hosted on VPS-0.
+- **Master Discovery:** the signed `/swarm/v1/discovery` API served BY
+  the Master Controller. It is not a separate VPS, service authority or
+  Cloudflare Worker.
+- **Swarm Node:** a VPS/server running the native Ookla-compatible
+  measurement service and the Swarm Agent.
+- **Swarm Agent:** the per-node software component handling enrollment,
+  heartbeat, sync, P2P gossip, locator adoption and recovery.
+- **Guest Discovery Worker:** an optional Cloudflare Worker that caches
+  and serves controller-signed public discovery data. It is not a VPS,
+  Swarm Node, controller replica, administrator, enrollment authority,
+  measurement server or daemon role.
+- **Guest locator:** the public URL of an approved Guest Worker.
+- **Controller locator:** the mutable URL used to reach Master Discovery.
+- **NetworkID/trust anchor:** the stable network identity and pinned
+  controller signer public key; neither is a domain, IP or Worker URL.
+
+The Worker is shared infrastructure for the whole NetworkID. The node
+whose operator provisions it does not own it exclusively and does not gain
+controller authority. A Guest Worker is never a “guest node” or
+“node+guest server”. See
+[canonical roles and authority](docs/architecture/roles-and-authority.md)
+for the full glossary and current-versus-target distinctions.
+
 ### 0.1 Official Ookla clients ONLY
 
 The server adapts to the client, never the reverse. Mandatory end-to-end
@@ -93,8 +124,8 @@ It is NOT the trust anchor and is NOT permanently hard-coded. The trust
 anchor is the persistent controller signing identity / NetworkID. Ordinary
 domain, public IP, TLS endpoint or network-route changes MUST preserve the
 same controller signer, NetworkID and node identities. Key rotation is a
-separate root-authorized transition, never an accidental side effect of
-changing an address.
+separate, explicitly authorized cryptographic trust-anchor transition,
+never an accidental side effect of changing an address.
 
 The signed discovery state MUST carry a monotonic `locator_revision`
 independent of the membership registry revision, current canonical
@@ -146,30 +177,46 @@ updating Agent locator state; and the migration test uses a fake rescuer
 peer plus a sentinel membership revision. These are NOT proof of the
 workflow above. Track as F30/T19 and close before VPS-2 deployment.
 
-### 0.2.2 Mandatory controller root authority on dedicated nodes
+### 0.2.2 Owner authorization, typed maintenance and host boundary
 
-The original operator policy remains binding: a node installer is for a
-dedicated OoklaServer/Swarm host, not a mixed-use/shared VPS. By accepting
-the current ToS and enrolling, the host owner MUST explicitly grant the
-Master Controller root-equivalent administrative authority over that
-dedicated host for project operation, maintenance, updates, recovery and
-operator-authorized system-level commands. This is mandatory for managed
-swarm membership, not an optional `--admin-authorized` feature. Consent is
-versioned, identity-bound, explicit and revocable by leaving/revocation.
+Every managed Swarm Node must be a dedicated OoklaServer/Swarm host, not
+a mixed-use/shared workload. The host owner retains ownership and general
+administrative control. Enrollment requires explicit, durable,
+identity-bound and versioned consent to the current ToS; consent is
+revocable by leaving/revocation. The current version is
+`tos-2026-11-29`, matching `internal/swarm.ToSVersion`.
 
-Only the Master Controller may issue such administration. Ordinary nodes,
-peers and Guest Workers have NO administrative/root authority and cannot
-delegate it. The controller-to-node privileged channel is authenticated,
-encrypted, controller-signed, replay/expiry protected and audited, and
-uses the mandatory 8080 control surface (no additional inbound port
-required). A local privileged executor may run with root privileges.
-Do not expose an unauthenticated shell, share root passwords, or accept
-commands from peer/Guest sources. The controller must retain the
-UAEG-equivalent ability to perform authorized root-level work; reducing
-this to a small fixed typed-action allowlist is NOT equivalent and requires
-explicit operator approval. Dedicated-host consent and non-interference
-with unrelated systems remain mandatory. See ToS version
-`tos-2026-12-06` and F32/T21.
+The Controller is the sole Swarm policy and maintenance authority, but
+this does NOT grant it unrestricted operating-system root access. The
+current product contract is:
+
+- Controller-originated project maintenance is limited to the authenticated,
+  controller-signed, expiry/replay-protected and audited typed operation
+  set implemented by the product: `drain|resume|restart|repair|diagnostic`.
+- The typed administration capability requires the separate explicit
+  `--admin-authorized` consent recorded on the node. Ordinary enrollment
+  consent and dedicated-host declaration do not silently imply this
+  optional typed administration permission.
+- The typed executor is limited to project-owned service operations and
+  its local privilege boundary. It is not a general remote shell or
+  arbitrary command runner.
+- General OS/root administration, if required for host maintenance, stays
+  on a separate legitimate owner-provisioned authenticated channel outside
+  the public Swarm protocol. Existing UAEG may be used only where already
+  authorized; it is protected infrastructure and is not a runtime
+  dependency for a new node.
+- Ordinary nodes, peers and Guest Workers cannot originate, alter, relay
+  as authority, delegate or execute controller maintenance. No shared
+  root password, hidden persistence or unauthenticated shell is allowed.
+
+A cryptographic root-of-trust key and the operating-system root account
+are different concepts. Do not infer host-root authority from a signing
+key, controller role, dedicated-host declaration or typed-maintenance
+consent. Do not add mandatory root-equivalent access, a privileged executor
+for arbitrary commands, or a new ToS version without a separate explicit,
+dated operator decision and matching source/test migration. The V7
+root-equivalent requirement F32/T21 is WITHDRAWN and is not an implementation
+gate.
 
 **Serving clients together** means eligible native endpoints participate
 in one cooperative infrastructure, with automatic topology/capacity
@@ -189,39 +236,71 @@ capacity or end-user single-session aggregation. Pilot separately,
 authorized, bounded and non-disruptive. Campaign execution is not a
 replacement for actual cooperative server operation.
 
-### 0.3 Guest Discovery — any authorized node, never a mandatory dependency
+### 0.3 Guest Discovery — Cloudflare Worker, optional deployment, shared use
 
-Cloudflare Free Guest Discovery may be provisioned/associated with ANY
-authorized node (including controller, VPS-1, VPS-2 or later nodes), not
-only VPS-0. Deployment is optional; implementation and lab verification
-are mandatory. Worker runs on Cloudflare. Node operators may supply their
-own scoped CF credential locally, only with permission; no token sharing
-via gossip, no zone changes to unrelated/registered services, no
-controller private signing key or administrative authority in Guest.
-Use existing Worker with simple persistent last-known-good verified
-discovery storage (e.g. KV within current Free-tier limits). Allow
-authorized nodes to publish/refresh already-signed approved discovery
-records through scoped access, and all members to learn and use verified
-Guest locators without a fixed controller-origin dependency. Minimal
-approved public bootstrap locator(s) and freshness/revision/network
-metadata only as needed for recovery; no full private registry, physical
-addresses, secret keys/tokens or private network endpoints in public
-Guest records. This clarifies the older no-endpoints rule: a deliberately
-public signed bootstrap locator may be necessary for discovery, never
-arbitrary member endpoint dumps. Verify trust, network, signer scope,
-revision, expiry and revocation at every consumer, reject bad records
-without replacing last-known-good, and avoid refresh per heartbeat.
-Cold isolate restart, origin loss, another node's Guest, stale/invalid
-records, quota exhaustion, and no-CF operation must be tested. No payload
-relay, traffic proxy, admin or required paid service. Hybrid/E-Node
-payload migration remains frozen until controller/node acceptance and
-explicit operator approval. Every node and approved Guest must automatically
-learn, persist and share the current signed Guest locator list; a new
-Guest locator must not require editing every node's `.env`. Guest refresh
-origin must follow the newest verified controller locator, with the
-configured `SWARM_ORIGIN` used only as initial bootstrap/fallback.
-This complete propagation/origin-rollover requirement is F31/T20 and
-remains OPEN despite the V6 Worker KV/publish lab substrate.
+Guest Discovery is an optional external discovery/cache layer implemented
+as a Cloudflare Worker. The Worker runs on Cloudflare infrastructure, not
+on a VPS. It is not a Swarm Node, a controller replica, a membership role,
+an administrator or a measurement endpoint. A Worker provisioned by VPS-1,
+VPS-2 or any later authorized node is shared by the entire NetworkID; it
+is not attached exclusively to the provisioning node.
+
+Deployment is optional; the product capability and its lab verification
+are mandatory. The intended installer flow is: an operator enables Guest
+provisioning and supplies their own permitted, appropriately scoped
+Cloudflare credential locally; the installer deploys the project Worker,
+creates/configures Workers KV, pins the controller PUBLIC trust key,
+sets an initial origin, verifies the Worker, and submits its URL for
+authenticated/auditable approval by the Controller. Cloudflare credentials
+are provisioning-only: never send them to the Worker, Controller registry,
+P2P gossip, other VPS, reports or Git. The Controller private signing key
+must never leave VPS-0.
+
+Approved Guest URLs are published inside controller-signed discovery
+state. Every node and approved Guest must automatically learn, persist
+and share the current approved Guest locator list. A new Worker must not
+require editing every node's `.env`. Guest refresh origin must follow the
+newest verified signed controller locator; `SWARM_ORIGIN` is initial
+bootstrap/fallback, not a permanent dependency on VPS-0's old domain.
+
+Public Guest records may contain only minimal, approved bootstrap
+metadata: NetworkID, controller locator(s), locator/freshness/revision/
+expiry metadata and approved Guest locator(s) as required. No full private
+registry, exact physical addresses, node secrets, private endpoints,
+operator bearer, Cloudflare credential, controller private key or
+measurement payload. A public signed controller locator is an intentional
+bootstrap exception to the rule against exposing arbitrary node endpoints.
+
+The Worker must verify controller signature, NetworkID, freshness,
+monotonicity, expiry and revocation scope before accepting a record;
+invalid/stale/conflicting records never replace last-known-good. It must
+distinguish live controller health from cached data, use persistent KV
+when claiming durable last-known-good behavior, bound refresh/write rates,
+and fail honestly when no valid record exists. Test cold-isolate restart,
+origin loss/rollover, cross-Guest sharing, quota/backoff, stale/invalid
+records and no-CF operation. No payload relay, traffic proxy, admin
+authority or required paid Cloudflare service is allowed.
+
+**Current implementation status:** Worker source and workerd/KV runtime
+tests exist. The current installer does NOT automatically deploy Worker
+resources, create/bind KV or register the resulting URL. Current controller
+and node code still uses static `STS_GUEST_URLS` and
+`STS_GUEST_BOOTSTRAP`; `DiscoveryDoc` contains Guest locators but
+`SnapshotDoc` does not, and dynamic Agent adoption is not proven. The
+Worker still has a configured `SWARM_ORIGIN`; automatic origin rollover
+is not implemented. The current `POST /publish` verifies the signed
+controller record, not the caller's NodeID; do not describe it as
+per-node-authenticated publishing. In addition, the current origin
+refresh path can cache/serve a document marked unverified when `TRUST_PUB`
+is unset; with an anchor configured it verifies the signature but does not
+yet enforce the full NetworkID, updated-at freshness, monotonic revision
+and revocation checks. The current Agent Guest consumer verifies the
+signature before extracting `master_api`, but does not yet enforce the
+complete NetworkID/freshness/expiry/revision policy. This is not an
+end-to-end trusted recovery path. Production consumers must fail closed
+until all these checks exist and are tested. F17 is a tested Worker
+substrate, not complete installer-to-network integration. These remaining
+requirements are F31/T20 and remain OPEN. No-CF operation must remain fully functional.
 
 ### 0.4 Production beta is the VPS-2 deployment and operational acceptance
 
@@ -269,14 +348,16 @@ Traceability and reports must record exact SHA, workflow run and result.
 Keep Go, one binary, systemd, existing file-backed state, two installer
 entrypoints with one common core, one signed updater, bounded gossip and
 one controller authority. Dedicated hosts and explicit versioned revocable
-owner consent are mandatory. Preserve the controller's exclusive
-root-equivalent authority from §0.2.2; node/peer/Guest must never gain it.
-Preserve UAEG without making it a runtime dependency.
+owner consent are mandatory. Preserve the Controller's exclusive Swarm policy authority and the
+bounded typed-maintenance boundary in §0.2.2; node/peer/Guest must never
+gain it. Preserve UAEG without making it a runtime dependency.
 No new architecture, dependency or infrastructure unless a measured
 necessity is documented and approved. Enterprise grade = evidence-based
 correctness, security, performance, reliability and maintainability,
-not more frameworks. Preserve T01–T23, F01–F32 and subsequent verified
-findings; close all feasible gates, mark operator-only checks honestly.
+not more frameworks. Preserve T01–T20 and T22–T23, F01–F31 and
+subsequent verified findings. F32/T21 are withdrawn by the operator
+clarification and must not be implemented. Close all feasible gates,
+mark operator-only checks honestly.
 The V5 execution target and previous audit remain binding unless expressly
 clarified here. Update README, CONTRACT, traceability and CURRENT_STATE
 with each verified milestone; source/tests and checkpoint must be pushed,
@@ -290,7 +371,11 @@ One Go product (`speedtestserver`), one binary, all roles by configuration:
 |---|---|---|
 | controller (controller-only) | control plane ONLY on 8080 (no native measurement service, no native candidate advertised) | `STS_ROLE=controller`, NodeActive absent or 0 |
 | controller+node | control plane + native node on the same 8080 (single member record `controller+node`, counted once) | `STS_ROLE=controller` + operator-added `NodeActive=1` |
-| node | native measurement daemon + swarm agent (gossip/health surface on its 8080) | `STS_ROLE=node` |
+| node | native measurement daemon + Swarm Agent (gossip/health surface on 8080) | `STS_ROLE=node` |
+
+A Cloudflare Guest Worker is an external service, not an additional
+runtime role or member VPS. The presence of legacy `node+guest` strings
+in internal membership code does not change this architecture.
 
 **NodeActive (binding rule):** a case-sensitive OPTIONAL controller-only
 setting. It does NOT appear in `.env.example` or in any auto-downloaded
@@ -320,7 +405,7 @@ inbound requirement.
   cannot re-enroll.
 - Consent: durable, identity-bound, version-pinned ToS acceptance
   (`consent.json`); no enrollment without it; malformed/stale records fail
-  closed (see TERMS_OF_SERVICE.md, version `tos-2026-12-06`).
+  closed (see TERMS_OF_SERVICE.md, version `tos-2026-11-29`).
 - Trust anchors: the controller signer is a persistent Ed25519 key
   (state dir, 0600). All membership data travels ONLY inside
   controller-SIGNED snapshot envelopes (members + revision + MasterAPI +
@@ -381,67 +466,53 @@ inbound requirement.
 
 ## 5. Administration and UAEG continuity
 
-- Controller is the ONLY administrative authority. The V6 typed
-  maintenance substrate is implemented at lab level, but is NOT the full
-  original operator requirement: controller root-equivalent administration
-  on every dedicated, explicitly consenting managed node is mandatory
-  (CONTRACT §0.2.2 / ToS `tos-2026-12-06`). The node's local privileged
-  executor must accept authenticated, encrypted, controller-signed,
-  replay/expiry-protected and audited root-level operations through the
-  8080 control surface. Controller may perform project/system maintenance,
-  update, recovery and operator-authorized root commands. No node, peer or
-  Guest can originate, relay as authority, alter or delegate commands.
-  No shared root password or unauthenticated public shell. This must not be
-  reduced to the current typed action set without operator approval.
-- Current V6 typed operations substrate: controller-only `POST /swarm/v1/admin/ops`
-  with the operator bearer token (fail-closed; command-like actions are
-  rejected as 400), typed actions `drain|resume|restart|repair|
-  diagnostic` ONLY, controller-SIGNED, expiry-bounded directives
-  delivered inside heartbeat responses and verified node-side (pinned
-  signer + node-target match + closed action set + monotonic OpID
-  replay guard + expiry check + mandatory controller root-authority consent; this V6 typed-only path is a partial substrate until F32 is implemented),
-  bounded audit ring + durable `ops_audit.jsonl` with the full lifecycle
-  `queued|delivered|applied|expired|superseded`. F28 reliability: a
-  directive stays PENDING until the node ACKS durable application
-  (`applied_op` in the next SIGNED heartbeat — a lost HTTP response can
-  no longer lose a command; application persists to maintenance.json
-  BEFORE the ack advances; idempotent retry across response loss AND
-  node restarts). `restart` performs a graceful self-restart through
-  the normal signal path (systemd Restart=always brings the unit back;
-  an intentional `systemctl stop` is still respected; refused without a
-  supervisor wired). `repair` runs the bounded self-checks and writes
-  `maintenance_report.json`. A node reflects `drain` honestly in
-  self-reported health and durably in `agent_state.json`. The root-equivalent executor, mandatory ToS consent and real-host
-  authorization evidence remain OPEN (F32/T21); MANAGED_READY is NOT
-  claimed.
+- Controller is the ONLY Swarm policy and maintenance authority. The V6
+  typed maintenance implementation is a bounded project-service capability,
+  not general host-root authority. Controller-only `POST /swarm/v1/admin/ops`
+  uses the operator bearer token (fail-closed) and the closed typed action
+  set `drain|resume|restart|repair|diagnostic`; command-like actions are
+  rejected. Directives are controller-SIGNED, expiry-bounded and verified
+  node-side (pinned signer, target match, closed action set, monotonic OpID
+  replay guard and explicit optional `--admin-authorized` consent).
+  F28 reliability: a directive remains pending until the node ACKS durable
+  application in a SIGNED heartbeat (`applied_op`); application persists
+  before ack, with idempotent retry across response loss and restart.
+  The audit trail records queued → delivered → applied (or expired/
+  superseded). `restart` uses the normal signal/systemd supervisor path;
+  `repair` runs bounded checks and writes `maintenance_report.json`.
+  Real-host authorization evidence is operator-gated; MANAGED_READY is
+  NOT claimed. General host-root administration, if needed, stays on a
+  separate owner-provisioned channel outside the Swarm protocol.
 - Existing UAEG on VPS-0/VPS-1 is a development asset: unchanged,
   untouched, no credential rotation, no port/config change. Nodes never
   require UAEG or another public port to enroll.
 - Native network-facing daemon runs least-privilege (system user, hardened
   systemd unit).
 
-## 6. Guest (Cloudflare Worker) — optional, discovery-only
+## 6. Guest Discovery (Cloudflare Worker) — optional external cache
 
-Frozen to DISCOVERY ONLY (direct-edge lanes removed; hybrid migration
-deferred). V6/F17 closure: the guest persists the last-known-good
-controller-SIGNED coarse discovery document in Workers KV (cold-isolate
-restore verified), accepts republication of ALREADY-SIGNED records on
-POST /publish (Ed25519-verified against the pinned controller anchor,
-freshness + monotonicity guards — a bad record never replaces a good
-one; per-IP rate limit; no tokens, no authority granted), refreshes
-from the origin TTL-bounded (never per heartbeat), and answers honest
-503s when it has nothing verified. ANY authorized node can refresh ANY
-guest (the record carries the controller's signature — that is the
-authorization). The controller publishes the signed discovery document
-to operator-configured guests on membership revision changes
-(rate-bounded 60s), and the document itself carries the verified guest
-locators. Node consumer: STS_GUEST_BOOTSTRAP is the last-resort verified
-recovery path — a node with a dead seed and empty peer cache learns the
-controller locator from the guest's signed document (anchor-verified;
-forged records are never adopted) and enrolls. Runtime tests run the
-worker on real workerd (miniflare). No private registry, no admin
-credentials, no relay; no-CF mode unaffected. Live deployment is
-OPERATOR-OPTIONAL.
+The Guest Worker is a separate Cloudflare service shared by the network;
+it is not a VPS role. The current source exposes `GET /discovery`,
+`POST /publish` and `GET /healthz`. Workerd/Miniflare tests cover
+controller-signature verification, last-known-good KV persistence when
+bound, cold-isolate restore, freshness/monotonicity checks, size limits,
+rate limiting and honest failure when no valid record exists.
+
+The current controller uses static `STS_GUEST_URLS` and nodes use static
+`STS_GUEST_BOOTSTRAP` for last-resort recovery. `DiscoveryDoc` carries
+Guest locators, but `SnapshotDoc` and the complete Agent/P2P path do not
+yet provide automatic Guest-list adoption. The Worker uses configured
+`SWARM_ORIGIN`; it does not yet follow a new verified controller locator.
+The installer does not provision Cloudflare Workers/KV or register a
+Worker URL automatically. Current `POST /publish` validates the
+controller-signed record, not the publishing caller's node identity.
+
+Therefore the existing Worker is a useful tested substrate, but F31/T20
+automatic provisioning, approval, cross-node propagation, cross-Guest
+sharing and origin rollover remain OPEN. Deployment itself is optional.
+No-CF operation must remain unaffected. No private registry, credentials,
+controller private key, admin authority or measurement payload may enter
+the Worker.
 
 ## 7. Installer and lifecycle
 
@@ -528,10 +599,12 @@ Measurement results are never manipulated.
   SLSA provenance attestation and a full reproducible-build program
   remain PENDING (deterministic double builds + SBOM + provenance notes
   ARE in the kit).
-- Live Cloudflare guest deployment is operator-optional (the worker is
-  implemented, runtime-tested on real workerd with KV persistence, and
-  deployable from any authorized node; live operation is the operator's
-  decision).
+- Cloudflare Guest deployment is operator-optional. Worker source and
+  runtime tests exist, but the current installer does not provision
+  Worker/KV or register the URL; dynamic Guest propagation and origin
+  rollover remain OPEN (F31/T20). A recorded live Worker deployment is
+  not proof that it has a valid controller trust anchor or serves valid
+  discovery.
 - Official-client fresh-run evidence and the authorized VPS-0/VPS-1/VPS-2
   real-world gates (operator-gated; see §0.4).
 - Hybrid (direct-edge) migration: FROZEN by decision; legacy experiments

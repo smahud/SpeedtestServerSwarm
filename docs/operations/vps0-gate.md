@@ -1,3 +1,5 @@
+> **Historical planning record — not the current deployment gate.** This 28 Nov 2026 checklist predates the V6 installer, V7 controller-locator requirements and the canonical Guest architecture. Do not execute its legacy `role=master`, `tools/trust.py` or deployment steps. Current VPS-0 status, safe prerequisites and authority boundaries are in [CURRENT_STATE.md](../context/CURRENT_STATE.md), [CONTRACT.md](../../CONTRACT.md) and [roles-and-authority.md](../architecture/roles-and-authority.md). VPS-0 must be revalidated read-only before any authorized change.
+
 # VPS-0 Deployment Gate — Master Controller Rollout Criteria
 
 **Status: GATED (not deployed) · Dibuat: 28 Nov 2026 · Pemilik keputusan: operator**

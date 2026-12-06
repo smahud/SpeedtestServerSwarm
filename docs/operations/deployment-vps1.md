@@ -1,3 +1,5 @@
+> **Historical deployment record — 28 Nov 2026.** This records the older V1/V2 installation and port layout. It is not a current installation procedure or proof of current VPS-1 state. Do not infer that 5060 is mandatory for the Swarm or use the old `install.sh`/binary instructions. VPS-1 is protected existing official Ookla infrastructure; current qualification is read-only by default. See [CURRENT_STATE.md](../context/CURRENT_STATE.md), [CONTRACT.md](../../CONTRACT.md) and [runbook.md](runbook.md).
+
 # Deployment note — VPS-1 (2026-11-28)
 
 Reference deployment executed on the authorized production host (LumajangNetworks

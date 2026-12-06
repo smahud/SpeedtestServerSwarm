@@ -1,100 +1,142 @@
-# Current state — post-V6 audit 2026-12-06: VPS-2 NO-GO pending F30–F32
+# Current state — canonical architecture correction / VPS-2 NO-GO
 
-Updated 2026-12-06 WIB (V6 session end). This checkpoint is the live
-handoff for the next agent session. Read START_HERE.md first; CONTRACT §0
-is binding.
+Updated: 2026-12-06 WIB. This is the current handoff checkpoint. Read
+[`START_HERE.md`](START_HERE.md), the binding [`CONTRACT.md`](../../CONTRACT.md)
+and [canonical roles and authority](../architecture/roles-and-authority.md)
+first.
 
-## VERDICT: BETA_READY (CONTRACT §0.4 pre-deployment gate MET)
+## VERDICT: NO-GO — VPS-2 must remain undeployed
 
-All mandatory implementation and pre-deployment lab/security/compatibility
-gates are evidenced, zero known unresolved critical/high blockers, the
-signed release candidate is PUBLISHED at real verified URLs with a
-TESTED live-URL installer. VPS-2 is NOT deployed (operator-only; that
-deployment starts BETA_DEPLOYED — the production beta acceptance).
+The published `v1.4.0-beta.2` is not cleared for VPS-2. The release's own
+CI was green, but it predates later main changes and does not close the
+current mandatory discovery, Guest lifecycle, real VPS qualification and
+exact-SHA CI gates. BETA_READY is NOT established by this checkpoint.
+VPS-2 has NOT been deployed with this project; the operator alone performs
+that deployment after a verified handoff.
 
-## Latest operator clarification and independent repository audit — 6 December 2026
+## Canonical architecture correction — binding
 
-**Current decision: DO NOT DEPLOY VPS-2 with v1.4.0-beta.2.** V6
-delivered substantial source/test/release work and its original
-pre-deployment BETA_READY claim is retained as historical context. The
-operator has now clarified an additional mandatory controller relocation
-workflow, dynamic Guest propagation, mandatory root-equivalent controller
-authority, and real VPS-0/VPS-1 validation before VPS-2. These requirements
-are binding in the updated root CONTRACT §0 and README.
+**One Master Controller on VPS-0, zero or more native Swarm Nodes on VPS
+hosts, and zero or more Guest Discovery Workers running on Cloudflare.**
 
-### Latest repository and CI
-- main HEAD at audit: `254ed3f09738608a07186ae4d49ebcc121400d7a`.
-- PR #5 V6 beta completion is merged.
-- Latest published release: `v1.4.0-beta.2`, tag commit
-  `5962783ce4b493ee86883f528e94691f0e5b8971`, release CI
-  `47576592798` green.
-- Main post-release source commit `064caa0c156e29165f6e4a9584202a6ca6bd341f`
-  had CI `47579975096` green.
-- Latest main commit `254ed3f` is documentation-only, but its CI
-  `47580259048` is RED: build/vet passed, scale-lab passed, unit suite
-  failed at `TestControllerMigrationViaPeerGossip` with TempDir cleanup
-  error ("directory not empty"). Fix the deterministic test cleanup race;
-  do not claim latest main CI green.
-- The workflow push filter is `main`, `integration/**`, `v6/**`;
-  ensure every V7 working branch triggers CI. Operator requires every
-  pushed commit to have a green GitHub Actions result before the next
-  milestone/commit.
-- Release beta.2 predates the later main follow-up commit(s) and does not
-  contain the new F30–F32 work. The next VPS-2 candidate must be rebuilt,
-  signed and live-URL tested from the exact final green main SHA (likely
-  v1.4.0-beta.3; verify tag availability before choosing).
+- Master Controller: sole Swarm policy/administrative authority.
+- Master Discovery: signed `/swarm/v1/discovery` endpoint served BY the
+  Controller; not a second VPS or Cloudflare Worker.
+- Swarm Node: VPS running native Ookla-compatible measurement service and
+  Swarm Agent.
+- Guest Discovery Worker: external Cloudflare Worker, not a VPS, node,
+  member role, controller replica, administrator or measurement proxy.
+- A Guest Worker is shared by the whole NetworkID. The VPS/operator that
+  provisions it does not own it exclusively.
+- Guest deployment is optional; installer-driven provisioning, approval,
+  dynamic signed locator propagation, origin rollover and recovery are
+  mandatory target capabilities but remain incomplete.
 
-### New mandatory gaps
-- **F30/T19:** no controller dashboard/API manual change/force
-  re-announcement. `SetMasterAPI` is not a durable locator update and
-  does not advance an independent locator revision. `SnapshotDoc.Revision`
-  is membership revision. Inbound `NodeMux` applies the snapshot to
-  Gossiper but does not update Agent active locator. The current migration
-  test uses a fake rescuer and a sentinel enrollment to bump membership
-  revision, not the real NodeMux chain or manual operator action.
-- **F31/T20:** `DiscoveryDoc` includes Guest locators but `SnapshotDoc`
-  does not; Agent GuestBootstrap remains static `STS_GUEST_BOOTSTRAP`.
-  Automatic Guest-list propagation to all nodes is not proven. Guest
-  Worker has a configured `SWARM_ORIGIN`; it must follow a newer verified
-  signed controller locator after migration.
-- **F32/T21:** current V6 ToS/implementation allowed only optional
-  `--admin-authorized` typed service operations, conflicting with the
-  original operator decision that every dedicated node grants the
-  controller root-equivalent administrative authority. ToS has now been
-  clarified to `tos-2026-12-06`; the code's `ToSVersion`, installer,
-  consent migration and secure controller-only root executor still need
-  implementation and testing. No node/peer/Guest admin authority.
-- **T22:** agent must use the operator-supplied VPS credentials to
-  validate VPS-0 and VPS-1 before VPS-2. Credentials must never be written
-  to GitHub, reports, logs or artifacts. VPS-1 must remain read-only unless
-  the operator explicitly authorizes changes.
-- **T23:** latest main CI must be green, and every pushed development
-  commit must trigger CI and pass before the next milestone.
+See [roles-and-authority.md](../architecture/roles-and-authority.md) and
+[controller-discovery.md](../architecture/controller-discovery.md).
+Do not use legacy `node+guest` membership strings to describe a Cloudflare
+Worker.
 
-### Infrastructure state from the last recorded live observation
-- VPS-0 `speedtest.yapsidarussalam.or.id:8080/swarm/v1/discovery`
-  returned 404; the Swarm controller was not deployed there at that time.
-  Agent must revalidate and, if authorized, safely install/verify it
-  without disrupting existing services or UAEG.
-- VPS-1 (45.126.249.250, reported official Ookla ID 75239) was live and
-  serving the parent project's native surface; it was not a Swarm member
-  in the recorded check and was not modified. V6 CLI runs were official,
-  unmodified, non-publishing/hosts-override evidence; they are not proof
-  of live Swarm membership. Agent must revalidate read-only.
-- Cloudflare Worker was deployed at
-  `https://speedtestserver-guest.lumajangnetworks.workers.dev` with KV,
-  but `TRUST_PUB` was unset; live /discovery and /publish returned 503.
-  Pin the correct VPS-0 controller public key only after verifying the
-  controller identity and ensure live discovery/publish work.
-- VPS-2 is not deployed. The operator alone performs VPS-2 installation
-  after a new signed release and a verified handoff.
+## Host administration and consent — corrected policy
 
-### Binding design documents
-- [CONTRACT §0](../../CONTRACT.md), especially §0.2.1–§0.2.2.
-- [README](../../README.md).
-- [Controller discovery architecture](../architecture/controller-discovery.md).
-- [Requirement traceability](../../report/REQUIREMENT_TRACEABILITY.md).
-- Latest execution prompt: [MASTER_PROMPT_V7_CONTROLLER_ANCHOR_AND_VPS_VALIDATION.md](MASTER_PROMPT_V7_CONTROLLER_ANCHOR_AND_VPS_VALIDATION.md).
+The current source constant `internal/swarm.ToSVersion` is
+`tos-2026-11-29`; [TERMS_OF_SERVICE.md](../../TERMS_OF_SERVICE.md) has
+been restored to that source-matched V6 policy. Dedicated-host declaration
+and explicit, durable, versioned, revocable owner consent remain required.
+Optional `--admin-authorized` consent covers the bounded typed project
+maintenance actions only (`drain|resume|restart|repair|diagnostic`).
+It does NOT grant general OS-root access. General host administration, if
+needed, remains on a separate legitimate owner-provisioned authenticated
+channel outside the public Swarm protocol. Preserve UAEG; it is not a new
+node runtime dependency.
+
+**F32/T21 root-equivalent controller authority is withdrawn.** Do not
+implement it, do not migrate ToS to `tos-2026-11-29`, and do not alter
+`ToSVersion` unless the operator makes a new explicit, dated decision.
+
+## Latest repository and CI baseline
+
+- Main HEAD at the start of this documentation correction:
+  `18df36d6f1c70260d72ccde1c7800360d3402f8b`.
+- Latest main CI run: `47612205577` — **FAILURE** in
+  `build-test`, unit test `TestControllerMigrationViaPeerGossip`
+  (TempDir cleanup error: directory not empty). The separate scale-lab
+  check passed. Do not claim main CI green.
+- Previous main commit `ffb071e98e6d331c68d845a868c27111b9a63f59`
+  had CI run `47611926714` green. The failure on the current HEAD is
+  not proof of a product regression because the latest change was docs-only,
+  but it is still a red exact-SHA CI gate and must be diagnosed/fixed,
+  not rerun until lucky.
+- The published `v1.4.0-beta.2` tag is
+  `5962783ce4b493ee86883f528e94691f0e5b8971`; its own CI
+  `47576592798` was green. It does not contain all later main changes
+  and is not the VPS-2 handoff candidate.
+- Current workflow push filters are only `main`, `integration/**` and
+  `v6/**`. T23 requires every development branch/pushed commit to trigger
+  CI. Branch coverage must be corrected before using other branch families.
+- Documentation-only correction branch:
+  `integration/docs-canonical-architecture`, based on the main SHA above.
+  It must pass exact-SHA CI and be reviewed/merged before V7 execution
+  proceeds. No source code, installer, host config or deployment is changed
+  in this documentation correction.
+
+## Active requirements and gates
+
+| ID | Requirement | Current status |
+|---|---|---|
+| F30 / T19 | Stable controller identity vs mutable locator; independent durable `locator_revision`; authenticated Change/Force Re-announce; all-ingress Agent adoption; direct push, P2P propagation, acknowledgement and truthful status | OPEN |
+| F31 / T20 | Optional installer-driven Cloudflare Worker/KV provisioning; authenticated/auditable Guest registration; automatic signed Guest-list propagation; origin rollover; strict Worker-origin and Agent consumer validation; cross-Guest recovery; live trust validation | OPEN |
+| T22 | Authorized real VPS-0 qualification and read-only VPS-1 qualification before VPS-2 | BLOCKED / NOT RUN in this session |
+| T23 | Every pushed commit has an exact-SHA GitHub Actions run and is green before next milestone | FAIL at main HEAD `18df36d`; branch coverage incomplete |
+| F32 / T21 | Mandatory controller root-equivalent host authority | WITHDRAWN — NOT A REQUIREMENT |
+
+Preserve T01–T20 and T22–T23, F01–F31, and all non-conflicting V2–V6
+requirements/evidence. F32/T21 are excluded from active implementation
+scope. Do not silently drop other historical gates.
+
+## Last recorded infrastructure observations — revalidate before acting
+
+These are dated observations from 6 December 2026, not claims of current
+live status:
+
+- **VPS-0:** `speedtest.yapsidarussalam.or.id:8080/swarm/v1/discovery`
+  returned 404 at the last check; the Swarm Controller was not deployed
+  there at that observation. Revalidate before any authorized action.
+- **VPS-1:** existing official Ookla F-Node, reported Server ID 75239,
+  was live/serving and was not modified. Existing Ookla and UAEG services
+  are protected. V6 official CLI evidence used non-publishing/hosts-override
+  testing and does not prove Swarm membership. Qualify read-only first.
+- **Cloudflare Guest Worker:** recorded deployment URL
+  `https://speedtestserver-guest.lumajangnetworks.workers.dev`, with
+  Workers KV bound. At the last observation `TRUST_PUB` was unset;
+  `/discovery` and `/publish` returned honest 503 responses. It is not
+  a trusted usable Guest path until the correct VPS-0 public key is pinned
+  and signed discovery is verified. Do not expose Cloudflare credentials.
+- **VPS-2:** STC Functional per operator; NOT deployed with this project.
+  Operator-only deployment after BETA_READY.
+
+## Next safe sequence
+
+1. Finish and verify this docs-only canonicalization. Do not change source,
+   installer, ToS source constant, VPS services or Cloudflare deployment.
+2. Reconcile exact-SHA CI failure and all-branch workflow coverage in the
+   next authorized source task; no further milestone proceeds on red CI.
+3. Execute corrected V7: F30/T19, F31/T20, T22/T23 and prior open gates.
+   Do not implement withdrawn F32/T21.
+4. Validate VPS-0 with explicit authorization and protect existing services.
+5. Validate VPS-1 read-only; no service/config/firewall/UAEG changes.
+6. Only after all BETA_READY gates pass, prepare the verified VPS-2
+   installer handoff. The operator deploys VPS-2 and performs acceptance.
+
+## Historical V6 record — archival only
+
+Everything below this note is a dated V6 release/session record. Preserve it
+as historical evidence, not as the current decision or active implementation
+instruction. Any old statement below that treats F32/T21 as a mandatory
+root-equivalent Controller authority, uses ToS `tos-2026-12-06`, or calls
+VPS-2 BETA_READY is superseded by the canonical correction above. F32/T21
+are withdrawn; the current ToS remains `tos-2026-11-29`. Use the current
+CONTRACT, START_HERE, corrected V7 prompt and traceability for present work.
 
 ## V6 session summary (what was implemented, tested and evidenced)
 
@@ -217,7 +259,7 @@ tests, CI green on the exact release commit).
 
 ## Historical beta.2 install examples — HOLD / DO NOT EXECUTE (superseded by V7)
 
-The commands below are placeholders until V7 closes F30–F32/T19–T23,
+The commands below are placeholders until V7 closes F30/F31 and T19/T20/T22/T23 (F32/T21 withdrawn),
 VPS-0/VPS-1 validation completes, a new release is signed, and its URLs
 are verified. Do not substitute beta.2.
 
@@ -233,7 +275,7 @@ curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/<NEXT-V
 # edit /opt/speedtestserver-node/.env (NodeName/NodeAddress/NodeCity/
 #   NodeProvince/NodeCountry, STS_MASTER_API=https://speedtest.yapsidarussalam.or.id:8080,
 #   STS_ADVERTISE_ENDPOINT=http(s)://<vps2-host>:8080, STS_TRUST_PUB=<from VPS-0 operator>)
-# rerun the SAME command with --accept-terms (ToS tos-2026-12-06)
+# rerun the SAME command with --accept-terms (ToS tos-2026-11-29)
 ```
 Prerequisites: inbound TCP+UDP 8080 only; outbound DNS/HTTPS; consent via
 --accept-terms; rollback = rerun the previous release's command
@@ -295,7 +337,7 @@ cooperative native serving, and deployment-defined production beta.
 [MASTER_PROMPT_V6_SWARM_BETA_COMPLETION.md](MASTER_PROMPT_V6_SWARM_BETA_COMPLETION.md)
 (494719e) is the latest execution contract; V5 technical findings and
 all non-conflicting gates remain mandatory. The V6 session closed its original lab implementation scope and published
-beta.2. The 6 Dec operator clarification adds F30–F32/T19–T23; current
+beta.2. The 6 Dec operator clarification adds F30/F31 and T19/T20/T22/T23 (F32/T21 withdrawn); current
 VPS-2 verdict is NO-GO until those gaps, live VPS-0/VPS-1 validation and
 green CI are complete. BETA_DEPLOYED starts only when the operator deploys
 VPS-2 with the new verified release.

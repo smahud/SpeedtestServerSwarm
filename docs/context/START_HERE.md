@@ -1,33 +1,155 @@
 # Start here — SpeedtestServerSwarm agent continuity
-This is the mandatory entry point for every new coding-agent session, regardless of model, vendor, or toolchain. No ChatGPT memory is required.
 
-## Read order
-**LATEST OPERATOR CLARIFICATION — 6 Dec 2026:** read [controller discovery architecture](../architecture/controller-discovery.md), CONTRACT §0.2.1–§0.2.2, and the new [V7 execution prompt](MASTER_PROMPT_V7_CONTROLLER_ANCHOR_AND_VPS_VALIDATION.md). V6 beta.2 is NOT cleared for VPS-2. New mandatory work: stable controller identity vs mutable locator, manual dashboard/API force re-announce, automatic Guest-list/origin propagation, root-equivalent controller authority on dedicated nodes, real VPS-0/VPS-1 validation, and green CI on every pushed commit. Credentials are supplied separately by the operator and must never enter Git, reports or logs.
-**MANDATORY FIRST:** root [CONTRACT.md §0](../../CONTRACT.md) and [README.md](../../README.md), updated 6 Dec 2026. Official unmodified Ookla client only; cooperative self-healing swarm; Guest Discovery from any authorized node; VPS-2 operator deployment starts production beta. These are binding targets, not implemented claims. Do not weaken them.
+This is the mandatory entry point for every new coding-agent session,
+regardless of model, vendor or toolchain. No ChatGPT memory or prior chat
+history is required. The repository documents are the durable project
+context.
 
-**Previous execution contract (V6; completed lab work remains valid):** [MASTER_PROMPT_V6_SWARM_BETA_COMPLETION.md](MASTER_PROMPT_V6_SWARM_BETA_COMPLETION.md). Execute remaining V5 work under the binding §0 contract. BETA_READY before handoff; BETA_DEPLOYED when operator installs VPS-2 and verifies cooperative serving. Read V5 below for detailed technical closure.
-**Previous execution contract (V5; technical closure retained):** [MASTER_PROMPT_V5_FINAL_PRODUCTION_BETA.md](MASTER_PROMPT_V5_FINAL_PRODUCTION_BETA.md) — read in full before work. Includes the post-PR#4 audit and F26–F29; preserves V4 acceptance criteria. Publication alone is NOT completion.
+## 1. Authority order — read before doing anything
 
-**Prior delivery target (read with CONTRACT §0 clarification):** [PRODUCTION_BETA_VPS2_EXECUTION.md](PRODUCTION_BETA_VPS2_EXECUTION.md). Read before executing any phase. [V4 master prompt archive](MASTER_PROMPT_SPEEDTESTSERVERSWARM_V4_ENTERPRISE_READINESS.md) supplies the full historical execution context.
+1. [`CONTRACT.md`](../../CONTRACT.md) — the binding product, security,
+   role, trust, acceptance and evidence contract.
+2. [`README.md`](../../README.md) — user-facing behavior, installation,
+   current hold and implementation summary.
+3. [Canonical roles and authority](../architecture/roles-and-authority.md)
+   — exact meanings of Master Controller, Master Discovery, Swarm Node,
+   Swarm Agent and Cloudflare Guest Discovery Worker.
+4. [Controller identity and discovery](../architecture/controller-discovery.md)
+   — mutable controller locator, signed re-announcement, Guest recovery
+   and current implementation gaps.
+5. [`CURRENT_STATE.md`](CURRENT_STATE.md) — latest exact repository SHA,
+   CI status, evidence, live-infrastructure observations and blockers.
+6. [Requirement traceability](../../report/REQUIREMENT_TRACEABILITY.md) —
+   requirement IDs and LAB/REAL/BLOCKED/NOT_RUN evidence.
+7. [V7 execution prompt](MASTER_PROMPT_V7_CONTROLLER_ANCHOR_AND_VPS_VALIDATION.md)
+   — execution instructions, interpreted only under the current
+   CONTRACT and canonical architecture documents.
+8. [`TERMS_OF_SERVICE.md`](../../TERMS_OF_SERVICE.md) and
+   [`SECURITY.md`](../../SECURITY.md) — owner consent, administration
+   boundary and security rules.
 
-**Cross-repo operator milestone (1 Dec 2026):** [OPERATOR_MILESTONE_2026-12-01.md](OPERATOR_MILESTONE_2026-12-01.md) — target server VPS1 is now a registered Ookla server (Server ID 75239, VERIFIED-AUTO); VPS-2 classified STC Functional, NOT deployed; the planned swarm pilot tests ID 75239 from VPS0/VPS-2.
+If any prompt, code comment, report or historical document conflicts with
+CONTRACT or the canonical role glossary, stop and resolve the conflict
+before implementation. Do not silently choose the newest-sounding wording.
 
-1. [CURRENT_STATE.md](CURRENT_STATE.md) — latest checkpoint, actual work/evidence, blockers and next action.
-2. [ENTERPRISE_PRODUCTION_READINESS_TARGET_V4.md](ENTERPRISE_PRODUCTION_READINESS_TARGET_V4.md) — current target, invariant contract, independent audit F15–F24 and enterprise qualification.
-3. [REQUIREMENT TRACEABILITY](../../report/REQUIREMENT_TRACEABILITY.md) — current requirement/evidence matrix for T01–T18 and F01–F29 (refresh after every milestone).
-4. [V3 execution prompt](MASTER_PROMPT_SPEEDTESTSERVERSWARM_V3_UNIFIED_COMPLETION.md) — full preceding execution requirements.
-5. [V2 historical prompt](MASTER_PROMPT_SPEEDTESTSERVERSWARM_P2P_SELF_HEALING_V2.md) — original P2P/installer/ToS requirements, T01–T18.
-6. [Post-V2 audit handoff](SpeedtestServerSwarm_AUDIT_HANDOFF_2026-11-29.md) — F01–F14 and baseline decisions.
-7. [CONTRACT](../../CONTRACT.md), [README](../../README.md), [ToS](../../TERMS_OF_SERVICE.md), [SECURITY](../../SECURITY.md).
-8. [V3 execution evidence](../../report/FINAL_SWARM_READINESS.md), then all newer reports, architecture, operations, research and learning_module sources relevant to the work.
+## 2. Canonical architecture — non-negotiable
 
-Read complete documents, not only filenames or summaries; split into chunks if context is limited. Verify actual HEAD/ref history and actual source before acting. The current operator's latest explicit instruction supersedes historical choices; target criteria remain binding unless explicitly changed by operator. CONTRACT must reflect actual implemented behavior and must not quietly redefine the target. Historical docs are immutable context, not competing current contracts.
+**One Master Controller on VPS-0, zero or more native Swarm Nodes on VPS
+hosts, and zero or more Guest Discovery Workers running on Cloudflare.**
 
-## Session discipline
-- Fetch current main and all visible branches/worktrees; identify unmerged unique work and consolidate safely. Never force-push or blindly delete refs. Never regress native parity.
-- Create or refresh a requirement/evidence matrix for T01–T18 and F01–F29 plus new verified findings; retain every historical requirement and record superseded decisions with rationale.
-- Execute, test and fix real code; distinguish LAB, REAL, PARTIAL, FAIL, BLOCKED, NOT_RUN. No fabricated evidence. No release claim if a mandatory gate is open.
-- At each milestone write a concise report/ record with commit, commands, environment, evidence and residual risks; update CURRENT_STATE.md; commit and push safe tested changes and the checkpoint. README and CONTRACT must stay synchronized with verified implementation. A new agent must be able to continue without reading any external chat.
-- If operator-only action, credentials, deployment, long-duration soak or external service approval is needed, record exact next step and gate; continue unrelated feasible tasks. Never invent permission, credentials, successful tests or elapsed time.
-- Credential hygiene: public docs/reports never contain private keys, tokens, passwords, raw env, private physical addresses or sensitive logs. UAEG existing services are protected. VPS-2 is operator-deployed only unless later explicitly authorized.
-- Before finishing, ensure the next agent can open this file and CURRENT_STATE.md on main or the documented integration ref. Provide precise commit and remaining work. Production acceptance is evidence-based; no agent may silently reduce the scope to make a report green.
+- Master Controller = the single Swarm policy/administrative authority.
+- Master Discovery = the signed discovery API served BY the Controller;
+  it is not a separate VPS or second controller.
+- Swarm Node = VPS running native Ookla-compatible measurement service
+  and Swarm Agent.
+- Guest Discovery Worker = external Cloudflare Worker, not a VPS, node,
+  daemon role, controller replica, administrator or measurement proxy.
+- One Guest Worker may be shared by all nodes. The VPS/operator that
+  provisions it does not own it exclusively.
+- Guest deployment is optional, but installer-driven provisioning,
+  approval, automatic signed Guest-list propagation, origin rollover and
+  recovery are required product capabilities. They are NOT yet complete.
+- Cloudflare deployment credentials are provisioning-only and never
+  shared through gossip or stored in the Worker.
+- Guest has no signing key, admin authority, policy authority, enrollment
+  authority, host/root credentials or measurement payload.
+- Native measurement is performed by VPS nodes; no Controller/peer/Guest
+  payload relay and no unsupported per-session multi-VPS aggregation.
+
+Do not call a Guest Worker a “guest node”, “node+guest server” or a
+Controller. Historical/internal `node+guest` membership strings do not
+describe a Cloudflare Worker and are not deployment instructions.
+
+## 3. Host administration and ToS — do not regress policy
+
+The current source constant `internal/swarm.ToSVersion` is
+`tos-2026-11-29`. The current ToS must match it.
+
+Dedicated-host declaration and explicit, durable, versioned, revocable
+owner consent are required. The separate `--admin-authorized` flag is
+optional consent for the implemented bounded typed project-maintenance
+actions only (`drain|resume|restart|repair|diagnostic`). It does NOT grant
+general OS-root access.
+
+General host administration, if needed, remains on a separate legitimate
+owner-provisioned authenticated channel outside the public Swarm protocol.
+Preserve UAEG and existing host services; UAEG is not a runtime dependency
+for new nodes. No generic remote shell, arbitrary command execution,
+shared root password or peer/Guest administrative authority.
+
+**F32/T21 root-equivalent controller authority is withdrawn. Do not
+implement it, do not change ToS to `tos-2026-12-06`, and do not change
+`ToSVersion` unless the operator makes a new explicit, dated decision.**
+
+## 4. Current delivery gates
+
+- F30/T19: stable controller identity vs mutable locator, independent
+  durable `locator_revision`, authenticated Change/Force Re-announce,
+  complete ingress adoption, P2P propagation, acknowledgements and
+  truthful dashboard/API health/coverage — OPEN.
+- F31/T20: installer-driven optional Cloudflare Worker/KV provisioning,
+  authenticated/auditable Guest registration, automatic signed Guest-list
+  propagation to all nodes/Workers, Worker origin rollover, strict
+  Worker-origin and Agent consumer validation (NetworkID/freshness/
+  monotonicity/expiry/revocation), cross-Guest recovery and live trust
+  verification — OPEN.
+- T22: qualify VPS-0 and VPS-1 with operator-authorized credentials before
+  VPS-2; protect VPS-1 and UAEG, default VPS-1 to read-only.
+- T23: every pushed commit must trigger CI and reach GREEN on that exact
+  SHA before the next milestone. The current workflow push filter covers
+  only `main`, `integration/**` and `v6/**`; fix branch coverage before
+  relying on a new branch family.
+- VPS-2 is operator-deployed only, after BETA_READY. It has NOT been
+  deployed with this project.
+- Published `v1.4.0-beta.2` is NOT cleared for VPS-2. Current main HEAD
+  and CI verdict are in CURRENT_STATE; do not infer readiness from the
+  published tag or prior V6 lab results.
+
+F32/T21 are withdrawn and excluded from active implementation gates.
+Retain T01–T20 and T22–T23, F01–F31 and all non-conflicting V2–V6
+requirements/evidence.
+
+## 5. Historical context and execution records
+
+- [V6 completion prompt](MASTER_PROMPT_V6_SWARM_BETA_COMPLETION.md):
+  preserve its tested source and lab evidence; it is historical execution
+  context, not authority to override the current contract.
+- [V5 prompt](MASTER_PROMPT_V5_FINAL_PRODUCTION_BETA.md) and
+  [V4 target](ENTERPRISE_PRODUCTION_READINESS_TARGET_V4.md): retain all
+  non-conflicting acceptance, least-privilege, installer, security and
+  enterprise-readiness requirements.
+- [VPS-2 beta execution target](PRODUCTION_BETA_VPS2_EXECUTION.md):
+  operator-only deployment and acceptance requirements.
+- [Operator milestone](OPERATOR_MILESTONE_2026-12-01.md): VPS-1 reported
+  official Ookla F-Node ID 75239; VPS-2 STC Functional, not deployed.
+- [V6 evidence report](../../report/2026-12-05-v6-beta-completion.md) and
+  [scale evidence](../../report/2026-12-05-scale-lab-f23.json): preserve
+  the measured LAB results with their exact environment and limits.
+- V2–V6 prompts and old audit handoffs are historical records. Do not
+  rewrite them to make history appear different; apply current corrections
+  here, in CONTRACT, README, architecture, V7 and traceability.
+
+## 6. Session discipline
+
+- Re-fetch actual main HEAD, branches, tags, PRs, releases and CI. Never
+  trust a stale checkpoint or previous agent's success claim.
+- Inspect existing implementation/tests before coding; preserve unique
+  merged work. No force-push, blind branch deletion or duplicate subsystem.
+- Keep Go, one binary, systemd, existing file-backed state, two installer
+  entrypoints/common core, one signed updater, bounded gossip and one
+  Controller authority. No over-engineering or unrelated architecture.
+- Distinguish TARGET, IMPLEMENTED, PASS_LAB, PASS_REAL, PARTIAL, FAIL,
+  BLOCKED and NOT_RUN. A Worker unit test is not live Cloudflare proof;
+  a lab daemon is not a real VPS; CI green is not production acceptance.
+- Fix the exact failing test/CI cause; never rerun until lucky. Every
+  pushed commit requires a green run on its exact SHA before the next
+  logical milestone.
+- Do not change source/config/deploy VPS-0, VPS-1, VPS-2, Cloudflare zones,
+  DNS, firewall or unrelated services without explicit authorization.
+  VPS-1 defaults read-only; VPS-2 deployment belongs to the operator.
+- Never put passwords, private keys, tokens, cookies, raw environment
+  files, exact private physical addresses or sensitive logs in GitHub,
+  prompts, reports, screenshots or final output.
+- Update CONTRACT, README, relevant architecture, CURRENT_STATE and
+  traceability with verified changes. Keep this file as the first entry
+  point so a new agent can continue without external chat history.

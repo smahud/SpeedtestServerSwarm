@@ -1,6 +1,6 @@
 # Terms of Service — SpeedtestServerSwarm participation
 
-Status: operator-approved policy clarification. **Version string: `tos-2026-12-06`**
+Status: operator-approved policy baseline; unchanged from the V6 beta.2 ToS and matched by the current source consent version. **Version string: `tos-2026-11-29`**
 (this exact string is bound into the durable consent record and the
 enrollment proof; a material change ships a new version, which makes older
 consent records fail closed until re-accepted).
@@ -16,12 +16,9 @@ port authority), no traffic shaping on the service ports, and outbound
 DNS/HTTPS.
 
 You accept that speedtest traffic will consume the host's bandwidth and may
-incur provider costs. You must provide an independent/dedicated VPS or server
-for the OoklaServer Swarm project, not a mixed-use/shared host. **You keep
-ownership of your host at all times**, but by enrolling you grant the
-Master Controller exclusive root-equivalent administrative control for
-Swarm/project operations on that dedicated host. This authority is mandatory
-for managed swarm participation and revocable by leaving (Section 5).
+incur provider costs. **You keep ownership of your host at all times**; the
+Swarm's authority covers ONLY the Swarm service on that host, and your
+consent is revocable (Section 5).
 
 ## 2. Explicit consent (one time, durable, identity-bound)
 
@@ -42,19 +39,16 @@ Consent covers:
   controller; NO user-identifying data, NO client identifiers;
 - automatic signed software updates (staged rollout, health-checked,
   rollback-protected) — no repeated prompts;
-- mandatory controller root-equivalent authority: controller may perform
-  project installation, configuration, update, repair, service lifecycle,
-  dependency/security maintenance, recovery and operator-authorized
-  root-level commands on this dedicated host through the authenticated,
-  encrypted, controller-signed management channel on the mandatory 8080
-  control surface (Section 4).
+- permitted service maintenance: drain, restart, signed update, rollback —
+  via the authenticated control plane, TYPED operations only;
+- optional, separately-flagged (`--admin-authorized`): owner-authorized
+  controller-side typed administration of the Swarm service files on this
+  dedicated host (Section 4).
 
 ## 3. What the Swarm never does
 
-- Never accepts administrative commands from ordinary nodes, peers or
-  Guest Workers. Only the authenticated Master Controller may issue
-  root-level operations under the mandatory consent in Section 4; no
-  unauthenticated public shell or shared root password is exposed;
+- Never executes arbitrary commands, delivers scripts, or opens remote
+  shells through the swarm;
 - never relays or aggregates measurement payload through the controller,
   the peers, or the Cloudflare guest; per-session cross-VPS aggregation is
   NOT offered (the official CLI pins one endpoint per test);
@@ -62,30 +56,18 @@ Consent covers:
   controller-side inventory only), or admin credentials;
 - never claims ownership of your host or treats consent as irrevocable.
 
-## 4. Mandatory controller root authority (dedicated hosts)
+## 4. Optional administration authorization (dedicated hosts)
 
-By accepting this ToS and enrolling, you explicitly authorize the Master
-Controller and its operator to exercise root-equivalent administrative
-authority on this dedicated host for the Swarm project. This includes
-installation, updates, configuration, service lifecycle, diagnostics,
-repair, rollback, required dependency/security maintenance, recovery and
-operator-authorized root-level command execution.
-
-The capability is exclusive to the Master Controller and must use an
-authenticated, encrypted, controller-signed channel on port 8080, with
-replay protection, expiry, durable audit, identity binding and revocation.
-A local privileged executor may run as root. Ordinary nodes, peers and
-Cloudflare Guest Workers cannot originate, relay as authority, alter or
-execute administrative commands. No shared root password or
-unauthenticated public shell is exposed. The controller's ability to
-perform root-level work must not be reduced to a fixed small typed-action
-allowlist without explicit operator approval.
-
-This authority is limited to the dedicated OoklaServer/Swarm host and
-project/network operations. Do not enroll mixed-use machines. Consent is
-mandatory for managed swarm membership and may be revoked by leaving
-(Section 5) or clearing the local consent record; leaving immediately
-prevents new controller commands from being accepted.
+If — and only if — you record consent with `--admin-authorized`, you
+authorize the controller's OPERATOR to run TYPED, audited maintenance of
+the Swarm service on this host (Swarm lifecycle: validated config changes,
+diagnostics, drain, restart, repair of project-owned files/services,
+signed update/rollback, approved service-related dependency maintenance)
+through a narrowly scoped local privilege boundary. This is service
+maintenance, not general root access; general root administration of your
+host stays with you and your own channels. You may revoke by leaving
+(Section 5) or by clearing the consent record. No command propagation
+between peers; node/guest processes never administer anything.
 
 ## 5. Leaving and revocation
 
