@@ -92,6 +92,16 @@ type SnapshotDoc struct {
         IssuedAt  int64    `json:"issued_at"`
         MasterAPI string   `json:"master_api,omitempty"` // controller location (moves under the same signature, T05)
         Members   []Member `json:"members"`
+        // ---- F30/T19 (V7b): independent durable locator revision + bounded
+        // fallback locators + approved Guest locator list. LocatorRev is
+        // MONOTONIC and INDEPENDENT of Revision: it advances on locator-only
+        // changes and manual force re-announcements even when no node joins or
+        // leaves. 0 = legacy envelope without locator state (pre-V7b wire
+        // compatibility: consumers fall back to Revision-keyed adoption).
+        LocatorRev       int64    `json:"locator_rev,omitempty"`
+        Fallbacks        []string `json:"fallbacks,omitempty"` // bounded controller API fallbacks (same signer)
+        Guests           []string `json:"guest_locators,omitempty"` // approved Guest Discovery URLs (F31/T20)
+        LocatorExpiresAt int64    `json:"locator_expires_at,omitempty"` // announcement lease end (unix; 0 = none)
 }
 
 // Signed wraps a payload with an ed25519 signature + key id.

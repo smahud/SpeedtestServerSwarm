@@ -1,7 +1,7 @@
 /**
  * SpeedtestServerSwarm Guest — Cloudflare Worker (Free tier), DISCOVERY ONLY.
  *
- * CONTRACT §0.3 (V6/F17 closure) — the guest is an OPTIONAL, low-trust
+ * CONTRACT §0.3 (V6/F17 + V7b F31/T20) — the guest is an OPTIONAL, low-trust
  * discovery helper, provisionable/associable from ANY authorized node:
  *
  *   - serves the last valid SIGNED controller discovery document from a
@@ -13,9 +13,16 @@
  *     Ed25519 signature which the guest verifies against its pinned
  *     anchor — no tokens are shared, no authority is granted, and a bad
  *     record can never replace the last known good one;
- *   - refresh from the configured origin is TTL-bounded (never
- *     per-heartbeat); failures keep the last-known-good within the
- *     staleness bound, then answer 503;
+ *   - refresh from the origin is TTL-bounded (never per-heartbeat); the
+ *     V7b origin refresh path FAILS CLOSED without the anchor (TRUST_PUB):
+ *     an unverified origin document is never cached or served as trusted,
+ *     and with the anchor it verifies signature + NetworkID + freshness +
+ *     expiry + monotonic locator revision before replacing the
+ *     last-known-good;
+ *   - ORIGIN ROLLOVER (F31/T20): the refresh origin follows the NEWEST
+ *     VERIFIED controller locator announced inside the signed document
+ *     (master_api + bounded fallbacks). SWARM_ORIGIN is bootstrap/fallback
+ *     only — not a permanent dependency on one address;
  *   - NO control authority, NO admin credentials, NO private keys, NO
  *     exact physical addresses, NO enrollment, NO measurement payload
  *     relay, NO generic proxying; no paid service is required;
@@ -26,14 +33,14 @@
  *   GET  /discovery -> cached verified discovery document (JSON envelope)
  *   POST /publish   -> republication of a controller-SIGNED record (verified,
  *                      freshness + monotonicity guarded, rate-limited)
- *   GET  /healthz   -> worker liveness + cache/storage state
+ *   GET  /healthz   -> worker liveness + cache/storage/origin state
  *
  * Env (wrangler vars/secrets):
- *   SWARM_ORIGIN   https://host:8080     origin for TTL refresh (optional)
- *   TRUST_PUB      64 hex chars          controller signer pubkey (REQUIRED
- *                 for publish verification; strongly recommended for origin
- *                 refresh verification; without it origin docs are served
- *                 marked unverified and publish is REFUSED)
+ *   SWARM_ORIGIN   https://host:8080     bootstrap/fallback origin (optional)
+ *   TRUST_PUB      64 hex chars          controller signer pubkey (REQUIRED:
+ *                 both publish and origin refresh FAIL CLOSED without it)
+ *   NETWORK_ID     net-…                 optional expected network identity;
+ *                 a signed record from a foreign network is refused
  *   DISCOVERY_TTL  seconds (default 60)  refresh cadence when healthy
  *   MAX_STALE_SEC  seconds (default 86400 * 7) staleness bound
  * Bindings:
@@ -45,6 +52,7 @@
 export interface Env {
   SWARM_ORIGIN?: string;
   TRUST_PUB?: string;
+  NETWORK_ID?: string;
   DISCOVERY_TTL?: string;
   MAX_STALE_SEC?: string;
   SWARM_KV?: KVNamespace;
@@ -57,10 +65,19 @@ interface CacheEntry {
   fetchedAt: number;
   verified: boolean;
   body: string;
-  /** network_id from the verified payload (diagnostics/consistency) */
+  /** network_id from the verified payload (identity consistency bound) */
   networkId?: string;
   /** payload.updated_at — the signed freshness/monotonicity marker */
   updatedAt?: number;
+  /** payload.locator_rev — V7b independent locator revision (monotonicity) */
+  locatorRev?: number;
+  /** payload.master_api — the NEWEST VERIFIED controller locator; the
+   *  refresh origin follows it (rollover). SWARM_ORIGIN stays a fallback. */
+  masterApi?: string;
+  /** payload.fallbacks — bounded verified fallback controller locators */
+  fallbacks?: string[];
+  /** payload.expires_at — the signed announcement lease end (unix sec) */
+  expiresAt?: number;
 }
 
 // per-isolate memory cache (bounded: exactly one entry; Free-tier safe).
@@ -80,14 +97,18 @@ export default {
     if (path === '/healthz') {
       const cached = GUEST_CACHE.get(CACHE_KEY);
       return json({
-        guest: 'speedtestserver-guest/3',
+        guest: 'speedtestserver-guest/4',
         origin_configured: Boolean(env.SWARM_ORIGIN),
+        origin_active: cached?.masterApi ?? env.SWARM_ORIGIN ?? null,
+        origin_source: cached?.masterApi ? 'announced (verified rollover)' : env.SWARM_ORIGIN ? 'configured bootstrap' : null,
         trust_pinned: Boolean(env.TRUST_PUB),
+        network_pinned: env.NETWORK_ID ?? null,
         kv_bound: typeof env.SWARM_KV !== 'undefined' && env.SWARM_KV !== null,
         storage: kvBound(env) ? 'kv+memory' : 'memory-only (degraded: KV binding missing)',
         cached: Boolean(cached),
         fetched_at: cached ? cached.fetchedAt : null,
         verified: cached ? cached.verified : null,
+        locator_rev: cached?.locatorRev ?? null,
         lanes: { discovery: 'GET /discovery', publish: 'POST /publish', health: 'GET /healthz' },
       }, 200);
     }
@@ -118,19 +139,22 @@ export default {
       }
     }
 
-    // TTL-bounded origin refresh (NEVER per-request/per-heartbeat)
+    // TTL-bounded origin refresh (NEVER per-request/per-heartbeat).
+    // V7b (F31/T20): the refresh origin list is [announced master_api
+    // (rollover), ...announced fallbacks, configured SWARM_ORIGIN]; the
+    // fetched document must pass the FULL validation policy before it
+    // replaces the last-known-good (fail closed — see validateDoc).
     if (!cached || Date.now() - cached.fetchedAt > ttlMs) {
-      if (env.SWARM_ORIGIN) {
-        try {
-          const doc = await fetchDiscovery(env);
-          if (doc) {
-            cached = doc;
-            GUEST_CACHE.set(CACHE_KEY, doc);
-            await kvWrite(env, doc);
-          }
-        } catch {
-          // origin unreachable: keep serving last-known-good (stale-while-error)
+      try {
+        const doc = await refreshFromOrigins(env, cached);
+        if (doc) {
+          cached = doc;
+          GUEST_CACHE.set(CACHE_KEY, doc);
+          await kvWrite(env, doc);
         }
+      } catch {
+        // every origin candidate unreachable/invalid: keep serving
+        // last-known-good (stale-while-error within the staleness bound)
       }
       // still nothing cached and no origin: one KV retry (cold start race)
       if (!cached && kvBound(env)) {
@@ -195,30 +219,76 @@ async function handlePublish(req: Request, env: Env): Promise<Response> {
     return json({ error: 'signature verification failed — record refused, last-known-good kept' }, 403);
   }
 
-  // freshness + monotonicity guards: a bad record NEVER replaces a good one
-  const payload = parsePayload(body);
-  if (!payload) {
-    return json({ error: 'unparseable payload' }, 400);
-  }
-  const updatedAt = Number(payload.updated_at || 0);
-  if (!updatedAt || Math.abs(Date.now() / 1000 - updatedAt) > maxStaleOf(env) / 1000) {
-    return json({ error: 'record fails the freshness bound' }, 422);
-  }
+  // V7b (F31/T20): the SAME full validation policy as the origin refresh —
+  // network identity, freshness, expiry, monotonic locator revision. A bad
+  // record NEVER replaces a good one.
   const current = GUEST_CACHE.get(CACHE_KEY) ?? (kvBound(env) ? (await kvRead(env)) ?? undefined : undefined);
-  if (current && current.updatedAt !== undefined && updatedAt < current.updatedAt) {
-    return json({ error: 'stale record: older than the current one (monotonicity guard)' }, 409);
+  const rejection = validateDocAgainst(env, body, current);
+  if (rejection) {
+    return json({ error: rejection.error }, rejection.status);
   }
+  const payload = parsePayload(body);
+  const updatedAt = Number(payload?.updated_at || 0);
 
   const entry: CacheEntry = {
     fetchedAt: Date.now(),
     verified: true,
     body,
-    networkId: typeof payload.network_id === 'string' ? payload.network_id : undefined,
+    networkId: typeof payload?.network_id === 'string' ? payload.network_id : undefined,
     updatedAt,
+    locatorRev: Number(payload?.locator_rev || 0) || undefined,
+    masterApi: typeof payload?.master_api === 'string' ? payload.master_api : undefined,
+    fallbacks: Array.isArray(payload?.fallbacks)
+      ? (payload.fallbacks as unknown[]).filter((v): v is string => typeof v === 'string').slice(0, 4)
+      : undefined,
+    expiresAt: Number(payload?.expires_at || 0) || undefined,
   };
   GUEST_CACHE.set(CACHE_KEY, entry);
   await kvWrite(env, entry);
-  return json({ published: true, network_id: entry.networkId, updated_at: updatedAt }, 200);
+  return json({ published: true, network_id: entry.networkId, updated_at: updatedAt, locator_rev: entry.locatorRev ?? null }, 200);
+}
+
+// validateDocAgainst enforces the V7b consumer policy on a SIGNATURE-VERIFIED
+// record body against the current last-known-good: NetworkID consistency,
+// freshness, expiry, and monotonic locator revision (equal-revision conflicts
+// refused). Returns a rejection or null when the record is acceptable.
+function validateDocAgainst(env: Env, body: string, current?: CacheEntry): { error: string; status: number } | null {
+  const payload = parsePayload(body);
+  if (!payload) {
+    return { error: 'unparseable payload', status: 400 };
+  }
+  const updatedAt = Number(payload.updated_at || 0);
+  if (!updatedAt || Math.abs(Date.now() / 1000 - updatedAt) > maxStaleOf(env) / 1000) {
+    return { error: 'record fails the freshness bound', status: 422 };
+  }
+  const now = Date.now() / 1000;
+  const expiresAt = Number(payload.expires_at || 0);
+  if (expiresAt > 0 && now > expiresAt) {
+    return { error: 'announcement expired (signed lease ended)', status: 422 };
+  }
+  // network identity: pinned NETWORK_ID (operator) or the first verified
+  // record's network — a foreign network is a different swarm, refused
+  const networkId = typeof payload.network_id === 'string' ? payload.network_id : undefined;
+  const expectedNetwork = env.NETWORK_ID || current?.networkId;
+  if (networkId && expectedNetwork && networkId !== expectedNetwork) {
+    return { error: `foreign network id ${networkId} (expected ${expectedNetwork})`, status: 403 };
+  }
+  // locator revision monotonicity (V7b): strictly newer, or byte-identical
+  // at the same revision; equal-revision conflicts refused
+  const locatorRev = Number(payload.locator_rev || 0);
+  if (current && locatorRev > 0 && current.locatorRev !== undefined && current.locatorRev > 0) {
+    if (locatorRev < current.locatorRev) {
+      return { error: 'stale locator revision (monotonicity guard)', status: 409 };
+    }
+    if (locatorRev === current.locatorRev && payload.master_api !== current.masterApi) {
+      return { error: 'conflicting master_api at the same locator revision', status: 409 };
+    }
+  }
+  // updated_at monotonicity (legacy freshness marker)
+  if (current && current.updatedAt !== undefined && updatedAt < current.updatedAt) {
+    return { error: 'stale record: older than the current one (monotonicity guard)', status: 409 };
+  }
+  return null;
 }
 
 function rateAllow(ip: string): boolean {
@@ -233,36 +303,61 @@ function rateAllow(ip: string): boolean {
   return cur.count <= PUBLISH_PER_HOUR;
 }
 
-// ---- origin refresh ----------------------------------------------------------
+// ---- origin refresh (V7b F31/T20) --------------------------------------------
 
-async function fetchDiscovery(env: Env): Promise<CacheEntry | null> {
-  const origin = (env.SWARM_ORIGIN || '').replace(/\/$/, '');
-  const target = origin + '/swarm/v1/discovery';
-  const resp = await fetch(target, {
-    method: 'GET',
-    headers: { 'user-agent': 'speedtestserver-guest/3 (discovery-only)' },
-    signal: AbortSignal.timeout(5000),
-  });
-  if (!resp.ok) return null;
-  const body = await resp.text();
-  if (body.length > 256 * 1024) return null; // bounded: refuse oversized docs
+// refreshFromOrigins pulls the discovery document from the ordered origin
+// candidate list: [current VERIFIED announced master_api (rollover),
+// ...announced fallbacks, configured SWARM_ORIGIN (bootstrap/fallback)].
+// Each candidate is TTL-bounded; the FIRST document that verifies against
+// the pinned anchor AND passes the full consumer policy wins. Without the
+// anchor the refresh fails closed (null) — an unverified origin document is
+// NEVER cached or served as trusted.
+async function refreshFromOrigins(env: Env, current?: CacheEntry): Promise<CacheEntry | null> {
+  if (!env.TRUST_PUB) {
+    return null; // fail closed: no anchor, no trusted origin refresh
+  }
+  const candidates: string[] = [];
+  const add = (u?: string) => {
+    if (u && !candidates.includes(u)) candidates.push(u);
+  };
+  add(current?.masterApi); // verified rollover origin first
+  for (const f of current?.fallbacks ?? []) add(f);
+  add(env.SWARM_ORIGIN); // configured bootstrap last
+  if (candidates.length === 0) return null;
 
-  let verified = false;
-  if (env.TRUST_PUB) {
+  for (const origin of candidates) {
     try {
-      verified = await verifySignedDoc(body, env.TRUST_PUB);
+      const target = origin.replace(/\/$/, '') + '/swarm/v1/discovery';
+      const resp = await fetch(target, {
+        method: 'GET',
+        headers: { 'user-agent': 'speedtestserver-guest/4 (discovery-only)' },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!resp.ok) continue; // candidate unhealthy: try the next one
+      const body = await resp.text();
+      if (body.length > 256 * 1024) continue; // bounded: refuse oversized docs
+      if (!(await verifySignedDoc(body, env.TRUST_PUB))) continue; // fail closed
+      const rejection = validateDocAgainst(env, body, current);
+      if (rejection) continue; // invalid for this guest: keep looking, keep LKG
+      const payload = parsePayload(body);
+      return {
+        fetchedAt: Date.now(),
+        verified: true,
+        body,
+        networkId: typeof payload?.network_id === 'string' ? payload.network_id : undefined,
+        updatedAt: Number(payload?.updated_at || 0) || undefined,
+        locatorRev: Number(payload?.locator_rev || 0) || undefined,
+        masterApi: typeof payload?.master_api === 'string' ? payload.master_api : undefined,
+        fallbacks: Array.isArray(payload?.fallbacks)
+          ? (payload.fallbacks as unknown[]).filter((v): v is string => typeof v === 'string').slice(0, 4)
+          : undefined,
+        expiresAt: Number(payload?.expires_at || 0) || undefined,
+      };
     } catch {
-      verified = false;
+      continue; // candidate unreachable: try the next one
     }
   }
-  const payload = parsePayload(body);
-  return {
-    fetchedAt: Date.now(),
-    verified,
-    body,
-    networkId: payload && typeof payload.network_id === 'string' ? payload.network_id : undefined,
-    updatedAt: payload ? Number(payload.updated_at || 0) || undefined : undefined,
-  };
+  return null;
 }
 
 // ---- KV persistence ----------------------------------------------------------

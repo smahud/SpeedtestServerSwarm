@@ -1,20 +1,24 @@
-# Current state — V6a stabilization complete / VPS-2 NO-GO
+# Current state — V7B implementation complete / release+VPS-0 in progress / VPS-2 NO-GO
 
-Updated: 2026-12-06 WIB (end of the V6a documentation-and-CI stabilization
-session). This is the current handoff checkpoint. Read
+Updated: 2026-12-06 WIB (during the V7B production-beta-closure session).
+This is the current handoff checkpoint. Read
 [`START_HERE.md`](START_HERE.md), the binding [`CONTRACT.md`](../../CONTRACT.md)
 and [canonical roles and authority](../architecture/roles-and-authority.md)
-first. The V6a execution record is
-[MASTER_PROMPT_V6A_DOCUMENTATION_AND_CI_STABILIZATION.md](MASTER_PROMPT_V6A_DOCUMENTATION_AND_CI_STABILIZATION.md).
+first. The ACTIVE execution record is
+[MASTER_PROMPT_V7B_PRODUCTION_BETA_CLOSURE.md](MASTER_PROMPT_V7B_PRODUCTION_BETA_CLOSURE.md).
 
-## VERDICT: NO-GO — VPS-2 must remain undeployed
+## VERDICT: NOT YET BETA_READY — VPS-2 must remain undeployed
 
-The published `v1.4.0-beta.2` is not cleared for VPS-2. The release's own
-CI was green, but it predates later main changes and does not close the
-current mandatory discovery, Guest lifecycle, real VPS qualification and
-exact-SHA CI gates. BETA_READY is NOT established by this checkpoint.
-VPS-2 has NOT been deployed with this project; the operator alone performs
-that deployment after a verified handoff.
+F30/T19 and F31/T20 are IMPLEMENTED and PASS_LAB on the
+`v7b/production-beta-closure` branch (every commit CI-green on its exact
+SHA). Remaining BETA_READY gates: the signed v1.4.0-beta.3 release from
+the exact merged main commit (release key custody in the V7B record), the
+VPS-0 controller LIVE and verified (read-only preflight complete; the
+legacy non-enrolled parent-repo daemon on 8080 must be replaced with
+backup + rollback), VPS-1 read-only qualification (COMPLETE), and the
+VPS-2 operator handoff kit. BETA_READY is NOT established by this
+checkpoint. VPS-2 has NOT been deployed with this project; the operator
+alone performs that deployment after a verified handoff.
 
 ## Canonical architecture correction — binding
 
@@ -53,8 +57,12 @@ channel outside the public Swarm protocol. Preserve UAEG; it is not a new
 node runtime dependency.
 
 **F32/T21 root-equivalent controller authority is withdrawn.** Do not
-implement it, do not migrate ToS to `tos-2026-11-29`, and do not alter
+implement it, do not migrate ToS to `tos-2026-12-06`, and do not alter
 `ToSVersion` unless the operator makes a new explicit, dated decision.
+(`tos-2026-12-06` names the WITHDRAWN V7-draft ToS revision that accompanied
+root-equivalent authority; the ACTIVE source-matched version remains
+`tos-2026-11-29` — verified against `internal/swarm.ToSVersion` and
+TERMS_OF_SERVICE.md, 6 Dec 2026 V7b session.)
 
 ## Latest repository and CI baseline — V6a complete
 
@@ -71,10 +79,13 @@ implement it, do not migrate ToS to `tos-2026-11-29`, and do not alter
     green.
   - PR #8 `ci: trigger push CI on all branches (T23)` →
     `00a3cc88b76af9497da58709bdddc45fea23d6df`, main CI `47647405106`
-    (result recorded at the time of the V6a docs update; revalidate).
-  - The V6a close-out docs PR (this file's update) is the final V6a
-    change; the next agent revalidates the final main HEAD and its
-    exact-SHA CI from this file.
+    green (revalidated at the V6a close).
+  - PR #9 `docs(context): record V6a stabilization completion and real
+    baseline` → main HEAD `c96de331c371dd161c8643f38e1d63533e9b17eb`,
+    main CI run `47648923946` (push) SUCCESS — `build-test` and
+    `scale-lab` both green on that exact SHA (revalidated 6 Dec 2026,
+    V7b session). PR #9 is the final V6a change; this is the V7b
+    starting baseline.
 - The historical flaky CI failures are DIAGNOSED AND FIXED at the root
   cause (not rerun-until-lucky): run `47612205577` (main @ `18df36d`,
   unit `TestControllerMigrationViaPeerGossip`) and run `47616058141`
@@ -97,10 +108,11 @@ implement it, do not migrate ToS to `tos-2026-11-29`, and do not alter
 
 | ID | Requirement | Current status |
 |---|---|---|
-| F30 / T19 | Stable controller identity vs mutable locator; independent durable `locator_revision`; authenticated Change/Force Re-announce; all-ingress Agent adoption; direct push, P2P propagation, acknowledgement and truthful status | OPEN |
-| F31 / T20 | Optional installer-driven Cloudflare Worker/KV provisioning; authenticated/auditable Guest registration; automatic signed Guest-list propagation; origin rollover; strict Worker-origin and Agent consumer validation; cross-Guest recovery; live trust validation | OPEN |
-| T22 | Authorized real VPS-0 qualification and read-only VPS-1 qualification before VPS-2 | BLOCKED / NOT RUN in this session |
-| T23 | Every pushed commit has an exact-SHA GitHub Actions run and is green before next milestone | V6a REPAIRED: workflow push trigger is all-branches (`["**"]`, PR #8); historical flaky failures root-caused and fixed (PR #7); V6a merge chain green on every exact SHA |
+| F30 / T19 | Stable controller identity vs mutable locator; independent durable `locator_revision`; authenticated Change/Force Re-announce; all-ingress Agent adoption; direct push, P2P propagation, acknowledgement and truthful status | **PASS_LAB (V7b)** — 12 real-daemon tests + 100-daemon scale-lab migration phase (100/100 applied + 100/100 acked in 2.2s, target <=120s) |
+| F31 / T20 | Optional installer-driven Cloudflare Worker/KV provisioning; authenticated/auditable Guest registration; automatic signed Guest-list propagation; origin rollover; strict Worker-origin and Agent consumer validation; cross-Guest recovery; live trust validation | **PASS_LAB (V7b)** — workerd W1–W16 + 3 Go integration suites; live Worker TRUST_PUB pin + live deployment remain operator actions (optional) |
+| T22 | Authorized real VPS-0 qualification and read-only VPS-1 qualification before VPS-2 | VPS-1 read-only: **COMPLETE (PASS_REAL)**; VPS-0: read-only preflight complete, controller deployment from the signed release IN PROGRESS |
+| T23 | Every pushed commit has an exact-SHA GitHub Actions run and is green before next milestone | GREEN on every V7b commit (runs 47655665024, 47657012770, 47657583310, 47658204150, 47658599186); all-branch push coverage intact |
+| Signed release | v1.4.0-beta.3 from the exact green main commit, signed manifests, verified live URLs | PENDING (this session's next step; never publish unsigned) |
 | F32 / T21 | Mandatory controller root-equivalent host authority | WITHDRAWN — NOT A REQUIREMENT |
 
 Preserve T01–T20 and T22–T23, F01–F31, and all non-conflicting V2–V6
@@ -112,13 +124,25 @@ scope. Do not silently drop other historical gates.
 These are dated observations from 6 December 2026, not claims of current
 live status:
 
-- **VPS-0:** `speedtest.yapsidarussalam.or.id:8080/swarm/v1/discovery`
-  returned 404 at the last check; the Swarm Controller was not deployed
-  there at that observation. Revalidate before any authorized action.
-- **VPS-1:** existing official Ookla F-Node, reported Server ID 75239,
-  was live/serving and was not modified. Existing Ookla and UAEG services
-  are protected. V6 official CLI evidence used non-publishing/hosts-override
-  testing and does not prove Swarm membership. Qualify read-only first.
+- **VPS-0 (revalidated 6 Dec 2026 V7b, read-only, via operator-authorized
+  UAEG):** Debian 13 x86_64; DNS → 125.164.211.195 (the host itself);
+  valid LE certificate (SAN exact domain, to 2027-02-25); port 8080 is
+  held by the PARENT-repo `speedtestserver` daemon — state
+  `enrolled:false`, `consent_ver:tos-2026-11-27`, empty registry (the
+  frozen hybrid experiment; NO swarm/controller state; it must be
+  replaced by the V7b controller install per the documented operator
+  prerequisite, with backup + rollback); no firewall rules; UAEG on 3902
+  healthy (key yapsi-darussalam, all permissions). `/swarm/v1/discovery`
+  still answers 404 because the Swarm Controller is not deployed yet.
+- **VPS-1 (revalidated 6 Dec 2026 V7b, read-only, zero modifications):**
+  Debian 13 x86_64; `speedtestserver.service` = PARENT-repo native daemon
+  (NOT the Swarm controller, `enrolled:false`, untouched); TLS
+  `*.lumajangnetworks.my.id` valid to 2027-01-08; UAEG healthy
+  (hostname-matched TLS). REAL official Ookla CLI 1.2.0.84
+  (sha256-verified) non-publishing runs via hosts-override: server 66281
+  EXIT=0 462.3/152.9 Mbps ping 62.8ms loss 0.39% persisted=false; server
+  48532 EXIT=0 488.1/78.6 Mbps persisted=false. Server ID 75239 remains
+  operator-reported.
 - **Cloudflare Guest Worker:** recorded deployment URL
   `https://speedtestserver-guest.lumajangnetworks.workers.dev`, with
   Workers KV bound. At the last observation `TRUST_PUB` was unset;
@@ -130,15 +154,19 @@ live status:
 
 ## Next safe sequence
 
-1. V6a is complete (docs canonicalized, CI all-branch coverage, flaky-test
-   root cause fixed). Verify the final main HEAD and its exact-SHA CI
-   before starting V7 source work.
-2. Execute corrected V7: F30/T19, F31/T20 and prior open gates.
-   Do not implement withdrawn F32/T21.
-3. Validate VPS-0 with explicit authorization and protect existing services.
-4. Validate VPS-1 read-only; no service/config/firewall/UAEG changes.
-5. Only after all BETA_READY gates pass, prepare the verified VPS-2
-   installer handoff. The operator deploys VPS-2 and performs acceptance.
+1. V7b implementation (Phases A, B, C) is complete on
+   `v7b/production-beta-closure` with green exact-SHA CI per commit.
+   Merge to main, then cut the signed v1.4.0-beta.3 release from the
+   exact green main commit (release signer custody: private half never
+   in the repo; delivered to the operator via sandbox deliverables).
+2. Deploy the V7b controller on VPS-0 with the VERIFIED release install
+   command (backup the legacy non-enrolled parent-repo daemon first),
+   export the controller PUBLIC trust key, verify /swarm/v1/discovery
+   (200 + signature), locator revision durability and force re-announce.
+3. VPS-1 stays read-only (COMPLETE — no further action; protect it).
+4. Only after all BETA_READY gates pass, publish the verified VPS-2
+   installer handoff kit. The operator deploys VPS-2 and performs
+   acceptance. Do not implement withdrawn F32/T21.
 
 ## Historical V6 record — archival only
 
