@@ -3,19 +3,22 @@
 Native, cooperative speedtest server infrastructure in Go. One binary,
 every role, 8080 as the only mandatory inbound port.
 
-**Read first:** [CONTRACT.md](CONTRACT.md) is the current binding product
-contract (roles, trust, installer flow, what is and is NOT implemented).
-All contributors and agents MUST read CONTRACT §0, this README, and
-[docs/context/START_HERE.md](docs/context/START_HERE.md) before changing
-code. Preserve the binding architectural target; update both documents
-with verified behavior, never weaken requirements without operator
-approval. Source/release candidate: **v1.4.0-beta.2** (published 5 Dec 2026;
-post-release main contains follow-up changes). Latest release tag:
-**v1.4.0-beta.2**. This is NOT cleared for VPS-2 after the 6 Dec
-controller-rediscovery/root-authority clarifications. Main HEAD at the
-latest audit has a failing CI run; see CURRENT_STATE.md. VPS-2 NOT deployed.
-Do not use beta.2 for VPS-2 until F30–F32/T19–T21, VPS-0/VPS-1
-validation and a new exact-SHA green signed release are complete.
+**Read first:** [CONTRACT.md](CONTRACT.md) is the binding product contract.
+Every contributor/agent MUST read CONTRACT §0, this README,
+[docs/architecture/roles-and-authority.md](docs/architecture/roles-and-authority.md),
+[docs/architecture/controller-discovery.md](docs/architecture/controller-discovery.md),
+and [docs/context/START_HERE.md](docs/context/START_HERE.md) before changing
+code. These documents define the canonical terms and authority boundaries;
+historical prompts never override them.
+
+Source/release candidate: **v1.4.0-beta.2** (published 5 Dec 2026; main
+contains later follow-up changes). Latest published tag: **v1.4.0-beta.2**.
+**VPS-2 is NO-GO / NOT deployed.** F30/T19 controller locator re-announce,
+F31/T20 automatic Guest propagation/provisioning, T22 real VPS-0/VPS-1
+qualification and T23 green CI remain open. Main HEAD
+`18df36d6f1c70260d72ccde1c7800360d3402f8b` has CI run
+`47612205577` failing in the unit-test job; scale-lab passed. Do not use
+beta.2 for VPS-2 or claim BETA_READY until the current binding gates pass.
 
 **What it is:** an OoklaServer-compatible native speedtest server plus a
 cooperative swarm control plane: durable Ed25519 node identities, explicit
@@ -51,12 +54,15 @@ claimed; measurement results are never manipulated. See
   pooling, no inflated results. If official protocol prevents a desired
   property, record the limitation and seek operator decision, not a
   custom-client workaround.
-- **Guest Discovery from ANY authorized node:** Cloudflare Free optional,
-  persistent verified discovery records/approved public bootstrap locators
-  and automatic Guest sharing/consumption, no fixed controller origin
-  dependency, no shared API tokens, no administrative authority, no
-  private registry or payload relay. No-CF operation remains mandatory.
-  This is a required target, not completed F17 implementation.
+- **Guest Discovery:** zero or more optional Cloudflare Workers run outside
+  the VPS fleet and provide shared, discovery-only caches for controller-
+  signed public records. Any authorized node's operator may provision or
+  associate a Worker using that operator's own scoped Cloudflare access;
+  the Worker is shared by all nodes, not a node role or second controller.
+  Automatic installer provisioning, registration, dynamic locator-list
+  propagation and origin rollover are required targets but are NOT yet
+  implemented end-to-end. No-CF operation remains mandatory. See the
+  [canonical roles and authority model](docs/architecture/roles-and-authority.md).
 - **VPS-0** persistent controller (seed speedtest.yapsidarussalam.or.id);
   **VPS-1** existing reference, reported registered Ookla ID 75239;
   **VPS-2** STC Functional, operator-only clean deployment using new script.
@@ -76,46 +82,51 @@ claimed; measurement results are never manipulated. See
   hosting acceptance is separate. Neither green CI nor publication
   alone is production beta. See CONTRACT §0.4.
 
-## Controller identity and force rediscovery (CONTRACT §0.2.1)
+## Controller identity and discovery
 
-The initial bootstrap seed is `speedtest.yapsidarussalam.or.id:8080`.
-It is a mutable network locator, NOT the cryptographic anchor. The stable
-anchor is the persistent controller signer / NetworkID. A domain/IP/TLS
-migration must preserve that identity and every node identity.
+The Master Controller runs on VPS-0. Its **Master Discovery API** is the
+`/swarm/v1/discovery` endpoint served by that controller; it is not a
+separate VPS or Cloudflare service. The initial bootstrap locator is
+`speedtest.yapsidarussalam.or.id:8080`. This address is mutable and is
+not the cryptographic trust anchor. The persistent controller signer and
+NetworkID remain stable across ordinary domain/IP/TLS changes.
 
-The target controller dashboard provides **Change / Force Re-announce
-Controller Locator**. It validates the new primary/fallback endpoint,
-increments a durable signed `locator_revision` independent of membership
-revision, publishes to reachable nodes and Guest workers, and relies on
-bounded P2P gossip for transitive propagation. Every node must apply and
-persist the locator through direct controller, inbound/outbound gossip and
-Guest paths, then acknowledge the revision. Dashboard reports actual
-health, revision, Guest state and member acknowledgement coverage. Offline
-members update when a trusted path returns; no system can reach a node when
-all paths are down.
+The target controller dashboard/API provides **Change / Force Re-announce
+Controller Locator**. It must validate the new primary/fallback endpoint,
+advance a durable signed `locator_revision` independently of membership
+revision, publish to reachable nodes and approved Guest Workers, and rely
+on bounded P2P gossip for transitive propagation. Every node must apply
+and persist the locator through every ingress path and acknowledge the
+revision. Offline members update when a trusted path returns; no system can
+reach a node when all trusted paths are down.
 
-Guest is the deputy courier/cache, not a second controller: it serves the
-last-known-good controller-signed record, follows the newest verified
-controller locator, and has no policy, admin or root authority. Any
-authorized node may provision/associate a Guest; the controller's signed
-Guest list determines which Guest URLs are trusted. See
-[controller discovery architecture](docs/architecture/controller-discovery.md).
+A **Guest Discovery Worker** is a separate Cloudflare Worker, not a VPS
+node, controller replica or daemon role. It serves a bounded, last-known-
+good controller-signed discovery record and has no policy, signing,
+enrollment, administrative or measurement authority. Any authorized
+node's operator may provision/associate a Worker with permission; the
+resulting approved URL is shared by the whole Swarm.
 
-**Implementation status at 6 Dec 2026:** V6 contains passive signed-snapshot
-locator adoption and Guest KV/publish groundwork. Manual dashboard/API
-re-announcement, independent locator revision, complete inbound-gossip
-Agent adoption, and automatic Guest-list propagation are not yet proven.
-The repository currently has no dashboard UI. These are open F30/F31,
-T19/T20 acceptance requirements; do not mark them complete from the
-existing F16/F17 lab tests alone.
+**Current gaps:** no controller dashboard/manual re-announce route,
+independent durable locator revision, complete inbound-gossip Agent locator
+adoption, automatic Guest-list propagation, installer-driven Cloudflare
+provisioning/registration or automatic Guest origin rollover have been
+proven. These are F30/F31 and T19/T20 acceptance requirements. Do not mark
+them complete based on F16/F17 lab substrate alone. See
+[controller discovery](docs/architecture/controller-discovery.md) and
+[canonical roles](docs/architecture/roles-and-authority.md).
 
 ## Roles
 
-| Role | What runs | Selection |
+| Runtime role | What runs | Selection |
 |---|---|---|
-| controller-only | control plane on 8080 (no native measurement service, no candidate) | `STS_ROLE=controller`, NodeActive absent/0 |
-| controller+node | control plane + native node, one member record, counted once | `STS_ROLE=controller` + `NodeActive=1` (added by hand) |
-| node | native daemon + swarm agent (heartbeat, sync, peer gossip) | `STS_ROLE=node` |
+| controller-only | Master Controller + Master Discovery control plane on 8080; no native measurement candidate | `STS_ROLE=controller`, NodeActive absent/0 |
+| controller+node | Controller + native measurement service, one member record counted once | `STS_ROLE=controller` + operator-added `NodeActive=1` |
+| node | Native Ookla-compatible service + Swarm Agent and P2P surface | `STS_ROLE=node` |
+
+**Guest Discovery Worker is NOT a runtime role.** It runs on Cloudflare,
+outside the VPS fleet, and may be shared by all Swarm Nodes. Do not
+interpret legacy `node+guest` membership strings as a Cloudflare Worker.
 
 ## Install (Linux, amd64/arm64)
 
@@ -141,9 +152,10 @@ Node (VPS-2 and beyond):
 curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/<NEXT-VERIFIED-BETA-TAG>/install-node.sh | bash
 ```
 
-HOLD: replace `<NEXT-VERIFIED-BETA-TAG>` only after the next release has
-closed F30–F32/T19–T21, VPS-0/VPS-1 runtime validation, and exact-SHA CI.
-Do NOT deploy beta.2 to VPS-2.
+HOLD: replace `<NEXT-VERIFIED-BETA-TAG>` only after F30/F31 and
+T19/T20/T22/T23 plus all prior mandatory gates close, VPS-0/VPS-1
+qualification is evidenced, and a new exact-SHA signed release has green
+CI. Do NOT deploy beta.2 to VPS-2.
 
 Workspaces (deterministic):
 
@@ -233,15 +245,15 @@ reference sections. Never commit `.env`; parse as data; mode 600.
 | `NodeActive` | controller only | opt-in dual role (see above) |
 | `STS_MANIFEST_URL` | both (opt-in) | per-arch SIGNED update manifest URL — the ONLY trigger for `auto-update.sh`; absent = updater stays idle |
 | `STS_ALLOW_ROLLBACK` | both (recovery) | `1` = explicit operator-approved recovery downgrade (anti-rollback is otherwise monotonic) |
-| `STS_GUEST_URLS` | controller (opt-in) | comma-separated Guest Discovery worker URLs: served inside the SIGNED discovery document and pushed the signed document on membership changes (rate-bounded 60s) |
-| `STS_GUEST_BOOTSTRAP` | node (opt-in) | comma-separated Guest Discovery URLs used as the LAST-RESORT verified recovery path when every configured/learned controller locator is dead |
+| `STS_GUEST_URLS` | controller (current transitional config) | Static comma-separated Guest URLs placed in signed DiscoveryDoc and published by current code; not yet the target automatic registration/propagation mechanism |
+| `STS_GUEST_BOOTSTRAP` | node (current transitional config) | Static comma-separated last-resort Guest URLs; dynamic signed Guest-list adoption is still open (F31/T20) |
 | `STS_EXTRA_ENDPOINT_PORTS` | controller | optional advertised ports admitted by the endpoint policy besides 8080 (comma-separated; default: 8080 only) |
 | `STS_ALLOW_PRIVATE_ENDPOINTS` | controller (LAB ONLY) | `1` admits loopback/private node endpoints — loud, for the on-host loopback lab; never in production |
 
 ## Trust, consent, and how nodes join
 
 1. Installer records durable, identity-bound ToS consent
-   (`consent.json`, version `tos-2026-12-06`) — only via the explicit
+   (`consent.json`, version `tos-2026-11-29`) — only via the explicit
    `--accept-terms` operator step.
 2. Node enrolls: challenge → full-metadata signed proof → member record
    with the key bound; the controller answers with the SIGNED membership
@@ -265,15 +277,18 @@ reference sections. Never commit `.env`; parse as data; mode 600.
    controller-signed and expiry-bounded, delivered inside heartbeat
    responses, and verified node-side before applying (pinned anchor +
    node-target match + closed action set + OpID replay guard + expiry +
-   mandatory controller root-authority consent (F32 remains open in code)). F28 reliability: a directive stays
-   pending until the node ACKS durable application in a SIGNED heartbeat
-   (`applied_op`), so a lost HTTP response can no longer lose a command;
-   the audit trail records queued → delivered → applied (or expired/
-   superseded). `restart` performs a graceful self-restart through the
-   system manager (refused if no supervisor is wired); `repair` runs the
-   bounded self-checks and writes `maintenance_report.json`. Real-host
-   authorization evidence is operator-gated — MANAGED_READY is not
-   claimed.
+   explicit optional `--admin-authorized` consent for typed service
+   administration. This is NOT general root-equivalent host access.
+   F28 reliability: a directive stays pending until the node ACKS durable
+   application in a SIGNED heartbeat (`applied_op`), so a lost HTTP
+   response can no longer lose a command; the audit trail records queued
+   → delivered → applied (or expired/superseded). `restart` performs a
+   graceful self-restart through the system manager (refused if no
+   supervisor is wired); `repair` runs bounded self-checks and writes
+   `maintenance_report.json`. Real-host authorization evidence is
+   operator-gated — MANAGED_READY is not claimed. General host-root
+   administration, if needed, remains on a separate owner-provisioned
+   channel outside the Swarm protocol.
 6. Signed update channel (F19/F20/F26/F27, opt-in): the installer
    places the sha256-pinned `auto-update.sh` plus the release trust
    anchor (embedded in the pinned installer core →
@@ -290,23 +305,20 @@ reference sections. Never commit `.env`; parse as data; mode 600.
    role before committing, and restores last-known-good on failure. No
    `STS_MANIFEST_URL` = the updater does nothing.
 
-7. Guest Discovery (F17, CONTRACT §0.3 — implementation complete,
-   deployment operator-optional): the Cloudflare Worker persists the
-   controller-SIGNED discovery document in Workers KV (cold-isolate
-   restore) and accepts republication of ALREADY-SIGNED records
-   (`POST /publish`, Ed25519-verified against the pinned controller
-   anchor, freshness + monotonicity guards, rate-limited) — any
-   authorized node can refresh any guest because the record itself
-   carries the controller's signature; no tokens, no authority, no
-   private data. The controller pushes the signed document to the
-   configured guests (`STS_GUEST_URLS`) on membership revision changes
-   (rate-bounded, never per heartbeat) and the document carries the
-   verified guest locators. Nodes treat `STS_GUEST_BOOTSTRAP` guests as
-   the last-resort VERIFIED recovery path: a node with a dead seed and
-   an empty peer cache learns the controller locator from the guest's
-   signed document and enrolls (a forged document is never adopted).
-   No-CF operation is unaffected — the node/controller path never
-   depends on the guest.
+7. Guest Discovery (F17 substrate; see CONTRACT §0.3): the optional
+   Cloudflare Worker source provides `GET /discovery`, `POST /publish`
+   and `GET /healthz`. The Worker verifies the controller signature on
+   published records, applies freshness/monotonicity/rate limits, and can
+   persist last-known-good state in Workers KV when the KV binding exists.
+   Its current publisher check authenticates the signed record, not the
+   publishing caller's NodeID. The controller currently uses static
+   `STS_GUEST_URLS`; nodes use static `STS_GUEST_BOOTSTRAP`. The Worker
+   still has a configured `SWARM_ORIGIN`, and current installer code does
+   not provision Worker/KV or register a Guest automatically. Therefore
+   F17's Worker/runtime substrate is lab-tested, but automatic installer
+   provisioning, approved locator propagation, cross-Guest sharing and
+   origin rollover remain OPEN under F31/T20. Deployment is optional;
+   the capability and no-CF behavior are mandatory targets.
 
 The controller signer public key (for STS_TRUST_PUB) is at
 `/var/lib/speedtestserver/controller_signer.json` on VPS-0 (operator
@@ -325,8 +337,10 @@ cd guest && npm ci && npx tsc --noEmit && npx vitest run   # CF guest typecheck 
 
 ## Documents
 
-- [CONTRACT.md](CONTRACT.md) — binding product contract (current truth)
-- [TERMS_OF_SERVICE.md](TERMS_OF_SERVICE.md) — versioned consent text
+- [CONTRACT.md](CONTRACT.md) — binding product contract
+- [docs/architecture/roles-and-authority.md](docs/architecture/roles-and-authority.md) — canonical role, entity and authority glossary
+- [docs/architecture/controller-discovery.md](docs/architecture/controller-discovery.md) — controller/Guest discovery and relocation
+- [TERMS_OF_SERVICE.md](TERMS_OF_SERVICE.md) — versioned consent text (`tos-2026-11-29`)
 - [SECURITY.md](SECURITY.md), [NOTICE](NOTICE)
 - [docs/architecture/](docs/architecture/) — architecture, feasibility,
   protocol parity, ADR-001
@@ -337,4 +351,4 @@ cd guest && npm ci && npx tsc --noEmit && npx vitest run   # CF guest typecheck 
   [FINAL_SWARM_READINESS.md](report/FINAL_SWARM_READINESS.md) (V3 gate
   matrix) and
   [REQUIREMENT_TRACEABILITY.md](report/REQUIREMENT_TRACEABILITY.md)
-  (current V4 requirement/evidence matrix)
+  (current requirement/evidence matrix; see its update date and exact baseline)
