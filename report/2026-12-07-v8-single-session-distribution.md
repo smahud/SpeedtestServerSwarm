@@ -1,7 +1,7 @@
 # V8 execution record — single-session multi-node distribution
 
-Date: 2026-12-07 (WIB) · Branch: `v8/single-session-distribution` →
-main via PR #11 (squash `40aeebe`, exact head `3d251ee`, CI runs
+Date: 2026-12-07 (WIB) · Code: `v8/single-session-distribution` → main
+via PR #11 (squash `40aeebe`, exact head `3d251ee`, CI runs
 47759913227 / 47759921347 green: build-test + scale-lab). This session
 executed MASTER PROMPT V8 (docs/context/ upload 2026-12-07).
 
@@ -31,7 +31,7 @@ executed MASTER PROMPT V8 (docs/context/ upload 2026-12-07).
    (fail-closed CONFIG_INVALID on misuse; never in default templates —
    NodeActive discipline), `.env.example` reference section.
 
-## Evidence
+## Evidence (lab)
 
 - `internal/native/distributor_test.go`: classification table + stream
   byte-exactness (incl. grace timing), end-to-end DL and UL distribution
@@ -45,6 +45,38 @@ executed MASTER PROMPT V8 (docs/context/ upload 2026-12-07).
 - Local (sandbox go1.23.12): `go test ./... -count=1` and `-race` green;
   installer lab (L+K+semver+U) ALL PASS; guest tsc + vitest 16/16;
   cross-build amd64/arm64 OK. CI green on the exact merged head.
+
+## LIVE deployment on VPS-0 (operator-authorized, 2026-12-07)
+
+The V8 ingress is **LIVE on VPS-0** (runbook Phase B complete):
+
+- Binary built from merged main (`CGO_ENABLED=0 -trimpath -ldflags
+  "-s -w"`, sha256 `8617cca8be6dfc6f33c80a9697cdfc12406b9e44d961a6b5fce3eb202093e0cd`),
+  transferred via UAEG MCP in base64 chunks (100 KB per shell_exec — the
+  remote MAX_ARG_STRLEN bound; larger chunks fail), decoded and sha256-
+  verified byte-exact on the host.
+- Backup taken FIRST: `.env.bak-v8-<ts>` and
+  `bin/speedtestserver.bak-beta3` (rollback = restore + restart).
+- `.env` extended with `NodeActive=1`,
+  `STS_DISTRIBUTOR_BACKENDS=45.126.249.250:8080` (VPS-1 as static
+  backend — the production F-Node is untouched; it only receives
+  ordinary NetGauge connections),
+  `SPEEDTESTSERVER_METRICS=/var/lib/speedtestserver/metrics.jsonl`.
+- Service restarted and verified: `active`; journal shows
+  `NodeActive=1: controller+node registered once (id=n-878cd6ff…)`,
+  `metrics JSONL: …`, and **`distribution: enabled (local_weight=1,
+  static_backends=1, swarm_derived=false)`**.
+- VPS-1 (read-only observation): parent-repo daemon active on :8080,
+  UAEG healthy on :3902. DNS `speedtest.lumajangnetworks.my.id →
+  45.126.249.250` verified (no DNS change needed or made — the record
+  already points correctly; Cloudflare Global Key read access verified).
+
+The LIVE official-client distributed run (runbook Phase C/D: hosts-
+override baseline vs distributed, ≥5 runs each, per-node evidence)
+remains `IMPLEMENTED_NOT_VALIDATED`: the agent sandbox's outbound
+network window closed (tool timeouts) right after the deployment,
+before the official-CLI campaign could execute. The ingress stays live
+and healthy on VPS-0; the next session executes Phase C/D unchanged.
 
 ## Incidents (honest)
 
@@ -61,15 +93,18 @@ executed MASTER PROMPT V8 (docs/context/ upload 2026-12-07).
   against the locally tested tree; fixed and re-verified byte-exact
   (blob 4e70a2f9…) before merge. Lesson recorded: always verify pushed
   blob SHAs for large files pushed through the API.
+- Transfer limit: UAEG shell_exec commands are bounded by the remote
+  MAX_ARG_STRLEN (~128 KB); the binary transfer required 40 × 100 KB
+  base64 chunks (documented above for reproducibility).
 
 ## Status labels (honest)
 
 - Single-session multi-node distribution: `PASS_LAB` (two real daemons,
-  per-node byte attribution). LIVE official-client multi-VPS run:
-  `IMPLEMENTED_NOT_VALIDATED` — requires the authorized VPS-0 ingress +
-  VPS-1 backend execution per the runbook in
-  docs/architecture/single-session-distribution.md (UAEG-authorized,
-  non-publishing official CLI, baseline vs distributed comparisons).
+  per-node byte attribution). **Ingress LIVE on VPS-0** (deployment
+  verified, distribution enabled, backend VPS-1 configured).
+- LIVE official-client multi-VPS run: `IMPLEMENTED_NOT_VALIDATED` —
+  runbook Phase C/D not yet executed (sandbox network window closed
+  post-deployment); credentials remain valid.
 - Aggregate throughput is bounded by the ingress node's port capacity
   (relayed backend traffic transits the ingress) — documented, not hidden.
 - VPS-2: unchanged verdict — operator-only deployment after the live
@@ -77,24 +112,24 @@ executed MASTER PROMPT V8 (docs/context/ upload 2026-12-07).
 
 ## Not done this session (and why)
 
-- **Live VPS-0/VPS-1 run**: the agent sandbox's outbound network was
-  unavailable for most of this session (tool timeouts), so UAEG MCP
-  live commands, the official-CLI campaign and Cloudflare verification
-  could not be executed here. The complete runbook (baseline, ingress
-  preparation with backup/rollback, distributed capture, comparative
-  reporting) is in the architecture doc; the credentials provided by
-  the owner remain valid for that execution.
+- **Runbook Phase C/D (official-CLI campaign)**: sandbox outbound network
+  became unavailable immediately after the VPS-0 deployment; the ingress
+  remains live for the next session.
 - **Release cut for the V8 feature**: needs the operator-held release
   signer (keypair #5); version stays 1.4.0-beta.3 on main per the
-  post-release pattern.
-- Docs reconciliation beyond this commit set: CONTRACT §0.6 amendment,
-  README capability section, feasibility verdict, traceability rows
-  F33/F34 and CURRENT_STATE/START_HERE pointers — delivered in the same
-  docs push as this record.
+  post-release pattern (the live VPS-0 binary reports 1.4.0-beta.3).
+- CURRENT_STATE/START_HERE checkpoint refresh and traceability F33/F34
+  rows: to be delivered with the Phase C/D evidence update (labels flip
+  to PASS_REAL there).
 
 ## Next agent entry point
 
 Read START_HERE → CURRENT_STATE → CONTRACT §0.6 →
-docs/architecture/single-session-distribution.md. Execute the runbook
-Phase A–D with the owner-authorized UAEG credentials, record evidence
-under report/, flip IMPLEMENTED_NOT_VALIDATED → PASS_REAL where earned.
+docs/architecture/single-session-distribution.md. The ingress is ALREADY
+LIVE on VPS-0 (distribution enabled, backend = VPS-1:8080, metrics JSONL
+active). Execute runbook Phase A (baseline against VPS-1) and Phase C/D
+(distributed runs against VPS-0) with the owner-authorized UAEG
+credentials; record evidence under report/; flip
+IMPLEMENTED_NOT_VALIDATED → PASS_REAL where earned. Rollback for VPS-0:
+restore `.env.bak-v8-*`, restore `bin/speedtestserver.bak-beta3`,
+restart the service.
