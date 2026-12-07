@@ -34,7 +34,7 @@ final verdict. The FINAL target — actual DL/UL payload distributed across
 physical nodes with NO single-node payload-transit bottleneck — is now a
 binding acceptance target under active INVESTIGATION
 ([distributed-data-plane-research.md](distributed-data-plane-research.md));
-no candidate (L4 steering, DSR/anycast, eBPF) is validated yet. This
+C-1 has namespace-emulation LAB evidence only (A1-A3/A5); A4/A6/A7 remain PARTIAL, and no public-network/physical-node candidate is validated. This
 file's earlier "UNSUPPORTED" scopes remain accurate for cross-endpoint and
 DNS round-robin schemes only. The full evidence table lives at
 `docs/research/p0-feasibility.md` (in-repo; the "evidence/" workspace
