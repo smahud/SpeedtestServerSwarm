@@ -1,4 +1,6 @@
 > **Historical research record (2026-11-27), partially superseded by
+
+> **Historical feasibility note:** any older VPS-0 + VPS-1 two-node pilot plan below predates the clarified topology. VPS-0 is Controller + first native Swarm Node; VPS-1 is an external protected reference/backend unless signed membership proves enrollment; VPS-2 is not deployed/enrolled and is the next intended new member. Do not treat a VPS-1 backend test as a Swarm member test. Current topology: [topology-and-deployment-state.md](../architecture/topology-and-deployment-state.md).
 > dated owner decisions:** the N04/N05 "UNSUPPORTED" verdicts were scoped
 > to cross-endpoint/DNS single-session schemes and remain accurate for
 > that scope. WITHIN one pinned endpoint, per-session multi-node
