@@ -24,6 +24,11 @@ before it counts.
 
 ## 0. Binding architecture, original target and release acceptance (operator decision, 2026-12-06)
 
+## Binding topology clarification — VPS-0, VPS-1 and VPS-2 (7 December 2026)
+
+The canonical deployment is **VPS-0 = Master Controller + first native Swarm Node**, counted once; **VPS-1 = protected external reference/backend unless a current signed membership record proves enrollment**; **VPS-2 = not deployed or enrolled with this project and the next intended new Swarm Node**. VPS-0 is not a controller outside the Swarm. Its current recorded configuration is `STS_ROLE=controller` + `NodeActive=1`, which runs the native measurement plane and controller self-member record on the same host. `NodeActive` remains absent from general default templates to avoid accidental dual-role activation elsewhere; the project topology requires it on VPS-0. VPS-1's Ookla registration or use as a static distributor backend does not make it a Swarm member. VPS-2 has not been deployed anywhere with this project and must never be described as an existing node/backend/member. See [canonical topology and deployment state](docs/architecture/topology-and-deployment-state.md); this clarification governs every document and agent prompt.
+
+
 The product is a cooperative native Speedtest server swarm, not merely a
 fleet inventory or a parallel test-client campaign. The goal is for eligible
 nodes to cooperate as one discoverable, self-healing infrastructure serving
@@ -41,9 +46,7 @@ optional to get a green report.
 
 ### 0.0 Canonical entities, roles and terminology
 
-The canonical topology is **one Master Controller on VPS-0, zero or more
-native Swarm Nodes on VPS hosts, and zero or more Guest Discovery Workers
-running on Cloudflare**.
+The canonical topology is **one Master Controller on VPS-0 which is also the first native Swarm Node, zero or more additional native Swarm Nodes on other VPS hosts, and zero or more Guest Discovery Workers running on Cloudflare**. VPS-0 is counted once. VPS-1 is an external reference/backend unless signed membership proves otherwise. VPS-2 is not deployed with this project and is the next intended new Swarm Node.
 
 - **Master Controller:** the single control/policy authority for this
   NetworkID. Initially hosted on VPS-0.
@@ -95,17 +98,7 @@ not a custom-client workaround.
 
 ### 0.2 Cooperation and topology
 
-VPS-0 is the persistent Master Controller, bootstrap
-speedtest.yapsidarussalam.or.id:8080; AI sessions and UAEG are development
-and authorized administration tools, not runtime dependencies. Controller
-is the only administrative/policy authority. NodeActive is absent from
-ALL default templates; only operator-added NodeActive=1 activates the
-controller's native node role. Other nodes have no controller privileges.
-VPS-1 is an existing reference and reported official Ookla F-Node
-(ID 75239, 1 Dec 2026; verify before authorized pilot). Protect its current
-production and UAEG services. VPS-2 is STC Functional per operator,
-not yet deployed with this project; operator performs its clean beta
-installation. Additional eligible nodes join through the same installer.
+VPS-0 is the persistent Master Controller AND first native Swarm Node at bootstrap locator speedtest.yapsidarussalam.or.id:8080. Its current recorded live configuration uses `STS_ROLE=controller` + `NodeActive=1`; the combined host has one identity/member record and is counted once. NodeActive remains absent from general default templates, but the project VPS-0 target requires its native role. Controller is the only administrative/policy authority; the node role does not delegate authority. AI sessions and UAEG are not runtime dependencies. VPS-1 is a protected external Ookla F-Node/reference host (reported ID 75239); use as a V8 static backend does NOT make it an enrolled member. Count it only with current signed membership evidence. VPS-2 is STC Functional per operator but NOT deployed, enrolled or a project backend/member; it is the next intended new Swarm Node. Additional eligible nodes join through the same installer.
 F/STC/H/E classifications from the parent SWARM_NODE_MODEL are inventory/
 capability distinctions, not new administrative roles or proof of
 official approval. A registered F-Node and its capacity must meet the
@@ -319,6 +312,8 @@ recorded live deployment are the remaining operator actions. F31/T20 is
 closed at lab level; deployment itself remains optional.
 
 ### 0.4 Production beta is the VPS-2 deployment and operational acceptance
+
+Topology prerequisite: VPS-0 already supplies the first Swarm member as Controller + native node. VPS-1 is reference-only unless independently enrolled with signed evidence. VPS-2 has not been deployed anywhere with this project; its deployment creates the next intended physical member. The initial physical acceptance pair is planned to be VPS-0 and VPS-2, not a namespace lab or VPS-1 static-backend test.
 
 Distinguish three gates:
 - **BETA_READY / installer handoff:** all mandatory implementation and
@@ -715,12 +710,7 @@ Measurement results are never manipulated.
 
 ## 9. What is explicitly NOT done yet (honest list)
 
-- The V9 §0.7 target is NOT achieved: V8 relays every remote backend
-  connection through the ingress node (measured live: aggregate DL
-  bounded by the ingress egress pipe). The distributed data-plane
-  investigation is INVESTIGATION status — no candidate validated; NO-GO
-  for the §0.7 acceptance criteria until real tests pass on physical
-  nodes.
+- The V9 §0.7 target is NOT achieved. V8 relays remote backend payload through the ingress (VPS-0 in the recorded live test), so it is INTERMEDIATE only. C-1 netns ECMP lab evidence is LAB-only, not physical multi-node evidence. A public-network candidate and one-session physical acceptance remain OPEN/INVESTIGATION; NO-GO for §0.7 until physical gates pass.
 
 - Real VPS-2 deployment and real-systemd reboot/crash soak (PENDING —
   operator executes the verified install command on the NEW signed release
