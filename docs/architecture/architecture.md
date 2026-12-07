@@ -9,17 +9,13 @@ implementation gaps; it is not a readiness claim.
 
 ## 1. Canonical topology
 
-**One Master Controller, many native Swarm Nodes, zero or more Cloudflare
-Guest Discovery Workers.**
+**VPS-0 is the Master Controller and first native Swarm Node (one host, one member record); VPS-1 is an external reference/backend unless signed membership proves enrollment; VPS-2 is not deployed and is the next intended native Swarm Node; zero or more shared Cloudflare Guest Discovery Workers.**
 
-- **Master Controller (VPS-0):** the sole Swarm policy/administrative
-  authority. It owns the persistent controller signing identity, NetworkID,
-  registry, membership/revocation state and operator control surface.
+- **Master Controller + first Swarm Node (VPS-0):** the sole Swarm policy/administrative authority AND the first native measurement member. It owns the persistent controller signing identity, NetworkID, registry, membership/revocation state and operator control surface, while its native plane participates as one member. Count the host once.
 - **Master Discovery:** the signed `/swarm/v1/discovery` API served by
   the Master Controller on VPS-0. It is a controller endpoint, not another
   VPS, Worker or authority.
-- **Swarm Node (VPS-1, VPS-2, later VPS):** runs the native
-  Ookla-compatible measurement service and the per-node Swarm Agent.
+- **Additional Swarm Node (VPS-2 and later eligible VPS):** runs the native Ookla-compatible measurement service and per-node Swarm Agent. VPS-1 is an external protected reference/backend unless signed registry evidence independently proves enrollment.
 - **Swarm Agent:** the daemon component that enrolls, heartbeats, syncs,
   gossips verified state and recovers controller/peer locators.
 - **Guest Discovery Worker (Cloudflare):** optional external cache/courier
@@ -30,8 +26,7 @@ Guest Discovery Workers.**
 
 ## 2. Runtime roles and deployment
 
-One Go executable (`cmd/speedtestserver`) supports the canonical runtime
-roles through configuration:
+One Go executable (`cmd/speedtestserver`) supports the runtime roles through configuration. VPS-0's required project mode is `controller+node` (`STS_ROLE=controller`, `NodeActive=1`), counted once:
 
 | Runtime role | Configuration | Behavior |
 |---|---|---|
@@ -39,8 +34,7 @@ roles through configuration:
 | Controller + native node | `STS_ROLE=controller` and operator-added `NodeActive=1` | Controller and native measurement service share the host/8080; one member record |
 | Native Swarm Node | `STS_ROLE=node` | Native measurement service plus Swarm Agent and peer/gossip surface |
 
-`NodeActive` is absent from every default/downloaded template and must
-never be enabled implicitly. The CLI's legacy `master` alias maps to
+`NodeActive` is absent from every default/downloaded template and must never be enabled implicitly. The operator explicitly sets it on VPS-0; controller-only is a generic supported mode, not the target VPS-0 topology. The CLI's legacy `master` alias maps to
 canonical `controller`. A Cloudflare Guest Worker is not a daemon role.
 
 The current membership schema contains historical/internal role strings
@@ -161,14 +155,9 @@ See [feasibility.md](feasibility.md) and
 
 ## 7. Initial deployment shape
 
-- **VPS-0:** intended Master Controller and Master Discovery host. The
-  bootstrap locator is `speedtest.yapsidarussalam.or.id:8080`. Controller
-  is controller-only unless the operator explicitly adds
-  `NodeActive=1`.
-- **VPS-1:** existing official Ookla F-Node reference; protect production
-  service and UAEG. Read-only qualification first.
-- **VPS-2:** STC Functional per operator; not deployed with this project.
-  The operator alone performs the final beta deployment after BETA_READY.
+- **VPS-0:** live Master Controller AND first native Swarm Node; one member record counted once. The bootstrap locator is `speedtest.yapsidarussalam.or.id:8080`. Current recorded live configuration uses `NodeActive=1`; never describe VPS-0 as outside the Swarm.
+- **VPS-1:** existing official Ookla F-Node reference/static V8 backend; protect production service and UAEG. It is not a Swarm member absent current signed registry evidence. Read-only qualification first.
+- **VPS-2:** STC Functional per operator; NOT deployed anywhere with this project and NOT enrolled. It is the next intended new Swarm Node; operator performs the clean deployment after release gates.
 - **Cloudflare:** zero or more optional Guest Workers; never a VPS
   dependency and never a measurement proxy.
 
