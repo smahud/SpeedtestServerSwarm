@@ -9,10 +9,9 @@ current signed release.
 
 ## 1. Architecture and roles
 
-- VPS-0: one Master Controller. Master Discovery is the signed
-  `/swarm/v1/discovery` API served by that Controller.
-- VPS-1/VPS-2/later VPS: native Swarm Nodes running Ookla-compatible
-  measurement service plus Swarm Agent.
+- VPS-0: Master Controller AND first native Swarm Node, running the signed `/swarm/v1/discovery` API and native measurement plane on one host/one member record (`STS_ROLE=controller`, `NodeActive=1` in the recorded live configuration).
+- VPS-1: protected external Ookla F-Node reference and possible V8 static backend. Not a Swarm member unless a current signed registry record proves enrollment.
+- VPS-2: NOT deployed/enrolled anywhere with this project; next intended new native Swarm Node. Later VPS hosts join through the verified node installer.
 - Cloudflare Guest Discovery: zero or more optional external Workers,
   shared by all nodes. A Guest Worker is not a VPS, member role, controller
   replica, administrator or measurement proxy.
@@ -25,14 +24,14 @@ current signed release.
 
 ## 2. Install (current release process)
 
-VPS-2 is NOT deployed and remains operator-only. The VPS-2 deployment
+VPS-2 is NOT deployed or enrolled anywhere with this project and remains operator-only. VPS-0 is already the first Swarm member; do not treat VPS-1 static-backend traffic as proof of another Swarm member. The VPS-2 deployment
 release is a NEW signed release cut from a green main SHA with signer
 keypair #5 (V10 decision: `v1.4.0-beta.3` predates the V8/V9/V10 source
 and is not the VPS-2 release — CONTRACT §9). Until that release is cut,
 the README install commands below are the SHAPE of the entrypoints, not
 a clearance to deploy.
 F30/T19 and F31/T20 are CLOSED at lab level by V7b; T22 (VPS-0/VPS-1
-qualification) is COMPLETE; the V9 session repaired a red CI at main
+qualification) is historical readiness evidence only; VPS-1 qualification does not make it a Swarm member; the V9 session repaired a red CI at main
 `2dc9d05` (commit `b5c8a22`) — see
 [CURRENT_STATE.md](../context/CURRENT_STATE.md) and revalidate live
 before acting.
@@ -136,13 +135,12 @@ entrypoint/flags from the release README; do not use legacy `install.sh`.
 
 ## 6. Protected infrastructure
 
-- VPS-1 is an existing official Ookla F-Node reference. Default to
-  read-only qualification. Do not replace its production Ookla service,
+- VPS-1 is an existing external official Ookla F-Node reference/static backend, not a Swarm member absent signed registry evidence. Default to read-only qualification. Do not replace its production Ookla service,
   change ports/properties/DNS/firewall/systemd or alter UAEG without
   separate explicit authorization.
 - VPS-0 changes require a read-only preflight, service/port ownership
   identification, backup and explicit operator authorization.
-- VPS-2 is operator-deployed only after BETA_READY.
+- VPS-2 is not deployed/enrolled; operator deploys it only after BETA_READY. Its deployment is the first new physical-member acceptance phase.
 - Never put SSH credentials, API tokens, private keys, cookies, raw
   environment files, exact private physical addresses or sensitive logs
   in GitHub, reports or this runbook.
@@ -207,8 +205,7 @@ curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.5.0-
 # rerun the SAME command with --accept-terms -> STATUS=ENROLLED (exit 0)
 ```
 
-Open 8080 tcp+udp inbound. Verify on VPS-0: `GET /swarm/v1/members`
-(operator bearer) shows the new node. Then the acceptance protocol:
+Open 8080 tcp+udp inbound. Verify on VPS-0: `GET /swarm/v1/members` (operator bearer) shows VPS-0's own member record exactly once and the newly enrolled VPS-2 record with signed identity, endpoint and healthy heartbeat. VPS-1 is excluded unless it independently enrolled. Then the acceptance protocol:
 official CLI pinned session vs VPS-2, P2P discovery, capacity reporting,
 restart/reboot soak, and the production-beta gates (CONTRACT §0.4).
 
