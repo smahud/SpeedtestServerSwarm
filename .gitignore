@@ -8,3 +8,6 @@ node_modules/
 # lab outputs
 /tests/scale/scalelab/scalelab
 tests/installer/lab/
+
+# accidental root-level build artifact (tests/scale/scalelab is the source)
+/scalelab

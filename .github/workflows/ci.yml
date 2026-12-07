@@ -33,7 +33,7 @@ jobs:
       - name: Installer shell syntax
         run: |
           bash -n install-controller.sh install-node.sh installer/install-core.sh auto-update.sh
-          bash -n tests/installer/run.sh tests/installer/semver_test.sh
+          bash -n tests/installer/run.sh tests/installer/semver_test.sh tests/v9/ecmp-lab.sh
       - name: Installer + updater + F26/F27 lab (L + K + semver + U series)
         run: |
           bash tests/installer/run.sh
@@ -63,4 +63,33 @@ jobs:
           name: scale-lab-report
           path: |
             scale-report.json
+          if-no-files-found: ignore
+
+  v9-lab:
+    # V9 CONTRACT §0.7 / C-1 candidate (anycast/ECMP VIP): netns ECMP
+    # topology + the unmodified official Ookla CLI (sha256-pinned download
+    # from the parent repo, non-publishing). Produces the LAB-label
+    # acceptance evidence for the true-distributed-payload investigation
+    # (docs/architecture/distributed-data-plane-research.md). Requires
+    # root/CAP_NET_ADMIN — the GitHub runner provides it via sudo; the
+    # sandbox/local fallback is V9_LAB_SELFTEST=1 (plumbing without netns).
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: '1.23'
+      - name: V9 C-1 ECMP lab (netns + official client, LAB acceptance protocol)
+        run: |
+          sudo -E env "PATH=$PATH" V9_LAB_REQUIRE=1 V9_LAB_DIR="$PWD/.v9-lab" bash tests/v9/ecmp-lab.sh
+      - name: Archive V9 lab evidence
+        if: always()
+        uses: actions/upload-artifact@694cdabd8bdb0f10b2cea11669e1bf5453eed0a6 # v4.2.0
+        with:
+          name: v9-ecmp-lab-evidence
+          path: |
+            .v9-lab/session-*.json
+            .v9-lab/node-*/metrics.jsonl
+            .v9-lab/node-*/daemon.log
           if-no-files-found: ignore

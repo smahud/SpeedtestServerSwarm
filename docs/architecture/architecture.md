@@ -1,6 +1,7 @@
 # Architecture and trust model
 
-Status: canonical architecture summary, 6 December 2026. The binding
+Status: canonical architecture summary, 7 December 2026 (V9/V10 update:
+data-plane §6, trust bootstrap). The binding
 requirements are in [CONTRACT.md](../../CONTRACT.md). Canonical entity and
 authority definitions are in [roles-and-authority.md](roles-and-authority.md).
 This document distinguishes the intended architecture from current
@@ -135,12 +136,25 @@ are operator-optional. The pre-V7b gap list is preserved in Git history.
 
 ## 6. Native data-plane feasibility
 
-Single-session multi-VPS aggregation is unsupported for the official CLI,
-which selects one endpoint per test. The real cooperative capability is
-aggregate capacity across independent genuine sessions served by different
-eligible native nodes, subject to actual official client selection and
-platform behavior. Do not relay payload through the Controller, peers or
-Guest; do not manipulate results or claim unsupported pooling.
+The official client pins ONE endpoint per session and never re-resolves
+(verified 3/3 in the parent diversion lab), so CROSS-endpoint pooling and
+DNS round-robin single-session schemes remain UNSUPPORTED. WITHIN one
+pinned endpoint, however, single-session multi-node distribution IS in the
+product target (owner decision V8, CONTRACT §0.6): implemented,
+LIVE-proven with the official unmodified CLI on 2026-12-07 (PASS_REAL,
+INTERMEDIATE — all remote payload still transits the ingress node; see
+[single-session-distribution.md](single-session-distribution.md)).
+
+The FINAL target is the V9 true-distributed payload (owner decision,
+CONTRACT §0.7): actual DL and UL payload on multiple physical nodes with
+NO single node as the mandatory transit — status OPEN/INVESTIGATION. The
+C-1 (anycast/ECMP VIP) candidate has a reproducible netns lab with the
+official client running in CI (`tests/v9/ecmp-lab.sh`, job `v9-lab`) that
+produces the LAB-label acceptance evidence; see
+[distributed-data-plane-research.md](distributed-data-plane-research.md).
+Aggregate capacity across independent genuine sessions remains a separate,
+already-real capability. Do not manipulate results; do not claim pooled
+sessions the data plane cannot honestly deliver.
 
 See [feasibility.md](feasibility.md) and
 [protocol-parity.md](protocol-parity.md).
@@ -168,6 +182,8 @@ is a new-node runtime dependency.
 
 - [Canonical roles and authority](roles-and-authority.md)
 - [Controller identity and discovery](controller-discovery.md)
+- [V8 single-session distribution](single-session-distribution.md)
+- [V9 distributed data-plane research](distributed-data-plane-research.md)
 - [Feasibility](feasibility.md)
 - [Protocol parity](protocol-parity.md)
 - [Binding product contract](../../CONTRACT.md)

@@ -1,36 +1,50 @@
-# Current state — V8 LIVE on VPS-0 (PASS_REAL, INTERMEDIATE); V9 true-distributed-payload target OPEN
+# Current state — V10 session: trust bootstrap + V9 C-1 ECMP lab delivered; V9 §0.7 verdicts pending CI; VPS-2 operator-gated
 
-Updated: 2026-12-07 WIB (V9 session — contract-first documentation audit
-and correction milestone). Execution records:
-[report/2026-12-07-v9-documentation-audit.md](../../report/2026-12-07-v9-documentation-audit.md)
-(the contradiction matrix), [report/2026-12-07-v9-execution.md](../../report/2026-12-07-v9-execution.md)
-(this session) and
-[MASTER_PROMPT_V9_TRUE_DISTRIBUTED_PAYLOAD.md](MASTER_PROMPT_V9_TRUE_DISTRIBUTED_PAYLOAD.md)
-(the active execution prompt). This is the current handoff checkpoint.
-Read [START_HERE.md](START_HERE.md), the binding
-[CONTRACT.md](../../CONTRACT.md) (§0.6 status + §0.7 target) and the
-audit matrix first.
+Updated: 2026-12-07 WIB (V10 session — production-beta execution: audit,
+correctness/security fixes, the C-1 ECMP lab, fresh official-client
+evidence). Execution records:
+[report/2026-12-07-v10-execution.md](../../report/2026-12-07-v10-execution.md)
+(this session),
+[MASTER_PROMPT_V10_PRODUCTION_BETA_VPS2.md](MASTER_PROMPT_V10_PRODUCTION_BETA_VPS2.md)
+(the durable V10 record), preceded by the V9 records
+([audit](../../report/2026-12-07-v9-documentation-audit.md) +
+[execution](../../report/2026-12-07-v9-execution.md)). This is the current
+handoff checkpoint. Read [START_HERE.md](START_HERE.md), the binding
+[CONTRACT.md](../../CONTRACT.md) (§0.6 status + §0.7 target + the V10
+notes in §3/§7) first.
 
-## VERDICT: V8 = INTERMEDIATE and live-proven; the V9 §0.7 target is OPEN (NO-GO)
+## VERDICT: V8 = INTERMEDIATE and live-proven; V9 §0.7 = OPEN (NO-GO) with the C-1 lab now operational in CI
 
-- **Main at session start:** `2dc9d05` (matches the operator's audited
-  HEAD) — but its CI run **#167 was RED**: the commit pushed only
-  `internal/native/distributor.go` and left `server.go` + the tests on
-  the old distributor API, so main DID NOT COMPILE. Repaired by this
-  session's commit `b5c8a22` (build/vet/unit/e2e/race green locally;
-  CI verified post-push — revalidate from the Actions history).
-- **V8 (CONTRACT §0.6):** single-session multi-node distribution —
-  implemented, deployed LIVE on the VPS-0 ingress, official-client proof
-  PASS_REAL (executed and recorded 2026-12-07; evidence transcribed in
-  report/2026-12-07-v9-execution.md). **INTERMEDIATE per CONTRACT §0.7:**
-  all remote backend payload transits the ingress node; aggregate DL is
-  bounded by VPS-0's egress pipe (measured live: DL 486 -> 151 Mbps
-  distributed vs VPS-1-only baseline; UL 156 -> 226 Mbps).
+- **Main at V10 session start:** `7418125` (V9 docs milestone; matched the
+  operator's audited baseline; all 11 PRs squash-merged — no stranded
+  work; release `v1.4.0-beta.3` predates the V8 source).
+- **V10 delivered:** F35 trust bootstrap (discovery-envelope `signer_pub`
+  + installer verified anchor pin, fail-closed; 107-check installer lab),
+  F36 endpoint templates corrected to the live HTTP controller, F37
+  accidental 9.9 MB committed binary removed, F38 documentation re-sync
+  (incl. the never-applied architecture.md §6 rewrite that the V9
+  milestone had claimed), and the **V9 C-1 (anycast/ECMP VIP) netns lab
+  with the official client wired into CI** (`tests/v9/ecmp-lab.sh`, job
+  `v9-lab`; sandbox selftest ALL PASS; first full netns CI evidence on
+  this session's push — revalidate from the Actions history).
+- **Fresh REAL evidence (2026-12-07, official CLI 1.2.0.84,
+  non-publishing):** baseline session vs live VPS-1 (66281 → EXIT=0,
+  456.8/162.3 Mbps) and a distributed session through a sandbox ingress
+  with the live VPS-1 daemon as remote backend — ONE session, 14
+  connections, 6 control local + 4 measure local + 4 measure remote;
+  VPS-1 contributed 113.1 MB DL + 78.8 MB UL payload, the local node
+  58.5 GB DL + 63.9 GB UL (loopback speed); per-connection attribution
+  recorded. Connection-level mechanics of V9-A1/A2/A3 re-proven; the
+  transit-bounded V8 path remains INTERMEDIATE.
+- **V8 (CONTRACT §0.6):** unchanged — LIVE on the VPS-0 ingress,
+  PASS_REAL, INTERMEDIATE (all remote payload transits the ingress;
+  live-measured DL 486 → 151 Mbps, UL 156 → 226 Mbps).
 - **V9 (CONTRACT §0.7):** true distributed payload — OPEN; status
-  INVESTIGATION (docs/architecture/distributed-data-plane-research.md;
-  nothing validated). NO-GO for §0.7 until real tests prove >= 2
-  physical nodes contributing actual DL payload AND actual UL payload
-  with no single node forwarding all remote payload.
+  INVESTIGATION with the C-1 lab OPERATIONAL (first CI verdicts on this
+  session's push; sustained evidence + ≥3-node scale + the real
+  anycast/L4 pilot still required). NO-GO for §0.7 until real tests
+  prove >= 2 physical nodes contributing actual DL payload AND actual UL
+  payload with no single node forwarding all remote payload.
 - **BETA_READY (V7b scope) stands as earned evidence;** VPS-2 deployment
   remains operator-only; PRODUCTION_FINAL claims additionally require the
   §0.7 target (V9 owner decision, 2026-12-07).
@@ -87,41 +101,38 @@ implement it, do not migrate ToS to `tos-2026-12-06`, and do not alter
 accompanied root-equivalent authority; the ACTIVE source-matched version
 remains `tos-2026-11-29`.)
 
-## Latest repository and CI baseline — V9 audit (2026-12-07)
+## Latest repository and CI baseline — V10 session (2026-12-07)
 
-- main `2dc9d05` was the operator's audited HEAD; PR #11 (V8) merged as
-  squash `40aeebe` with green CI on the branch head `3d251ee` (runs
-  47759913227 / 47759921347), but the follow-up live-proof fix commit
-  `2dc9d05` pushed RED CI (#167, broken build). The V9 session repaired
-  main with `b5c8a22` (compile + test repair; all suites green locally
-  before push).
-- All 11 PRs are merged; latest release `v1.4.0-beta.3` (published from
-  `1c2020e`); VERSION = 1.4.0-beta.3; the post-release version policy
-  keeps source at beta.3 until the operator's release-prep commit.
-- CI: two mandatory jobs (build-test + scale-lab), push trigger on ALL
+- V10 session start: main `7418125` (V9 docs milestone; green CI).
+  The V9 session's repair chain stands: `2dc9d05` (partial push, CI #167
+  red) → `b5c8a22` (repair) → `52865f2`/`7418125` (docs). All 11 PRs
+  merged; latest release `v1.4.0-beta.3` (from `1c2020e`); VERSION =
+  1.4.0-beta.3; the post-release version policy keeps source at beta.3
+  until the operator's release-prep commit.
+- CI: THREE mandatory jobs as of the V10 push — `build-test`, `scale-lab`
+  and the new `v9-lab` (V9 C-1 ECMP netns lab with the official client;
+  `V9_LAB_REQUIRE=1`, evidence artifact uploaded). Push trigger on ALL
   branches + pull_request, pinned action SHAs, no `continue-on-error`.
-- The V9 documentation audit recorded 24 contradictions across the
-  canonical/historical documents
-  (report/2026-12-07-v9-documentation-audit.md); the documentation
-  milestone corrects CONTRACT, README, START_HERE, this file, the
-  architecture/operations/protocol-parity docs and traceability, and adds
-  the V9 records plus the distributed data-plane research doc.
-- MASTER_PROMPT_V8 was never committed (its execution record references a
-  docs/context upload that does not exist); the V9 record restores the
-  durable prompt chain.
+- The V10 documentation re-audit found the V9 milestone's architecture.md
+  §6 rewrite was never actually applied (recorded as F38) plus four other
+  stale spots — all fixed this session (see
+  report/2026-12-07-v10-execution.md §1/§4).
+- MASTER_PROMPT_V8 was never committed (historical); the V9/V10 records
+  carry the durable prompt chain.
 
-## Active requirements and gates (V9 view)
+## Active requirements and gates (V10 view)
 
 | ID | Requirement | Current status |
 |---|---|---|
 | F30 / T19 | Locator revision/announce/adoption/ack | **PASS_LAB (V7b)**; live on VPS-0 (locator_rev observed 2) |
 | F31 / T20 | Guest lifecycle (provisioning, propagation, rollover) | **PASS_LAB (V7b)**; live TRUST_PUB pinned; further Worker deployment operator-optional |
-| F33 (V8) | Single-session multi-node distribution within one pinned endpoint | **PASS_REAL (2026-12-07)** — LIVE on the VPS-0 ingress; **INTERMEDIATE** per CONTRACT §0.7 |
+| F33 (V8) | Single-session multi-node distribution within one pinned endpoint | **PASS_REAL (2026-12-07)** — LIVE on the VPS-0 ingress; **INTERMEDIATE** per CONTRACT §0.7; re-proven fresh from the V10 sandbox with the live VPS-1 backend |
 | F34 (V8) | Real measured capacity reporting (capacity_dl/ul in signed heartbeats; swarm-derived weights) | **PASS_LAB**; live population observed on VPS-0 (metrics JSONL) |
-| T22 | Real VPS-0/VPS-1 qualification before VPS-2 | VPS-1: **COMPLETE (PASS_REAL, read-only)**; VPS-0: **controller LIVE + V8 ingress LIVE** |
-| T23 | Every pushed commit green on its exact SHA | **VIOLATED at `2dc9d05` (CI #167 red, partially-pushed tree) — repaired by `b5c8a22`;** revalidate every claim from the Actions history |
-| V9-A1..A8 | CONTRACT §0.7 acceptance criteria (true distributed payload, no single-node transit) | **NOT_RUN — INVESTIGATION** (docs/architecture/distributed-data-plane-research.md) |
-| VPS-2 | Operator-only beta deployment | NOT deployed |
+| F35 (V10) | Trust bootstrap (signer_pub + verified installer pin, fail-closed) | **CLOSED-LAB (V10)** — 107-check installer lab; live VPS-0 serves it after the operator updates the controller |
+| T22 | Real VPS-0/VPS-1 qualification before VPS-2 | **COMPLETE (V7b + 6 Dec continuation; PASS_REAL)** — VPS-0 controller + V8 ingress LIVE; VPS-1 read-only |
+| T23 | Every pushed commit green on its exact SHA | Restored since `b5c8a22`; V10 session pushes verified from the Actions history (see the v10 execution record §6) |
+| V9-A1..A8 | CONTRACT §0.7 acceptance criteria (true distributed payload, no single-node transit) | **INVESTIGATION — C-1 lab OPERATIONAL in CI** (`v9-lab`); verdicts pending sustained runs; ≥3-node scale + real pilot operator-gated |
+| VPS-2 | Operator-only beta deployment | NOT deployed; requires a NEW signed release (beta.3 predates V8/V9/V10 source) |
 
 ## Last recorded infrastructure observations — revalidate before acting
 
@@ -161,17 +172,21 @@ Dated observations (7 December 2026), not claims of current live status:
 
 ## Next safe sequence
 
-1. DONE — build/test repair `b5c8a22` + the V9 documentation correction
-   milestone (this commit set).
-2. NEXT — execute the V9 investigation: prototype and LAB-test the
-   distributed data-plane candidates
-   (docs/architecture/distributed-data-plane-research.md) under the
-   CONTRACT §0.7 acceptance protocol; record evidence in report/ with
-   explicit LAB labels; reject any candidate that still sends all payload
-   through one node as final.
-3. Real-VPS pilots of a validated candidate = operator-authorized
+1. DONE — V10 session: fresh audit, F35 trust bootstrap, F36/F37/F38
+   fixes, the C-1 ECMP lab wired into CI, fresh official-client evidence
+   (report/2026-12-07-v10-execution.md).
+2. NEXT — verify the `v9-lab` CI evidence on the pushed SHA (first full
+   netns ECMP run with the official client); fix at the root cause if
+   red. With sustained green evidence, prepare the C-1 REAL-pilot
+   proposal (anycast IP / provider L4 VIP options + costs — operator
+   decision; C-3 DSR remains the documented fallback candidate).
+3. Operator gates: cut the new signed release (keypair #5) from a green
+   main SHA for VPS-2; update the live VPS-0 controller so it serves
+   `signer_pub` (until then the manual STS_TRUST_PUB pin is the
+   documented path for node installs).
+4. Real-VPS pilots of a validated candidate = operator-authorized
    (UAEG), REAL labels, per-node counters, rollback documented.
-4. VPS-2 beta deployment remains the operator's decision (CONTRACT §0.4);
+5. VPS-2 beta deployment remains the operator's decision (CONTRACT §0.4);
    PRODUCTION_FINAL claims additionally require the §0.7 target.
 
 ## Historical V6 record — archival only

@@ -1,0 +1,409 @@
+#!/usr/bin/env bash
+# ============================================================================
+# tests/v9/ecmp-lab.sh — V9 C-1 (anycast/ECMP VIP) distributed-data-plane lab
+# ----------------------------------------------------------------------------
+# CONTRACT §0.7 (V9 owner decision, 2026-12-07): one unmodified official
+# client session must be served by MULTIPLE physical nodes with real DL/UL
+# payload contribution and NO single node acting as the mandatory transit
+# for all remote payload. This lab emulates candidate C-1
+# (docs/architecture/distributed-data-plane-research.md) with Linux netns:
+#
+#        veth          ECMP (per-flow L4 hash)        veth
+#   client ---- router ----------------------------------- node1 (VIP on lo)
+#                   \----------------------------------- node2 (VIP on lo)
+#                    \-- veth --> host (NAT: config/server-list fetch only)
+#
+#   - The client pins ONE endpoint (VIP:8080) exactly like the verified
+#     real-client behavior; every TCP/UDP 5-tuple is ECMP-hashed to node1
+#     or node2 (fib_multipath_hash_policy=1). Each node terminates and
+#     serves its own connections DIRECTLY — both directions egress the
+#     serving node's NIC. There is NO relay daemon: the router namespace
+#     is NETWORK FABRIC (the role an ISP router plays under real anycast),
+#     not a Swarm node, and is labeled as such in the evidence.
+#   - The official Ookla CLI (1.2.0.84, sha256-pinned, non-publishing:
+#     results.speedtest.net refused at loopback) runs inside the client
+#     namespace.
+#
+# Acceptance checks (CONTRACT §0.7 protocol; LAB labels only — a real-VPS
+# pilot remains operator-gated):
+#   A0  single-node baseline session completes (reference for loss/throughput)
+#   A1  >= 2 nodes contribute actual DL payload bytes in ONE session
+#   A2  >= 2 nodes contribute actual UL payload bytes in ONE session
+#   A3  per-node bytes measured independently (per-node metrics JSONL +
+#       per-node NIC interface counters)
+#   A4  official client completes EXIT=0, persisted=false, loss figure
+#       within the honest band of the in-lab single-node baseline
+#   A5  no node carries the other node's payload (each node's NIC bytes
+#       bounded by its own serving share)
+#   RB  rollback: removing ECMP steering returns to a working single path
+#
+# Per-flow ECMP hashing is PROBABILISTIC: a session's DL (or UL) connection
+# set can legitimately land on one node. The lab therefore runs up to
+# V9_ATTEMPTS (default 3) distributed sessions, RECORDS EVERY ATTEMPT in
+# the evidence, and reports which attempt(s) satisfied A1+A2. This is not
+# "rerun until lucky" defect-masking: the aggregate of all attempts is the
+# evidence, and every attempt's per-node split is printed.
+#
+# Modes:
+#   default             full lab (root + CAP_NET_ADMIN: netns/veth/route)
+#   V9_LAB_SELFTEST=1   no-root: single loopback daemon + the same official-
+#                       CLI invocation, metrics parsing and assertion plumbing
+#                       (validates everything except the netns topology)
+#   V9_LAB_REQUIRE=1    privilege absence FAILS instead of skipping (CI)
+#
+# Official CLI source: the parent repository's verified official tarball
+# (smahud/SpeedtestServer speedtest-cli_official/, sha256-pinned below — the
+# same artifact every recorded campaign used). Never redistributed here.
+# ============================================================================
+set -uo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
+LAB="${V9_LAB_DIR:-/tmp/v9-ecmp-lab}"
+
+VIP="198.51.100.100"                     # TEST-NET-2: never publicly routable
+SERVER_ID="${V9_SERVER_ID:-66281}"       # speedtest.tuxsnet.id (Surabaya)
+SERVER_HOST="${V9_SERVER_HOST:-speedtest.tuxsnet.id}"
+CLI_SHA256="31f1124c5ab8acdae6b9fe1741e704df420f9f2e7d429679fabe62075453c051"
+CLI_URL="https://raw.githubusercontent.com/smahud/SpeedtestServer/master/speedtest-cli_official/ookla-speedtest-1.2.0-linux-x86_64.tgz"
+ATTEMPTS="${V9_ATTEMPTS:-3}"
+NS_R="v9r"; NS_C="v9c"; NS_N1="v9n1"; NS_N2="v9n2"
+
+fail=0
+ok()   { printf '  \033[32mPASS\033[0m %s\n' "$1"; }
+bad()  { printf '  \033[31mFAIL\033[0m %s\n' "$1"; fail=1; }
+note() { printf '  -- %s\n' "$1"; }
+log()  { printf '[v9-ecmp-lab] %s\n' "$*" >&2; }
+
+have_privileges() {
+  [ "$(id -u)" = "0" ] && ip netns add v9probe 2>/dev/null && ip netns del v9probe 2>/dev/null
+}
+if ! have_privileges; then
+  if [ "${V9_LAB_REQUIRE:-}" = "1" ]; then
+    echo "v9-ecmp-lab: root/CAP_NET_ADMIN required (V9_LAB_REQUIRE=1) — FAILING"
+    exit 1
+  fi
+  if [ "${V9_LAB_SELFTEST:-}" != "1" ]; then
+    echo "v9-ecmp-lab: no privileges — run with sudo for the full lab, or V9_LAB_SELFTEST=1"
+    exit 0
+  fi
+fi
+
+acquire_cli() {
+  local tgz="$LAB/speedtest-cli.tgz" s
+  if [ -x "$LAB/speedtest" ]; then
+    s="$(sha256sum "$LAB/speedtest" | awk '{print $1}')"
+    [ "$s" = "$CLI_SHA256" ] && return 0
+    rm -f "$LAB/speedtest"
+  fi
+  curl -fsSL --retry 2 -o "$tgz" "$CLI_URL" || { log "CLI download failed: $CLI_URL"; return 1; }
+  tar xzf "$tgz" -C "$LAB" speedtest || return 1
+  s="$(sha256sum "$LAB/speedtest" | awk '{print $1}')"
+  [ "$s" = "$CLI_SHA256" ] || { log "CLI sha256 mismatch: $s"; return 1; }
+  chmod +x "$LAB/speedtest"
+  return 0
+}
+
+wait_hello() { # $1="ip netns exec NS" ("" = host)  $2=addr
+  local nsexec="${1:-}" addr="$2"
+  for _ in $(seq 1 40); do
+    if $nsexec bash -c "(exec 3<>/dev/tcp/$addr/8080 && printf 'HI\n' >&3 && head -c 20 <&3)" 2>/dev/null | grep -q HELLO; then
+      return 0
+    fi
+    sleep 0.5
+  done
+  return 1
+}
+
+# node_bytes <metrics> <start-offset> -> "conns dl_bytes ul_bytes"
+# (only events appended AFTER start-offset — the sink keeps one open file)
+node_bytes() {
+  python3 - "$1" "$2" <<'PY'
+import json, sys
+path, start = sys.argv[1], int(sys.argv[2])
+conns = dl = ul = 0
+try:
+    with open(path, "rb") as f:
+        f.seek(start)
+        for line in f:
+            try:
+                e = json.loads(line)
+            except Exception:
+                continue
+            ev = e.get("event")
+            if ev == "dl_done":
+                conns += 1; dl += e.get("bytes", 0)
+            elif ev == "ul_done":
+                conns += 1; ul += e.get("bytes", 0)
+except FileNotFoundError:
+    pass
+print(conns, dl, ul)
+PY
+}
+
+nic_bytes() { # $1=netns $2=iface -> "rx tx"
+  echo "$(ip netns exec "$1" cat "/sys/class/net/$2/statistics/rx_bytes" 2>/dev/null || echo 0) $(ip netns exec "$1" cat "/sys/class/net/$2/statistics/tx_bytes" 2>/dev/null || echo 0)"
+}
+
+RUN_EXIT=0
+OUT_PATH=""
+VIP_OR_LOCAL="$VIP"
+run_official_cli() { # $1="ip netns exec NS" ("" = host); sets OUT_PATH + RUN_EXIT
+  local nsexec="${1:-}" hosts="$LAB/hosts"
+  OUT_PATH="$LAB/session-$(date +%s%N).json"
+  printf '127.0.0.1 localhost\n%s %s\n127.0.0.1 results.speedtest.net\n' "$VIP_OR_LOCAL" "$SERVER_HOST" > "$hosts"
+  # -rm: mount namespace + uid map (works unprivileged AND as root)
+  $nsexec unshare -rm sh -c "mount --bind $hosts /etc/hosts && exec timeout 240 $LAB/speedtest --accept-license --accept-gdpr -s $SERVER_ID -f json" \
+    > "$OUT_PATH" 2> "$OUT_PATH.err"
+  RUN_EXIT=$?
+}
+
+cli_field() { # $1=json $2=python expr over d
+  python3 - "$1" "$2" <<'PY'
+import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+except Exception:
+    print("ERR"); sys.exit(0)
+print(eval(sys.argv[2], {"d": d}))
+PY
+}
+
+prep_node() { # $1=dir — properties only (daemon started in its netns)
+  mkdir -p "$1"
+  printf 'OoklaServer.tcpPorts = 8080\nOoklaServer.udpPorts = 8080\nOoklaServer.httpPorts = 8080\n' > "$1/props"
+}
+
+launch_node_daemon() { # $1=ns $2=dir
+  ip netns exec "$1" env PATH="$PATH" bash -c \
+    "cd '$2' && STS_ROLE=node SPEEDTESTSERVER_METRICS='$2/metrics.jsonl' '$LAB/speedtestserver' -config '$2/props' -state '$2' > '$2/daemon.log' 2>&1 & echo \$! > '$2/pid'"
+}
+
+# ============================================================================
+# SELFTEST (no root): loopback daemon + official CLI + analysis plumbing
+# ============================================================================
+if [ "${V9_LAB_SELFTEST:-}" = "1" ]; then
+  echo "== V9 ECMP lab SELFTEST (no netns; CLI + analysis plumbing) =="
+  VIP_OR_LOCAL="127.0.0.1"
+  rm -rf "$LAB"; mkdir -p "$LAB"
+  GO_BIN="$(command -v go || true)"
+  [ -n "$GO_BIN" ] || { echo "go toolchain required"; exit 1; }
+  (cd "$ROOT" && "$GO_BIN" build -o "$LAB/speedtestserver" ./cmd/speedtestserver) || exit 1
+  acquire_cli || { echo "selftest: cannot acquire the official CLI"; exit 1; }
+  prep_node "$LAB/node-selftest"
+  bash -c "cd '$LAB/node-selftest' && STS_ROLE=node SPEEDTESTSERVER_METRICS='$LAB/node-selftest/metrics.jsonl' \
+    '$LAB/speedtestserver' -config '$LAB/node-selftest/props' -state '$LAB/node-selftest' \
+    > '$LAB/node-selftest/daemon.log' 2>&1 & echo \$! > '$LAB/node-selftest/pid'"
+  wait_hello "" "127.0.0.1" && ok "selftest daemon serves HI->HELLO (loopback)" || { bad "selftest daemon not ready"; exit 1; }
+  run_official_cli ""
+  out="$OUT_PATH"
+  [ "$RUN_EXIT" = "0" ] && ok "official CLI EXIT=0 (loopback single node)" || { bad "official CLI exit $RUN_EXIT: $(tail -2 "$out.err" 2>/dev/null)"; exit 1; }
+  [ "$(cli_field "$out" "d.get('result',{}).get('persisted')")" = "False" ] && ok "non-publishing (persisted=false)" || bad "persisted != false"
+  read -r conns dl ul <<< "$(node_bytes "$LAB/node-selftest/metrics.jsonl" 0)"
+  note "selftest node: $conns measure events, dl=$(python3 -c "print(f'{$dl/1e6:.1f}')") MB, ul=$(python3 -c "print(f'{$ul/1e6:.1f}')") MB"
+  [ "$dl" -gt 1000000 ] && [ "$ul" -gt 1000000 ] && ok "single node served real DL+UL payload" || bad "insufficient payload in selftest"
+  kill "$(cat "$LAB/node-selftest/pid")" 2>/dev/null
+  if [ "$fail" = "0" ]; then echo "V9 ECMP LAB SELFTEST: ALL PASS"; exit 0; fi
+  echo "V9 ECMP LAB SELFTEST: FAILURES PRESENT"; exit 1
+fi
+
+# ============================================================================
+# FULL LAB (root): netns ECMP topology + official-client acceptance protocol
+# ============================================================================
+echo "== V9 C-1 ECMP lab (netns; official-client acceptance protocol; LAB) =="
+rm -rf "$LAB"; mkdir -p "$LAB"
+GO_BIN="$(command -v go || true)"
+[ -n "$GO_BIN" ] || { echo "go toolchain required"; exit 1; }
+(cd "$ROOT" && "$GO_BIN" build -o "$LAB/speedtestserver" ./cmd/speedtestserver) || exit 1
+acquire_cli || { echo "v9-ecmp-lab: cannot acquire the official CLI"; exit 1; }
+note "official CLI: $($LAB/speedtest --version 2>/dev/null | head -1)"
+note "daemon under test: $($LAB/speedtestserver -version 2>/dev/null | head -1)"
+
+HOST_IFACE="$(ip route get 8.8.8.8 2>/dev/null | head -1 | sed -n 's/.* dev \([^ ]*\).*/\1/p')"
+[ -n "$HOST_IFACE" ] || { echo "cannot determine the default interface"; exit 1; }
+IPFWD_RESTORE="$(sysctl -n net.ipv4.ip_forward)"
+
+cleanup() {
+  set +e
+  for s in "$LAB"/node-*/pid; do [ -f "$s" ] && kill "$(cat "$s")" 2>/dev/null; done
+  for ns in $NS_C $NS_R $NS_N1 $NS_N2; do ip netns del "$ns" 2>/dev/null; done
+  ip link del vh 2>/dev/null
+  ip route del 10.99.0.0/16 via 10.99.254.2 2>/dev/null
+  iptables -t nat -D POSTROUTING -s 10.99.0.0/16 -o "$HOST_IFACE" -j MASQUERADE 2>/dev/null
+  sysctl -qw net.ipv4.ip_forward="$IPFWD_RESTORE" 2>/dev/null
+}
+trap cleanup EXIT
+
+log "building netns topology (client / ECMP router / node1 / node2)"
+ip netns add $NS_C; ip netns add $NS_R; ip netns add $NS_N1; ip netns add $NS_N2
+
+ip link add vc type veth peer name vcr
+ip link set vc netns $NS_C;   ip link set vcr netns $NS_R
+ip link add vn1 type veth peer name vn1r
+ip link set vn1 netns $NS_N1; ip link set vn1r netns $NS_R
+ip link add vn2 type veth peer name vn2r
+ip link set vn2 netns $NS_N2; ip link set vn2r netns $NS_R
+ip link add vh type veth peer name vhr
+ip link set vhr netns $NS_R
+
+ip -n $NS_R addr add 10.99.0.1/30 dev vcr
+ip -n $NS_C addr add 10.99.0.2/30 dev vc
+ip -n $NS_R addr add 10.99.1.1/30 dev vn1r
+ip -n $NS_N1 addr add 10.99.1.2/30 dev vn1
+ip -n $NS_R addr add 10.99.2.1/30 dev vn2r
+ip -n $NS_N2 addr add 10.99.2.2/30 dev vn2
+ip addr add 10.99.254.1/30 dev vh
+ip -n $NS_R addr add 10.99.254.2/30 dev vhr
+
+for ns in $NS_C $NS_R $NS_N1 $NS_N2; do ip -n $ns link set lo up; done
+for l in vcr vn1r vn2r vhr; do ip -n $NS_R link set $l up; done
+ip -n $NS_C link set vc up; ip -n $NS_N1 link set vn1 up; ip -n $NS_N2 link set vn2 up
+ip link set vh up
+
+# asymmetric paths (node replies egress the serving node directly) require
+# rp_filter OFF inside the namespaces
+for ns in $NS_C $NS_R $NS_N1 $NS_N2; do
+  ip netns exec $ns sysctl -qw net.ipv4.conf.all.rp_filter=0
+  ip netns exec $ns sysctl -qw net.ipv4.conf.default.rp_filter=0
+done
+
+ip -n $NS_C route add default via 10.99.0.1
+ip -n $NS_N1 route add default via 10.99.1.1
+ip -n $NS_N2 route add default via 10.99.2.1
+ip -n $NS_R route add default via 10.99.254.1
+ip -n $NS_R sysctl -qw net.ipv4.ip_forward=1
+# CRITICAL: L4 (5-tuple) hashing — the L3 default would send EVERY flow to
+# the same next-hop and no distribution would occur.
+ip -n $NS_R sysctl -qw net.ipv4.fib_multipath_hash_policy=1
+sysctl -qw net.ipv4.ip_forward=1
+ip route add 10.99.0.0/16 via 10.99.254.2 dev vh
+iptables -t nat -A POSTROUTING -s 10.99.0.0/16 -o "$HOST_IFACE" -j MASQUERADE
+
+# the anycast VIP: BOTH nodes announce it (on lo); the router ECMP-splits flows
+ip -n $NS_N1 addr add $VIP/32 dev lo
+ip -n $NS_N2 addr add $VIP/32 dev lo
+ecmp_on() {
+  ip -n $NS_R route replace $VIP/32 \
+    nexthop via 10.99.1.2 dev vn1r weight 1 \
+    nexthop via 10.99.2.2 dev vn2r weight 1
+}
+ecmp_single() { ip -n $NS_R route replace $VIP/32 via 10.99.1.2 dev vn1r; }
+
+log "starting daemons inside the node namespaces"
+prep_node "$LAB/node-1"; prep_node "$LAB/node-2"
+launch_node_daemon $NS_N1 "$LAB/node-1"
+launch_node_daemon $NS_N2 "$LAB/node-2"
+wait_hello "ip netns exec $NS_N1" "10.99.1.2" && ok "node1 daemon serves HI->HELLO" || { bad "node1 daemon not ready"; exit 1; }
+wait_hello "ip netns exec $NS_N2" "10.99.2.2" && ok "node2 daemon serves HI->HELLO" || { bad "node2 daemon not ready"; exit 1; }
+
+# --- A0 baseline: single-node session through the same VIP ----------------------
+log "BASELINE session (all flows -> node1): loss/throughput reference"
+ecmp_single
+wait_hello "ip netns exec $NS_C" "$VIP" && ok "baseline: VIP reachable via single nexthop" || { bad "baseline: VIP unreachable"; exit 1; }
+m1_off="$(stat -c %s "$LAB/node-1/metrics.jsonl" 2>/dev/null || echo 0)"
+run_official_cli "ip netns exec $NS_C"
+base_out="$OUT_PATH"
+BASE_EXIT=$RUN_EXIT
+read -r base_conns base_dl base_ul <<< "$(node_bytes "$LAB/node-1/metrics.jsonl" "$m1_off")"
+base_loss="$(cli_field "$base_out" "d.get('packetloss')")"
+base_persisted="$(cli_field "$base_out" "d.get('result',{}).get('persisted')")"
+note "baseline: EXIT=$BASE_EXIT persisted=$base_persisted loss=$base_loss node1 dl=$(python3 -c "print(f'{$base_dl/1e6:.1f}')")MB ul=$(python3 -c "print(f'{$base_ul/1e6:.1f}')")MB"
+[ "$BASE_EXIT" = "0" ] && ok "A0 baseline single-node official session EXIT=0" || bad "A0 baseline session failed (exit $BASE_EXIT)"
+
+# --- distributed sessions (ECMP) -------------------------------------------------
+log "DISTRIBUTED sessions (per-flow ECMP across node1+node2; up to $ATTEMPTS attempts, all recorded)"
+ecmp_on
+best_a1a2=0
+for attempt in $(seq 1 "$ATTEMPTS"); do
+  m1_off="$(stat -c %s "$LAB/node-1/metrics.jsonl" 2>/dev/null || echo 0)"
+  m2_off="$(stat -c %s "$LAB/node-2/metrics.jsonl" 2>/dev/null || echo 0)"
+  read -r n1_rx0 n1_tx0 <<< "$(nic_bytes $NS_N1 vn1)"
+  read -r n2_rx0 n2_tx0 <<< "$(nic_bytes $NS_N2 vn2)"
+  run_official_cli "ip netns exec $NS_C"
+  dist_out="$OUT_PATH"
+  d_exit=$RUN_EXIT
+  read -r n1_conns n1_dl n1_ul <<< "$(node_bytes "$LAB/node-1/metrics.jsonl" "$m1_off")"
+  read -r n2_conns n2_dl n2_ul <<< "$(node_bytes "$LAB/node-2/metrics.jsonl" "$m2_off")"
+  read -r n1_rx1 n1_tx1 <<< "$(nic_bytes $NS_N1 vn1)"
+  read -r n2_rx1 n2_tx1 <<< "$(nic_bytes $NS_N2 vn2)"
+  d_loss="$(cli_field "$dist_out" "d.get('packetloss')")"
+  d_persisted="$(cli_field "$dist_out" "d.get('result',{}).get('persisted')")"
+  d_dlmbps="$(cli_field "$dist_out" "round(d.get('download',{}).get('bandwidth',0)/125000,1)")"
+  d_ulmbps="$(cli_field "$dist_out" "round(d.get('upload',{}).get('bandwidth',0)/125000,1)")"
+  n1_rx=$((n1_rx1 - n1_rx0)); n1_tx=$((n1_tx1 - n1_tx0))
+  n2_rx=$((n2_rx1 - n2_rx0)); n2_tx=$((n2_tx1 - n2_tx0))
+  a1=0; a2=0
+  [ "$n1_dl" -gt 1000000 ] && [ "$n2_dl" -gt 1000000 ] && a1=1
+  [ "$n1_ul" -gt 1000000 ] && [ "$n2_ul" -gt 1000000 ] && a2=1
+  note "attempt $attempt: EXIT=$d_exit dl=${d_dlmbps}Mbps ul=${d_ulmbps}Mbps loss=$d_loss persisted=$d_persisted"
+  note "  node1: conns=$n1_conns dl=$(python3 -c "print(f'{$n1_dl/1e6:.1f}')")MB ul=$(python3 -c "print(f'{$n1_ul/1e6:.1f}')")MB nic_rx=$(python3 -c "print(f'{$n1_rx/1e6:.1f}')")MB nic_tx=$(python3 -c "print(f'{$n1_tx/1e6:.1f}')")MB"
+  note "  node2: conns=$n2_conns dl=$(python3 -c "print(f'{$n2_dl/1e6:.1f}')")MB ul=$(python3 -c "print(f'{$n2_ul/1e6:.1f}')")MB nic_rx=$(python3 -c "print(f'{$n2_rx/1e6:.1f}')")MB nic_tx=$(python3 -c "print(f'{$n2_tx/1e6:.1f}')")MB"
+  # keep the last attempt's numbers for the A4/A5 checks below
+  if [ "$a1" = "1" ] && [ "$a2" = "1" ]; then
+    best_a1a2=$attempt
+  fi
+  LAST_DIST_OUT="$dist_out"; LAST_d_exit=$d_exit; LAST_d_loss=$d_loss; LAST_d_persisted=$d_persisted
+  LAST_n1_dl=$n1_dl; LAST_n1_ul=$n1_ul; LAST_n2_dl=$n2_dl; LAST_n2_ul=$n2_ul
+  LAST_n1_rx=$n1_rx; LAST_n1_tx=$n1_tx; LAST_n2_rx=$n2_rx; LAST_n2_tx=$n2_tx
+  [ "$best_a1a2" -ne 0 ] && break
+done
+
+echo
+echo "== V9 acceptance evidence (LAB; all $ATTEMPTS-attempt policy above) =="
+[ "$LAST_d_exit" = "0" ] && ok "A4 official client completed EXIT=0 (distributed)" || bad "A4 official client exit $LAST_d_exit"
+[ "$LAST_d_persisted" = "False" ] && ok "A4 non-publishing (persisted=false)" || bad "A4 persisted=$LAST_d_persisted"
+loss_ok=0
+python3 - "$base_loss" "$LAST_d_loss" <<'PY' && loss_ok=1
+import sys
+def f(x):
+    try: return float(x)
+    except Exception: return None
+b, d = f(sys.argv[1]), f(sys.argv[2])
+if d is None and b is None:
+    print("  PASS A4 loss: no packet-loss figure reported in either run"); sys.exit(0)
+if d is None:
+    print("  FAIL A4 loss: distributed figure missing (baseline=%s)" % b); sys.exit(1)
+band = max((b or 0.0) * 2, (b or 0.0) + 2.0)
+ok = d <= band and d <= 5.0
+print("  %s A4 loss coherence: baseline=%s distributed=%s (honest band <= %.2f%%)" % ("PASS" if ok else "FAIL", b, d, band))
+sys.exit(0 if ok else 1)
+PY
+[ "$loss_ok" = "1" ] || fail=1
+
+if [ "$best_a1a2" -ne 0 ]; then
+  ok "A1+A2 attempt $best_a1a2: two nodes contributed BOTH DL and UL payload in ONE session"
+else
+  bad "A1/A2: no single session had both nodes on both directions (see recorded attempts)"
+fi
+[ -s "$LAB/node-1/metrics.jsonl" ] && [ -s "$LAB/node-2/metrics.jsonl" ] && ok "A3 per-node counters recorded independently (per-node metrics JSONL + NIC counters)" || bad "A3 per-node counters missing"
+
+python3 - "$LAST_n1_dl" "$LAST_n1_ul" "$LAST_n2_dl" "$LAST_n2_ul" "$LAST_n1_rx" "$LAST_n1_tx" "$LAST_n2_rx" "$LAST_n2_tx" <<'PY' && a5_ok=1 || a5_ok=0
+import sys
+n1_dl, n1_ul, n2_dl, n2_ul, n1_rx, n1_tx, n2_rx, n2_tx = map(int, sys.argv[1:9])
+served1, served2 = n1_dl + n1_ul, n2_dl + n2_ul
+total = served1 + served2
+nic1, nic2 = n1_rx + n1_tx, n2_rx + n2_tx
+ok = True
+if total > 0:
+    if nic1 > served1 * 2 + 10_000_000 or nic2 > served2 * 2 + 10_000_000:
+        ok = False
+    if nic1 > total * 0.75 or nic2 > total * 0.75:
+        ok = False
+print("  %s A5 neither node transits the other's payload (node1 nic=%.1fMB own-served=%.1fMB; node2 nic=%.1fMB own-served=%.1fMB)"
+      % ("PASS" if ok else "FAIL", nic1/1e6, served1/1e6, nic2/1e6, served2/1e6))
+sys.exit(0 if ok else 1)
+PY
+[ "$a5_ok" = "1" ] || fail=1
+
+# RB: rollback — remove ECMP steering, single-node path serves again
+ip -n $NS_R route del $VIP/32 2>/dev/null
+ip -n $NS_R route add $VIP/32 via 10.99.2.2 dev vn2r
+if wait_hello "ip netns exec $NS_C" "$VIP"; then ok "RB rollback: steering removed -> single-node path serves HI->HELLO"; else bad "RB rollback path failed"; fi
+
+echo
+if [ "$fail" = "0" ]; then
+  echo "V9 C-1 ECMP LAB: ALL CHECKS PASS (LAB labels; real-VPS pilot remains operator-gated)"
+  exit 0
+fi
+echo "V9 C-1 ECMP LAB: FAILURES PRESENT"
+exit 1

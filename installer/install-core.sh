@@ -247,6 +247,130 @@ run_with_env() { # $1=.env path, rest = command — run command with the parsed 
   fi
 }
 
+# bootstrap_trust_anchor — V10 trust bootstrap (operator instruction
+# 2026-12-07, master prompt §6.4). A managed Swarm Node must ALWAYS end up
+# with the CONTROLLER SIGNER public key pinned (STS_TRUST_PUB) through a
+# verifiable path — the anchor may not remain a commented-out template line
+# that silently ships disabled. Resolution order:
+#   1. operator-provided STS_TRUST_PUB in .env (64-hex, validated in
+#      preflight) — manual override always wins;
+#   2. VERIFIED bootstrap fetch from STS_MASTER_API/swarm/v1/discovery:
+#      - https:// endpoints verify TLS against the system CA
+#        (STS_TLS_SKIP_VERIFY=1 is the loud LAB-only override, same rule as
+#        the node control client); plain http:// proceeds with a LOUD
+#        warning — verify the printed fingerprint out-of-band;
+#      - the envelope must carry signer_pub (64 hex) and an Ed25519
+#        signature that verifies WITH that key over the exact payload_b64
+#        bytes (self-consistency — binds the key to the document);
+#      - the signed payload's master_api must EQUAL the configured
+#        STS_MASTER_API (binds the anchor to the locator actually dialed;
+#        refuses anchors advertised by a different locator);
+#      - the anchor is pinned into .env as a clearly marked block and the
+#        SHA-256 fingerprint of the key is printed for out-of-band
+#        verification with the controller operator.
+#   3. ANY failure = CONFIG_INVALID (fail closed; nothing is installed).
+# STS_TRUST_BOOTSTRAP=off is the loud LAB escape hatch (installer-lab cases
+# with intentionally unreachable controllers). The CONTROLLER signer key
+# and the RELEASE signing key (templates/release.pub, embedded anchor in
+# this script) are DIFFERENT keys serving DIFFERENT trust domains and are
+# never mixed.
+bootstrap_trust_anchor() {
+  [ "$ROLE_NAME" = "node" ] || return 0
+  if [ -n "${ENVS[STS_TRUST_PUB]:-}" ]; then
+    echo "trust anchor: operator-provided STS_TRUST_PUB (validated)"
+    return 0
+  fi
+  if [ "${STS_TRUST_BOOTSTRAP:-}" = "off" ]; then
+    err "WARNING: STS_TRUST_BOOTSTRAP=off — controller trust anchor NOT pinned (LAB ONLY): P2P gossip stays disabled and the node syncs with the controller only"
+    return 0
+  fi
+  local master="${ENVS[STS_MASTER_API]:-}"
+  case "$master" in
+    https://*) : ;;
+    http://*)  err "WARNING: STS_MASTER_API uses plain HTTP — the anchor fetch transport is NOT encrypted; verify the printed key fingerprint out-of-band with the controller operator" ;;
+    *) fail_invalid "trust bootstrap: STS_MASTER_API must start with http:// or https:// (got: ${master:-<empty>})" ;;
+  esac
+  local doc pem payload sigfile pubhex
+  doc="$(mktemp)"; pem="$(mktemp)"; payload="$(mktemp)"; sigfile="$(mktemp)"; pubhex="$(mktemp)"
+  local -a curl_args=(-fsS -m 20)
+  [ "${STS_TLS_SKIP_VERIFY:-}" = "1" ] && curl_args+=(-k)
+  if ! curl "${curl_args[@]}" -o "$doc" "$master/swarm/v1/discovery"; then
+    rm -f "$doc" "$pem" "$payload" "$sigfile" "$pubhex"
+    fail_invalid "trust bootstrap: cannot reach $master/swarm/v1/discovery — set STS_TRUST_PUB manually (controller operator: sudo cat /var/lib/speedtestserver/controller_signer.json, public half = last 64 hex of \"priv\") and rerun"
+  fi
+  if ! python3 - "$doc" "$pem" "$payload" "$sigfile" "$pubhex" "$master" <<'PY'
+import json, sys, base64, binascii
+doc, pem, payload, sigfile, pubhex, master = sys.argv[1:7]
+env = json.load(open(doc))
+pub = env.get("signer_pub")
+if not isinstance(pub, str) or len(pub) != 64:
+    sys.stderr.write("discovery envelope carries no signer_pub (controller predates the V10 bootstrap surface)\n")
+    sys.exit(1)
+try:
+    raw = binascii.unhexlify(pub)
+except Exception:
+    sys.stderr.write("signer_pub is not valid hex\n")
+    sys.exit(1)
+if len(raw) != 32:
+    sys.exit(1)
+# ed25519 SubjectPublicKeyInfo DER -> PEM (openssl pkeyutl -pubin)
+der = bytes.fromhex("302a300506032b6570032100") + raw
+b = base64.b64encode(der).decode()
+open(pem, "w").write("-----BEGIN PUBLIC KEY-----\n" +
+                     "\n".join(b[i:i+64] for i in range(0, len(b), 64)) +
+                     "\n-----END PUBLIC KEY-----\n")
+pb = env.get("payload_b64", "")
+try:
+    raw_payload = base64.b64decode(pb, validate=True)
+except Exception:
+    sys.exit(1)
+try:
+    inner = json.loads(raw_payload)
+except Exception:
+    sys.exit(1)
+advertised = inner.get("master_api", "")
+if advertised.rstrip("/") != master.rstrip("/"):
+    sys.stderr.write("advertised master_api %r != configured STS_MASTER_API %r\n" % (advertised, master))
+    sys.exit(1)
+import time
+exp = inner.get("expires_at")
+if isinstance(exp, (int, float)) and exp < time.time():
+    sys.stderr.write("discovery document expired\n")
+    sys.exit(1)
+try:
+    open(payload, "wb").write(raw_payload)
+    open(sigfile, "wb").write(base64.b64decode(env["signature"], validate=True))
+except Exception:
+    sys.exit(1)
+open(pubhex, "w").write(pub)
+PY
+  then
+    rm -f "$doc" "$pem" "$payload" "$sigfile" "$pubhex"
+    fail_invalid "trust bootstrap: discovery document invalid (no/invalid signer_pub, bad payload or master_api mismatch) — set STS_TRUST_PUB manually and rerun"
+  fi
+  if ! openssl pkeyutl -verify -pubin -inkey "$pem" -rawin -in "$payload" -sigfile "$sigfile" >/dev/null 2>&1; then
+    rm -f "$doc" "$pem" "$payload" "$sigfile" "$pubhex"
+    fail_invalid "trust bootstrap: discovery SIGNATURE INVALID — refusing to pin (possible tampering; set STS_TRUST_PUB manually after verifying with the controller operator)"
+  fi
+  local key fp
+  key="$(cat "$pubhex")"
+  fp="$(printf '%s' "$key" | python3 -c 'import sys,hashlib;print(hashlib.sha256(bytes.fromhex("302a300506032b6570032100"+sys.stdin.read().strip())).hexdigest())')"
+  rm -f "$doc" "$pem" "$payload" "$sigfile" "$pubhex"
+  {
+    printf '# --- trust anchor bootstrapped by the installer (V10 §6.4) ---\n'
+    printf '# fetched from %s ; Ed25519 signature verified over the signed\n' "$master"
+    printf '# discovery payload; DER-SHA256 fingerprint: %s\n' "$fp"
+    printf '# Verify out-of-band with the controller operator, or replace this\n'
+    printf '# value with the operator-provided key and rerun.\n'
+    printf 'STS_TRUST_PUB=%s\n' "$key"
+  } >> "$ENV_FILE"
+  chmod 600 "$ENV_FILE"
+  echo "trust anchor: bootstrapped (verified) from $master"
+  echo "  STS_TRUST_PUB=$key"
+  echo "  DER SHA-256 fingerprint: $fp  (verify out-of-band with the controller operator)"
+  ENVS[STS_TRUST_PUB]="$key"
+}
+
 # ============================================================================
 # UNINSTALL (project-owned paths only; state/config preserved unless --purge)
 # ============================================================================
@@ -342,7 +466,9 @@ if [ "$prepared" = "1" ]; then
     echo "  - NodeAddress: exact physical server location (controller-only data)"
     echo "  - STS_MASTER_API: your controller endpoint"
     echo "  - STS_ADVERTISE_ENDPOINT: this node's public endpoint (8080)"
-    echo "  - optional STS_TRUST_PUB: controller signer pubkey hex (enables P2P)"
+    echo "  - STS_TRUST_PUB: leave unset to AUTO-BOOTSTRAP the controller trust"
+    echo "    anchor (verified signature; fingerprint printed — verify out-of-band);"
+    echo "    set it manually only to override (controller signer pubkey, 64 hex)"
     echo "  - OoklaServer.properties: keep 8080; TLS pair if available"
   fi
   echo
@@ -485,6 +611,12 @@ if [ "$consent" != "ok" ] && [ "$OPT_ACCEPT_TERMS" != "1" ]; then
   status_line CONSENT_REQUIRED
   exit 10
 fi
+
+# V10 §6.4 trust bootstrap — AFTER consent, BEFORE any service mutation:
+# resolve + pin the controller signer anchor for the node role (manual
+# STS_TRUST_PUB > verified fetch > fail closed). Nothing is installed when
+# this fails.
+bootstrap_trust_anchor
 
 # ============================================================================
 # STEP 5 — install (verified binary, dirs, unit, enable+start, verify)

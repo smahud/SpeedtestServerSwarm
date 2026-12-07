@@ -83,9 +83,11 @@ bottleneck) is open; see `docs/architecture/single-session-distribution.md`,
   signed public records. Any authorized node's operator may provision or
   associate a Worker using that operator's own scoped Cloudflare access;
   the Worker is shared by all nodes, not a node role or second controller.
-  Automatic installer provisioning, registration, dynamic locator-list
-  propagation and origin rollover are required targets but are NOT yet
-  implemented end-to-end. No-CF operation remains mandatory. See the
+  Installer provisioning, authenticated registration, dynamic locator-list
+  propagation and origin rollover are CLOSED at lab level (V7b,
+  2026-12-06) and the live Worker has TRUST_PUB pinned and serves verified
+  discovery; further live deployments are operator-optional. No-CF
+  operation remains fully functional. See the
   [canonical roles and authority model](docs/architecture/roles-and-authority.md).
 - **VPS-0** persistent controller (seed speedtest.yapsidarussalam.or.id);
   **VPS-1** existing reference, reported registered Ookla ID 75239;
@@ -211,9 +213,17 @@ NodeCity=""
 NodeProvince=""
 NodeCountry=""
 STS_ROLE=node
-STS_MASTER_API=https://speedtest.yapsidarussalam.or.id:8080
+STS_MASTER_API=http://speedtest.yapsidarussalam.or.id:8080
 STS_ADVERTISE_ENDPOINT=
 ```
+
+`STS_TRUST_PUB` may be left unset: the installer AUTO-BOOTSTRAPS the
+controller signer anchor from the controller's signed discovery document
+(V10 §6.4 — Ed25519 signature verified against the served key, locator
+binding, DER-SHA256 fingerprint printed for out-of-band verification;
+CONFIG_INVALID fail-closed when the bootstrap cannot be verified). Set it
+manually only to override. P2P gossip is therefore ON by default for
+managed installs.
 
 `OoklaServer.properties` is the only port authority (keep 8080; extra ports
 optional). Record consent, then rerun the same command:
@@ -331,10 +341,10 @@ reference sections. Never commit `.env`; parse as data; mode 600.
 
 ```bash
 # status: current locator revision, per-member truthful ack coverage
-curl -fsS https://speedtest.yapsidarussalam.or.id:8080/swarm/v1/admin/discovery/status   -H "Authorization: Bearer $STS_CONTROL_TOKEN"
+curl -fsS http://speedtest.yapsidarussalam.or.id:8080/swarm/v1/admin/discovery/status   -H "Authorization: Bearer $STS_CONTROL_TOKEN"
 # change / force re-announce (preflight: DNS, public address, TLS, no
 # redirects, /swarm/v1/discovery signed by the SAME signer + NetworkID)
-curl -fsS -X POST https://speedtest.yapsidarussalam.or.id:8080/swarm/v1/admin/discovery/announce   -H "Authorization: Bearer $STS_CONTROL_TOKEN" -H "Content-Type: application/json"   -d '{"master_api":"https://speedtest.yapsidarussalam.or.id:8080","fallbacks":[]}'
+curl -fsS -X POST http://speedtest.yapsidarussalam.or.id:8080/swarm/v1/admin/discovery/announce   -H "Authorization: Bearer $STS_CONTROL_TOKEN" -H "Content-Type: application/json"   -d '{"master_api":"http://speedtest.yapsidarussalam.or.id:8080","fallbacks":[]}'
 ```
 5. Signed maintenance (F22, complete at lab level): the controller
    exposes a typed, audited admin-operations route
@@ -397,9 +407,12 @@ curl -fsS -X POST https://speedtest.yapsidarussalam.or.id:8080/swarm/v1/admin/di
    F31/T20. Deployment is optional; the capability and no-CF behavior are
    mandatory targets.
 
-The controller signer public key (for STS_TRUST_PUB) is at
-`/var/lib/speedtestserver/controller_signer.json` on VPS-0 (operator
-reads it and hands it to node operators out-of-band).
+The controller signer public key (for a manual `STS_TRUST_PUB` override)
+is at `/var/lib/speedtestserver/controller_signer.json` on VPS-0 (the
+public half = last 64 hex of `priv`; the operator reads it and hands it
+to node operators out-of-band). The installer's automatic bootstrap
+(above) obtains the same key from the signed discovery document and
+prints its fingerprint for exactly this out-of-band check.
 
 ## Building and testing
 

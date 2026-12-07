@@ -1,14 +1,16 @@
 # Distributed data-plane research — V9 target (INVESTIGATION)
 
-Status: **INVESTIGATION — nothing in this document is validated.** This
-is the research framework for CONTRACT §0.7 (V9 owner decision,
-2026-12-07): distribute ONE pinned official-client session's real DL/UL
-payload across physical nodes WITHOUT a single node carrying all remote
-payload transit. No candidate below is claimed to work; every one of
-them requires lab and real-VPS testing under the §0.7 acceptance
-protocol before any architecture claim. This document changes no
-authority model: the Master Controller, signed discovery, membership
-and Guest boundaries of CONTRACT §0.1–§0.6 are untouched.
+Status: **INVESTIGATION — no candidate is validated as FINAL.** This is
+the research framework for CONTRACT §0.7 (V9 owner decision, 2026-12-07):
+distribute ONE pinned official-client session's real DL/UL payload across
+physical nodes WITHOUT a single node carrying all remote payload transit.
+Candidate C-1 now has a reproducible LAB (netns ECMP emulation + the
+unmodified official client) running in CI — see the C-1 status note below;
+it produces LAB-label evidence only and no architecture claim is made
+until its acceptance runs pass and a real-VPS pilot is operator-authorized.
+This document changes no authority model: the Master Controller, signed
+discovery, membership and Guest boundaries of CONTRACT §0.1–§0.6 are
+untouched.
 
 ## 1. The problem, precisely
 
@@ -101,6 +103,36 @@ Tests required: lab anycast emulation (e.g., namespace/VXRANGE ECMP
 lab or a lab router), official-CLI non-publishing runs, per-node byte
 counters, loss-figure validity check (compare against single-node
 baseline), then real-VPS pilot under operator authorization.
+
+**Lab status (V10 session, 2026-12-07): IMPLEMENTED and wired into CI.**
+`tests/v9/ecmp-lab.sh` (CI job `v9-lab`, root/CAP_NET_ADMIN on the
+GitHub runner) builds the exact topology above in network namespaces:
+client ns + ECMP router ns (fib_multipath_hash_policy=1 — per-flow L4
+hash; the L3 default would send every flow to one nexthop) + two node
+namespaces both announcing the TEST-NET VIP on lo, each running the
+real daemon with per-node metrics JSONL and per-node NIC counters. The
+official Ookla CLI 1.2.0.84 (sha256-pinned download from the parent
+repository, non-publishing: results.speedtest.net refused at loopback)
+runs inside the client namespace through a mount-namespace hosts
+override. It executes the §5 protocol: A0 single-node baseline session,
+up to three distributed ECMP sessions (EVERY attempt recorded — per-flow
+hashing is probabilistic and a session can legitimately land one-sided;
+the aggregate is the evidence, not a cherry-picked attempt), A1/A2
+(two nodes, both directions, one session), A3 (independent per-node
+counters), A4 (EXIT=0 + persisted=false + loss within the honest band
+of the baseline), A5 (per-node NIC bytes bounded by each node's own
+serving share — the router ns is NETWORK FABRIC, the role an ISP router
+plays under real anycast, not a Swarm node), and RB (steering removed →
+single-node path works). A no-root SELFTEST mode
+(V9_LAB_SELFTEST=1) validates the CLI invocation + analysis plumbing
+anywhere (PASS in the V10 sandbox: EXIT=0, persisted=false, 69.9 GB DL
++ 52.1 GB UL served). The first full netns CI evidence is recorded in
+report/2026-12-07-v10-execution.md; per-node connection-level
+contribution across two physical endpoints (sandbox ingress + live
+VPS-1) was additionally re-proven with a fresh official session in the
+same report. REMAINING for C-1: sustained CI evidence, ≥3-node scale,
+and the real-anycast/IP pilot (provider BGP or L4 VIP — the operator
+paid-dependency decision flagged above).
 
 ### C-2 Provider L4 load balancer with direct-server-return / client-IP
 preservation

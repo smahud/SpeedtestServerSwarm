@@ -26,25 +26,30 @@ context.
    coverage, flaky-test root cause) actually did, with exact SHAs and CI
    run IDs; the pre-V7 stabilization baseline.
 8. [V9 execution prompt/record](MASTER_PROMPT_V9_TRUE_DISTRIBUTED_PAYLOAD.md)
-   — the ACTIVE execution prompt: contract-first audit, the documentation
-   correction milestone, and the true-distributed-payload target
-   (CONTRACT §0.7) with its acceptance criteria.
-9. [V8 architecture](../architecture/single-session-distribution.md)
-   and [V9 data-plane research](../architecture/distributed-data-plane-research.md)
-   — the INTERMEDIATE V8 distribution implementation (live-proven
-   PASS_REAL, ingress-relay bound) and the open V9 investigation.
-10. [V9 documentation audit](../../report/2026-12-07-v9-documentation-audit.md)
-   — the contradiction matrix, document hierarchy and status-label
-   definitions that keep every canonical document consistent.
-11. [V7B execution record](MASTER_PROMPT_V7B_PRODUCTION_BETA_CLOSURE.md)
-   — COMPLETED (F30/T19 + F31/T20 closure, BETA_READY, VPS-0 LIVE);
-   historical record of the pre-V8 baseline.
-12. [V7 execution prompt](MASTER_PROMPT_V7_CONTROLLER_ANCHOR_AND_VPS_VALIDATION.md)
-   — SUPERSEDED by V7B; execution instructions, interpreted only under
-   the current CONTRACT and canonical architecture documents.
-13. [`TERMS_OF_SERVICE.md`](../../TERMS_OF_SERVICE.md) and
-   [`SECURITY.md`](../../SECURITY.md) — owner consent, administration
-   boundary and security rules.
+   — historical: contract-first audit, the documentation correction
+   milestone, and the true-distributed-payload target (CONTRACT §0.7)
+   with its acceptance criteria.
+9. [V10 execution record](MASTER_PROMPT_V10_PRODUCTION_BETA_VPS2.md)
+   — the ACTIVE execution record: production-beta mandate, the trust
+   bootstrap (§6.4), the live-endpoint template correction (§6.6), the
+   V9 C-1 ECMP lab in CI, and the operator-gated remainder.
+10. [V8 architecture](../architecture/single-session-distribution.md)
+    and [V9 data-plane research](../architecture/distributed-data-plane-research.md)
+    — the INTERMEDIATE V8 distribution implementation (live-proven
+    PASS_REAL, ingress-relay bound) and the open V9 investigation
+    (C-1 lab operational in CI).
+11. [V9 documentation audit](../../report/2026-12-07-v9-documentation-audit.md)
+    — the contradiction matrix, document hierarchy and status-label
+    definitions that keep every canonical document consistent.
+12. [V7B execution record](MASTER_PROMPT_V7B_PRODUCTION_BETA_CLOSURE.md)
+    — COMPLETED (F30/T19 + F31/T20 closure, BETA_READY, VPS-0 LIVE);
+    historical record of the pre-V8 baseline.
+13. [V7 execution prompt](MASTER_PROMPT_V7_CONTROLLER_ANCHOR_AND_VPS_VALIDATION.md)
+    — SUPERSEDED by V7B; execution instructions, interpreted only under
+    the current CONTRACT and canonical architecture documents.
+14. [`TERMS_OF_SERVICE.md`](../../TERMS_OF_SERVICE.md) and
+    [`SECURITY.md`](../../SECURITY.md) — owner consent, administration
+    boundary and security rules.
 
 If any prompt, code comment, report or historical document conflicts with
 CONTRACT or the canonical role glossary, stop and resolve the conflict

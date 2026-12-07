@@ -513,6 +513,24 @@ inbound requirement.
   is the online anchor today. Lab plaintext control via
   STS_TLS_SKIP_VERIFY=1 is a loud, lab-only escape hatch.
 
+  V10 trust bootstrap (operator instruction 2026-12-07, master prompt
+  §6.4): the public discovery envelope now carries `signer_pub` (the
+  controller signer PUBLIC KEY, 64 hex) next to the signature, and the
+  node installer RESOLVES the anchor when STS_TRUST_PUB is unset:
+  operator-provided key > verified fetch from the configured
+  STS_MASTER_API/discovery (Ed25519 signature verified with the served
+  key over the exact payload bytes; the advertised master_api must equal
+  the configured locator; expiry checked; TLS-verified on https, loud
+  warning + printed DER-SHA256 fingerprint on plain http) > CONFIG_INVALID
+  fail-closed (nothing installed). A managed Swarm Node therefore always
+  ends up with the controller identity anchor pinned, and P2P gossip is
+  ON by default for managed installs. The controller signer key and the
+  release signing key (templates/release.pub) remain DIFFERENT keys in
+  DIFFERENT trust domains and are never mixed. The bootstrap controller
+  must run a binary that serves `signer_pub` (the live VPS-0 controller
+  predates it until the operator updates it; until then the documented
+  manual pin path applies).
+
 ## 4. Membership, P2P, self-healing
 
 - Controller: durable registry (members.json, inventory.json), persisted
@@ -638,8 +656,19 @@ Reruns are idempotent (no restart without change, no env truncation, no
 new identity); failure rolls back without touching state/config;
 `--uninstall` preserves state unless `--purge`.
 
+V10 additions (operator instruction 2026-12-07): (1) the node installer
+pins the controller signer anchor between consent and any service
+mutation — see the trust-bootstrap note in §3 (manual key > verified
+fetch > fail-closed CONFIG_INVALID; the loud lab-only hatch is
+STS_TRUST_BOOTSTRAP=off); (2) the default controller endpoint in the
+templates is `http://speedtest.yapsidarussalam.or.id:8080` — matching
+the LIVE controller (verified 2026-12-07: the control plane serves HTTP
+and its own signed discovery advertises the http:// locator); switch to
+https:// only after enabling the TLS pair in OoklaServer.properties.
+
 Systemd lifecycle evidence: unit contract + installer lab with a REAL
-daemon-spawning systemctl shim (L1–L10 + updater U0–U8, 81 checks);
+daemon-spawning systemctl shim (L1–L10 + updater U0–U8 + the V10
+trust-bootstrap B-series; 107 checks at the V10 session);
 REAL reboot/crash-loop evidence on a real host is PENDING (operator
 deploys VPS-2).
 

@@ -121,14 +121,15 @@ This is a control-plane announcement, not an unbounded network scan and
 not a request for every node to be configured manually. It must not require
 editing every node's `.env` after initial bootstrap.
 
-The repository currently has controller APIs but NO dashboard UI and NO
-manual locator-announcement route. If no existing dashboard is available,
-implement the smallest secure controller-only dashboard surface and
-operator API needed for this action; do not build a large SPA or unrelated
-dashboard. API routes must require the controller operator authorization.
-Do not place bearer tokens in page source, URLs, localStorage or logs; use
-the existing secure operator authentication model with CSRF protection
-where browser sessions are used.
+The repository has controller APIs and the operator locator-announcement
+surface (V7b, 2026-12-06): `POST /swarm/v1/admin/discovery/announce` plus
+`GET /swarm/v1/admin/discovery/status`, both operator-bearer-authenticated,
+running LIVE on VPS-0. There is still NO dashboard UI (by scope decision —
+the smallest secure controller-only API surface was implemented instead of
+a dashboard); if a dashboard is ever added it must reuse the same secure
+operator authentication model with CSRF protection and must never place
+bearer tokens in page source, URLs, localStorage or logs. Do not build a
+large SPA or unrelated dashboard.
 
 If the old domain is already unreachable, the operator must access the
 controller via a known new public IP/domain or a trusted local/SSH tunnel

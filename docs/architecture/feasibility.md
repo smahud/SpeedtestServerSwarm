@@ -5,8 +5,8 @@ workspace). Summary for the repository.
 
 | Claim | Verdict | One-line reason |
 |---|---|---|
-| Single-session DL aggregation (official CLI, multiple VPS) | PASS_LAB within one pinned endpoint (V8); UNSUPPORTED across endpoints/DNS | The client pins ONE endpoint and never re-resolves — but its independent per-connection handshakes let an ingress distribute measurement connections across backends (diversion-lab 3/3; distributor PASS_LAB) |
-| Single-session UL aggregation | PASS_LAB within one pinned endpoint (V8) | same mechanism on the upload direction |
+| Single-session DL aggregation (official CLI, multiple VPS) | PASS_REAL within one pinned endpoint (V8, INTERMEDIATE — ingress-relay bound); UNSUPPORTED across endpoints/DNS | The client pins ONE endpoint and never re-resolves — but its independent per-connection handshakes let an ingress distribute measurement connections across backends (diversion-lab 3/3; live official-client proof 2026-12-07) |
+| Single-session UL aggregation | PASS_REAL within one pinned endpoint (V8, INTERMEDIATE) | same mechanism on the upload direction (live: UL 156→226 Mbps) |
 | Cross-endpoint / DNS round-robin single-session split | UNSUPPORTED | CLI resolves once, pins one endpoint, no redirect surface (0 HTTP requests during NetGauge runs) |
 | Multi-user aggregate capacity | PARTIAL (design-supported) | DNS round-robin / L4 distribution splits USERS across nodes; requires per-node TLS identity + provider policy; not single-session |
 | Control-plane cooperation (discovery, gossip, policy) | VERIFIED (design) | standard HTTPS + DNS; no Ookla cooperation needed |

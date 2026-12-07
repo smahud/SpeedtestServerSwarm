@@ -31,6 +31,7 @@ import (
         "context"
         "crypto/ed25519"
         "encoding/base64"
+        "encoding/hex"
         "encoding/json"
         "fmt"
         "io"
@@ -1131,6 +1132,16 @@ func (a *APIServer) handleDiscovery(w http.ResponseWriter, r *http.Request) {
 // GET /swarm/v1/discovery and accepted by the guest's POST /publish — the
 // envelope plus the exact signed payload bytes for thin-client
 // verification. Must NOT be called with a.mu held.
+//
+// V10 trust bootstrap (operator instruction 2026-12-07, master prompt
+// §6.4): the envelope additionally carries signer_pub — the controller
+// SIGNER PUBLIC KEY (64 hex; the identity anchor nodes pin as
+// STS_TRUST_PUB). It is metadata NEXT TO the signature, not inside the
+// signed payload: a bootstrap consumer verifies the signature OVER
+// payload_b64 WITH signer_pub (self-consistency), binds it to the
+// locator it dialed and the advertised master_api, then pins it. The
+// release-signing anchor (templates/release.pub) is a DIFFERENT key and
+// must never be used as a controller identity anchor (or vice versa).
 func (a *APIServer) SignedDiscoveryEnvelope() ([]byte, error) {
         a.mu.Lock()
         doc := a.discoveryDocLocked()
@@ -1143,11 +1154,16 @@ func (a *APIServer) SignedDiscoveryEnvelope() ([]byte, error) {
         if err := json.Unmarshal(env, &parsed); err != nil {
                 return nil, err
         }
+        pub, ok := a.signer.Public().(ed25519.PublicKey)
+        if !ok || len(pub) != ed25519.PublicKeySize {
+                return nil, fmt.Errorf("controller signer: no public half")
+        }
         return json.Marshal(map[string]any{
                 "payload":     json.RawMessage(parsed.Payload),
                 "key_id":      parsed.KeyID,
                 "signature":   base64.StdEncoding.EncodeToString(parsed.Signature),
                 "payload_b64": base64.StdEncoding.EncodeToString(parsed.Payload),
+                "signer_pub":  hex.EncodeToString(pub),
         })
 }
 

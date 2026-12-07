@@ -138,6 +138,9 @@ for i in $(seq 1 30); do
   curl -fsS -m 2 http://127.0.0.1:8080/swarm/v1/health >/dev/null 2>&1 && break
   sleep 1
 done
+# V10 §6.4: snapshot the live controller's signed discovery document for the
+# B-series bootstrap tests (the controller is killed before U7 ends).
+curl -fsS -m 5 http://127.0.0.1:8080/swarm/v1/discovery > "$LAB/real-doc.json"
 
 # ============================================================================
 echo "L1: first run prepares templates only, stops CONFIG_REQUIRED"
@@ -207,6 +210,17 @@ node_id="$(cut -d' ' -f1 <<<"$member")"
 [ -f "$STATEN/identity.json" ] && ok "durable identity on node" || bad "identity.json missing"
 [ -f "$STATEN/registry.json" ] && ok "durable peer cache on node" || bad "registry.json missing"
 
+# V10 §6.4 trust bootstrap: the fixture .env deliberately omits STS_TRUST_PUB,
+# so the installer must have AUTO-BOOTSTRAPPED the controller signer anchor
+# from the live lab controller's signed discovery document.
+ctrl_pub="$(python3 -c 'import json;print(json.load(open("'$STATEC'/controller_signer.json"))["priv"][-64:])')"
+pinned="$(grep -o '^STS_TRUST_PUB=[0-9a-f]\{64\}' "$WORKNODE/.env" | cut -d= -f2)"
+[ -n "$pinned" ] && ok "trust anchor auto-bootstrapped into .env" || bad "no pinned STS_TRUST_PUB after install"
+[ "$pinned" = "$ctrl_pub" ] && ok "pinned anchor == controller signer pubkey" || bad "pinned anchor mismatch: $pinned != $ctrl_pub"
+echo "$out" | grep -q 'trust anchor: bootstrapped' && ok "bootstrap reported (verified + fingerprint)" || bad "no bootstrap report in install output"
+echo "$out" | grep -q 'DER SHA-256 fingerprint' && ok "fingerprint printed for out-of-band verification" || bad "no fingerprint in install output"
+ENV_INSTALLED="$(cat "$WORKNODE/.env")"
+
 # ============================================================================
 echo "L9: privilege hardening + release channel artifacts (F21/F20)"
 [ -f "$WORKNODE/trust/release.pub" ] && ok "release trust anchor installed (root-owned)" || bad "trust/release.pub missing"
@@ -239,7 +253,7 @@ restarts_before=0
 out="$(run_node_installer 2>&1)"; rc=$?
 [ "$rc" = "0" ] && ok "rerun exit 0" || bad "rerun exit $rc"
 echo "$out" | grep -q 'no restart (idempotent)' && ok "no unnecessary restart" || bad "service restarted on no-change rerun"
-[ "$(cat "$WORKNODE/.env")" = "$ENV_BEFORE" ] && ok ".env never truncated on rerun" || bad ".env changed on rerun"
+[ "$(cat "$WORKNODE/.env")" = "$ENV_INSTALLED" ] && ok ".env never truncated on rerun (incl. bootstrapped anchor)" || bad ".env changed on rerun"
 [ "$(cat "$STATEN/identity.json")" = "$id_before" ] && ok "identity stable" || bad "identity regenerated"
 
 # ============================================================================
@@ -258,7 +272,7 @@ rm "$WORKNODE/OoklaServer.properties"
 out="$(run_node_installer 2>&1)"; rc=$?
 echo "$out" | grep -q 'STATUS=CONFIG_REQUIRED' && ok "CONFIG_REQUIRED on missing properties" || bad "expected CONFIG_REQUIRED"
 [ -f "$WORKNODE/OoklaServer.properties" ] && ok "properties recreated from template" || bad "properties not recreated"
-[ "$(cat "$WORKNODE/.env")" = "$ENV_BEFORE" ] && ok ".env preserved byte-for-byte" || bad ".env altered"
+[ "$(cat "$WORKNODE/.env")" = "$ENV_INSTALLED" ] && ok ".env preserved byte-for-byte" || bad ".env altered"
 out="$(run_node_installer 2>&1)"; rc=$?
 [ "$rc" = "0" ] && ok "rerun after restore back to healthy state" || bad "rerun failed ($rc)"
 
@@ -314,6 +328,7 @@ mkdir -p "$K_WORK"
 run_k_installer() { # isolated prefix per case: $1=prefix
   STS_INSTALLER_PREFIX="$1" STS_SYSTEMCTL="$HERE/systemctl-shim.sh" \
     STS_ASSET_DIR="$K_WORK/assets-$2" STS_SKIP_USER=1 STS_ANCHOR_FILE="$K_WORK/anchor-$2.pub" \
+    STS_TRUST_BOOTSTRAP=off \
     STS_UPDATER_SHA256="$K_UPDATER_SHA" bash "$ROOT/installer/install-core.sh" node --accept-terms
   return $?
 }
@@ -427,7 +442,7 @@ fi
 K7="$K_WORK/prefix-k7"
 cp -r "$K1" "$K7" 2>/dev/null
 printf 'x' >> "$K7/opt/speedtestserver-node/trust/manifest-linux-$ARCH_TAG.json"
-out="$(STS_INSTALLER_PREFIX="$K7" STS_SYSTEMCTL="$HERE/systemctl-shim.sh" \
+out="$(STS_TRUST_BOOTSTRAP=off STS_INSTALLER_PREFIX="$K7" STS_SYSTEMCTL="$HERE/systemctl-shim.sh" \
   STS_ASSET_DIR="$K_WORK/assets-k1" STS_SKIP_USER=1 STS_ANCHOR_FILE="$K_WORK/anchor-k1.pub" \
   STS_UPDATER_SHA256="$K_UPDATER_SHA" bash "$ROOT/installer/install-core.sh" node --accept-terms 2>&1)"; rc=$?
 if [ "$rc" = "0" ] && echo "$out" | grep -q 'trusted manifest repaired\|signed manifest OK'; then
@@ -476,6 +491,9 @@ fi
 
 # U0 — the node is reinstalled STANDALONE on 127.0.0.1 (controller dead: the
 # node now owns 8080 alone; the native plane + health route must be up).
+# STS_TRUST_BOOTSTRAP=off: the U-series tests the SIGNED UPDATER, not the
+# anchor bootstrap (covered by L4 + B-series); the controller is
+# deliberately dead here so a verified fetch is impossible by design.
 kill $CTRL_PID 2>/dev/null; sleep 1
 pkill -f "speedtestserver-node" 2>/dev/null; sleep 1
 cat > "$WORKNODE/.env" <<'EOF'
@@ -492,7 +510,7 @@ STS_HEARTBEAT_INTERVAL=1
 STS_ENROLL_INTERVAL=1
 STS_GOSSIP_INTERVAL=1
 EOF
-out="$(run_node_installer --accept-terms 2>&1)"; rc=$?
+out="$(STS_TRUST_BOOTSTRAP=off run_node_installer --accept-terms 2>&1)"; rc=$?
 [ "$rc" = "0" ] && ok "U0 node reinstalled standalone on 127.0.0.1" || bad "U0 reinstall exit $rc ($(echo "$out" | tail -2))"
 sleep 2
 curl -fsS -m 2 http://127.0.0.1:8080/swarm/v1/health >/dev/null 2>&1 && ok "U0 node serves health on 8080" || bad "U0 node health down"
@@ -608,6 +626,117 @@ out="$(run_updater "$WORKCTRL" "file://$LAB/manifest-ctrl.json" 2>&1)"; rc=$?
 [ "$(cat "$STATEC/installed_version")" = "9.9.9" ] && ok "U7 controller version committed" || bad "U7 controller version: $(cat "$STATEC/installed_version")"
 curl -fsS -m 2 http://127.0.0.1:8080/swarm/v1/health >/dev/null 2>&1 && ok "U7 controller healthy after update" || bad "U7 controller unhealthy"
 pkill -f "speedtestserver " 2>/dev/null; pkill -f "speedtestserver$" 2>/dev/null; true
+
+# ============================================================================
+echo "B-series: V10 §6.4 trust bootstrap — fail-closed verification"
+# The bootstrap runs AFTER consent and BEFORE any service mutation, so a
+# failing case never needs release assets: CONFIG_INVALID (exit 11) is the
+# expected terminal state.
+B_WORK="$LAB/b-series"; mkdir -p "$B_WORK"
+b_env() { # $1=prefix $2=master_api — minimal valid node .env + properties
+  mkdir -p "$1/opt/speedtestserver-node"
+  cat > "$1/opt/speedtestserver-node/.env" <<EOF
+NodeName="B-Node"
+NodeAddress="Jl. B No. 1"
+NodeCity="Lumajang"
+NodeProvince="Jawa Timur"
+NodeCountry="Indonesia"
+STS_ROLE=node
+STS_MASTER_API=$2
+STS_ADVERTISE_ENDPOINT=http://127.0.0.4:8080
+EOF
+  printf 'OoklaServer.tcpPorts = 8080\nOoklaServer.udpPorts = 8080\nOoklaServer.httpPorts = 8080\nOoklaServer.ssl.useLetsEncrypt = false\n' \
+    > "$1/opt/speedtestserver-node/OoklaServer.properties"
+}
+run_b_installer() { # $1=prefix
+  STS_INSTALLER_PREFIX="$1" STS_SYSTEMCTL="$HERE/systemctl-shim.sh" \
+    STS_ASSET_DIR="$B_WORK/assets" STS_SKIP_USER=1 \
+    bash "$ROOT/installer/install-core.sh" node --accept-terms
+  return $?
+}
+# mock_doc <port> <docfile>: serves the doc on GET /swarm/v1/discovery
+cat > "$B_WORK/mock.py" <<'PY'
+import http.server, socketserver, sys
+port, path = int(sys.argv[1]), sys.argv[2]
+doc = open(path, "rb").read()
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/swarm/v1/discovery":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(doc)))
+            self.end_headers()
+            self.wfile.write(doc)
+        else:
+            self.send_response(404)
+            self.end_headers()
+    def log_message(self, *a):
+        pass
+socketserver.TCPServer.allow_reuse_address = True
+socketserver.TCPServer(("127.0.0.1", port), H).serve_forever()
+PY
+B_MOCKS=""
+mock_doc() { # $1=port $2=docfile -> pid in $!
+  python3 "$B_WORK/mock.py" "$1" "$2" >/dev/null 2>&1 &
+  B_MOCKS="$B_MOCKS $!"
+  sleep 0.4
+}
+cleanup_b_mocks() { for p in $B_MOCKS; do kill "$p" 2>/dev/null; done; }
+trap 'kill $CTRL_PID 2>/dev/null; pkill -f "speedtestserver-node" 2>/dev/null; cleanup_b_mocks; true' EXIT
+
+# B2 — unreachable controller: fail closed, nothing installed
+B2="$B_WORK/prefix-b2"; mkdir -p "$B2"; b_env "$B2" "http://127.0.0.1:1"
+out="$(run_b_installer "$B2" 2>&1)"; rc=$?
+[ "$rc" = "11" ] && echo "$out" | grep -q 'STATUS=CONFIG_INVALID' && ok "B2 unreachable controller -> CONFIG_INVALID (fail closed)" || bad "B2 rc=$rc $(echo "$out" | tail -2)"
+grep -q 'STS_TRUST_PUB=' "$B2/opt/speedtestserver-node/.env" && bad "B2 pinned an anchor anyway" || ok "B2 no anchor pinned"
+[ ! -f "$B2/etc/systemd/system/speedtestserver-node.service" ] && ok "B2 nothing installed" || bad "B2 service mutated"
+
+# Real controller document (snapshot taken while the lab controller was
+# live; carries signer_pub after the V10 change)
+[ -s "$LAB/real-doc.json" ] && ok "B-series: live controller doc snapshot present" || bad "B-series: no controller doc snapshot"
+
+# B3 — corrupted SIGNATURE: doc advertises the mock URL (master_api matches)
+# but the signature does not verify -> refused
+python3 - "$LAB/real-doc.json" "$B_WORK/bad-sig.json" <<'PY'
+import json, sys, base64, os
+env = json.load(open(sys.argv[1]))
+inner = json.loads(base64.b64decode(env["payload_b64"]))
+inner["master_api"] = "http://127.0.0.1:8099"
+pb = json.dumps(inner, separators=(",", ":")).encode()
+env["payload"] = json.loads(pb)
+env["payload_b64"] = base64.b64encode(pb).decode()
+env["signature"] = base64.b64encode(os.urandom(64)).decode()  # garbage sig
+json.dump(env, open(sys.argv[2], "w"))
+PY
+mock_doc 8099 "$B_WORK/bad-sig.json"
+B3="$B_WORK/prefix-b3"; mkdir -p "$B3"; b_env "$B3" "http://127.0.0.1:8099"
+out="$(run_b_installer "$B3" 2>&1)"; rc=$?
+[ "$rc" = "11" ] && echo "$out" | grep -q 'SIGNATURE INVALID' && ok "B3 corrupted signature REFUSED" || bad "B3 rc=$rc $(echo "$out" | tail -2)"
+grep -q 'STS_TRUST_PUB=' "$B3/opt/speedtestserver-node/.env" && bad "B3 pinned an anchor anyway" || ok "B3 no anchor pinned"
+
+# B4 — master_api MISMATCH: the (otherwise real, validly signed) document
+# advertises a different locator than the configured STS_MASTER_API -> the
+# anchor is bound to the locator dialed; refuse to pin
+mock_doc 8098 "$LAB/real-doc.json"
+B4="$B_WORK/prefix-b4"; mkdir -p "$B4"; b_env "$B4" "http://127.0.0.1:8098"
+out="$(run_b_installer "$B4" 2>&1)"; rc=$?
+[ "$rc" = "11" ] && echo "$out" | grep -q 'STATUS=CONFIG_INVALID' && ok "B4 master_api mismatch REFUSED (anchor bound to dialed locator)" || bad "B4 rc=$rc $(echo "$out" | tail -2)"
+grep -q 'STS_TRUST_PUB=' "$B4/opt/speedtestserver-node/.env" && bad "B4 pinned an anchor anyway" || ok "B4 no anchor pinned"
+
+# B5 — pre-V10 controller (no signer_pub in the envelope) -> explicit refusal
+python3 - "$LAB/real-doc.json" "$B_WORK/no-pub.json" <<'PY'
+import json, sys
+env = json.load(open(sys.argv[1]))
+env.pop("signer_pub", None)
+json.dump(env, open(sys.argv[2], "w"))
+PY
+mock_doc 8097 "$B_WORK/no-pub.json"
+B5="$B_WORK/prefix-b5"; mkdir -p "$B5"; b_env "$B5" "http://127.0.0.1:8097"
+out="$(run_b_installer "$B5" 2>&1)"; rc=$?
+[ "$rc" = "11" ] && echo "$out" | grep -q 'no signer_pub\|signer_pub' && ok "B5 pre-V10 controller (no signer_pub) REFUSED with guidance" || bad "B5 rc=$rc $(echo "$out" | tail -2)"
+
+cleanup_b_mocks
+trap 'kill $CTRL_PID 2>/dev/null; pkill -f "speedtestserver-node" 2>/dev/null; true' EXIT
 
 # ============================================================================
 echo; echo "=========================================="
