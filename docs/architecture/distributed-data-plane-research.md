@@ -113,10 +113,7 @@ DL / 139.9 GB UL single-path), distributed attempt 1 EXIT=0 at
 DL + 96.7 GB UL and node2 38.3 GB DL + 35.1 GB UL in the SAME session
 (client totals equal the node sums — no inflation), per-node NIC
 counters bounded by each node's own payload (no transit), rollback to
-single-path verified. V9-A1..A7 are PASS_LAB; see
-report/REQUIREMENT_TRACEABILITY.md. Remaining for §0.7: the REAL pilot
-(anycast VIP or provider L4 — operator paid-dependency decision) and
-V9-A8 (≥3 nodes).**
+single-path verified. A1-A3 and A5 have LAB evidence. A4 is PARTIAL because the recorded official-client loss value is absent (`loss=None` in both baseline and distributed evidence); A6 is PARTIAL because client-vs-node totals are reported as a manual cross-check rather than a hard CI assertion; A7 is PARTIAL because NIC counters exist but per-node CPU is not measured. See report/REQUIREMENT_TRACEABILITY.md. The two lab namespaces are not physical Swarm members. VPS-0 is the Controller + first native member; VPS-1 was only an external static backend in the V8 test and is not assumed enrolled; VPS-2 is not deployed/enrolled with this project. Remaining for §0.7: correct/re-run A4/A6/A7, a REAL public-network pilot (anycast VIP or provider L4 — operator decision), deployment/enrollment of VPS-2, one-session physical acceptance across at least VPS-0 and VPS-2, and V9-A8 scale where possible.**
 `tests/v9/ecmp-lab.sh` (CI job `v9-lab`, root/CAP_NET_ADMIN on the
 GitHub runner) builds the exact topology above in network namespaces:
 client ns + ECMP router ns (fib_multipath_hash_policy=1 — per-flow L4
