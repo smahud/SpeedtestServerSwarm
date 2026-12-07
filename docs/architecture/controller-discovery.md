@@ -262,9 +262,12 @@ the preserved pre-V7b audit state — kept as history, not current status:
 - Workers KV persistence must be verified from the actual binding; a
   memory-only Worker is degraded and is not durable last-known-good storage.
 
-These are F31/T20 open acceptance requirements. Worker source and workerd
-tests are useful substrate, not proof of complete provisioning,
-registration, propagation, cross-Guest sharing or origin rollover.
+HISTORICAL (pre-V7b audit residue): these WERE the F31/T20 open
+acceptance requirements; F31/T20 closed at lab level by V7b (see §6's
+SUPERSEDED banner above and REQUIREMENT_TRACEABILITY). Worker source and
+workerd tests are useful substrate, not by themselves proof of live
+provisioning, registration, propagation, cross-Guest sharing or origin
+rollover; the live Worker is verified by its pinned-TRUST_PUB healthz.
 No-CF operation must remain fully functional.
  
 ## 7. Scale, reachability and honest guarantees
@@ -311,7 +314,7 @@ The V6 code contains useful signed-snapshot, P2P, Worker KV/publish and
 bootstrap groundwork, but the complete controller relocation and Guest
 lifecycle are NOT implemented end-to-end.
 
-### Controller locator — F30/T19 OPEN (closed at lab level by V7b)
+### Controller locator — F30/T19 (historically OPEN; closed at lab level by V7b)
 
 - `SetMasterAPI` is a startup/runtime setter; no controller-only manual
   locator change/force-announce route or dashboard UI was found.
@@ -325,7 +328,7 @@ lifecycle are NOT implemented end-to-end.
 - The dashboard/API status and member acknowledgement coverage are not
   implemented/proven.
 
-### Guest lifecycle — F31/T20 OPEN (closed at lab level by V7b)
+### Guest lifecycle — F31/T20 (historically OPEN; closed at lab level by V7b)
 
 - `DiscoveryDoc` includes Guest locators but `SnapshotDoc` does not;
   Agent GuestBootstrap remains static `STS_GUEST_BOOTSTRAP`.

@@ -25,8 +25,12 @@ current signed release.
 
 ## 2. Install (current release process)
 
-VPS-2 is NOT deployed and remains operator-only. The verified VPS-2
-handoff candidate is `v1.4.0-beta.3` (README install commands).
+VPS-2 is NOT deployed and remains operator-only. The VPS-2 deployment
+release is a NEW signed release cut from a green main SHA with signer
+keypair #5 (V10 decision: `v1.4.0-beta.3` predates the V8/V9/V10 source
+and is not the VPS-2 release — CONTRACT §9). Until that release is cut,
+the README install commands below are the SHAPE of the entrypoints, not
+a clearance to deploy.
 F30/T19 and F31/T20 are CLOSED at lab level by V7b; T22 (VPS-0/VPS-1
 qualification) is COMPLETE; the V9 session repaired a red CI at main
 `2dc9d05` (commit `b5c8a22`) — see

@@ -165,7 +165,7 @@ The cryptographic “root of trust” and an operating-system “root account”
 3. Say **Swarm Node on a VPS**, not “Guest node”.
 4. Say **Guest Discovery Worker on Cloudflare**, not “node+guest server”.
 5. Describe Guest as optional, shared, discovery-only infrastructure with zero administrative authority.
-6. Distinguish current code from target behavior. In particular, installer-driven Cloudflare provisioning, dynamic Guest propagation and automatic origin rollover are not complete merely because Worker source/tests exist.
+6. Distinguish current code from target behavior. In particular, installer-driven Cloudflare provisioning, dynamic Guest propagation and automatic origin rollover are not complete merely because Worker source/tests exist. (Pre-V7b caution; F31/T20 closed at lab level by V7b — the LIVE Worker is deployed, TRUST_PUB pinned and verified. Keep the rule: source/tests alone are never proof of a LIVE deployment.)
 7. Never introduce mandatory root-equivalent controller access or a new ToS version without an explicit, dated operator decision and matching source/test migration.
 8. If a prompt or historical note conflicts with this glossary or CONTRACT, stop and correct the documentation/prompt before implementing the disputed behavior.
 

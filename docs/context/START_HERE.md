@@ -149,14 +149,18 @@ implement it, do not change ToS to `tos-2026-12-06`, and do not change
 - T22: qualify VPS-0 and VPS-1 with operator-authorized credentials before
   VPS-2; protect VPS-1 and UAEG, default VPS-1 to read-only. VPS-1
   read-only qualification is COMPLETE (real official Ookla CLI,
-  non-publishing, EXIT=0). VPS-0 deployment is in progress.
+  non-publishing, EXIT=0). VPS-0 deployment is COMPLETE (controller LIVE
+  since 6 Dec; V8 distribution ingress LIVE since 7 Dec — PASS_REAL,
+  INTERMEDIATE label; see CURRENT_STATE).
 - T23: every pushed commit must trigger CI and reach GREEN on that exact
   SHA before the next milestone (V6a repaired the push filter to all
   branches `["**"]`; every V7b commit has a green run). Do not
   reintroduce branch filters, `continue-on-error` or any CI bypass.
 - VPS-2 is operator-deployed only, after BETA_READY. It has NOT been
   deployed with this project.
-- Published `v1.4.0-beta.2` is NOT cleared for VPS-2. Current main HEAD
+- Published `v1.4.0-beta.3` is NOT the VPS-2 deployment release either
+  (V10: it predates the V8/V9/V10 source; a NEW signed release from a
+  green main SHA is required — CONTRACT §9). Current main HEAD
   and CI verdict are in CURRENT_STATE; do not infer readiness from the
   published tag or prior V6 lab results.
 

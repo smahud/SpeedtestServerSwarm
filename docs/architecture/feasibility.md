@@ -1,6 +1,6 @@
 # Network feasibility verdict (P0) — data plane
 
-Full analysis with evidence table: `evidence/p0-feasibility.md` (execution
+Full analysis with evidence table: `docs/research/p0-feasibility.md` (in-repo; the original private execution
 workspace). Summary for the repository.
 
 | Claim | Verdict | One-line reason |

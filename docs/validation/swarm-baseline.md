@@ -1,5 +1,14 @@
 # Swarm Baseline Audit — 29 November 2026 (re-verified against HEAD)
 
+> **HISTORICAL POINT-IN-TIME AUDIT (2026-11-29).** The statuses below
+> describe the Phase A baseline BEFORE the V4–V10 remediation program
+> (durable registry + signed snapshots, replay-safe heartbeats, V7b
+> locator/guest closure, V8 distribution, V10 trust bootstrap and
+> fail-closed gossip). They are preserved as audit history and MUST NOT be
+> read as current status. Current requirement status:
+> report/REQUIREMENT_TRACEABILITY.md; current repository/operational
+> state: docs/context/CURRENT_STATE.md.
+
 **Auditor:** coding agent (master prompt Phase A) · **Method:** full source
 read of the three pinned repositories, `go build`/`go vet`/`go test ./...`
 executed on the snapshot below. Evidence is file:line against that HEAD.

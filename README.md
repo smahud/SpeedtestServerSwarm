@@ -13,7 +13,11 @@ historical prompts never override them.
 
 Source/release: **v1.4.0-beta.3** (published 6 Dec 2026 from the exact
 green main commit `1c2020e`, CI run 47663317254). **VPS-2 is NOT deployed
-— operator-only next step.** The V7b session implemented and lab-verified
+— operator-only next step.** NOTE (V10, 2026-12-07): beta.3 predates the
+V8 distribution engine, the V9 lab and the V10 trust bootstrap; the VPS-2
+deployment release is a NEW signed release cut from a green main SHA with
+signer keypair #5 (operator-gated; see CONTRACT §9). beta.3 remains the
+verified BETA_READY artifact of record for the V7b gates. The V7b session implemented and lab-verified
 F30/T19 and F31/T20
 ([docs/context/MASTER_PROMPT_V7B_PRODUCTION_BETA_CLOSURE.md](docs/context/MASTER_PROMPT_V7B_PRODUCTION_BETA_CLOSURE.md)),
 and the 6 Dec continuation session
@@ -180,9 +184,12 @@ Node (VPS-2 and beyond):
 curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.4.0-beta.3/install-node.sh | bash
 ```
 
-v1.4.0-beta.3 is the VERIFIED release tag (all BETA_READY gates closed —
-see report/2026-12-06-v7b-continuation-controller-live.md). Do NOT deploy
-beta.2 or older tags to VPS-2.
+v1.4.0-beta.3 is the VERIFIED release tag for the V7b BETA_READY gates
+(see report/2026-12-06-v7b-continuation-controller-live.md). Do NOT deploy
+beta.3 or older tags to VPS-2: the V10 decision requires a NEW signed
+release from a green main SHA (beta.3 predates the V8/V9/V10 source —
+CONTRACT §9, report/2026-12-07-v10-execution.md). The URLs above become
+the VPS-2 entrypoints at the tag of that new release.
 
 Workspaces (deterministic):
 
@@ -223,7 +230,12 @@ controller signer anchor from the controller's signed discovery document
 binding, DER-SHA256 fingerprint printed for out-of-band verification;
 CONFIG_INVALID fail-closed when the bootstrap cannot be verified). Set it
 manually only to override. P2P gossip is therefore ON by default for
-managed installs.
+managed installs. CAVEAT (2026-12-07, CONTRACT §3): the LIVE VPS-0
+controller still runs a pre-V10 binary that does not serve `signer_pub`;
+until the operator updates VPS-0, a fresh install fails closed at the
+bootstrap and must use the documented MANUAL PIN (VPS-0:
+`sudo cat /var/lib/speedtestserver/controller_signer.json`, public half =
+last 64 hex of `priv`).
 
 `OoklaServer.properties` is the only port authority (keep 8080; extra ports
 optional). Record consent, then rerun the same command:

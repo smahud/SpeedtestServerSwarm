@@ -723,8 +723,11 @@ Measurement results are never manipulated.
   nodes.
 
 - Real VPS-2 deployment and real-systemd reboot/crash soak (PENDING —
-  operator executes the verified install command on the v1.4.0-beta.3
-  release; that deployment IS the production beta acceptance start).
+  operator executes the verified install command on the NEW signed release
+  cut from a green main SHA with signer keypair #5. V10 decision
+  (2026-12-07, report/2026-12-07-v10-execution.md): v1.4.0-beta.3
+  PREDATES the V8/V9/V10 source and is NOT the VPS-2 deployment release;
+  that deployment IS the production beta acceptance start).
 - Offline root-of-trust hierarchy; client-cert mutual TLS on control
   (documented known gap: the controller signer is the online anchor;
   message-level Ed25519 signatures + operator bearer protect the

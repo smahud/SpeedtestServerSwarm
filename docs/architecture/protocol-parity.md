@@ -32,7 +32,7 @@ HTTP parity: `/hi` → `hello <version>\n`; `/latency.txt`, `/speedtest/latency.
 |---|---|---|
 | 1 | DOWNLOAD capped at 0x7fffffff and refuses beyond | reference implementation refusal; upstream daemon streams unbounded — bounded memory is a safety invariant |
 | 2 | 307 host-redirect + per-UA filter not ported | part of the legacy hybrid edge-offload surface; irrelevant to native CLI parity (CLI sends 0 HTTP requests) |
-| 3 | WS/WSS NetGauge on `/ws` NOT yet ported | used by web SDK clients, not the official CLI; scheduled next milestone (see gaps) |
+| 3 | WS/WSS NetGauge on `/ws` NOT yet ported *(historical V1-era row — WS/WSS framing CLOSED 2026-11-28, see "Known gaps")* | used by web SDK clients, not the official CLI |
 
 ## Known gaps (not claimed) — updated 2026-12-07 (V9 audit)
 
