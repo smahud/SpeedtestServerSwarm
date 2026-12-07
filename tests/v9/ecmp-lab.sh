@@ -148,15 +148,44 @@ nic_bytes() { # $1=netns $2=iface -> "rx tx"
 RUN_EXIT=0
 OUT_PATH=""
 VIP_OR_LOCAL="$VIP"
+FULL_MODE=0
+# Client hosts/DNS override strategy:
+#  - SELFTEST (unprivileged sandbox): the hosts override rides a
+#    user+mount namespace bind-mount over /etc/hosts for the CLI process.
+#  - FULL LAB (root on the CI runner): mount(2) refused bind-mounts from
+#    the user namespace (CI run 47826804257: "mount: /etc/hosts: bind ..."),
+#    so the override is applied to the GLOBAL /etc/hosts + /etc/resolv.conf
+#    with backup/restore in cleanup — the same hosts-override procedure as
+#    every recorded official-client campaign, on an ephemeral CI host.
+apply_client_overrides() { # full lab only (root); idempotent
+  [ "$FULL_MODE" = "1" ] || return 0
+  [ "$OVERRIDE_APPLIED" = "1" ] && return 0
+  cp -a /etc/hosts "$LAB/hosts.orig" 2>/dev/null || true
+  cp -a /etc/resolv.conf "$LAB/resolv.orig" 2>/dev/null || true
+  printf '\n# --- v9-ecmp-lab override (restored on exit) ---\n%s %s\n127.0.0.1 results.speedtest.net\n' \
+    "$VIP" "$SERVER_HOST" >> /etc/hosts
+  printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\noptions timeout:2 attempts:2\n' > /etc/resolv.conf
+  OVERRIDE_APPLIED=1
+}
+restore_client_overrides() {
+  [ "${OVERRIDE_APPLIED:-0}" = "1" ] || return 0
+  [ -f "$LAB/hosts.orig" ] && cp -a "$LAB/hosts.orig" /etc/hosts 2>/dev/null
+  [ -f "$LAB/resolv.orig" ] && cp -a "$LAB/resolv.orig" /etc/resolv.conf 2>/dev/null
+  OVERRIDE_APPLIED=0
+}
 run_official_cli() { # $1="ip netns exec NS" ("" = host); sets OUT_PATH + RUN_EXIT
   local nsexec="${1:-}" hosts="$LAB/hosts"
   OUT_PATH="$LAB/session-$(date +%s%N).json"
-  printf '127.0.0.1 localhost\n%s %s\n127.0.0.1 results.speedtest.net\n' "$VIP_OR_LOCAL" "$SERVER_HOST" > "$hosts"
-  # -rm: mount namespace + uid map (works unprivileged AND as root);
-  # CLIENT_MOUNTS: hosts override always; + resolv.conf override in the
-  # full lab (the client netns must not inherit a host loopback resolver)
-  $nsexec unshare -rm sh -c "${CLIENT_MOUNTS[@]} && exec timeout 240 $LAB/speedtest --accept-license --accept-gdpr -s $SERVER_ID -f json" \
-    > "$OUT_PATH" 2> "$OUT_PATH.err"
+  if [ "$FULL_MODE" = "1" ]; then
+    # global override already applied (apply_client_overrides)
+    $nsexec timeout 240 "$LAB/speedtest" --accept-license --accept-gdpr -s "$SERVER_ID" -f json \
+      > "$OUT_PATH" 2> "$OUT_PATH.err"
+  else
+    # unprivileged: hosts override via user+mount namespace bind-mount
+    printf '127.0.0.1 localhost\n%s %s\n127.0.0.1 results.speedtest.net\n' "$VIP_OR_LOCAL" "$SERVER_HOST" > "$hosts"
+    $nsexec unshare -rm sh -c "mount --bind $hosts /etc/hosts && exec timeout 240 $LAB/speedtest --accept-license --accept-gdpr -s $SERVER_ID -f json" \
+      > "$OUT_PATH" 2> "$OUT_PATH.err"
+  fi
   RUN_EXIT=$?
   if [ "$RUN_EXIT" != "0" ]; then
     # diagnosability: the CLI's own error output belongs in the CI log
@@ -183,8 +212,11 @@ prep_node() { # $1=dir — properties only (daemon started in its netns)
 }
 
 launch_node_daemon() { # $1=ns $2=dir
+  # `cd dir; ENV daemon &` (semicolon!) — with `cd && ENV daemon &` bash
+  # backgrounds the whole AND-list in a SUBSHELL and $! is the subshell
+  # pid, not the daemon pid (orphaned daemons held :8080 across runs).
   ip netns exec "$1" env PATH="$PATH" bash -c \
-    "cd '$2' && STS_ROLE=node SPEEDTESTSERVER_METRICS='$2/metrics.jsonl' '$LAB/speedtestserver' -config '$2/props' -state '$2' > '$2/daemon.log' 2>&1 & echo \$! > '$2/pid'"
+    "cd '$2'; STS_ROLE=node SPEEDTESTSERVER_METRICS='$2/metrics.jsonl' '$LAB/speedtestserver' -config '$2/props' -state '$2' > '$2/daemon.log' 2>&1 & echo \$! > '$2/pid'; wait"
 }
 
 # ============================================================================
@@ -193,14 +225,13 @@ launch_node_daemon() { # $1=ns $2=dir
 if [ "${V9_LAB_SELFTEST:-}" = "1" ]; then
   echo "== V9 ECMP lab SELFTEST (no netns; CLI + analysis plumbing) =="
   VIP_OR_LOCAL="127.0.0.1"
-  CLIENT_MOUNTS=("mount --bind $LAB/hosts /etc/hosts")
   rm -rf "$LAB"; mkdir -p "$LAB"
   GO_BIN="$(command -v go || true)"
   [ -n "$GO_BIN" ] || { echo "go toolchain required"; exit 1; }
   (cd "$ROOT" && "$GO_BIN" build -o "$LAB/speedtestserver" ./cmd/speedtestserver) || exit 1
   acquire_cli || { echo "selftest: cannot acquire the official CLI"; exit 1; }
   prep_node "$LAB/node-selftest"
-  bash -c "cd '$LAB/node-selftest' && STS_ROLE=node SPEEDTESTSERVER_METRICS='$LAB/node-selftest/metrics.jsonl' \
+  bash -c "cd '$LAB/node-selftest'; STS_ROLE=node SPEEDTESTSERVER_METRICS='$LAB/node-selftest/metrics.jsonl' \
     '$LAB/speedtestserver' -config '$LAB/node-selftest/props' -state '$LAB/node-selftest' \
     > '$LAB/node-selftest/daemon.log' 2>&1 & echo \$! > '$LAB/node-selftest/pid'"
   wait_hello "" "127.0.0.1" && ok "selftest daemon serves HI->HELLO (loopback)" || { bad "selftest daemon not ready"; exit 1; }
@@ -221,10 +252,7 @@ fi
 # ============================================================================
 echo "== V9 C-1 ECMP lab (netns; official-client acceptance protocol; LAB) =="
 rm -rf "$LAB"; mkdir -p "$LAB"
-CLIENT_MOUNTS=("mount --bind $LAB/hosts /etc/hosts" "mount --bind $LAB/resolv.conf /etc/resolv.conf")
-# public resolvers for the client namespace (the host resolver may bind to
-# a host-loopback address that does not exist inside the netns)
-printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\noptions timeout:2 attempts:2\n' > "$LAB/resolv.conf"
+FULL_MODE=1
 GO_BIN="$(command -v go || true)"
 [ -n "$GO_BIN" ] || { echo "go toolchain required"; exit 1; }
 (cd "$ROOT" && "$GO_BIN" build -o "$LAB/speedtestserver" ./cmd/speedtestserver) || exit 1
@@ -246,6 +274,7 @@ cleanup() {
   iptables -D FORWARD -s 10.99.0.0/16 -j ACCEPT 2>/dev/null
   iptables -D FORWARD -d 10.99.0.0/16 -j ACCEPT 2>/dev/null
   sysctl -qw net.ipv4.ip_forward="$IPFWD_RESTORE" 2>/dev/null
+  restore_client_overrides
   # evidence files must be readable by the CI artifact upload (non-root)
   chmod -R a+rX "$LAB" 2>/dev/null
 }
@@ -326,10 +355,11 @@ wait_hello "ip netns exec $NS_N1" "10.99.1.2" && ok "node1 daemon serves HI->HEL
 wait_hello "ip netns exec $NS_N2" "10.99.2.2" && ok "node2 daemon serves HI->HELLO" || { bad "node2 daemon not ready"; exit 1; }
 
 # --- client internet-path diagnostics (config/server-list fetch path) --------
+apply_client_overrides
 log "client connectivity diagnostics (DNS + config endpoint through the NAT)"
-ip netns exec $NS_C unshare -rm sh -c "${CLIENT_MOUNTS[@]} && \
-  cat /etc/resolv.conf | head -2 && \
-  (curl -fsS -m 12 -o /dev/null -w 'config-endpoint: HTTP %{http_code}\n' https://www.speedtest.net/ || echo 'config-endpoint: FAILED')" >&2 || true
+ip netns exec $NS_C bash -c \
+  "head -2 /etc/resolv.conf; getent hosts $SERVER_HOST | head -1; \
+   (curl -fsS -m 12 -o /dev/null -w 'config-endpoint: HTTP %{http_code}\n' https://www.speedtest.net/ || echo 'config-endpoint: FAILED')" >&2 || true
 
 # --- A0 baseline: single-node session through the same VIP ----------------------
 log "BASELINE session (all flows -> node1): loss/throughput reference"
