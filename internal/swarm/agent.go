@@ -137,6 +137,14 @@ type AgentConfig struct {
         // exit a process that has no restart supervisor wired).
         SelfRestart func()
 
+        // NativeStats reports the node's RECENT REAL measured serving
+        // throughput in Mbps (download, upload) from the native plane
+        // (V8 §7: actual DL/UL capacity reporting — the audit finding was
+        // that the heartbeat capacity fields existed but were never
+        // populated). Called once per heartbeat; nil keeps the fields
+        // empty (wire-compatible with older nodes).
+        NativeStats func() (dlMbps, ulMbps float64)
+
         // GuestBootstrap (F17, CONTRACT §0.3) is the LAST-RESORT verified
         // recovery path: Guest Discovery worker URLs whose signed discovery
         // document (verified against the same pinned anchor as snapshots) can
@@ -822,6 +830,13 @@ func (a *Agent) heartbeatOnce(ctx context.Context, client *http.Client) error {
                 Seq:        seq,
                 AppliedOp:  appliedOp,  // F28: ack of durably-applied directives (signed in Binder)
                 LocatorRev: locatorRev, // F30/T19: ack of the APPLIED locator announcement revision (signed in Binder)
+        }
+        if a.cfg.NativeStats != nil {
+                // V8 §7: REAL measured capacity from the native plane
+                // replaces the always-empty placeholder (audit finding:
+                // the fields existed but were never populated). Set BEFORE
+                // signing — the values are covered by the Binder.
+                hb.CapacityDL, hb.CapacityUL = a.cfg.NativeStats()
         }
         hb.Sig = ed25519.Sign(a.id.Priv, []byte(hb.Binder()))
         if a.cfg.OnHeartbeat != nil {

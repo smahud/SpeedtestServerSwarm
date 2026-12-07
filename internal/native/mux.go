@@ -4,11 +4,11 @@ import (
 	"bufio"
 	"context"
 	"crypto/tls"
-	"sync/atomic"
 	"errors"
 	"fmt"
 	"net"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -42,6 +42,11 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	}
 	// all TCP+UDP listeners bound: the native plane is READY (F29 signal)
 	s.ready.Store(true)
+	// V8: the distribution engine's health/capacity probe loop rides the
+	// same lifecycle as the listeners (nil = disabled, classic path).
+	if s.dist != nil {
+		go s.dist.probeLoop(ctx)
+	}
 	<-ctx.Done()
 	s.Close()
 	return nil
@@ -134,6 +139,13 @@ func (s *Server) muxConn(c net.Conn) {
 		}
 		return
 	}
+	// V8: NetGauge connections route through the distribution engine when
+	// configured (control/loss local; measurement distributed). nil = the
+	// classic single-node path, byte-identical.
+	if s.dist != nil {
+		s.serveNetGaugeDistributed(c, first)
+		return
+	}
 	s.serveNetGaugeChunk(c, first)
 }
 
@@ -149,8 +161,8 @@ func (b bufioConn) Read(p []byte) (int, error) { return b.br.Read(p) }
 func (b bufioConn) Buffered() *bufio.Reader { return b.br }
 
 // muxPlain handles the TLS-terminated plaintext stream: HTTP method head
-// -> HTTP handler; otherwise NetGauge engine. The first chunk read drives the
-// decision (upstream parity); the chunk is prepended via io.MultiReader.
+// -> HTTP handler; otherwise NetGauge engine. The first chunk read drives
+// the decision (upstream parity); the chunk is prepended via io.MultiReader.
 func (s *Server) muxPlain(c net.Conn) {
 	buf := make([]byte, 4096)
 	n, err := c.Read(buf)
@@ -174,6 +186,12 @@ func (s *Server) muxPlain(c net.Conn) {
 		} else {
 			c.Close()
 		}
+		return
+	}
+	// V8: TLS-terminated NetGauge streams take the same distribution path
+	// (classification happens on the decrypted plaintext).
+	if s.dist != nil {
+		s.serveNetGaugeDistributed(c, first)
 		return
 	}
 	s.serveNetGaugeChunk(c, first)
@@ -339,4 +357,3 @@ func (s *Server) Close() {
 		close(s.closed)
 	}
 }
-

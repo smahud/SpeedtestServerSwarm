@@ -396,6 +396,13 @@ func main() {
                 }
         }
 
+        // ---- V8 single-session distribution (opt-in; nil = classic path) ----
+        distCfg, distErr := buildDistribution(role, nodeActive, nodeAgent, ctrl)
+        if distErr != nil {
+                log.Printf("CONFIG_INVALID: %v", distErr)
+                os.Exit(exitConfigInvalid)
+        }
+
         cfg := native.Config{
                 Ports:       portList,
                 BindHost:    os.Getenv("STS_BIND_HOST"), // optional: one address (multi-homed hosts / lab aliases)
@@ -403,6 +410,7 @@ func main() {
                 TLSCert:     tlsConf,
                 IpTracking:  ipTrack,
                 MetricsSink: sink,
+                Distributor: distCfg,
         }
         if *version != "" {
                 cfg.Version = *version
@@ -428,8 +436,35 @@ func main() {
                         log.Printf("guest publish %s: %v", u, err)
                 })
         }
+        if ctrl != nil && role == "controller" && nodeActive {
+                // V8 §7: the controller+node ingress has no agent heartbeat
+                // loop for its own record — a bounded ticker refreshes its
+                // member capacity from the same REAL native counters.
+                selfStats := newCapacityTracker(func() (int64, int64) {
+                        if srv := nativeSrvPtr.Load(); srv != nil {
+                                return srv.ThroughputTotals()
+                        }
+                        return 0, 0
+                })
+                go func() {
+                        t := time.NewTicker(30 * time.Second)
+                        defer t.Stop()
+                        for {
+                                select {
+                                case <-ctx.Done():
+                                        return
+                                case <-t.C:
+                                        dl, ul := selfStats.rates()
+                                        ctrl.UpdateSelfCapacity(dl, ul)
+                                }
+                        }
+                }()
+        }
 
         log.Printf("speedtestserver %s starting: role=%s nodeActive=%v ports=%v", daemonVersion, role, nodeActive, portList)
+        if distCfg != nil {
+                log.Printf("distribution: enabled (local_weight=%d, static_backends=%d, swarm_derived=%v)", distCfg.LocalWeight, len(distCfg.Backends), distCfg.SwarmProvider != nil)
+        }
         if err := srv.ListenAndServe(ctx); err != nil && err != context.Canceled {
                 log.Fatal(err)
         }
@@ -546,6 +581,15 @@ func nodeHTTPClient() *http.Client {
 // (--accept-terms --admin-authorized); nil wiring would refuse everything.
 func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string) (*swarm.Agent, error) {
         store := consent.NewStore(state)
+        // V8 §7: REAL measured throughput (EWMA over the native plane's
+        // cumulative byte counters, including distributor-relayed traffic)
+        // populates the heartbeat capacity fields.
+        capacityStats := newCapacityTracker(func() (int64, int64) {
+                if srv := nativeSrvPtr.Load(); srv != nil {
+                        return srv.ThroughputTotals()
+                }
+                return 0, 0
+        })
         agent, err := swarm.NewAgent(swarm.AgentConfig{
                 MasterAPI:  masterAPI,
                 Role:       "node",
@@ -562,6 +606,11 @@ func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string
                 // intentional systemctl stop remains respected by systemd).
                 NativeHealthy:  nativeReadyHook,
                 SelfRestart:    selfRestart,
+                // V8 §7: REAL measured throughput (EWMA over the native
+                // plane's cumulative byte counters, including distributor-
+                // relayed traffic) populates the heartbeat capacity fields
+                // (audit finding: previously never populated).
+                NativeStats:    capacityStats.rates,
                 EnrollEvery:    durEnv("STS_ENROLL_INTERVAL", 30*time.Second),
                 GossipEvery:    durEnv("STS_GOSSIP_INTERVAL", 60*time.Second),
                 HeartbeatEvery: durEnv("STS_HEARTBEAT_INTERVAL", 30*time.Second),

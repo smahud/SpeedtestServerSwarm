@@ -1,9 +1,3 @@
-// Package native implements the OoklaServer-compatible NetGauge data plane:
-// the TCP line protocol (HI/HELLO/GETIP/.../DOWNLOAD/UPLOAD), the port
-// multiplexer (raw NetGauge vs TLS-wrapped vs HTTP vs WebSocket), and the
-// UDP loss responder. Semantics are ported from the pinned upstream
-// TypeScript reference (smahud/SpeedtestServer v1.7.0 @ 1a7629f; see
-// docs/learning_module/SOURCES.md) and are locked by unit + differential tests.
 package native
 
 import (
@@ -49,6 +43,10 @@ type Server struct {
 	ipStats *IpStatsManager
 	// metrics sink (optional; JSONL file in production)
 	sink MetricsSink
+
+	// dist is the V8 single-session distribution engine (nil = disabled;
+	// the classic single-node path is byte-identical). See distributor.go.
+	dist *distributor
 }
 
 // Config configures a native server instance.
@@ -80,6 +78,13 @@ type Config struct {
 	IpTracking IpTrackingConfig
 	// MetricsSink receives structured events (nil disables).
 	MetricsSink MetricsSink
+	// Distributor (V8, opt-in): when set with at least one backend (or a
+	// swarm provider), the NetGauge data plane becomes a distribution
+	// ingress — control/loss traffic stays LOCAL while DOWNLOAD/UPLOAD
+	// connections are spread across healthy weighted backends. nil = the
+	// classic single-node path (byte-identical behavior). See
+	// distributor.go.
+	Distributor *DistributorConfig
 }
 
 // DefaultVersion is the upstream-reported daemon version string.
@@ -98,10 +103,10 @@ type lossSession struct {
 
 // lossRegistry bounds (upstream parity).
 const (
-	maxLossSessions = 2048
+	maxLossSessions  = 2048
 	maxSessionsPerIP = 64
-	lossGCAfter     = 300 * time.Second
-	udpMaxDatagram  = 2048
+	lossGCAfter      = 300 * time.Second
+	udpMaxDatagram   = 2048
 )
 
 // NewServer creates a server. Call ListenAndServe to start.
@@ -143,6 +148,13 @@ func NewServer(cfg Config) (*Server, error) {
 		sink:     cfg.MetricsSink,
 	}
 	s.pool = makeDownloadPool()
+	if cfg.Distributor != nil {
+		dist, err := newDistributor(*cfg.Distributor, time.Duration(cfg.MaxConnectionSeconds)*time.Second, s.sink)
+		if err != nil {
+			return nil, err
+		}
+		s.dist = dist
+	}
 	return s, nil
 }
 
