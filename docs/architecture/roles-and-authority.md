@@ -5,7 +5,7 @@ Normative product requirements remain in [CONTRACT.md](../../CONTRACT.md). If a 
 
 ## 1. The canonical model in one sentence
 
-**One Master Controller on VPS-0, zero or more native Swarm Nodes on VPS hosts, and zero or more Guest Discovery Workers running on Cloudflare.**
+**VPS-0 is the Master Controller and first native Swarm Node (one host, one member record); VPS-1 is an external reference/backend unless signed membership proves enrollment; VPS-2 is not deployed and is the next intended native Swarm Node; zero or more shared Guest Discovery Workers run on Cloudflare.**
 
 Master Discovery is an API/service inside the Master Controller. A Guest Discovery Worker is an external Cloudflare service. Neither is a VPS node role.
 
@@ -13,9 +13,9 @@ Master Discovery is an API/service inside the Master Controller. A Guest Discove
 
 | Term | What it is | Where it runs | What it is not |
 |---|---|---|---|
-| **Master Controller** | The single authority for this NetworkID: controller signer, registry, policy, membership, operator administration and locator announcements | Initially VPS-0 | Not a Guest Worker; not a second controller cluster |
+| **Master Controller** | The single authority for this NetworkID: controller signer, registry, policy, membership, operator administration and locator announcements | VPS-0, which is also the first native Swarm Node | Not outside the Swarm; not a Guest Worker or second controller cluster |
 | **Master Discovery** | The controller's signed bootstrap/discovery API, initially `/swarm/v1/discovery` on `speedtest.yapsidarussalam.or.id:8080` | Inside the Master Controller on VPS-0 | Not a separate VPS, node, Cloudflare Worker or independent authority |
-| **Swarm Node** | An enrolled VPS/server running the native Ookla-compatible service and Swarm Agent | VPS-1, VPS-2 and later eligible hosts | Not a Cloudflare Worker |
+| **Swarm Node** | An enrolled VPS/server running the native Ookla-compatible service and Swarm Agent | VPS-0 (dual-role first member), then VPS-2 and later eligible hosts; VPS-1 only if signed membership proves it | Not a Cloudflare Worker; not inferred from Ookla registration or backend use |
 | **Swarm Agent** | The per-node software component for enrollment, heartbeat, controller sync, P2P gossip, locator adoption and recovery | Inside each Swarm Node daemon | Not a separate server or authority |
 | **Guest Discovery Worker** / **Guest Worker** | Optional Cloudflare Worker that stores and serves a bounded, controller-signed public discovery record | Cloudflare Workers infrastructure | Not a VPS, Swarm Node, controller, enrollment authority, administrator, proxy or measurement server |
 | **Guest locator** | The public HTTPS URL of an approved Guest Worker | Published in signed controller discovery state | Not a node endpoint or controller locator |
@@ -27,7 +27,7 @@ Use these names consistently. In particular, do not call a Guest Worker a “gue
 
 ## 3. Runtime roles versus external services
 
-The current daemon is one Go binary. Its runtime role selection is:
+The current daemon is one Go binary. VPS-0's required project deployment is `controller+node` (`STS_ROLE=controller`, `NodeActive=1`); it remains one host and one Swarm member. The runtime modes are:
 
 | Runtime role | Configuration | Behavior |
 |---|---|---|
@@ -35,11 +35,15 @@ The current daemon is one Go binary. Its runtime role selection is:
 | Controller + native node | `STS_ROLE=controller` and operator explicitly adds `NodeActive=1` | Runs controller and native measurement service on the same host/8080; one controller+node member record, counted once |
 | Native Swarm Node | `STS_ROLE=node` | Runs native Ookla-compatible service plus Swarm Agent; control/gossip surface shares the native 8080 listener |
 
-`NodeActive` is absent from all default/downloaded templates and is never enabled implicitly. Malformed values fail closed.
+`NodeActive` is absent from all default/downloaded templates and is never enabled implicitly. The operator explicitly sets it on VPS-0 as part of this project's dual-role topology. Malformed values fail closed. Controller-only remains a supported generic software mode, but it is not the intended VPS-0 project topology.
 
 The CLI accepts the legacy `master` alias for `controller`; canonical configuration and documentation use `controller`.
 
 **A Guest Worker is not a daemon runtime role.** It is deployed to Cloudflare, where it runs independently of the VPS that provisioned it. One Worker may serve every authorized node in the same NetworkID. A node that provisions a Worker does not own it exclusively and does not gain controller authority.
+
+### VPS inventory and membership proof
+
+VPS-1 is a protected external Ookla reference/static V8 backend; it is not counted as a Swarm member without a current signed controller registry record. VPS-2 is not deployed anywhere with this project and is not a member/backend. A static backend entry, open port, Ookla registration, test traffic or a provider inventory label never establishes Swarm membership. VPS-0 is counted exactly once even though it holds both Controller and native Node functions.
 
 ### Legacy membership strings that must not redefine the architecture
 
