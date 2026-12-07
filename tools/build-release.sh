@@ -27,6 +27,16 @@ VERSION="$(git -C "$ROOT" show "$COMMIT":VERSION | tr -d '[:space:]')"
 TAG="v${VERSION}"
 echo "build-release: commit=$(git -C "$ROOT" rev-parse "$COMMIT") version=$VERSION tag=$TAG"
 
+# F25 defect-class guard: VERSION and the compiled-in daemonVersion must
+# match EXACTLY (daemonVersion is a plain var in main.go — the build does
+# NOT inject it via ldflags; a silent mismatch would ship a binary that
+# reports the wrong version to the controller, installer and updater).
+DAEMON_VERSION="$(git -C "$ROOT" show "$COMMIT":cmd/speedtestserver/main.go | sed -n 's/^var daemonVersion = "\([^"]*\)".*/\1/p')"
+if [ -z "$DAEMON_VERSION" ] || [ "$DAEMON_VERSION" != "$VERSION" ]; then
+  echo "build-release: VERSION ($VERSION) != daemonVersion ($DAEMON_VERSION) in cmd/speedtestserver/main.go — refusing (bump them together at release-prep)" >&2
+  exit 1
+fi
+
 # the working tree must be exactly the commit being released
 if [ "$(git -C "$ROOT" rev-parse HEAD)" != "$(git -C "$ROOT" rev-parse "$COMMIT")" ]; then
   echo "build-release: checking out $COMMIT (tree must match the release commit)" >&2

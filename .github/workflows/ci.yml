@@ -18,6 +18,18 @@ jobs:
           go-version: '1.23'
       - name: Build
         run: go build ./...
+      - name: Version coherence (VERSION == daemonVersion)
+        # F25 defect class: daemonVersion is a plain var (not ldflags-injected);
+        # the two must move together at release-prep or the shipped binary
+        # reports the wrong version to controller/installer/updater.
+        run: |
+          v="$(tr -d '[:space:]' < VERSION)"
+          d="$(sed -n 's/^var daemonVersion = "\([^"]*\)".*/\1/p' cmd/speedtestserver/main.go)"
+          if [ -z "$d" ] || [ "$v" != "$d" ]; then
+            echo "VERSION ($v) != daemonVersion ($d) in cmd/speedtestserver/main.go" >&2
+            exit 1
+          fi
+          echo "coherent: $v"
       - name: Vet
         run: go vet ./...
       - name: Unit tests (full)
