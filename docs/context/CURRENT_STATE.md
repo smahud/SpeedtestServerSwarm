@@ -1,8 +1,6 @@
 # Current state — topology correction: VPS-0 dual-role first member; VPS-2 not deployed; V9 physical acceptance open
 
-Updated: 2026-12-07 WIB (V10b continuation session — v9-lab CI repair to
-GREEN, security fix, documentation zero-contradiction sweep, VPS-1
-official-client campaign, release-prep readiness). Execution records:
+Updated: 2026-12-07 WIB (topology and documentation correction after V10b; see report/2026-12-07-topology-correction-and-docs-reconciliation.md). Execution records:
 [report/2026-12-07-v10b-production-beta-execution.md](../../report/2026-12-07-v10b-production-beta-execution.md)
 (this session), preceded by
 [report/2026-12-07-v10-execution.md](../../report/2026-12-07-v10-execution.md)
@@ -35,8 +33,7 @@ notes in §3/§7) first.
   connections, 6 control local + 4 measure local + 4 measure remote;
   VPS-1 contributed 113.1 MB DL + 78.8 MB UL payload, the local node
   58.5 GB DL + 63.9 GB UL (loopback speed); per-connection attribution
-  recorded. Connection-level mechanics of V9-A1/A2/A3 re-proven; the
-  transit-bounded V8 path remains INTERMEDIATE.
+  recorded. Connection-level relay mechanics re-observed through a sandbox ingress and external VPS-1 backend; this is not proof of two enrolled physical Swarm members. The transit-bounded V8 path remains INTERMEDIATE.
 - **V8 (CONTRACT §0.6):** unchanged — LIVE on the VPS-0 ingress,
   PASS_REAL, INTERMEDIATE (all remote payload transits the ingress;
   live-measured DL 486 → 151 Mbps, UL 156 → 226 Mbps).
