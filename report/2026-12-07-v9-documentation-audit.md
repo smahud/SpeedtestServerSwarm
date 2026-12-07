@@ -108,6 +108,17 @@ that raw run artifacts live with the session deliverables, not in Git.
 | F-23 | docs/context historical prompts (V2–V7) | Pooling prohibitions ("never promise per-session cross-VPS pooling", "no unsupported per-session multi-VPS aggregation") | CONTRACT §0.6/§0.7 | NOT edited (history preserved); they are archived prompts whose scope CONTRACT §0.6 explicitly supersedes; V7 carries its supersession banner already |
 | F-24 | START_HERE §1/§4 + CURRENT_STATE | "BETA_READY gates are CLOSED ... VPS-2 operator-only next step" framing without the V8/V9 dimension | V9 owner decision (§0.7 acceptance target) | VPS-2 deployment remains operator-only; PRODUCTION_FINAL now additionally requires the §0.7 target (per the V9 owner decision); BETA_READY (V7b scope) stands as earned evidence, not invalidated |
 
+## 4a. Post-push verification addendum (same session)
+
+Verifying the pushed milestone revealed three further stale §9 items in
+CONTRACT.md itself (F-25): the pre-V7b Guest-gap sentence ("installer
+does not provision Worker/KV...F31/T20 OPEN"), the release-signer
+custody line still describing the beta.2 keypair #4 instead of the
+current beta.3 keypair #5, and "Current version: 1.4.0-beta.2" against
+the actual VERSION 1.4.0-beta.3. All three were corrected in the
+follow-up commit together with this addendum. Lesson: the audit of a
+long contract must sweep its own honest-list section too.
+
 ## 5. What was NOT found (positive audit results)
 
 - The V8 implementation matches its architecture document

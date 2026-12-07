@@ -694,7 +694,7 @@ Measurement results are never manipulated.
   nodes.
 
 - Real VPS-2 deployment and real-systemd reboot/crash soak (PENDING —
-  operator executes the verified install command on the v1.4.0-beta.2
+  operator executes the verified install command on the v1.4.0-beta.3
   release; that deployment IS the production beta acceptance start).
 - Offline root-of-trust hierarchy; client-cert mutual TLS on control
   (documented known gap: the controller signer is the online anchor;
@@ -704,19 +704,20 @@ Measurement results are never manipulated.
   restart/repair are implemented and lab-tested end-to-end; the
   real-VPS authorization demonstration is operator-gated; MANAGED_READY
   not claimed).
-- F20 ceremony remainder: the v1.4.0-beta.2 release signer (keypair #4,
-  public half `templates/release.pub`, DER SHA-256 d7f1d31b…01c55) was
-  generated in the agent sandbox — same custody model as beta.1; ROTATE
-  through a true offline ceremony before production-final promotion.
-  SLSA provenance attestation and a full reproducible-build program
-  remain PENDING (deterministic double builds + SBOM + provenance notes
-  ARE in the kit).
-- Cloudflare Guest deployment is operator-optional. Worker source and
-  runtime tests exist, but the current installer does not provision
-  Worker/KV or register the URL; dynamic Guest propagation and origin
-  rollover remain OPEN (F31/T20). A recorded live Worker deployment is
-  not proof that it has a valid controller trust anchor or serves valid
-  discovery.
+- F20 ceremony remainder: the current release signer (keypair #5, public
+  half `templates/release.pub`, DER SHA-256 f60952f1…c727; rotated at the
+  v1.4.0-beta.3 release-prep commit 1c2020e) was generated in the agent
+  sandbox — same custody model as beta.1/beta.2; ROTATE through a true
+  offline ceremony before production-final promotion. SLSA provenance
+  attestation and a full reproducible-build program remain PENDING
+  (deterministic double builds + SBOM + provenance notes ARE in the kit).
+- Cloudflare Guest deployment is operator-optional. F31/T20 (installer
+  provisioning, authenticated registration, dynamic signed Guest-list
+  propagation, origin rollover) is CLOSED at lab level (V7b; §0.3/§6);
+  the live Worker has TRUST_PUB pinned and serves verified discovery.
+  Additional live deployments are operator-optional, and a live
+  deployment is never proof of a valid trust anchor or valid discovery
+  without recorded verification.
 - Official-client fresh-run evidence and the authorized VPS-0/VPS-1/VPS-2
   real-world gates (operator-gated; see §0.4).
 - Hybrid (direct-edge) migration: FROZEN by decision; legacy experiments
@@ -737,6 +738,7 @@ RSS ~13.7 MB/daemon; 1000-identity production-path stress p95 3.7 ms;
 measured rev-skip optimization). Plus: CI push trigger repaired (was a
 plain YAML string — only PR triggers ever fired), controller+node
 self-record sweeper decay fixed, updater equal-version tamper detection
-added. Current version: **1.4.0-beta.2** (source; the signed release kit
-is cut from the exact tested final commit). Production beta and final
-acceptance follow §0.4.
+added. Current version: **1.4.0-beta.3** (source; the signed release kit is
+cut from the exact tested final commit; the post-release version policy
+keeps source at beta.3 until the operator's release-prep commit).
+Production beta and final acceptance follow §0.4.

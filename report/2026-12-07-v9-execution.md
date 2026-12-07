@@ -51,6 +51,16 @@ the durable in-repo record is this transcription + the commit trail
 (`2dc9d05` message; deployment record: `7859db3` docs commit and the V8
 execution record's LIVE deployment section).
 
+## 1a. CI status of this session's commits (verified post-push)
+
+- Repair commit `b5c8a2295d0a326173740b99eff5105ad358b597`: build-test
+  SUCCESS (run 146596270002) + scale-lab SUCCESS (run 146596270723).
+- Documentation milestone commit
+  `52865f2be2722c7925138bc24e7cdc19f58c730b`: build-test SUCCESS (run
+  146601038311) + scale-lab SUCCESS (run 146601038899).
+- The follow-up commit carrying this addendum is verified in the same
+  way; revalidate every claim from the Actions history.
+
 ## 2. Audit finding: main was broken at HEAD (repaired first)
 
 `2dc9d05` pushed ONLY `internal/native/distributor.go` (+656/−543): the
