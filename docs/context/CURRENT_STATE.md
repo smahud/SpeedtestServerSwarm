@@ -1,4 +1,4 @@
-# Current state — V10b continuation: v9-lab GREEN end-to-end (V9-A1..A7 PASS_LAB), peer-gossip fail-closed, docs at zero contradictions; release + VPS-2 operator-gated
+# Current state — topology correction: VPS-0 dual-role first member; VPS-2 not deployed; V9 physical acceptance open
 
 Updated: 2026-12-07 WIB (V10b continuation session — v9-lab CI repair to
 GREEN, security fix, documentation zero-contradiction sweep, VPS-1
@@ -10,12 +10,11 @@ official-client campaign, release-prep readiness). Execution records:
 [MASTER_PROMPT_V10_PRODUCTION_BETA_VPS2.md](MASTER_PROMPT_V10_PRODUCTION_BETA_VPS2.md)
 (the durable V10 record), preceded by the V9 records
 ([audit](../../report/2026-12-07-v9-documentation-audit.md) +
-[execution](../../report/2026-12-07-v9-execution.md)). This is the current
-handoff checkpoint. Read [START_HERE.md](START_HERE.md), the binding
+[execution](../../report/2026-12-07-v9-execution.md)). This is the current handoff checkpoint. A topology correction supersedes any older shorthand below: VPS-0 is the Controller AND first native Swarm Node (one member record, counted once); VPS-1 is an external reference/static backend, not assumed enrolled; VPS-2 has NOT been deployed anywhere with this project and is the next intended new member. See [topology-and-deployment-state.md](../architecture/topology-and-deployment-state.md). Read [START_HERE.md](START_HERE.md), the binding
 [CONTRACT.md](../../CONTRACT.md) (§0.6 status + §0.7 target + the V10
 notes in §3/§7) first.
 
-## VERDICT: V8 = INTERMEDIATE and live-proven; V9 §0.7 = OPEN (NO-GO) with the C-1 lab GREEN in CI — V9-A1..A7 PASS_LAB (2026-12-07, run 47855170573)
+## VERDICT: VPS-0 = Controller + first native Swarm member; VPS-1 = external reference; VPS-2 = NOT deployed; V8 = INTERMEDIATE; V9 §0.7 = OPEN / NO-GO
 
 - **Main at V10 session start:** `7418125` (V9 docs milestone; matched the
   operator's audited baseline; all 11 PRs squash-merged — no stranded
@@ -50,15 +49,16 @@ notes in §3/§7) first.
 - **BETA_READY (V7b scope) stands as earned evidence;** VPS-2 deployment
   remains operator-only; PRODUCTION_FINAL claims additionally require the
   §0.7 target (V9 owner decision, 2026-12-07).
-- VPS-1 remains protected/read-only; VPS-2 NOT deployed; UAEG untouched;
+- VPS-1 remains protected/read-only and is not assumed enrolled; VPS-2 NOT deployed/enrolled anywhere with this project; UAEG untouched;
   Guest Worker TRUST_PUB pinned (discovery-only).
 
 ## Canonical architecture correction — binding
 
-**One Master Controller on VPS-0, zero or more native Swarm Nodes on VPS
-hosts, and zero or more Guest Discovery Workers running on Cloudflare.**
+**VPS inventory truth:** VPS-0 is Controller + first native Swarm Node; VPS-1 is protected reference/backend only unless a signed registry record proves enrollment; VPS-2 is not deployed/enrolled with this project and is the next intended member. The V8 test using VPS-1 as static backend is an external backend test, not a two-member Swarm acceptance test. The V9 netns C-1 lab uses virtual namespaces on one CI host, not physical VPS members. These distinctions supersede any loose use of “node1/node2” in old lab output.
 
-- Master Controller: sole Swarm policy/administrative authority.
+**VPS-0 is the Master Controller AND first native Swarm Node (one host, one member record); VPS-1 is an external reference/backend unless signed membership proves enrollment; VPS-2 is NOT deployed and is the next intended new Swarm Node; zero or more shared Guest Discovery Workers run on Cloudflare.**
+
+- VPS-0: Master Controller and first native Swarm member. Its recorded live configuration is `STS_ROLE=controller` + `NodeActive=1`; count it exactly once. The controller remains the sole policy/administrative authority.
 - Master Discovery: signed `/swarm/v1/discovery` endpoint served BY the
   Controller; not a second VPS or Cloudflare Worker.
 - Swarm Node: VPS running native Ookla-compatible measurement service and
@@ -143,9 +143,9 @@ remains `tos-2026-11-29`.)
 | F35 (V10) | Trust bootstrap (signer_pub + verified installer pin, fail-closed) | **CLOSED-LAB (V10)** — 107-check installer lab; live VPS-0 serves it after the operator updates the controller |
 | T22 | Real VPS-0/VPS-1 qualification before VPS-2 | **COMPLETE (V7b + 6 Dec continuation; PASS_REAL)** — VPS-0 controller + V8 ingress LIVE; VPS-1 read-only |
 | T23 | Every pushed commit green on its exact SHA | Restored since `b5c8a22`; V10 session pushes verified from the Actions history (see the v10 execution record §6) |
-| V9-A1..A7 | CONTRACT §0.7 acceptance criteria (true distributed payload, no single-node transit) | **PASS_LAB (C-1 ECMP lab, 2026-12-07, CI run 47855170573 @ 253eefc)** — one session, two nodes, node1 38.6GB DL + 96.7GB UL / node2 38.3GB DL + 35.1GB UL, client totals == node sums (no inflation), per-node NIC bounded (no transit), EXIT=0 persisted=false; evidence artifact per run |
+| V9-A1..A7 | CONTRACT §0.7 acceptance criteria (true distributed payload, no single-node transit) | **LAB EVIDENCE ONLY; A4/A6/A7 require correction/revalidation** (C-1 is two namespaces on one CI runner, not physical Swarm members) — one session, two nodes, node1 38.6GB DL + 96.7GB UL / node2 38.3GB DL + 35.1GB UL, client totals == node sums (no inflation), per-node NIC bounded (no transit), EXIT=0 persisted=false; evidence artifact per run |
 | V9-A8 | ≥3 nodes | **NOT_RUN** (2-node lab) — real anycast/L4 pilot = operator paid-dependency decision |
-| VPS-2 | Operator-only beta deployment | NOT deployed; requires a NEW signed release (beta.3 predates V8/V9/V10 source) |
+| VPS-2 | Next intended physical Swarm Node | NOT deployed/enrolled anywhere with this project; requires a NEW signed release and operator deployment |
 
 ## Last recorded infrastructure observations — revalidate before acting
 
