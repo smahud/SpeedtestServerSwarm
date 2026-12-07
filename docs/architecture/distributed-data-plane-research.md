@@ -1,5 +1,7 @@
 # Distributed data-plane research — V9 target (INVESTIGATION)
 
+**Topology interpretation (7 Dec 2026):** VPS-0 is Controller + first native Swarm Node; VPS-1 is an external static reference/backend and is not assumed enrolled; VPS-2 has not been deployed/enrolled anywhere with this project and is the next intended node. The CI C-1 lab's node1/node2 are network namespaces on one runner, not these physical hosts. See [topology-and-deployment-state.md](topology-and-deployment-state.md).
+
 Status: **INVESTIGATION — no candidate is validated as FINAL.** This is
 the research framework for CONTRACT §0.7 (V9 owner decision, 2026-12-07):
 distribute ONE pinned official-client session's real DL/UL payload across
