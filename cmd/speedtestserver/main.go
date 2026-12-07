@@ -680,7 +680,7 @@ func statusAndExit(stateDir string) {
                 AgentError      string `json:"agent_error,omitempty"`
                 Draining        bool   `json:"draining,omitempty"` // F22: durable drain state
                 OpHigh          int64  `json:"maintenance_op_high,omitempty"`
-                Registry        int    `json:"registry_members"
+                Registry        int    `json:"registry_members"`
         }
         out := stJSON{Version: daemonVersion, Role: firstNonEmpty(envOr("STS_ROLE", "SPEEDTESTSERVER_ROLE", "node"), "node")}
         if idErr == nil && id != nil {
