@@ -34,8 +34,8 @@ running on Cloudflare**.
 
 - **Master Controller:** the single control/policy authority for this
   NetworkID. Initially hosted on VPS-0.
-- **Master Discovery:** the signed `/swarm/v1/discovery` API served BY
-  the Master Controller. It is not a separate VPS, service authority or
+- **Master Discovery:** the signed `/swarm/v1/discovery` API served BY the
+  Master Controller. It is not a separate VPS, service authority or
   Cloudflare Worker.
 - **Swarm Node:** a VPS/server running the native Ookla-compatible
   measurement service and the Swarm Agent.
@@ -181,8 +181,8 @@ operator acceptance remain the live gates.
 
 ### 0.2.2 Owner authorization, typed maintenance and host boundary
 
-Every managed Swarm Node must be a dedicated OoklaServer/Swarm host, not
-a mixed-use/shared workload. The host owner retains ownership and general
+Every managed Swarm Node must be a dedicated OoklaServer/Swarm host, not a
+mixed-use/shared workload. The host owner retains ownership and general
 administrative control. Enrollment requires explicit, durable,
 identity-bound and versioned consent to the current ToS; consent is
 revocable by leaving/revocation. The current version is
@@ -226,9 +226,10 @@ awareness and safe admission/availability behavior; multiple genuine
 independent official-client sessions can use different eligible nodes.
 Validate any selection or distribution mechanism against actual official
 client behavior and legitimate advertised endpoints. The controller,
-peers and Guest do not relay measurement payload; do not invent an
-unsupported mechanism that pools several VPS into a single official
-client measurement. No synthetic capacity, inflated results, identity
+peers and Guest do not relay measurement payload as an authority; do not
+invent an unsupported cross-endpoint mechanism that pools several VPS
+into a single official client measurement via DNS tricks. No synthetic
+capacity, inflated results, identity
 spoofing, or bypass of Ookla selection/monitoring. If a desired
 distribution property cannot be achieved under official protocol and
 policy, document the evidence and exact limitation, mark it unresolved
@@ -291,8 +292,8 @@ or served), and follows the newest VERIFIED controller locator (origin
 rollover; `SWARM_ORIGIN` is bootstrap/fallback only). The approved Guest
 list travels inside the controller-SIGNED snapshot, is learned and
 persisted by every node (no `.env` edits), and the authenticated/auditable
-controller registration route (`POST /swarm/v1/admin/guests`) persists the
-list and force re-announces it. Optional installer-driven Cloudflare
+controller registration route (`POST /swarm/v1/admin/guests`) persists
+the list and force re-announces it. Optional installer-driven Cloudflare
 provisioning exists (`installer/guest-provision.sh`, local credentials
 only, fail-closed). Workerd runtime tests W1–W16 and real-daemon Go
 integration tests cover the matrix; live Worker TRUST_PUB pinning and a
@@ -359,6 +360,40 @@ The V5 execution target and previous audit remain binding unless expressly
 clarified here. Update README, CONTRACT, traceability and CURRENT_STATE
 with each verified milestone; source/tests and checkpoint must be pushed,
 not left solely in an ephemeral agent session.
+
+### 0.6 Single-session multi-node distribution (owner decision, 2026-12-07)
+
+The project owner has explicitly decided (Master Prompt V8, delivered
+2026-12-07) that the product target INCLUDES serving ONE unmodified
+official Speedtest client session with MULTIPLE physical Swarm nodes
+working in parallel. This supersedes the earlier §0.2 wording that
+prohibited per-session multi-VPS pooling and the §8 "not offered"
+claim; those sentences must be read as historical (pre-V8) scope.
+
+Implementation status is evidence-qualified, not assumed: the per-
+connection distribution ingress (control/loss/UDP stay local;
+DOWNLOAD/UPLOAD spread across healthy weighted backends behind the one
+pinned endpoint; LOCAL terminal fallback) is implemented and PASS_LAB
+(two real daemons, per-node byte attribution). The LIVE official-client
+multi-VPS proof is IMPLEMENTED_NOT_VALIDATED until the authorized run
+in docs/architecture/single-session-distribution.md is executed and
+recorded. Do not claim the capability in README or traceability beyond
+those labels.
+
+Binding invariants of this decision:
+- Official clients only, unmodified; the client's own aggregation and
+  result semantics are preserved (§0.1 unchanged).
+- No result inflation or manipulation of any kind; per-node traffic is
+  attributable and honestly reported.
+- The aggregate-session-throughput bound is the INGRESS node's port
+capacity (relayed backend traffic transits the ingress); this limit is
+documented, not hidden.
+- The Guest Discovery Worker remains discovery-only; the Controller's
+policy authority, signed membership and endpoint admission are
+unchanged; distribution backends are operator-configured or derived
+only from controller-SIGNED snapshots.
+- VPS-1's production service and registration are protected; live
+changes require the backup/rollback procedure of the runbook.
 
 ## 1. Product and roles
 
@@ -451,7 +486,7 @@ inbound requirement.
   envelope carries the controller's MasterAPI; the agent adopts it ONLY
   from strictly-fresher (revision-monotonic) verified envelopes (any
   source: enroll/heartbeat/sync/peer gossip), keeps a durable
-  last-known-good copy (master_locator.json) restored on cold restart,
+  lastknown-good copy (master_locator.json) restored on cold restart,
   and tries [active locator, operator seed] as enrollment candidates.
   A controller that moves (old URL dead) is re-learned through peer
   gossip without operator intervention; a forged locator from an
@@ -576,8 +611,12 @@ OoklaServer protocol parity (NetGauge, HTTP surface, WS, TLS/ALPN, SSL
 properties semantics, UDP, byte accounting, ipTracking) is implemented and
 regression-tested against the official binary's empirically documented
 behavior (docs/research/ssl-props, tests/e2e). Protocol parity is NOT
-official Ookla platform acceptance; per-session cross-VPS aggregation is
-NOT offered; multi-user aggregate capacity is the real capability.
+official Ookla platform acceptance. Per-session multi-node distribution
+WITHIN one pinned endpoint is implemented (V8 owner decision §0.6):
+PASS_LAB, live official-client proof pending (honest labels in
+docs/architecture/single-session-distribution.md); cross-endpoint or
+DNS round-robin single-session schemes remain unsupported, and
+multi-user aggregate capacity remains a separate real capability.
 Measurement results are never manipulated.
 
 ## 9. What is explicitly NOT done yet (honest list)
