@@ -75,6 +75,22 @@ bad()  { printf '  \033[31mFAIL\033[0m %s\n' "$1"; fail=1; }
 note() { printf '  -- %s\n' "$1"; }
 log()  { printf '[v9-ecmp-lab] %s\n' "$*" >&2; }
 
+# Public diagnosability: ::error:: workflow-command annotations are visible
+# through the check-run annotations API WITHOUT log/artifact download access
+# (the lesson of CI runs 47825816621/47826804257/47828451284/47840964440 —
+# root-caused from commit-time reasoning + public metadata alone). Emitted
+# in FULL mode only; harmless no-op in SELFTEST.
+ANNOT_COUNT=0
+annot() { # $1=title-word $2=message (single line; truncated)
+  [ "${FULL_MODE:-0}" = "1" ] || return 0
+  ANNOT_COUNT=$((ANNOT_COUNT + 1))
+  [ "$ANNOT_COUNT" -gt 10 ] && return 0
+  local t="$1" m="${2:0:400}"
+  t="${t//%/%25}"; t="${t//,/}"; t="${t//:/}"
+  m="${m//%/%25}"; m="${m//$'\r'/}"; m="${m//$'\n'/ | }"
+  printf '::error title=v9lab %s::%s\n' "$t" "$m"
+}
+
 have_privileges() {
   [ "$(id -u)" = "0" ] && ip netns add v9probe 2>/dev/null && ip netns del v9probe 2>/dev/null
 }
@@ -159,7 +175,11 @@ FULL_MODE=0
 #    every recorded official-client campaign, on an ephemeral CI host.
 apply_client_overrides() { # full lab only (root); idempotent
   [ "$FULL_MODE" = "1" ] || return 0
-  [ "$OVERRIDE_APPLIED" = "1" ] && return 0
+  # ${...:-0}: with `set -u` the FIRST call runs before OVERRIDE_APPLIED is
+  # ever assigned — CI run 47840964440 died exactly here ("OVERRIDE_APPLIED:
+  # unbound variable", ~9s into the lab, before any CLI session). Mirror the
+  # guarded form already used by restore_client_overrides below.
+  [ "${OVERRIDE_APPLIED:-0}" = "1" ] && return 0
   cp -a /etc/hosts "$LAB/hosts.orig" 2>/dev/null || true
   cp -a /etc/resolv.conf "$LAB/resolv.orig" 2>/dev/null || true
   printf '\n# --- v9-ecmp-lab override (restored on exit) ---\n%s %s\n127.0.0.1 results.speedtest.net\n' \
@@ -188,7 +208,16 @@ run_official_cli() { # $1="ip netns exec NS" ("" = host); sets OUT_PATH + RUN_EX
   fi
   RUN_EXIT=$?
   if [ "$RUN_EXIT" != "0" ]; then
-    # diagnosability: the CLI's own error output belongs in the CI log
+    # diagnosability: the CLI's own error output belongs in the CI log AND in
+    # the artifact (diag-sessions.txt) AND, for the first failures, in
+    # publicly-visible annotations
+    {
+      echo "=== session $(basename "$OUT_PATH") EXIT=$RUN_EXIT ($(date -u +%FT%TZ)) ==="
+      tail -6 "$OUT_PATH.err" 2>/dev/null
+      echo "--- stdout(json) tail ---"
+      tail -2 "$OUT_PATH" 2>/dev/null
+      echo
+    } >> "$LAB/diag-sessions.txt" 2>&1 || true
     echo "---- official CLI failed (exit $RUN_EXIT); stderr: ----" >&2
     tail -6 "$OUT_PATH.err" >&2 || true
     echo "--------------------------------------------------------" >&2
@@ -262,14 +291,14 @@ echo "== V9 C-1 ECMP lab (netns; official-client acceptance protocol; LAB) =="
 rm -rf "$LAB"; mkdir -p "$LAB"
 FULL_MODE=1
 GO_BIN="$(command -v go || true)"
-[ -n "$GO_BIN" ] || { echo "go toolchain required"; exit 1; }
-(cd "$ROOT" && "$GO_BIN" build -o "$LAB/speedtestserver" ./cmd/speedtestserver) || exit 1
-acquire_cli || { echo "v9-ecmp-lab: cannot acquire the official CLI"; exit 1; }
+[ -n "$GO_BIN" ] || { bad "go toolchain required"; annot "no go" "go toolchain not found in PATH under sudo"; exit 1; }
+(cd "$ROOT" && "$GO_BIN" build -o "$LAB/speedtestserver" ./cmd/speedtestserver) || { bad "daemon build failed"; annot "build" "go build ./cmd/speedtestserver failed"; exit 1; }
+acquire_cli || { bad "cannot acquire the official CLI"; annot "cli download" "acquire_cli failed (curl $CLI_URL or sha256 mismatch)"; exit 1; }
 note "official CLI: $($LAB/speedtest --version 2>/dev/null | head -1)"
 note "daemon under test: $(strings "$LAB/speedtestserver" 2>/dev/null | grep -m1 "^1\.4\.0" | head -1) (built from source at this SHA)"
 
 HOST_IFACE="$(ip route get 8.8.8.8 2>/dev/null | head -1 | sed -n 's/.* dev \([^ ]*\).*/\1/p')"
-[ -n "$HOST_IFACE" ] || { echo "cannot determine the default interface"; exit 1; }
+[ -n "$HOST_IFACE" ] || { bad "cannot determine the default interface"; annot "no default iface" "ip route get 8.8.8.8 did not yield a device"; exit 1; }
 IPFWD_RESTORE="$(sysctl -n net.ipv4.ip_forward)"
 
 cleanup() {
@@ -286,7 +315,32 @@ cleanup() {
   # evidence files must be readable by the CI artifact upload (non-root)
   chmod -R a+rX "$LAB" 2>/dev/null
 }
-trap cleanup EXIT
+# on_exit: cleanup + public-annotation evidence emission when the lab failed.
+# CI run 47840964440 taught the lesson: the step's own log is NOT readable
+# without repository-admin API access, but check-run annotations ARE public.
+on_exit() {
+  cleanup
+  if [ "${fail:-0}" = "1" ]; then
+    # client-path probe results (first lines)
+    if [ -s "$LAB/diag-client.txt" ]; then
+      n=0
+      while IFS= read -r l; do
+        [ -z "$l" ] && continue
+        annot "client probe" "$l"
+        n=$((n+1)); [ "$n" -ge 2 ] && break
+      done < <(grep -vE '^---|^===|^$' "$LAB/diag-client.txt" 2>/dev/null | head -6)
+    fi
+    # first CLI failure with the CLI's own words (err + stdout json tail)
+    if [ -s "$LAB/diag-sessions.txt" ]; then
+      first_err="$(grep -A2 -m1 'EXIT=' "$LAB/diag-sessions.txt" 2>/dev/null | tail -2 | tr '\n' ' ' | head -c 300)"
+      annot "cli failure" "first session: $first_err"
+    fi
+    # daemons alive?
+    annot "daemons" "node1 pid $(cat "$LAB/node-1/pid" 2>/dev/null || echo none) alive=$(kill -0 "$(cat "$LAB/node-1/pid" 2>/dev/null)" 2>/dev/null && echo yes || echo no); node2 pid $(cat "$LAB/node-2/pid" 2>/dev/null || echo none) alive=$(kill -0 "$(cat "$LAB/node-2/pid" 2>/dev/null)" 2>/dev/null && echo yes || echo no)"
+    annot "verdict" "V9 C-1 ECMP LAB FAILURES PRESENT — full evidence in the v9-ecmp-lab-evidence artifact (diag-*.txt, session-*.json/.err, daemon.log)"
+  fi
+}
+trap on_exit EXIT
 
 log "building netns topology (client / ECMP router / node1 / node2)"
 ip netns add $NS_C; ip netns add $NS_R; ip netns add $NS_N1; ip netns add $NS_N2
@@ -345,6 +399,30 @@ iptables -t nat -A POSTROUTING -s 10.99.0.0/16 -o "$HOST_IFACE" -j MASQUERADE
 iptables -I FORWARD 1 -s 10.99.0.0/16 -j ACCEPT
 iptables -I FORWARD 1 -d 10.99.0.0/16 -j ACCEPT
 
+# --- setup verification: every setup command's EFFECT is checked, not -----
+# assumed. A silent iptables/sysctl failure leaves the client namespace's
+# internet path broken and every CLI session fails fast (the suspected class
+# of CI run 47840964440). Captured to diag-setup.txt for the artifact and
+# re-emitted as annotations by on_exit when the lab fails.
+{
+  echo "=== setup verification ($(date -u +%FT%TZ)) ==="
+  echo "host:  ip_forward=$(sysctl -n net.ipv4.ip_forward 2>/dev/null) (want 1)"
+  echo "router: ip_forward=$(ip netns exec $NS_R sysctl -n net.ipv4.ip_forward 2>/dev/null) (want 1)"
+  echo "router: fib_multipath_hash_policy=$(ip netns exec $NS_R sysctl -n net.ipv4.fib_multipath_hash_policy 2>/dev/null) (want 1)"
+  echo "client: ipv6 disabled=$(ip netns exec $NS_C sysctl -n net.ipv6.conf.all.disable_ipv6 2>/dev/null) (want 1)"
+  echo "host route to 10.99/16: $(ip route get 10.99.0.2 2>/dev/null | head -1)"
+  iptables -C FORWARD -s 10.99.0.0/16 -j ACCEPT 2>/dev/null \
+    && echo "FORWARD -s ACCEPT: PRESENT" || echo "FORWARD -s ACCEPT: *** MISSING ***"
+  iptables -C FORWARD -d 10.99.0.0/16 -j ACCEPT 2>/dev/null \
+    && echo "FORWARD -d ACCEPT: PRESENT" || echo "FORWARD -d ACCEPT: *** MISSING ***"
+  iptables -t nat -C POSTROUTING -s 10.99.0.0/16 -o "$HOST_IFACE" -j MASQUERADE 2>/dev/null \
+    && echo "nat MASQUERADE: PRESENT" || echo "nat MASQUERADE: *** MISSING ***"
+  echo "iptables backend: $(iptables --version 2>/dev/null)"
+  echo "--- iptables-save | head -80 ---"
+  iptables-save 2>/dev/null | head -80
+} > "$LAB/diag-setup.txt" 2>&1 || true
+note "setup verification recorded ($(grep -c 'MISSING' "$LAB/diag-setup.txt" 2>/dev/null || echo 0) MISSING items)"
+
 # the anycast VIP: BOTH nodes announce it (on lo); the router ECMP-splits flows
 ip -n $NS_N1 addr add $VIP/32 dev lo
 ip -n $NS_N2 addr add $VIP/32 dev lo
@@ -359,20 +437,37 @@ log "starting daemons inside the node namespaces"
 prep_node "$LAB/node-1"; prep_node "$LAB/node-2"
 launch_node_daemon $NS_N1 "$LAB/node-1"
 launch_node_daemon $NS_N2 "$LAB/node-2"
-wait_hello "ip netns exec $NS_N1" "10.99.1.2" && ok "node1 daemon serves HI->HELLO" || { bad "node1 daemon not ready"; exit 1; }
-wait_hello "ip netns exec $NS_N2" "10.99.2.2" && ok "node2 daemon serves HI->HELLO" || { bad "node2 daemon not ready"; exit 1; }
+wait_hello "ip netns exec $NS_N1" "10.99.1.2" && ok "node1 daemon serves HI->HELLO" || { bad "node1 daemon not ready"; annot "node1 down" "daemon did not answer HI in $(head -5 "$LAB/node-1/daemon.log" 2>/dev/null | tr '\n' ' ' | head -c 250)"; exit 1; }
+wait_hello "ip netns exec $NS_N2" "10.99.2.2" && ok "node2 daemon serves HI->HELLO" || { bad "node2 daemon not ready"; annot "node2 down" "daemon did not answer HI in $(head -5 "$LAB/node-2/daemon.log" 2>/dev/null | tr '\n' ' ' | head -c 250)"; exit 1; }
 
-# --- client internet-path diagnostics (config/server-list fetch path) --------
+# --- client internet-path probes (config/server-list fetch path). ----------
+# Captured to diag-client.txt (artifact) + summarized into annotations by
+# on_exit on failure. The -L probe doubles as a config-fetch proof; the
+# curl probe is the plain NAT-path check.
 apply_client_overrides
-log "client connectivity diagnostics (DNS + config endpoint through the NAT)"
-ip netns exec $NS_C bash -c \
-  "head -2 /etc/resolv.conf; getent hosts $SERVER_HOST | head -1; \
-   (curl -fsS -m 12 -o /dev/null -w 'config-endpoint: HTTP %{http_code}\n' https://www.speedtest.net/ || echo 'config-endpoint: FAILED')" >&2 || true
+log "client connectivity probes (CLI -L + DNS + config endpoint through the NAT)"
+{
+  echo "=== client-ns probes ($(date -u +%FT%TZ)) ==="
+  echo "--- resolv.conf (first 2 lines) ---"; head -2 /etc/resolv.conf
+  echo "--- getent $SERVER_HOST (expect $VIP via the hosts override) ---"
+  ip netns exec $NS_C getent hosts "$SERVER_HOST" | head -1
+  echo "--- CLI -L through the NAT (proves config fetch + returns the nearby list) ---"
+  timeout 45 ip netns exec $NS_C "$LAB/speedtest" -L -f json 2>&1 | head -c 1200
+  echo
+  echo "--- config endpoint ---"
+  ip netns exec $NS_C curl -fsS -m 10 -o /dev/null -w 'config-endpoint: HTTP %{http_code} in %{time_total}s\n' https://www.speedtest.net/ 2>&1 || echo "config-endpoint: FAILED"
+} > "$LAB/diag-client.txt" 2>&1 || true
+if grep -q 'config-endpoint: HTTP' "$LAB/diag-client.txt" 2>/dev/null; then
+  ok "client ns reaches the config endpoint through the NAT"
+else
+  bad "client ns CANNOT reach the config endpoint (NAT/FORWARD/DNS path broken — see diag-client.txt)"
+  annot "client path broken" "client ns cannot fetch https://www.speedtest.net — check diag-setup.txt rules and diag-client.txt probes in the artifact"
+fi
 
 # --- A0 baseline: single-node session through the same VIP ----------------------
 log "BASELINE session (all flows -> node1): loss/throughput reference"
 ecmp_single
-wait_hello "ip netns exec $NS_C" "$VIP" && ok "baseline: VIP reachable via single nexthop" || { bad "baseline: VIP unreachable"; exit 1; }
+wait_hello "ip netns exec $NS_C" "$VIP" && ok "baseline: VIP reachable via single nexthop" || { bad "baseline: VIP unreachable"; annot "vip unreachable" "client ns cannot HI-probe $VIP 8080 through the router (topology or daemon issue)"; exit 1; }
 m1_off="$(stat -c %s "$LAB/node-1/metrics.jsonl" 2>/dev/null || echo 0)"
 run_official_cli "ip netns exec $NS_C"
 base_out="$OUT_PATH"
@@ -381,7 +476,7 @@ read -r base_conns base_dl base_ul <<< "$(node_bytes "$LAB/node-1/metrics.jsonl"
 base_loss="$(cli_field "$base_out" "d.get('packetloss')")"
 base_persisted="$(cli_field "$base_out" "d.get('result',{}).get('persisted')")"
 note "baseline: EXIT=$BASE_EXIT persisted=$base_persisted loss=$base_loss node1 dl=$(python3 -c "print(f'{$base_dl/1e6:.1f}')")MB ul=$(python3 -c "print(f'{$base_ul/1e6:.1f}')")MB"
-[ "$BASE_EXIT" = "0" ] && ok "A0 baseline single-node official session EXIT=0" || bad "A0 baseline session failed (exit $BASE_EXIT)"
+[ "$BASE_EXIT" = "0" ] && ok "A0 baseline single-node official session EXIT=0" || { bad "A0 baseline session failed (exit $BASE_EXIT)"; annot "baseline failed" "first official CLI session exit=$BASE_EXIT err='$(tail -1 "$base_out.err" 2>/dev/null | head -c 150)' json='$(tail -1 "$base_out" 2>/dev/null | head -c 150)'"; }
 
 # --- distributed sessions (ECMP) -------------------------------------------------
 log "DISTRIBUTED sessions (per-flow ECMP across node1+node2; up to $ATTEMPTS attempts, all recorded)"

@@ -90,6 +90,10 @@ jobs:
           name: v9-ecmp-lab-evidence
           path: |
             .v9-lab/session-*.json
+            .v9-lab/session-*.err
+            .v9-lab/diag-*.txt
+            .v9-lab/hosts.orig
+            .v9-lab/resolv.orig
             .v9-lab/node-*/metrics.jsonl
             .v9-lab/node-*/daemon.log
           if-no-files-found: ignore
