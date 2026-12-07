@@ -1,5 +1,7 @@
 # V9 documentation audit — contradiction matrix and hierarchy correction
 
+> **Historical audit supersession:** this report records the V9 documentation milestone, not the final topology correction. VPS-0 is Controller + first native Swarm Node; VPS-1 is an external reference/backend unless signed membership proves enrollment; VPS-2 is not deployed/enrolled with this project. The later topology/evidence reconciliation is [here](2026-12-07-topology-correction-and-docs-reconciliation.md).
+
 Date: 2026-12-07 (WIB). Session: MASTER PROMPT V9 (first milestone:
 documentation correction, BEFORE any production code change).
 Audited main HEAD: `2dc9d054d29c505a68349bc12e79965fc9722c9d` (matches
