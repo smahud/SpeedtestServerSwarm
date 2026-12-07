@@ -122,8 +122,7 @@ reports ~0.
 ## 5. Operator runbook (live proof procedure)
 
 Goal: one official CLI session with real measurement traffic observed on
-at least two physical nodes. Prerequisites: UAEG access to VPS-0
-(controller) and read-only observation access to VPS-1; the official CLI
+at least two physical nodes. This runbook is historical V8 intermediate evidence only. VPS-0 is the Controller + first native Swarm Node; VPS-1 is an external static backend, not proof of VPS-1 Swarm membership; VPS-2 is not deployed/enrolled. This test does not satisfy V9 §0.7 physical Swarm acceptance. Prerequisites for reproducing the historical V8 test: authorized access to VPS-0 and read-only observation access to VPS-1; the official CLI
 binary (sha256-verified) on the test client.
 
 1. **Baseline (Phase A).** From the test client, run ≥5 official CLI
