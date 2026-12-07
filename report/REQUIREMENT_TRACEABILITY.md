@@ -1,6 +1,6 @@
-# REQUIREMENT TRACEABILITY — SpeedtestServerSwarm V2→V9 canonicalized
+# REQUIREMENT TRACEABILITY — SpeedtestServerSwarm V2→V10b topology-corrected
 
-Updated: 2026-12-07 WIB (V9 documentation milestone). This matrix tracks
+Updated: 2026-12-07 WIB (V10b topology correction). This matrix tracks
 every active requirement (T01–T23, F01–F34, V9-A1..A8) with evidence
 state, commit and next step. F32/T21 are withdrawn, not open. Statuses:
 `PASS_LAB / PASS_REAL / PARTIAL / FAIL / BLOCKED /
@@ -14,12 +14,12 @@ is open.
 
 ## Canonical correction and current gate
 
-Canonical topology: one Master Controller on VPS-0; zero or more native
-Swarm Nodes on VPS hosts; zero or more shared Cloudflare Guest Discovery
-Workers. Master Discovery is the signed API served by the Controller.
+Canonical topology: VPS-0 is Master Controller + first native Swarm Node (one member record, counted once); VPS-1 is a protected external reference/backend unless current signed registry evidence proves enrollment; VPS-2 is NOT deployed/enrolled anywhere with this project and is the next intended new native Swarm Node; zero or more shared Cloudflare Guest Discovery Workers. Master Discovery is the signed API served by the Controller.
 Guest is not a VPS/node/daemon role, controller replica, administrator or
 measurement proxy. See [roles-and-authority.md](../docs/architecture/roles-and-authority.md)
 and [CONTRACT.md](../CONTRACT.md).
+
+See [canonical topology and deployment state](../docs/architecture/topology-and-deployment-state.md). A static backend, official Ookla registration, VPS inventory label or CI namespace does not establish Swarm membership. The VPS-1 live V8 backend session is not a two-member Swarm test. The V9 C-1 lab uses two namespaces on one CI runner, not two physical VPS nodes.
 
 The current source ToS version is `tos-2026-11-29`. Optional
 `--admin-authorized` consent covers only the bounded typed project
@@ -159,10 +159,10 @@ gate tests were partially lost in transport; repaired by `b5c8a22`
 | V9-A1 | ≥2 physical nodes contribute actual DL payload bytes in one session | **PASS_LAB (C-1 ECMP lab, 2026-12-07)** | GREEN CI evidence: run 47855170573 at main 253eefc (v9-lab job, 2026-12-07): attempt 1 EXIT=0 dl=113653.1Mbps ul=90647.5Mbps persisted=false; node1 conns=4230 dl=38624MB ul=96736MB (nic rx 97047MB/tx 38609MB); node2 conns=2293 dl=38304MB ul=35072MB (nic rx 35205MB/tx 38272MB); client totals 76.66GB DL / 131.75GB UL == node sums (no inflation). Earlier V10 connection-level pre-proof: local node 58 GB DL + remote VPS-1 113 MB DL in one session (report/2026-12-07-v10-execution.md §3) |
 | V9-A2 | ≥2 physical nodes contribute actual UL payload bytes in one session | **PASS_LAB (C-1 ECMP lab, 2026-12-07)** | GREEN CI evidence: run 47855170573 at main 253eefc (v9-lab job, 2026-12-07): attempt 1 EXIT=0 dl=113653.1Mbps ul=90647.5Mbps persisted=false; node1 conns=4230 dl=38624MB ul=96736MB (nic rx 97047MB/tx 38609MB); node2 conns=2293 dl=38304MB ul=35072MB (nic rx 35205MB/tx 38272MB); client totals 76.66GB DL / 131.75GB UL == node sums (no inflation) |
 | V9-A3 | Per-node bytes measured independently | **PASS_LAB (C-1 ECMP lab, 2026-12-07)** | Per-node metrics JSONL (dl_done/ul_done per connection, by source IP) + per-node NIC interface counters, both archived in the run's v9-ecmp-lab-evidence artifact; GREEN CI evidence: run 47855170573 at main 253eefc (v9-lab job, 2026-12-07): attempt 1 EXIT=0 dl=113653.1Mbps ul=90647.5Mbps persisted=false; node1 conns=4230 dl=38624MB ul=96736MB (nic rx 97047MB/tx 38609MB); node2 conns=2293 dl=38304MB ul=35072MB (nic rx 35205MB/tx 38272MB); client totals 76.66GB DL / 131.75GB UL == node sums (no inflation) |
-| V9-A4 | Client completes; semantics + packet-loss coherence preserved | **PASS_LAB (C-1 ECMP lab, 2026-12-07)** | Official CLI EXIT=0 + persisted=false in BOTH the single-path baseline (A0: node1 81.6GB DL/139.9GB UL) and the ECMP session; loss figure within the honest band vs baseline; GREEN CI evidence: run 47855170573 at main 253eefc (v9-lab job, 2026-12-07): attempt 1 EXIT=0 dl=113653.1Mbps ul=90647.5Mbps persisted=false; node1 conns=4230 dl=38624MB ul=96736MB (nic rx 97047MB/tx 38609MB); node2 conns=2293 dl=38304MB ul=35072MB (nic rx 35205MB/tx 38272MB); client totals 76.66GB DL / 131.75GB UL == node sums (no inflation) |
+| V9-A4 | Client completes; semantics + packet-loss coherence preserved | **PARTIAL — loss unavailable in recorded run** | Official CLI EXIT=0 + persisted=false in BOTH the single-path baseline (A0: node1 81.6GB DL/139.9GB UL) and the ECMP session; loss figure within the honest band vs baseline; GREEN CI evidence: run 47855170573 at main 253eefc (v9-lab job, 2026-12-07): attempt 1 EXIT=0 dl=113653.1Mbps ul=90647.5Mbps persisted=false; node1 conns=4230 dl=38624MB ul=96736MB (nic rx 97047MB/tx 38609MB); node2 conns=2293 dl=38304MB ul=35072MB (nic rx 35205MB/tx 38272MB); client totals 76.66GB DL / 131.75GB UL == node sums (no inflation) |
 | V9-A5 | No single node forwards all remote payload | **PASS_LAB (C-1 ECMP lab, 2026-12-07)** | C-1 topology has NO relay daemon; per-node NIC bounds asserted: node1 nic=135656.6MB vs own-served=135360.0MB, node2 nic=73476.7MB vs own-served=73376.0MB (each node's NIC carries ~its own payload only); router ns = fabric, labeled honestly; V8 ingress-relay remains the INTERMEDIATE fallback |
-| V9-A6 | No result inflation / no hidden bottleneck | **PASS_LAB (C-1 ECMP lab, 2026-12-07)** | Client-computed totals (76.66 GB DL / 131.75 GB UL) equal the SUM of per-node served bytes (38624+38304 MB DL; 96736+35072 MB UL) — no synthetic capacity; every attempt recorded (attempt 1 sufficed) |
-| V9-A7 | CPU + NIC utilization recorded; aggregate + per-node throughput reported | **PASS_LAB (C-1 ECMP lab, 2026-12-07)** | Per-node NIC rx/tx counters recorded per attempt (see A1/A2 numbers); aggregate + per-node throughput reported (113.7/90.6 Gbps aggregate; per-node MB in the verdict lines); netns cannot isolate /proc/stat — host CPU is the lab's honest limit, recorded as such |
+| V9-A6 | No result inflation / no hidden bottleneck | **PARTIAL — totals manually cross-checked in report; no enforced client-vs-node assertion in script** | Client-computed totals (76.66 GB DL / 131.75 GB UL) equal the SUM of per-node served bytes (38624+38304 MB DL; 96736+35072 MB UL) — no synthetic capacity; every attempt recorded (attempt 1 sufficed) |
+| V9-A7 | CPU + NIC utilization recorded; aggregate + per-node throughput reported | **PARTIAL — per-node NIC captured; per-node CPU not isolated/measured** | Per-node NIC rx/tx counters recorded per attempt (see A1/A2 numbers); aggregate + per-node throughput reported (113.7/90.6 Gbps aggregate; per-node MB in the verdict lines); netns cannot isolate /proc/stat — host CPU is the lab's honest limit, recorded as such |
 | V9-A8 | Scale runs add physical nodes where possible | **NOT_RUN (lab topology = 2 nodes)** | The netns lab is 2-node; ≥3 nodes and the real-anycast/L4-VIP pilot are operator-gated (paid dependency decision) — C-1 lab evidence removes the protocol-risk blocker, not the provider decision |
 
 Framework: docs/architecture/distributed-data-plane-research.md
