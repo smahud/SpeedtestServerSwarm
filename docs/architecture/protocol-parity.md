@@ -3,7 +3,9 @@
 Upstream reference pinned at smahud/SpeedtestServer v1.7.0 @ `1a7629f`
 (reverse-engineered TypeScript daemon, validated against the official CLI).
 This file records what the Go port implements byte-exactly and every
-intentional deviation.
+intentional deviation. (The "evidence/tests.md" reference in the original
+draft pointed to the private execution workspace; the in-repo evidence
+trail is docs/research/test-evidence.md.)
 
 ## Implemented (locked by tests — see evidence/tests.md)
 
@@ -32,8 +34,17 @@ HTTP parity: `/hi` → `hello <version>\n`; `/latency.txt`, `/speedtest/latency.
 | 2 | 307 host-redirect + per-UA filter not ported | part of the legacy hybrid edge-offload surface; irrelevant to native CLI parity (CLI sends 0 HTTP requests) |
 | 3 | WS/WSS NetGauge on `/ws` NOT yet ported | used by web SDK clients, not the official CLI; scheduled next milestone (see gaps) |
 
-## Known gaps (not claimed)
+## Known gaps (not claimed) — updated 2026-12-07 (V9 audit)
 
-- WS/WSS framing (upstream: first-command-per-frame, HELLO without trailing \n, QUIT→ERROR, 5 MiB frame guard).
-- TLS-wrapped NetGauge has no integration test with a real certificate yet.
-- Official-CLI live re-verification against this Go daemon: NOT RUN (sandboxed; run the authorized lab battery on VPS-0 before any hosting claim).
+- WS/WSS framing: CLOSED 2026-11-28 (v0.3.1-era `internal/native/ws.go` +
+  `ws_test.go`: one-command-per-frame, bare-frame commands, QUIT→ERROR,
+  5 MiB frame guard). The deviation-table entry above is retained as
+  history of the initial port state.
+- TLS-wrapped NetGauge: CLOSED with the SAN/host-check integration suite
+  (`internal/native/tls_test.go`, TestNetGaugeInTLS) plus the live VPS-1
+  verification (2026-11-28, P1b).
+- Official-CLI live verification: CLOSED with multiple recorded campaigns
+  (2026-11-28 P1a sandbox+VPS-1 EXIT=0 x2/x3; V6 beta.2 campaign; V7b
+  VPS-1 9/9 servers EXIT=0; V8 distributed live runs 2026-12-07 —
+  report/2026-12-07-v9-execution.md). Evidence trail:
+  docs/research/test-evidence.md (2026-11-27/28 sections).

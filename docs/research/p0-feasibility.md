@@ -1,3 +1,13 @@
+> **Historical research record (2026-11-27), partially superseded by
+> dated owner decisions:** the N04/N05 "UNSUPPORTED" verdicts were scoped
+> to cross-endpoint/DNS single-session schemes and remain accurate for
+> that scope. WITHIN one pinned endpoint, per-session multi-node
+> distribution was later implemented and live-proven (CONTRACT §0.6,
+> V8, PASS_REAL 2026-12-07), and the final no-transit-bottleneck target
+> is CONTRACT §0.7 (V9, INVESTIGATION — see
+> docs/architecture/distributed-data-plane-research.md). Preserved as the
+> original evidence base; do not read it as the current capability verdict.
+
 # P0 — Native data-plane feasibility verdict (2026-11-27)
 
 Question (master prompt §5): *can an unmodified official Ookla CLI legitimately

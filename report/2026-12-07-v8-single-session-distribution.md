@@ -1,9 +1,25 @@
 # V8 execution record — single-session multi-node distribution
 
+> **ADDENDUM (2026-12-07, V9 session):** runbook Phases C/D WERE executed
+> later the same day, by the same session's follow-up run: the first LIVE
+> run exposed the request/response HELLO flaw (103 control / 0 measure
+> routes), fixed by the protocol-aware gate in commit `2dc9d05` — the
+> LIVE evidence (5 distributed sessions EXIT=0, per-node attribution on
+> both VPS, UL +45%, ingress-egress DL bound) is transcribed in
+> report/2026-12-07-v9-execution.md. The labels below flip from
+> IMPLEMENTED_NOT_VALIDATED to PASS_REAL accordingly. Two honest defects of
+> that follow-up commit: (1) its tree was pushed INCOMPLETE — server.go
+> and the tests still used the old distributor API, so main did not
+> compile (CI #167 red) until the V9 repair `b5c8a22`; (2) the claimed
+> new gate tests were partially lost in transport. Also corrected by the
+> V9 audit: no MASTER_PROMPT_V8 file was ever committed to docs/context/
+> despite the reference below.
+
 Date: 2026-12-07 (WIB) · Code: `v8/single-session-distribution` → main
 via PR #11 (squash `40aeebe`, exact head `3d251ee`, CI runs
 47759913227 / 47759921347 green: build-test + scale-lab). This session
-executed MASTER PROMPT V8 (docs/context/ upload 2026-12-07).
+executed MASTER PROMPT V8 (docs/context/ upload 2026-12-07 — the prompt
+file itself was never committed; see the addendum above).
 
 ## What was implemented
 

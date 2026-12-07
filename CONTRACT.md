@@ -9,6 +9,19 @@ implementation descriptions are evidence-qualified; the mandatory target
 in §0 is distinct from implemented/lab-tested behavior. Untested or incomplete
 items remain open.
 
+Document hierarchy (V9, 2026-12-07): CONTRACT is the single binding
+authority; README must agree with it; docs/context/START_HERE.md is the
+mandatory new-agent entry point; docs/context/CURRENT_STATE.md records the
+actual current repository and operational state (dated; revalidate live);
+architecture/operations/research/validation documents are
+implementation-neutral technical contracts and dated evidence; historical
+prompts and reports are history only and never override CONTRACT. Status
+labels used across all documents: TARGET, IMPLEMENTED, PASS_LAB,
+PASS_REAL, INTERMEDIATE, INVESTIGATION, NOT_RUN, BLOCKED, WITHDRAWN.
+Target statements are always distinct from implemented claims; evidence
+recorded only in a commit message is NOT recorded — it must reach report/
+before it counts.
+
 ## 0. Binding architecture, original target and release acceptance (operator decision, 2026-12-06)
 
 The product is a cooperative native Speedtest server swarm, not merely a
@@ -239,6 +252,11 @@ capacity or end-user single-session aggregation. Pilot separately,
 authorized, bounded and non-disruptive. Campaign execution is not a
 replacement for actual cooperative server operation.
 
+(V9 note, 2026-12-07: the pre-V8 prohibition of per-session multi-VPS
+pooling in this section is superseded for WITHIN-pinned-endpoint
+per-session distribution by §0.6 and the §0.7 target; the prohibitions on
+cross-endpoint and DNS-trick schemes remain fully in force.)
+
 ### 0.3 Guest Discovery — Cloudflare Worker, optional deployment, shared use
 
 Guest Discovery is an optional external discovery/cache layer implemented
@@ -375,10 +393,14 @@ connection distribution ingress (control/loss/UDP stay local;
 DOWNLOAD/UPLOAD spread across healthy weighted backends behind the one
 pinned endpoint; LOCAL terminal fallback) is implemented and PASS_LAB
 (two real daemons, per-node byte attribution). The LIVE official-client
-multi-VPS proof is IMPLEMENTED_NOT_VALIDATED until the authorized run
-in docs/architecture/single-session-distribution.md is executed and
-recorded. Do not claim the capability in README or traceability beyond
-those labels.
+multi-VPS proof was EXECUTED on 2026-12-07 (runbook Phases C/D; official
+Ookla CLI 1.2.0.84, non-publishing, hosts-override): PASS_REAL, recorded
+in report/2026-12-07-v9-execution.md (evidence trail: the fix commit
+2dc9d05 message plus the V9 transcription; raw run artifacts live with
+the session deliverables). Per §0.7 this V8 implementation is
+INTERMEDIATE: it proves connection-level distribution, remote backend
+payload processing, per-node attribution and official-client completion
+— NOT the final no-transit-bottleneck target.
 
 Binding invariants of this decision:
 - Official clients only, unmodified; the client's own aggregation and
@@ -394,6 +416,47 @@ unchanged; distribution backends are operator-configured or derived
 only from controller-SIGNED snapshots.
 - VPS-1's production service and registration are protected; live
 changes require the backup/rollback procedure of the runbook.
+
+### 0.7 True distributed payload (owner decision V9, 2026-12-07)
+
+The project owner has decided (Master Prompt V9, 2026-12-07; durable
+record: docs/context/MASTER_PROMPT_V9_TRUE_DISTRIBUTED_PAYLOAD.md) that
+the FINAL product target includes serving ONE unmodified official client
+session with actual DL and UL payload work distributed across multiple
+physical Swarm nodes WITHOUT any single node being the mandatory transit
+for all remote measurement payload. An architecture under which all
+backend payload still transits one node is an intermediate milestone
+only and may never be presented as final. This is a mandatory acceptance
+target, not an optional optimization.
+
+Acceptance criteria (all mandatory; unmodified official clients only;
+LAB and REAL evidence labeled separately; NO-GO if not met):
+1. at least two physical nodes contribute actual DL payload bytes;
+2. at least two physical nodes contribute actual UL payload bytes;
+3. per-node bytes are measured independently on each node;
+4. the client completes successfully (EXIT=0, non-publishing procedure)
+   with measurement semantics and packet-loss coherence preserved;
+5. no single node forwards all remote payload — proven by per-node
+   interface/byte counters, never by diagrams or simulated claims;
+6. no artificial result inflation and no hidden throughput bottleneck;
+7. CPU and network-interface utilization recorded; aggregate throughput
+   and per-node contributions reported;
+8. scale tests increase the number of actual physical nodes where
+   possible.
+
+Investigation mandate: evaluate data-plane candidates objectively (L4
+packet steering; direct-server-return; kernel routing and eBPF; native
+endpoint distribution; connection-specific backend selection;
+return-path symmetry and routing constraints; TCP connection and
+source-address preservation; UDP loss-channel coherence; TLS and
+official client protocol behavior; DL/UL asymmetry; interface capacity
+and CPU limits) under docs/architecture/distributed-data-plane-research.md
+— no technology is assumed to work until tested. Binding constraints: no
+custom or modified clients; no result manipulation; no new mandatory
+paid external service (any such dependency is surfaced as an operator
+decision, never adopted silently); no silent change to the
+single-controller authority model; preserve working V8 until a tested
+replacement passes the acceptance protocol above.
 
 ## 1. Product and roles
 
@@ -612,14 +675,23 @@ properties semantics, UDP, byte accounting, ipTracking) is implemented and
 regression-tested against the official binary's empirically documented
 behavior (docs/research/ssl-props, tests/e2e). Protocol parity is NOT
 official Ookla platform acceptance. Per-session multi-node distribution
-WITHIN one pinned endpoint is implemented (V8 owner decision §0.6):
-PASS_LAB, live official-client proof pending (honest labels in
-docs/architecture/single-session-distribution.md); cross-endpoint or
+WITHIN one pinned endpoint is implemented (V8 owner decision §0.6) and
+live-proven PASS_REAL (recorded 2026-12-07) as an INTERMEDIATE
+ingress-relay implementation; the V9 §0.7 true-distributed-payload
+target remains OPEN (INVESTIGATION; nothing validated — see
+docs/architecture/distributed-data-plane-research.md); cross-endpoint or
 DNS round-robin single-session schemes remain unsupported, and
 multi-user aggregate capacity remains a separate real capability.
 Measurement results are never manipulated.
 
 ## 9. What is explicitly NOT done yet (honest list)
+
+- The V9 §0.7 target is NOT achieved: V8 relays every remote backend
+  connection through the ingress node (measured live: aggregate DL
+  bounded by the ingress egress pipe). The distributed data-plane
+  investigation is INVESTIGATION status — no candidate validated; NO-GO
+  for the §0.7 acceptance criteria until real tests pass on physical
+  nodes.
 
 - Real VPS-2 deployment and real-systemd reboot/crash soak (PENDING —
   operator executes the verified install command on the v1.4.0-beta.2

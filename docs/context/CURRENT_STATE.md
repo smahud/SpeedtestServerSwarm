@@ -1,27 +1,41 @@
-# Current state — BETA_READY gates CLOSED / VPS-2 operator-only next step
+# Current state — V8 LIVE on VPS-0 (PASS_REAL, INTERMEDIATE); V9 true-distributed-payload target OPEN
 
-Updated: 2026-12-07 WIB (V7B continuation close-out; execution record:
-report/2026-12-06-v7b-continuation-controller-live.md).
-This is the current handoff checkpoint. Read
-[`START_HERE.md`](START_HERE.md), the binding [`CONTRACT.md`](../../CONTRACT.md)
-and [canonical roles and authority](../architecture/roles-and-authority.md)
-first. The ACTIVE execution record is
-[MASTER_PROMPT_V7B_PRODUCTION_BETA_CLOSURE.md](MASTER_PROMPT_V7B_PRODUCTION_BETA_CLOSURE.md).
+Updated: 2026-12-07 WIB (V9 session — contract-first documentation audit
+and correction milestone). Execution records:
+[report/2026-12-07-v9-documentation-audit.md](../../report/2026-12-07-v9-documentation-audit.md)
+(the contradiction matrix), [report/2026-12-07-v9-execution.md](../../report/2026-12-07-v9-execution.md)
+(this session) and
+[MASTER_PROMPT_V9_TRUE_DISTRIBUTED_PAYLOAD.md](MASTER_PROMPT_V9_TRUE_DISTRIBUTED_PAYLOAD.md)
+(the active execution prompt). This is the current handoff checkpoint.
+Read [START_HERE.md](START_HERE.md), the binding
+[CONTRACT.md](../../CONTRACT.md) (§0.6 status + §0.7 target) and the
+audit matrix first.
 
-## VERDICT: BETA_READY — pre-deployment gates closed; VPS-2 is the operator's next action
+## VERDICT: V8 = INTERMEDIATE and live-proven; the V9 §0.7 target is OPEN (NO-GO)
 
-Per the 6 Dec continuation session
-(report/2026-12-06-v7b-continuation-controller-live.md): the signed
-v1.4.0-beta.3 release is PUBLISHED from the exact green main commit
-`1c2020e` (CI 47663317254); the VPS-0 controller is LIVE and verified
-(plaintext HTTP :8080, CONTROLLER_READY, /swarm/v1/discovery 200 signed,
-durable locator_rev); VPS-1 read-only qualification COMPLETE and
-re-verified (official CLI campaign 9/9 servers EXIT=0, non-publishing);
-the Guest Worker TRUST_PUB is pinned to the controller signer public key
-(trust_pinned=true, verified=true). The VPS-2 handoff kit is LIVE (13
-release assets + README install flow). VPS-2 has NOT been deployed; the
-operator alone performs that deployment (CONTRACT §0.4), then manual
-acceptance + the 7-day soak.
+- **Main at session start:** `2dc9d05` (matches the operator's audited
+  HEAD) — but its CI run **#167 was RED**: the commit pushed only
+  `internal/native/distributor.go` and left `server.go` + the tests on
+  the old distributor API, so main DID NOT COMPILE. Repaired by this
+  session's commit `b5c8a22` (build/vet/unit/e2e/race green locally;
+  CI verified post-push — revalidate from the Actions history).
+- **V8 (CONTRACT §0.6):** single-session multi-node distribution —
+  implemented, deployed LIVE on the VPS-0 ingress, official-client proof
+  PASS_REAL (executed and recorded 2026-12-07; evidence transcribed in
+  report/2026-12-07-v9-execution.md). **INTERMEDIATE per CONTRACT §0.7:**
+  all remote backend payload transits the ingress node; aggregate DL is
+  bounded by VPS-0's egress pipe (measured live: DL 486 -> 151 Mbps
+  distributed vs VPS-1-only baseline; UL 156 -> 226 Mbps).
+- **V9 (CONTRACT §0.7):** true distributed payload — OPEN; status
+  INVESTIGATION (docs/architecture/distributed-data-plane-research.md;
+  nothing validated). NO-GO for §0.7 until real tests prove >= 2
+  physical nodes contributing actual DL payload AND actual UL payload
+  with no single node forwarding all remote payload.
+- **BETA_READY (V7b scope) stands as earned evidence;** VPS-2 deployment
+  remains operator-only; PRODUCTION_FINAL claims additionally require the
+  §0.7 target (V9 owner decision, 2026-12-07).
+- VPS-1 remains protected/read-only; VPS-2 NOT deployed; UAEG untouched;
+  Guest Worker TRUST_PUB pinned (discovery-only).
 
 ## Canonical architecture correction — binding
 
@@ -39,7 +53,14 @@ hosts, and zero or more Guest Discovery Workers running on Cloudflare.**
   provisions it does not own it exclusively.
 - Guest deployment is optional; installer-driven provisioning, approval,
   dynamic signed locator propagation, origin rollover and recovery are
-  mandatory target capabilities but remain incomplete.
+  required capabilities CLOSED at lab level by V7b (CONTRACT §0.3);
+  live Worker deployment remains operator-optional.
+- Measurement distribution: single-session multi-node distribution
+  WITHIN one pinned endpoint is implemented and live-proven (V8,
+  INTERMEDIATE). The Controller, peers and Guest Workers never relay
+  measurement payload AS AUTHORITY. The FINAL §0.7 target (no
+  single-node payload-transit bottleneck) is OPEN. Cross-endpoint and
+  DNS-trick single-session schemes remain unsupported.
 
 See [roles-and-authority.md](../architecture/roles-and-authority.md) and
 [controller-discovery.md](../architecture/controller-discovery.md).
@@ -49,131 +70,109 @@ Worker.
 ## Host administration and consent — corrected policy
 
 The current source constant `internal/swarm.ToSVersion` is
-`tos-2026-11-29`; [TERMS_OF_SERVICE.md](../../TERMS_OF_SERVICE.md) has
-been restored to that source-matched V6 policy. Dedicated-host declaration
-and explicit, durable, versioned, revocable owner consent remain required.
-Optional `--admin-authorized` consent covers the bounded typed project
-maintenance actions only (`drain|resume|restart|repair|diagnostic`).
-It does NOT grant general OS-root access. General host administration, if
-needed, remains on a separate legitimate owner-provisioned authenticated
-channel outside the public Swarm protocol. Preserve UAEG; it is not a new
-node runtime dependency.
+`tos-2026-11-29`; [TERMS_OF_SERVICE.md](../../TERMS_OF_SERVICE.md) is the
+source-matched policy. Dedicated-host declaration and explicit, durable,
+versioned, revocable owner consent remain required. Optional
+`--admin-authorized` consent covers the bounded typed project maintenance
+actions only (`drain|resume|restart|repair|diagnostic`). It does NOT grant
+general OS-root access. General host administration, if needed, remains on
+a separate legitimate owner-provisioned authenticated channel outside the
+public Swarm protocol. Preserve UAEG; it is not a new node runtime
+dependency.
 
 **F32/T21 root-equivalent controller authority is withdrawn.** Do not
 implement it, do not migrate ToS to `tos-2026-12-06`, and do not alter
 `ToSVersion` unless the operator makes a new explicit, dated decision.
-(`tos-2026-12-06` names the WITHDRAWN V7-draft ToS revision that accompanied
-root-equivalent authority; the ACTIVE source-matched version remains
-`tos-2026-11-29` — verified against `internal/swarm.ToSVersion` and
-TERMS_OF_SERVICE.md, 6 Dec 2026 V7b session.)
+(`tos-2026-12-06` names the WITHDRAWN V7-draft ToS revision that
+accompanied root-equivalent authority; the ACTIVE source-matched version
+remains `tos-2026-11-29`.)
 
-## Latest repository and CI baseline — V6a complete
+## Latest repository and CI baseline — V9 audit (2026-12-07)
 
-- The V6a milestone (docs unification, CI branch coverage, flaky-test root
-  cause) is COMPLETE. Execution record with exact SHAs, PR numbers and CI
-  run IDs: [MASTER_PROMPT_V6A_DOCUMENTATION_AND_CI_STABILIZATION.md](MASTER_PROMPT_V6A_DOCUMENTATION_AND_CI_STABILIZATION.md).
-- V6a merge chain on main (each squash-merged only after green exact-SHA
-  CI on push + pull_request runs, and each post-merge main run green):
-  - PR #6 `docs: canonicalize Swarm roles, Guest Discovery and authority`
-    → `74ed7185dd3e552003795d8bfcc4b720900db6a0`, main CI `47639722774`
-    green.
-  - PR #7 `test(swarm): join agent Run goroutines before TempDir cleanup`
-    → `631c8e3096814f40144c6e111235c1c80e229adf`, main CI `47641497110`
-    green.
-  - PR #8 `ci: trigger push CI on all branches (T23)` →
-    `00a3cc88b76af9497da58709bdddc45fea23d6df`, main CI `47647405106`
-    green (revalidated at the V6a close).
-  - PR #9 `docs(context): record V6a stabilization completion and real
-    baseline` → main HEAD `c96de331c371dd161c8643f38e1d63533e9b17eb`,
-    main CI run `47648923946` (push) SUCCESS — `build-test` and
-    `scale-lab` both green on that exact SHA (revalidated 6 Dec 2026,
-    V7b session). PR #9 is the final V6a change; this is the V7b
-    starting baseline.
-- The historical flaky CI failures are DIAGNOSED AND FIXED at the root
-  cause (not rerun-until-lucky): run `47612205577` (main @ `18df36d`,
-  unit `TestControllerMigrationViaPeerGossip`) and run `47616058141`
-  (race job, `TestV6DirectivePendingUntilAckAcrossRestart` /
-  `TestV6SelfHealthHonestNativeSignal`) were all the same test-side
-  lifecycle bug — `go agent.Run(ctx)` spawn sites never waited for `Run`
-  to exit, so TempDir cleanup raced agent state writes
-  (`master_locator.json` / `agent_state.json`). Fixed by the `runAgent`
-  test helper (PR #7); no production code changed.
-- Workflow push coverage is now ALL branches (`["**"]`, PR #8): every
-  pushed commit on every branch runs the mandatory job set. Do not
-  reintroduce branch filters or `continue-on-error`.
-- The published `v1.4.0-beta.2` tag is
-  `5962783ce4b493ee86883f528e94691f0e5b8971`; its own CI
-  `47576592798` was green. It does not contain the post-release main
-  changes (canonical docs, test-lifecycle fix, CI coverage) and is not
-  the VPS-2 handoff candidate.
+- main `2dc9d05` was the operator's audited HEAD; PR #11 (V8) merged as
+  squash `40aeebe` with green CI on the branch head `3d251ee` (runs
+  47759913227 / 47759921347), but the follow-up live-proof fix commit
+  `2dc9d05` pushed RED CI (#167, broken build). The V9 session repaired
+  main with `b5c8a22` (compile + test repair; all suites green locally
+  before push).
+- All 11 PRs are merged; latest release `v1.4.0-beta.3` (published from
+  `1c2020e`); VERSION = 1.4.0-beta.3; the post-release version policy
+  keeps source at beta.3 until the operator's release-prep commit.
+- CI: two mandatory jobs (build-test + scale-lab), push trigger on ALL
+  branches + pull_request, pinned action SHAs, no `continue-on-error`.
+- The V9 documentation audit recorded 24 contradictions across the
+  canonical/historical documents
+  (report/2026-12-07-v9-documentation-audit.md); the documentation
+  milestone corrects CONTRACT, README, START_HERE, this file, the
+  architecture/operations/protocol-parity docs and traceability, and adds
+  the V9 records plus the distributed data-plane research doc.
+- MASTER_PROMPT_V8 was never committed (its execution record references a
+  docs/context upload that does not exist); the V9 record restores the
+  durable prompt chain.
 
-## Active requirements and gates
+## Active requirements and gates (V9 view)
 
 | ID | Requirement | Current status |
 |---|---|---|
-| F30 / T19 | Stable controller identity vs mutable locator; independent durable `locator_revision`; authenticated Change/Force Re-announce; all-ingress Agent adoption; direct push, P2P propagation, acknowledgement and truthful status | **PASS_LAB (V7b)** — 12 real-daemon tests + 100-daemon scale-lab migration phase (100/100 applied + 100/100 acked in 2.2s, target <=120s) |
-| F31 / T20 | Optional installer-driven Cloudflare Worker/KV provisioning; authenticated/auditable Guest registration; automatic signed Guest-list propagation; origin rollover; strict Worker-origin and Agent consumer validation; cross-Guest recovery; live trust validation | **PASS_LAB (V7b)** — workerd W1–W16 + 3 Go integration suites; live Worker TRUST_PUB pin + live deployment remain operator actions (optional) |
-| T22 | Authorized real VPS-0 qualification and read-only VPS-1 qualification before VPS-2 | VPS-1 read-only: **COMPLETE (PASS_REAL)**; VPS-0: **COMPLETE — controller LIVE and verified** (6 Dec continuation session) |
-| T23 | Every pushed commit has an exact-SHA GitHub Actions run and is green before next milestone | GREEN on every V7b commit (runs 47655665024, 47657012770, 47657583310, 47658204150, 47658599186); all-branch push coverage intact |
-| Signed release | v1.4.0-beta.3 from the exact green main commit, signed manifests, verified live URLs | **DONE — PUBLISHED** 6 Dec 14:57 UTC from main `1c2020e` (CI 47663317254) |
-| F32 / T21 | Mandatory controller root-equivalent host authority | WITHDRAWN — NOT A REQUIREMENT |
-
-Preserve T01–T20 and T22–T23, F01–F31, and all non-conflicting V2–V6
-requirements/evidence. F32/T21 are excluded from active implementation
-scope. Do not silently drop other historical gates.
+| F30 / T19 | Locator revision/announce/adoption/ack | **PASS_LAB (V7b)**; live on VPS-0 (locator_rev observed 2) |
+| F31 / T20 | Guest lifecycle (provisioning, propagation, rollover) | **PASS_LAB (V7b)**; live TRUST_PUB pinned; further Worker deployment operator-optional |
+| F33 (V8) | Single-session multi-node distribution within one pinned endpoint | **PASS_REAL (2026-12-07)** — LIVE on the VPS-0 ingress; **INTERMEDIATE** per CONTRACT §0.7 |
+| F34 (V8) | Real measured capacity reporting (capacity_dl/ul in signed heartbeats; swarm-derived weights) | **PASS_LAB**; live population observed on VPS-0 (metrics JSONL) |
+| T22 | Real VPS-0/VPS-1 qualification before VPS-2 | VPS-1: **COMPLETE (PASS_REAL, read-only)**; VPS-0: **controller LIVE + V8 ingress LIVE** |
+| T23 | Every pushed commit green on its exact SHA | **VIOLATED at `2dc9d05` (CI #167 red, partially-pushed tree) — repaired by `b5c8a22`;** revalidate every claim from the Actions history |
+| V9-A1..A8 | CONTRACT §0.7 acceptance criteria (true distributed payload, no single-node transit) | **NOT_RUN — INVESTIGATION** (docs/architecture/distributed-data-plane-research.md) |
+| VPS-2 | Operator-only beta deployment | NOT deployed |
 
 ## Last recorded infrastructure observations — revalidate before acting
 
-These are dated observations from 6 December 2026, not claims of current
-live status:
+Dated observations (7 December 2026), not claims of current live status:
 
-- **VPS-0 (revalidated 6 Dec 2026 continuation session, post-deploy):**
-  Debian 13 x86_64; DNS → 125.164.211.195. The legacy parent-repo daemon
-  was backed up and stowed (`/root/legacy-speedtestserver-backup-20261206*`)
-  and the v1.4.0-beta.3 CONTROLLER is LIVE: `speedtestserver.service`
-  active (plaintext HTTP :8080 via `OoklaServer.ssl.useLetsEncrypt = false`
-  + no cert pair), `/swarm/v1/health` → ok, `/swarm/v1/discovery` → 200
-  signed (network_id net-cab5e1b2, locator_rev 2), admin
-  `/swarm/v1/members` → 200, consent durable (node n-878cd6ff…,
-  tos-2026-11-29), controller signer PUB64 `112e5f2e…e9f7fd`. UAEG on
-  3902 healthy. Product finding (open): the daemon's self-signed-TLS
-  default vs the installer's plain-HTTP health probe is inconsistent —
-  see the session record's product findings before the next release.
-- **VPS-1 (revalidated 6 Dec 2026 V7b, read-only, zero modifications):**
-  Debian 13 x86_64; `speedtestserver.service` = PARENT-repo native daemon
-  (NOT the Swarm controller, `enrolled:false`, untouched); TLS
-  `*.lumajangnetworks.my.id` valid to 2027-01-08; UAEG healthy
-  (hostname-matched TLS). REAL official Ookla CLI 1.2.0.84
-  (sha256-verified) non-publishing runs via hosts-override: server 66281
-  EXIT=0 462.3/152.9 Mbps ping 62.8ms loss 0.39% persisted=false; server
-  48532 EXIT=0 488.1/78.6 Mbps persisted=false. Server ID 75239 remains
-  operator-reported.
-- **Cloudflare Guest Worker:** deployment URL
-  `https://speedtestserver-guest.lumajangnetworks.workers.dev`, Workers KV
-  bound. TRUST_PUB is PINNED to the VPS-0 controller signer public key
-  (additive secret binding, 6 Dec continuation session);
-  `/healthz` reports trust_pinned=true, kv_bound=true, verified=true, and
-  `/discovery` serves the signature-verified controller discovery document
-  (TTL-bounded origin refresh, re-signed by the controller). Do not expose
-  Cloudflare credentials.
-- **VPS-2:** STC Functional per operator; NOT deployed with this project.
-  Operator-only deployment after BETA_READY.
+- **VPS-0 (speedtest.yapsidarussalam.or.id / 125.164.211.195):**
+  controller LIVE (V7b) and V8 ingress LIVE — `.env` carries
+  `NodeActive=1`, `STS_DISTRIBUTOR_BACKENDS=45.126.249.250:8080`,
+  `SPEEDTESTSERVER_METRICS=/var/lib/speedtestserver/metrics.jsonl`; the
+  V8 binary was built from merged main (sha256
+  `8617cca8be6dfc6f33c80a9697cdfc12406b9e44d961a6b5fce3eb202093e0cd`),
+  transferred via UAEG MCP in 40 x 100 KB base64 chunks and verified
+  byte-exact; backups: `.env.bak-v8-*` + `bin/speedtestserver.bak-beta3`
+  (rollback = restore both + restart). Journal showed
+  `NodeActive=1: controller+node registered once` and
+  `distribution: enabled (local_weight=1, static_backends=1,
+  swarm_derived=false)`. UAEG on 3902 healthy.
+- **VPS-1 (45.126.249.250):** parent-repo production daemon untouched
+  (read-only; serves as the V8 STATIC BACKEND — it only receives ordinary
+  NetGauge connections from the ingress egress IP; zero modifications).
+- **V8 live evidence (2026-12-07; recorded from commit `2dc9d05` +
+  transcribed in report/2026-12-07-v9-execution.md):** 5 distributed
+  official-CLI sessions (official Ookla CLI 1.2.0.84, non-publishing,
+  hosts-override) EXIT=0, persisted=false, loss 0.33%; VPS-0 metrics:
+  39 measure connections routed remote (DL 15-23 MB/conn, UL ~117
+  MB/conn), 38 measure local, 128 control local; VPS-1 independent `ss`
+  capture: 7+ concurrent ESTABLISHED connections from the ingress egress
+  IP while the client connected ONLY to VPS-0; comparative throughput:
+  UL 156 -> 226 Mbps (+45%), DL 486 -> 151 Mbps (ingress-egress bound —
+  VPS-0's egress to the client is the smaller pipe; documented, not
+  hidden).
+- **Cloudflare Guest Worker:** TRUST_PUB pinned to the controller signer
+  public key; /discovery serves the signature-verified discovery document;
+  discovery-only, no payload.
+- **VPS-2:** STC Functional per operator; NOT deployed with this project;
+  operator-only deployment.
 
 ## Next safe sequence
 
-1. DONE — v1.4.0-beta.3 merged, signed, published from main `1c2020e`
-   (CI 47663317254 green).
-2. DONE — VPS-0 controller deployed from the verified release installer
-   (legacy daemon backed up + stowed first); trust key exported;
-   discovery verified 200 + signature (continuation session record).
-3. DONE/HELD — VPS-1 stays read-only (COMPLETE; re-verified end-to-end
-   by the 6 Dec official-CLI campaign, 9/9 servers EXIT=0).
-4. REMAINING (operator-only) — deploy VPS-2 with `install-node.sh` @
-   v1.4.0-beta.3, `STS_MASTER_API=http://speedtest.yapsidarussalam.or.id:8080`,
-   `STS_TRUST_PUB=112e5f2e17b393beaacd38e577ca586a83a2073de9620a7caf742a0419e9f7fd`,
-   ToS `tos-2026-11-29` via `--accept-terms`; then manual acceptance +
-   7-day soak (PRODUCTION_BETA_VPS2_EXECUTION.md). Do not implement
-   withdrawn F32/T21.
+1. DONE — build/test repair `b5c8a22` + the V9 documentation correction
+   milestone (this commit set).
+2. NEXT — execute the V9 investigation: prototype and LAB-test the
+   distributed data-plane candidates
+   (docs/architecture/distributed-data-plane-research.md) under the
+   CONTRACT §0.7 acceptance protocol; record evidence in report/ with
+   explicit LAB labels; reject any candidate that still sends all payload
+   through one node as final.
+3. Real-VPS pilots of a validated candidate = operator-authorized
+   (UAEG), REAL labels, per-node counters, rollback documented.
+4. VPS-2 beta deployment remains the operator's decision (CONTRACT §0.4);
+   PRODUCTION_FINAL claims additionally require the §0.7 target.
 
 ## Historical V6 record — archival only
 

@@ -1,9 +1,12 @@
-# REQUIREMENT TRACEABILITY — SpeedtestServerSwarm V2→V7 canonicalized
+# REQUIREMENT TRACEABILITY — SpeedtestServerSwarm V2→V9 canonicalized
 
-Updated: 2026-12-06 WIB (V7 architecture correction). This matrix tracks
-every active requirement (T01–T20, T22–T23, F01–F31) with evidence state,
-commit and next step. F32/T21 are withdrawn, not open. Statuses: `PASS_LAB / PASS_REAL / PARTIAL / FAIL / BLOCKED /
-NOT_RUN / N_A`.
+Updated: 2026-12-07 WIB (V9 documentation milestone). This matrix tracks
+every active requirement (T01–T23, F01–F34, V9-A1..A8) with evidence
+state, commit and next step. F32/T21 are withdrawn, not open. Statuses:
+`PASS_LAB / PASS_REAL / PARTIAL / FAIL / BLOCKED /
+NOT_RUN / N_A` plus `INTERMEDIATE` (working milestone toward a CONTRACT
+§0.7 target, never presentable as final) and `INVESTIGATION` (proposed,
+unvalidated).
 
 **Rules**: Full PASS only when required-environment evidence exists. LAB is
 not REAL. No fabricated evidence. No release claim while a mandatory gate
@@ -25,14 +28,19 @@ host administration, if needed, stays on a separate owner-provisioned
 channel outside the Swarm protocol. F32/T21 root-equivalent authority was
 withdrawn and is not an implementation gate.
 
-**Current baseline (V6a close):** the V6a stabilization milestone
-completed on 6 Dec 2026 — canonical docs merged (PR #6), CI push trigger
-repaired to all branches (PR #8), and the historical flaky failures
-root-caused and fixed in test infrastructure (PR #7). Exact SHAs, PR
-numbers and CI run IDs are in
+**Current baseline (V9, 2026-12-07):** main reached the operator's
+audited HEAD `2dc9d05` — but that commit's tree did NOT compile (partial
+push; CI run #167 red) and was repaired by the V9 session commit
+`b5c8a22`. V8 (PR #11 + live follow-up) is deployed LIVE on the VPS-0
+ingress with PASS_REAL official-client evidence (recorded in
+report/2026-12-07-v9-execution.md). The V9 documentation milestone
+(audit matrix: report/2026-12-07-v9-documentation-audit.md) reconciled
+all canonical documents. The V9 §0.7 acceptance target is OPEN
+(INVESTIGATION). Earlier baselines: V6a close (docs unification, CI
+all-branch coverage, flaky-test root cause — PR #6/#7/#8) per
 [MASTER_PROMPT_V6A_DOCUMENTATION_AND_CI_STABILIZATION.md](../docs/context/MASTER_PROMPT_V6A_DOCUMENTATION_AND_CI_STABILIZATION.md)
-and CURRENT_STATE.md. Latest published beta.2 is not cleared for VPS-2.
-VPS-0/VPS-1/Guest observations are dated and must be revalidated.
+and CURRENT_STATE.md. Latest published release: v1.4.0-beta.3 (VPS-2
+handoff candidate). All observations are dated and must be revalidated.
 
 ## Evidence baseline
 
@@ -131,17 +139,54 @@ F32/T21 root-equivalent controller authority is withdrawn.
 | F31 | P1 | (closed 6 Dec V7b) WAS: static Guest lists, fixed SWARM_ORIGIN, unverified origin refresh, incomplete consumer validation, no installer provisioning. | CLOSED-LAB (V7b): guest list in SnapshotDoc + agent adoption + durable persistence; Worker origin rollover + full validation + fail-closed-without-anchor (W1-W16 on real workerd); agent consumer full policy; POST /swarm/v1/admin/guests authenticated registration (persist+re-announce); installer/guest-provision.sh optional provisioning with local-only credentials. Live pin/deployment = operator-optional. |
 | F32 | — | Previous V7 draft incorrectly introduced mandatory root-equivalent Controller authority and a new ToS version. | WITHDRAWN by operator correction. Not an active feature, requirement or release gate. |
 
-### Last recorded infrastructure observations (revalidate)
+## V8 requirements — single-session multi-node distribution (owner decision 2026-12-07, CONTRACT §0.6)
 
-- VPS-0 `speedtest.yapsidarussalam.or.id:8080/swarm/v1/discovery`
-  returned 404 at the last observation; Controller was not deployed there.
-- VPS-1 was live as reported official Ookla Server ID 75239 and was not
-  modified. V6 CLI runs were official/unmodified and non-publishing/
-  hosts-override; they do not prove Swarm membership.
-- Cloudflare Worker was deployed with KV, but TRUST_PUB was unset and
-  live /discovery and /publish returned 503. A deployed Worker without
-  the correct pinned Controller public key is not a working trusted Guest.
-- VPS-2 was not deployed and remains operator-only.
+| ID | Requirement | Status | Evidence |
+|---|---|---|---|
+| F33 | One unmodified official-client session served by multiple physical nodes within one pinned endpoint: protocol-aware ingress gate (request/response HELLO handling), per-connection classification (control/loss/UDP stay local), weighted RR over local+remote backends, LOCAL terminal fallback, live per-backend byte attribution, TCP half-close propagation | **PASS_REAL (2026-12-07), INTERMEDIATE per CONTRACT §0.7** | Lab: two real daemons with per-node attribution (distributor_test.go, PR #11 @ `40aeebe`, CI 47759913227/47759921347 green at `3d251ee`). LIVE: VPS-0 ingress + VPS-1 static backend, official Ookla CLI 1.2.0.84 non-publishing, 5 distributed sessions EXIT=0, persisted=false, loss 0.33%; VPS-0 metrics 39 measure→remote (DL 15–23 MB/conn, UL ~117 MB/conn) + 38 measure→local + 128 control→local; VPS-1 `ss` capture 7+ concurrent ESTABLISHED conns from the ingress egress IP while the client connected only to VPS-0. Evidence recorded in report/2026-12-07-v9-execution.md (transcribed from commit `2dc9d05`, whose message was the only prior record). Bound: all remote payload transits the ingress (DL 486→151 Mbps; UL 156→226 Mbps +45%). |
+| F34 | Real measured capacity reporting: signed heartbeat `capacity_dl`/`capacity_ul` populated from EWMA over real native byte counters (incl. relayed traffic); controller-side member capacity persistence + swarm-derived backend weights | **PASS_LAB**; live population observed on VPS-0 (metrics JSONL + DistStats) | capacity_test.go, selfcapacity_test.go, distribution_test.go (PR #11); live VPS-0 journal shows distribution enabled + capacity fields flowing (V8 session record) |
+
+**V8 live-proof defects (honest, repaired by V9):** the follow-up commit
+`2dc9d05` pushed an incomplete tree (server.go + tests on the old
+distributor API → main did not compile; CI #167 red) and its claimed new
+gate tests were partially lost in transport; repaired by `b5c8a22`
+(adapted tests + compile fix; local suite + race green).
+
+## V9 acceptance gates — true distributed payload (owner decision 2026-12-07, CONTRACT §0.7)
+
+| ID | Requirement | Status | Required evidence (all with unmodified official clients; LAB and REAL labeled separately; NO-GO if unmet) |
+|---|---|---|---|
+| V9-A1 | ≥2 physical nodes contribute actual DL payload bytes in one session | **NOT_RUN (INVESTIGATION)** | Per-node byte counters measured independently on each node |
+| V9-A2 | ≥2 physical nodes contribute actual UL payload bytes in one session | **NOT_RUN (INVESTIGATION)** | Same independence rule |
+| V9-A3 | Per-node bytes measured independently | **NOT_RUN** | Node-local metrics + interface counters |
+| V9-A4 | Client completes; semantics + packet-loss coherence preserved | **NOT_RUN** | EXIT=0, non-publishing, loss figure within the honest band of a single-node baseline |
+| V9-A5 | No single node forwards all remote payload | **NOT_RUN** | Per-NIC counters prove no mandatory transit node; reject any design that fails this |
+| V9-A6 | No result inflation / no hidden bottleneck | **NOT_RUN** | Client-computed aggregate only; topology properties documented |
+| V9-A7 | CPU + NIC utilization recorded; aggregate + per-node throughput reported | **NOT_RUN** | Per-node resource capture during acceptance runs |
+| V9-A8 | Scale runs add physical nodes where possible | **NOT_RUN** | ≥3 physical nodes when available |
+
+Framework: docs/architecture/distributed-data-plane-research.md
+(candidates: anycast/ECMP VIP, provider L4 with DSR, LVS-DR/IPIP/eBPF
+with direct return, loss-channel pinning; nothing validated). V8 stays
+the working fallback until a replacement passes V9-A1..A8.
+
+### Last recorded infrastructure observations (revalidate before acting; dated 2026-12-07)
+
+- VPS-0: controller LIVE (since 6 Dec) AND V8 distribution ingress LIVE
+  (NodeActive=1, STS_DISTRIBUTOR_BACKENDS=45.126.249.250:8080, metrics
+  JSONL; V8 binary from main, sha256 8617cca8…; rollback .env.bak-v8-* +
+  bin/speedtestserver.bak-beta3 + restart).
+- VPS-1: parent-repo production daemon (registered Ookla server,
+  operator-reported ID 75239) untouched — read-only; doubles as the V8
+  STATIC backend (receives ordinary NetGauge connections from the ingress
+  egress IP; zero modifications).
+- Cloudflare Guest Worker: TRUST_PUB pinned to the controller signer
+  public key; /healthz trust_pinned=true, verified=true; serves verified
+  signed discovery (locator follows the newest verified controller
+  locator).
+- VPS-2: not deployed; operator-only after BETA_READY (CONTRACT §0.4).
+  The earlier observations in this section's history (VPS-0 404, Guest
+  503) reflect the pre-deployment state and are superseded.
 
 ### Repository/CI baseline — V6a close
 

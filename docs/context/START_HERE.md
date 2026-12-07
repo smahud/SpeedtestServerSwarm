@@ -25,13 +25,24 @@ context.
    — what the V6a stabilization milestone (docs unification, CI all-branch
    coverage, flaky-test root cause) actually did, with exact SHAs and CI
    run IDs; the pre-V7 stabilization baseline.
-8. [V7B execution record](MASTER_PROMPT_V7B_PRODUCTION_BETA_CLOSURE.md)
-   — the ACTIVE execution prompt/record: F30/T19 + F31/T20 closure,
-   real VPS qualification, signed release and the VPS-2 operator handoff.
-9. [V7 execution prompt](MASTER_PROMPT_V7_CONTROLLER_ANCHOR_AND_VPS_VALIDATION.md)
+8. [V9 execution prompt/record](MASTER_PROMPT_V9_TRUE_DISTRIBUTED_PAYLOAD.md)
+   — the ACTIVE execution prompt: contract-first audit, the documentation
+   correction milestone, and the true-distributed-payload target
+   (CONTRACT §0.7) with its acceptance criteria.
+9. [V8 architecture](../architecture/single-session-distribution.md)
+   and [V9 data-plane research](../architecture/distributed-data-plane-research.md)
+   — the INTERMEDIATE V8 distribution implementation (live-proven
+   PASS_REAL, ingress-relay bound) and the open V9 investigation.
+10. [V9 documentation audit](../../report/2026-12-07-v9-documentation-audit.md)
+   — the contradiction matrix, document hierarchy and status-label
+   definitions that keep every canonical document consistent.
+11. [V7B execution record](MASTER_PROMPT_V7B_PRODUCTION_BETA_CLOSURE.md)
+   — COMPLETED (F30/T19 + F31/T20 closure, BETA_READY, VPS-0 LIVE);
+   historical record of the pre-V8 baseline.
+12. [V7 execution prompt](MASTER_PROMPT_V7_CONTROLLER_ANCHOR_AND_VPS_VALIDATION.md)
    — SUPERSEDED by V7B; execution instructions, interpreted only under
    the current CONTRACT and canonical architecture documents.
-9. [`TERMS_OF_SERVICE.md`](../../TERMS_OF_SERVICE.md) and
+13. [`TERMS_OF_SERVICE.md`](../../TERMS_OF_SERVICE.md) and
    [`SECURITY.md`](../../SECURITY.md) — owner consent, administration
    boundary and security rules.
 
@@ -55,13 +66,21 @@ hosts, and zero or more Guest Discovery Workers running on Cloudflare.**
   provisions it does not own it exclusively.
 - Guest deployment is optional, but installer-driven provisioning,
   approval, automatic signed Guest-list propagation, origin rollover and
-  recovery are required product capabilities. They are NOT yet complete.
+  recovery are required product capabilities. They are CLOSED at lab
+  level by V7b (CONTRACT §0.3; workerd W1–W16 + real-daemon suites);
+  live Worker deployment remains operator-optional.
 - Cloudflare deployment credentials are provisioning-only and never
   shared through gossip or stored in the Worker.
 - Guest has no signing key, admin authority, policy authority, enrollment
   authority, host/root credentials or measurement payload.
-- Native measurement is performed by VPS nodes; no Controller/peer/Guest
-  payload relay and no unsupported per-session multi-VPS aggregation.
+- Native measurement is performed by VPS nodes; the Controller, peers
+  and Guest Workers never relay measurement payload AS AUTHORITY.
+  Single-session multi-node distribution WITHIN one pinned endpoint IS in
+  the product target (CONTRACT §0.6): implemented, live-proven
+  PASS_REAL, INTERMEDIATE. The FINAL target (CONTRACT §0.7: actual
+  DL/UL payload on multiple physical nodes, no single-node
+  payload-transit bottleneck) is OPEN. Cross-endpoint and DNS-trick
+  single-session schemes remain unsupported.
 
 Do not call a Guest Worker a “guest node”, “node+guest server” or a
 Controller. Historical/internal `node+guest` membership strings do not
@@ -90,6 +109,23 @@ implement it, do not change ToS to `tos-2026-12-06`, and do not change
 
 ## 4. Current delivery gates
 
+- V9 target (CONTRACT §0.7, 2026-12-07): true distributed payload —
+  OPEN acceptance gate, status INVESTIGATION
+  (docs/architecture/distributed-data-plane-research.md; nothing
+  validated). V8's ingress-relay is the INTERMEDIATE milestone and may
+  never be presented as final. NO-GO for §0.7 until real multi-node
+  DL/UL evidence without single-node payload transit is recorded.
+- F33 (V8, 2026-12-07): single-session multi-node distribution —
+  implemented, deployed LIVE on the VPS-0 ingress (NodeActive=1,
+  static backend VPS-1:8080, metrics JSONL), official-client proof
+  PASS_REAL recorded in report/2026-12-07-v9-execution.md. Aggregate
+  throughput is bounded by the ingress egress pipe (documented,
+  not hidden).
+- CI note (2026-12-07): main `2dc9d05` was pushed with a broken build
+  (CI run #167 red — a partial push left server.go and the tests on the
+  old distributor API); repaired by the V9 session commit `b5c8a22`.
+  Revalidate CI from the Actions history, never from a commit message
+  alone.
 - F30/T19: CLOSED at lab level by V7b (durable independent
   `locator_revision`, operator Change/Force Re-announce with mandatory
   preflight, all-ingress locator adoption, bounded direct push, signed

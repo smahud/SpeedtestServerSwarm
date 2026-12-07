@@ -21,12 +21,24 @@ policy, fetched 2026-11-27).
 "UNSUPPORTED" verdict for single-session aggregation was scoped to
 cross-endpoint and DNS schemes, which remain unsupported. The V8
 single-session multi-node capability works WITHIN the pinned endpoint
-(per-connection distribution by an ingress) and is implemented and
-lab-proven (see
+(per-connection distribution by an ingress), is implemented and
+live-proven (PASS_REAL, recorded 2026-12-07 — see
 [single-session-distribution.md](single-session-distribution.md)).
 The honest bound: aggregate session throughput is capped by the ingress
 node's port capacity, because relayed backend traffic transits the
 ingress.
+
+**V9 reconciliation (owner decision 2026-12-07, CONTRACT §0.7):** the
+ingress-relay bound above makes V8 an INTERMEDIATE milestone, not the
+final verdict. The FINAL target — actual DL/UL payload distributed across
+physical nodes with NO single-node payload-transit bottleneck — is now a
+binding acceptance target under active INVESTIGATION
+([distributed-data-plane-research.md](distributed-data-plane-research.md));
+no candidate (L4 steering, DSR/anycast, eBPF) is validated yet. This
+file's earlier "UNSUPPORTED" scopes remain accurate for cross-endpoint and
+DNS round-robin schemes only. The full evidence table lives at
+`docs/research/p0-feasibility.md` (in-repo; the "evidence/" workspace
+path referenced below is the original private execution workspace).
 
 ## What this project does NOT do
 

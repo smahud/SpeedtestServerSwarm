@@ -84,25 +84,21 @@ A Guest Worker:
 
 The Worker is a cache/courier, not a deputy administrator. It cannot create or alter controller-signed information, enroll/revoke/promote nodes, issue commands, change policy or carry measurement payload.
 
-**Important implementation distinctions:** the current Worker validates the
+**Important implementation distinctions:** the Worker validates the
 controller signature on a record sent to `POST /publish`; it does not
 authenticate the publishing HTTP caller as a particular Swarm NodeID. A
 valid public signed record can therefore be republished by a caller who
 possesses it. This is content authenticity, not per-node identity
 authorization, and grants no administrative privilege.
 
-The current origin-refresh path is weaker than the target: if
-`TRUST_PUB` is unset, it can cache/serve an origin document marked
-`unverified`; when an anchor is set, the current refresh path verifies
-the signature but does not enforce the full NetworkID, updated-at
-freshness, monotonic revision and revocation checks required by the
-contract. The current Agent Guest consumer verifies the signature before
-extracting `master_api`, but does not yet enforce the complete
-NetworkID/freshness/expiry/revision policy. Consumers must not treat such
-records as trusted until those checks are implemented and tested. The
-production target is fail-closed: no trusted anchor or invalid/stale/
-foreign-network record means no adoption and an honest unavailable/stale
-status, never silent acceptance.
+**Current status (V7b, 2026-12-06):** the origin-refresh path is CLOSED
+to the fail-closed target — without the pinned anchor nothing is cached or
+served as trusted; with the anchor, refresh and publish enforce
+signature + NetworkID + freshness + expiry + monotonic locator revision
+(W1-W16 on real workerd). The Agent Guest consumer enforces the same
+policy before adopting `master_api`, and the approved Guest list travels
+inside the controller-SIGNED snapshot. The earlier weaker-refresh
+description is preserved in Git history as the pre-V7b audit state.
 
 ## 5. How Guest provisioning is intended to work
 
@@ -119,23 +115,33 @@ Target workflow:
 
 The Worker is shared by the whole Swarm; it is not bound to the provisioning node. Several independent Workers may exist for resilience. Deployment is optional, but installer integration, trust validation, propagation and no-CF behavior are mandatory product capabilities.
 
-**Current implementation status:** the Worker source and workerd/KV runtime
-tests exist, but the normal controller/node installer does not yet
-provision Cloudflare resources or automatically register the returned URL.
-Current code still has static `STS_GUEST_URLS` / `STS_GUEST_BOOTSTRAP`
-configuration paths. Dynamic Guest-list propagation and Worker origin
-rollover are open F31/T20 work. Origin refresh does not yet enforce the
-full signed network/freshness/monotonicity policy, and Agent consumption
-does not yet enforce NetworkID/freshness/expiry; do not claim a secure
-end-to-end recovery path until those are closed. Do not describe the
-target workflow as already implemented.
+**Current implementation status (V7b, 2026-12-06):** the target workflow
+is CLOSED at lab level — optional installer-driven provisioning
+(`installer/guest-provision.sh`, credentials stay local), authenticated/
+auditable Controller registration (`POST /swarm/v1/admin/guests`),
+automatic signed Guest-list propagation to every node, origin rollover
+to the newest VERIFIED controller locator and full consumer validation
+are implemented and lab-tested (workerd W1-W16 + real-daemon suites).
+`STS_GUEST_URLS`/`STS_GUEST_BOOTSTRAP` remain as bootstrap/fallback seeds
+only. Live deployment of additional Workers is operator-optional; the
+deployed live Worker has TRUST_PUB pinned. Do not claim live deployments
+beyond the recorded ones without evidence.
 
 ## 6. Data-plane boundary
 
 - Native Ookla measurement sessions are served by native Swarm Nodes.
-- Master Controller, P2P peers and Guest Workers do not relay measurement payload.
-- Guest Discovery is control-plane/bootstrap metadata only.
-- No per-session multi-VPS aggregation is claimed.
+- Master Controller, P2P peers and Guest Workers do not relay measurement
+  payload AS AUTHORITY; Guest Discovery is control-plane/bootstrap
+  metadata only.
+- Single-session multi-node distribution WITHIN one pinned endpoint is in
+  the product target (CONTRACT §0.6): implemented and live-proven
+  (PASS_REAL, 2026-12-07) as an INTERMEDIATE ingress-relay implementation
+  where a native-node ingress relays measurement connections to backends.
+  The FINAL target (CONTRACT §0.7: actual DL/UL payload on multiple
+  physical nodes, no single-node payload-transit bottleneck) is OPEN —
+  see distributed-data-plane-research.md.
+- Cross-endpoint and DNS round-robin single-session schemes remain
+  unsupported; no unsupported aggregation is claimed beyond §0.6/§0.7.
 - Official, unmodified Ookla clients remain the acceptance standard.
 
 ## 7. Host administration and consent boundary

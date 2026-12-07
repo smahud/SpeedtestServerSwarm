@@ -123,17 +123,15 @@ Deployment is optional; installer provisioning, approval, dynamic
 propagation, origin rollover and cross-Guest recovery are required
 capabilities.
 
-**Current gap:** the Worker source and workerd/KV tests exist, but the
-normal installer does not provision Cloudflare resources or register the
-Worker URL. Controller `STS_GUEST_URLS` and node
-`STS_GUEST_BOOTSTRAP` remain static configuration. Guest locators are
-present in `DiscoveryDoc` but not yet propagated through `SnapshotDoc`
-and all Agent/P2P ingress paths. Worker origin remains configured through
-`SWARM_ORIGIN`. Origin refresh may serve an unverified record without
-TRUST_PUB; with an anchor it does not yet enforce full NetworkID/freshness/
-monotonicity/revocation, and the Agent consumer lacks full
-NetworkID/freshness/expiry/revision checks. These are open F31/T20
-requirements; do not describe the target lifecycle as implemented.
+**Current status (V7b, 2026-12-06):** F31/T20 is CLOSED at lab level —
+signed Guest-list propagation through `SnapshotDoc`, Agent adoption, the
+authenticated registration route (`POST /swarm/v1/admin/guests`),
+optional installer provisioning (`installer/guest-provision.sh`,
+local-only credentials) and Worker origin rollover with fail-closed
+anchorless refresh are implemented and lab-tested (workerd W1-W16 +
+real-daemon suites; CONTRACT §0.3). The live Worker has TRUST_PUB pinned
+and serves verified discovery. Remaining: any further live deployments
+are operator-optional. The pre-V7b gap list is preserved in Git history.
 
 ## 6. Native data-plane feasibility
 

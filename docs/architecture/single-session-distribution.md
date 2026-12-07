@@ -3,11 +3,20 @@
 Owner decision: 2026-12-07 (Master Prompt V8). This document is the
 canonical architecture and operator runbook for the V8 capability:
 **one unmodified official Speedtest client session served by multiple
-physical Swarm nodes.** Evidence status labels follow the project
-discipline: this capability is `PASS_LAB` (two-daemon lab distribution
-with per-node byte attribution); the live official-client multi-VPS run is
-`IMPLEMENTED_NOT_VALIDATED` until the authorized execution in the runbook
-below has been performed and recorded.
+physical Swarm nodes.**
+
+**Status (V9 update, 2026-12-07):** the runbook Phases below were
+EXECUTED and recorded — capability label `PASS_REAL` (official Ookla CLI
+1.2.0.84, non-publishing, hosts-override; 5 distributed sessions EXIT=0;
+per-node attribution on both nodes; evidence transcribed in
+report/2026-12-07-v9-execution.md; the executing fix commit is `2dc9d05`).
+**V8 is an INTERMEDIATE milestone, not the final architecture
+(CONTRACT §0.7):** the ingress-relay topology transports every remote
+backend connection THROUGH the ingress node, so aggregate throughput is
+bounded by the ingress port capacity. The FINAL target (actual DL/UL
+payload on multiple physical nodes without a single-node payload-transit
+bottleneck) is tracked by
+[distributed-data-plane-research.md](distributed-data-plane-research.md).
 
 ## 1. Verified official-client behavior (the foundation)
 
@@ -97,7 +106,12 @@ reports ~0.
   ingress. Distribution adds serving capacity up to that bound and splits
   per-connection load across nodes; it cannot exceed a single endpoint's
   egress. This is physics of the pinned-endpoint client behavior, not an
-  implementation deficiency.
+  implementation deficiency. **Under CONTRACT §0.7 (V9, 2026-12-07) this
+  bound makes V8 INTERMEDIATE only:** a final architecture must remove the
+  single-node payload-transit bottleneck (see
+  distributed-data-plane-research.md). Measured live on VPS-0: DL
+  486 -> 151 Mbps (ingress egress is the smaller pipe) while UL
+  156 -> 226 Mbps.
 - **Per-IP admission at backends.** A busy ingress multiplexes many
   clients into one source IP at each backend; raise
   `OoklaServer.ipTracking.maxConnPerIp` on backends if you serve many
@@ -164,8 +178,23 @@ binary (sha256-verified) on the test client.
 
 The V8 owner decision supersedes the CONTRACT §0.2 sentence that
 prohibited per-session multi-VPS pooling and the §8 "not offered" claim;
-the reconciliation is recorded in CONTRACT §0.6 (dated). All other
+the reconciliation is recorded in CONTRACT §0.6 (dated). The V9 owner
+decision (§0.7) then extended the target: V8's within-pinned-endpoint
+ingress-relay distribution is the INTERMEDIATE milestone; the FINAL
+acceptance target requires actual DL/UL payload on multiple physical
+nodes with no single-node payload-transit bottleneck. All other
 invariants — official clients only, no result inflation, no relay through
 Guest/peers as authority, controller-only policy — are unchanged. The
 Cloudflare Guest remains discovery-only and carries no measurement
 payload.
+
+## 8. Runbook execution record (2026-12-07)
+
+Phases A-D executed in the V8 session's follow-up run: Phase B prepared
+the VPS-0 ingress (backup + rollback, NodeActive=1, VPS-1 static backend,
+metrics JSONL); the first live run exposed the request/response HELLO
+flaw, fixed by the protocol-aware gate (commit `2dc9d05` — which also
+broke main's build until the V9 repair `b5c8a22`); Phase C/D produced the
+PASS_REAL evidence recorded in report/2026-12-07-v9-execution.md. Raw run
+artifacts live with the session deliverables; the durable in-repo record
+is the transcription + commit trail.

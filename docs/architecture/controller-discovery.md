@@ -233,7 +233,12 @@ current `POST /publish` authenticates the record content, not the
 publishing caller's NodeID; do not claim per-node caller authentication.
 The Worker receives no Controller private key or admin credential.
 
-Current implementation gaps:
+Current implementation gaps — **SUPERSEDED (V7b closure, 2026-12-06):**
+F30/T19 and F31/T20 are CLOSED at lab level (CONTRACT §0.2.1/§0.3 status
+notes; 12 real-daemon locator tests + workerd W1-W16 + a 100-daemon
+scale-lab migration phase; the VPS-0 controller runs them LIVE with
+locator_rev observed 2 and the Guest TRUST_PUB pinned). The list below is
+the preserved pre-V7b audit state — kept as history, not current status:
 
 - The installer does not provision Worker/KV or register a returned URL.
 - Controller `STS_GUEST_URLS` and node `STS_GUEST_BOOTSTRAP` are still
@@ -293,11 +298,19 @@ Acceptance tests must include:
 
 ## 8. Verified implementation gaps at the 2026-12-06 audit
 
+**HISTORICAL AUDIT STATE (pre-V7b), superseded by the V7b closure
+(2026-12-06):** the gaps below were closed at lab level by V7b
+(v7b_locator_test.go, v7b_guest_test.go, v7b_provision_test.go, guest
+W1-W16, scale-lab migration phase) and the live controller is deployed
+on VPS-0 with the announce/status routes and durable locator revision.
+Read CONTRACT §0.2.1/§0.3 and REQUIREMENT_TRACEABILITY for current
+status. The list is preserved as the audit trail.
+
 The V6 code contains useful signed-snapshot, P2P, Worker KV/publish and
 bootstrap groundwork, but the complete controller relocation and Guest
 lifecycle are NOT implemented end-to-end.
 
-### Controller locator — F30/T19 OPEN
+### Controller locator — F30/T19 OPEN (closed at lab level by V7b)
 
 - `SetMasterAPI` is a startup/runtime setter; no controller-only manual
   locator change/force-announce route or dashboard UI was found.
@@ -311,7 +324,7 @@ lifecycle are NOT implemented end-to-end.
 - The dashboard/API status and member acknowledgement coverage are not
   implemented/proven.
 
-### Guest lifecycle — F31/T20 OPEN
+### Guest lifecycle — F31/T20 OPEN (closed at lab level by V7b)
 
 - `DiscoveryDoc` includes Guest locators but `SnapshotDoc` does not;
   Agent GuestBootstrap remains static `STS_GUEST_BOOTSTRAP`.

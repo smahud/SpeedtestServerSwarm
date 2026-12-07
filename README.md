@@ -24,6 +24,15 @@ qualification re-verified (official CLI campaign 9/9, EXIT=0,
 non-publishing); Guest Worker TRUST_PUB pinned and verified; VPS-2
 handoff kit LIVE. BETA_READY is established; the operator alone deploys
 VPS-2 with the verified installer, then manual acceptance + 7-day soak.
+**V8 (2026-12-07):** single-session multi-node distribution (CONTRACT
+§0.6) is implemented, deployed live on the VPS-0 ingress and
+official-client-proven (PASS_REAL) as an INTERMEDIATE ingress-relay
+implementation; the FINAL V9 target (CONTRACT §0.7: actual DL/UL payload
+on multiple physical nodes with no single-node payload-transit
+bottleneck) is OPEN — see
+[docs/architecture/single-session-distribution.md](docs/architecture/single-session-distribution.md),
+[docs/architecture/distributed-data-plane-research.md](docs/architecture/distributed-data-plane-research.md)
+and the V9 audit/execution reports in `report/`.
 
 **What it is:** an OoklaServer-compatible native speedtest server plus a
 cooperative swarm control plane: durable Ed25519 node identities, explicit
@@ -36,9 +45,12 @@ self-healing P2P membership exchange through controller-SIGNED snapshots
 reference). It never relays measurement payload through the controller,
 peers, or the Cloudflare guest as an authority; measurement results are
 never manipulated. Single-session multi-node distribution WITHIN one
-pinned endpoint is implemented per the V8 owner decision
-(CONTRACT §0.6): PASS_LAB, live official-client proof pending — see
-`docs/architecture/single-session-distribution.md` and
+pinned endpoint is implemented per the V8 owner decision (CONTRACT
+§0.6), deployed live on the VPS-0 ingress and live-proven (PASS_REAL,
+recorded 2026-12-07) as an INTERMEDIATE ingress-relay implementation —
+the FINAL V9 target (CONTRACT §0.7: no single-node payload-transit
+bottleneck) is open; see `docs/architecture/single-session-distribution.md`,
+`docs/architecture/distributed-data-plane-research.md` and
 `docs/architecture/feasibility.md`.
 
 ## Binding product target (CONTRACT §0)
@@ -61,9 +73,11 @@ pinned endpoint is implemented per the V8 owner decision
   through controller/peer/Guest as authority, no unsupported cross-endpoint
   or DNS round-robin single-session schemes, no inflated results. The V8
   single-session multi-node distribution (CONTRACT §0.6) works within the
-  one pinned endpoint, is PASS_LAB and awaits its live proof. If official
-  protocol prevents a desired property, record the limitation and seek
-  operator decision, not a custom-client workaround.
+  one pinned endpoint and is live-proven (PASS_REAL, recorded 2026-12-07)
+  as an INTERMEDIATE ingress-relay implementation; the V9
+  no-transit-bottleneck target (CONTRACT §0.7) is the open acceptance
+  gate. If official protocol prevents a desired property, record the
+  limitation and seek operator decision, not a custom-client workaround.
 - **Guest Discovery:** zero or more optional Cloudflare Workers run outside
   the VPS fleet and provide shared, discovery-only caches for controller-
   signed public records. Any authorized node's operator may provision or
@@ -117,12 +131,14 @@ enrollment, administrative or measurement authority. Any authorized
 node's operator may provision/associate a Worker with permission; the
 resulting approved URL is shared by the whole Swarm.
 
-**Current gaps:** no controller dashboard/manual re-announce route,
-independent durable locator revision, complete inbound-gossip Agent locator
-adoption, automatic Guest-list propagation, installer-driven Cloudflare
-provisioning/registration or automatic Guest origin rollover have been
-proven. These are F30/F31 and T19/T20 acceptance requirements. Do not mark
-them complete based on F16/F17 lab substrate alone. See
+**Current state (V7b, 2026-12-06):** F30/T19 and F31/T20 are CLOSED at
+lab level — the durable independent `locator_revision`, the operator
+announce/status routes (`POST /swarm/v1/admin/discovery/announce` +
+`GET .../status`), all-ingress Agent locator adoption, signed Guest-list
+propagation, Worker origin rollover and optional installer provisioning
+are implemented and lab-tested; the VPS-0 controller runs them LIVE
+(locator_rev observed 2, Guest TRUST_PUB pinned and verified). Remaining
+operator-optional items: any additional live Worker deployments; see
 [controller discovery](docs/architecture/controller-discovery.md) and
 [canonical roles](docs/architecture/roles-and-authority.md).
 
@@ -244,7 +260,9 @@ connections across healthy weighted backends while control, loss and
 UDP stay local. Absent keys = the classic single-node path (the default
 everywhere). Requires the native plane (`STS_ROLE=node` or controller
 with `NodeActive=1`); anything else is CONFIG_INVALID (exit 78). Live
-official-client proof: pending (runbook in
+official-client proof: RECORDED (2026-12-07, PASS_REAL — evidence in
+`report/2026-12-07-v9-execution.md`; V8 is an INTERMEDIATE
+ingress-relay implementation per CONTRACT §0.7; runbook in
 [docs/architecture/single-session-distribution.md](docs/architecture/single-session-distribution.md)).
 
 | Key | Role | Meaning |

@@ -25,10 +25,13 @@ current signed release.
 
 ## 2. Install (current release process)
 
-VPS-2 is NOT deployed and remains operator-only. Do not use the published
-`v1.4.0-beta.2` as the VPS-2 handoff candidate. Current main has a red
-exact-SHA CI check and F30/F31/T19/T20/T22/T23 are not closed; see
-[CURRENT_STATE.md](../context/CURRENT_STATE.md).
+VPS-2 is NOT deployed and remains operator-only. The verified VPS-2
+handoff candidate is `v1.4.0-beta.3` (README install commands).
+F30/T19 and F31/T20 are CLOSED at lab level by V7b; T22 (VPS-0/VPS-1
+qualification) is COMPLETE; the V9 session repaired a red CI at main
+`2dc9d05` (commit `b5c8a22`) — see
+[CURRENT_STATE.md](../context/CURRENT_STATE.md) and revalidate live
+before acting.
 
 After BETA_READY is independently evidenced and a new signed release is
 published, use only the two verified release entrypoints:
@@ -67,9 +70,11 @@ from VPS-0 by the operator and pinned out-of-band by nodes/Workers. Never
 copy the private signing key off VPS-0.
 
 The manual Change/Force Re-announce operation, independent locator
-revision, all-ingress Agent adoption, durable acknowledgements and
-dashboard coverage are still open F30/T19 work. Do not claim this workflow
-is implemented until its tests pass.
+revision, all-ingress Agent adoption, durable acknowledgements and status
+coverage are IMPLEMENTED and lab-tested (V7b) and run LIVE on the VPS-0
+controller: `GET /swarm/v1/admin/discovery/status` and
+`POST /swarm/v1/admin/discovery/announce` (operator bearer; mandatory
+preflight). Do not claim capabilities beyond the recorded evidence.
 
 ## 4. Cloudflare Guest Discovery (optional)
 
@@ -85,18 +90,16 @@ Controller approval. Cloudflare credentials are provisioning-only and
 must never be placed in the Worker, Controller registry, gossip, another
 VPS, Git or reports.
 
-Current implementation does NOT yet perform installer-driven Worker/KV
-provisioning or registration. Controller `STS_GUEST_URLS` and node
-`STS_GUEST_BOOTSTRAP` are still static. Automatic Guest-list propagation
-and Worker origin rollover remain F31/T20 OPEN. A deployed Worker with
-missing/wrong `TRUST_PUB` is not a trusted discovery path. The current
-origin-refresh path may serve a record marked `unverified` when the trust
-key is absent; with a key, it does not yet enforce all
-NetworkID/freshness/monotonicity/revocation checks. The current Agent
-consumer also lacks full NetworkID/freshness/expiry/revision checks.
-Treat Guest recovery as NOT production-trusted until F31/T20 closes these
-gaps. The Worker validates the controller-signed record, not the publishing
-caller's NodeID. No-CF mode must remain fully operational.
+Current status (V7b, 2026-12-06): F31/T20 is CLOSED at lab level —
+optional installer provisioning (`installer/guest-provision.sh`),
+authenticated registration, automatic signed Guest-list propagation and
+origin rollover are implemented and lab-tested; the LIVE Worker has
+TRUST_PUB pinned and serves verified discovery (locator follows the
+newest verified controller locator; anchorless refresh fails CLOSED).
+A deployed Worker with missing/wrong `TRUST_PUB` is still not a trusted
+discovery path; additional live deployments are operator-optional. The
+Worker validates the controller-signed record, not the publishing
+caller's NodeID. No-CF mode remains fully operational.
 
 Guest stores/serves only minimal controller-signed public discovery data.
 It must never receive controller private keys, node private keys,
