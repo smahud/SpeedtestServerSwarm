@@ -1,4 +1,6 @@
-# V10b execution record — Production Beta VPS-2 continuation (v9-lab GREEN, security fix, docs zero-contradiction, VPS-1 real campaign)
+# V10b execution record — Production Beta VPS-2 continuation
+
+> **Historical session record; subsequent correction:** the V10b wording that V9-A1..A7 were all PASS_LAB and that docs had zero contradictions is superseded by [topology correction and docs reconciliation](2026-12-07-topology-correction-and-docs-reconciliation.md) and current [REQUIREMENT_TRACEABILITY.md](REQUIREMENT_TRACEABILITY.md). VPS-0 is Controller + first native Swarm Node; VPS-1 was only an external static backend in the V8 test; VPS-2 has not been deployed/enrolled anywhere with this project. The C-1 lab uses two namespaces on one CI runner. V9 A4/A6/A7 are PARTIAL pending corrected assertions and rerun. Preserve the body below as a record of what the session reported at the time, not as the current authoritative status. (v9-lab GREEN, security fix, docs zero-contradiction, VPS-1 real campaign)
 
 Date: 2026-12-07 (WIB). Session: MASTER PROMPT V10 continuation
 ([durable record](../docs/context/MASTER_PROMPT_V10_PRODUCTION_BETA_VPS2.md)).
