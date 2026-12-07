@@ -1,26 +1,41 @@
 # Network feasibility verdict (P0) — data plane
 
 Full analysis with evidence table: `evidence/p0-feasibility.md` (execution
-workspace). Summary for the repository:
+workspace). Summary for the repository.
 
 | Claim | Verdict | One-line reason |
 |---|---|---|
-| Single-session DL aggregation (official CLI, multiple VPS) | UNSUPPORTED | CLI resolves once, pins one endpoint, no redirect surface (0 HTTP requests during NetGauge runs) |
-| Single-session UL aggregation | UNSUPPORTED | same mechanism on the upload direction |
+| Single-session DL aggregation (official CLI, multiple VPS) | PASS_LAB within one pinned endpoint (V8); UNSUPPORTED across endpoints/DNS | The client pins ONE endpoint and never re-resolves — but its independent per-connection handshakes let an ingress distribute measurement connections across backends (diversion-lab 3/3; distributor PASS_LAB) |
+| Single-session UL aggregation | PASS_LAB within one pinned endpoint (V8) | same mechanism on the upload direction |
+| Cross-endpoint / DNS round-robin single-session split | UNSUPPORTED | CLI resolves once, pins one endpoint, no redirect surface (0 HTTP requests during NetGauge runs) |
 | Multi-user aggregate capacity | PARTIAL (design-supported) | DNS round-robin / L4 distribution splits USERS across nodes; requires per-node TLS identity + provider policy; not single-session |
 | Control-plane cooperation (discovery, gossip, policy) | VERIFIED (design) | standard HTTPS + DNS; no Ookla cooperation needed |
-| Native daemon ↔ official CLI | VERIFIED upstream (TS reference, 3/3 lab runs); Go port pending re-verification | byte-parity locked by tests; CLI battery not yet run against Go daemon |
+| Native daemon ↔ official CLI | VERIFIED upstream (TS reference, 3/3 lab runs); Go port verified by the V6/V7 official-CLI campaigns | byte-parity locked by tests; official CLI EXIT=0 against the Go daemon (VPS-1 campaign 9/9) |
 
 Provider prerequisites for the multi-user capability: all nodes in an
 endpoint group hold the endpoint TLS identity; provider permits multiple
 A/AAAA records and equal service quality; no shaping (Ookla acceptance
 policy, fetched 2026-11-27).
 
+**V8 reconciliation (owner decision 2026-12-07):** the original
+"UNSUPPORTED" verdict for single-session aggregation was scoped to
+cross-endpoint and DNS schemes, which remain unsupported. The V8
+single-session multi-node capability works WITHIN the pinned endpoint
+(per-connection distribution by an ingress) and is implemented and
+lab-proven (see
+[single-session-distribution.md](single-session-distribution.md)).
+The honest bound: aggregate session throughput is capped by the ingress
+node's port capacity, because relayed backend traffic transits the
+ingress.
+
 ## What this project does NOT do
 
 - No client patches, wrappers, interception, IP spoofing, DNS manipulation
   of official endpoints, or submission of experimental results to public
   Ookla systems.
-- No relay/tunnel presented as "aggregation" — measured in the upstream
-  audit to lock every lane at the relaying VPS's egress (429–473 Mbps).
-- No single-session aggregation code path exists to enable.
+- No relay/tunnel presented as "aggregation" beyond the ingress-egress
+  bound — measured in the upstream audit to lock every lane at the
+  relaying VPS's egress (429–473 Mbps); the V8 distributor documents the
+  same bound instead of hiding it.
+- No synthetic capacity, inflated results, or measurement manipulation of
+  any kind.
