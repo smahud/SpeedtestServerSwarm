@@ -215,8 +215,16 @@ launch_node_daemon() { # $1=ns $2=dir
   # `cd dir; ENV daemon &` (semicolon!) — with `cd && ENV daemon &` bash
   # backgrounds the whole AND-list in a SUBSHELL and $! is the subshell
   # pid, not the daemon pid (orphaned daemons held :8080 across runs).
+  # NO trailing `wait`: the inner bash would block until the daemon exits
+  # (it never does) and the SYNCHRONOUS call site hangs forever — exactly
+  # the CI run 47828451284 timeout (killed at 30:17 while "starting
+  # daemons"). The daemon is not killed when its parent bash exits
+  # (non-interactive bash sends no SIGHUP to background jobs); it keeps
+  # running inside its network namespace and the pid file (written BEFORE
+  # this function returns — echo completes before bash exits) is the TRUE
+  # daemon pid for cleanup.
   ip netns exec "$1" env PATH="$PATH" bash -c \
-    "cd '$2'; STS_ROLE=node SPEEDTESTSERVER_METRICS='$2/metrics.jsonl' '$LAB/speedtestserver' -config '$2/props' -state '$2' > '$2/daemon.log' 2>&1 & echo \$! > '$2/pid'; wait"
+    "cd '$2'; STS_ROLE=node SPEEDTESTSERVER_METRICS='$2/metrics.jsonl' '$LAB/speedtestserver' -config '$2/props' -state '$2' > '$2/daemon.log' 2>&1 & echo \$! > '$2/pid'"
 }
 
 # ============================================================================
