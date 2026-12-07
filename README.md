@@ -12,8 +12,7 @@ code. These documents define the canonical terms and authority boundaries;
 historical prompts never override them.
 
 Source/release: **v1.4.0-beta.3** (published 6 Dec 2026 from the exact
-green main commit `1c2020e`, CI run 47663317254). **VPS-2 is NOT deployed
-— operator-only next step.** NOTE (V10, 2026-12-07): beta.3 predates the
+green main commit `1c2020e`, CI run 47663317254). **VPS-2 is NOT deployed anywhere with this project — it is the next intended new Swarm Node. VPS-0 is already the Controller AND first native Swarm Node, counted once. VPS-1 is a protected external reference/backend, not a Swarm member unless signed registry evidence proves enrollment.** NOTE (V10, 2026-12-07): beta.3 predates the
 V8 distribution engine, the V9 lab and the V10 trust bootstrap; the VPS-2
 deployment release is a NEW signed release cut from a green main SHA with
 signer keypair #5 (operator-gated; see CONTRACT §9). beta.3 remains the
@@ -64,7 +63,7 @@ bottleneck) is open; see `docs/architecture/single-session-distribution.md`,
   web, mobile and desktop compatibility. No custom/modified client,
   substitute measurement protocol, synthetic results or manipulation.
   Internal probes/tests are diagnostics, never official-client acceptance.
-- **One cooperative swarm:** centralized administrative authority,
+- **One cooperative swarm:** VPS-0 is the Controller and first native member (one host, one member record); centralized administrative authority,
   decentralized verified discovery, independent native measurement.
   Every authorized member automatically learns, persists and exchanges
   topology, peer and controller locators, roles/capabilities, freshness
@@ -93,9 +92,9 @@ bottleneck) is open; see `docs/architecture/single-session-distribution.md`,
   discovery; further live deployments are operator-optional. No-CF
   operation remains fully functional. See the
   [canonical roles and authority model](docs/architecture/roles-and-authority.md).
-- **VPS-0** persistent controller (seed speedtest.yapsidarussalam.or.id);
-  **VPS-1** existing reference, reported registered Ookla ID 75239;
-  **VPS-2** STC Functional, operator-only clean deployment using new script.
+- **VPS-0** persistent Master Controller AND first native Swarm Node (`NodeActive=1` in the recorded live configuration), one member record counted once;
+  **VPS-1** protected external Ookla F-Node reference/static backend (not a Swarm member absent signed registry evidence);
+  **VPS-2** STC Functional per operator, NOT deployed/enrolled with this project, next intended new Swarm Node. See [canonical topology](docs/architecture/topology-and-deployment-state.md).
   Read the [cross-repo milestone](docs/context/OPERATOR_MILESTONE_2026-12-01.md).
   F/STC/H/E classes are distinct from controller/node/Guest authority.
   UAEG is protected existing infrastructure, not a new-node dependency.
@@ -152,8 +151,8 @@ operator-optional items: any additional live Worker deployments; see
 
 | Runtime role | What runs | Selection |
 |---|---|---|
-| controller-only | Master Controller + Master Discovery control plane on 8080; no native measurement candidate | `STS_ROLE=controller`, NodeActive absent/0 |
-| controller+node | Controller + native measurement service, one member record counted once | `STS_ROLE=controller` + operator-added `NodeActive=1` |
+| controller-only | Generic control-only software mode; not the target VPS-0 project topology | `STS_ROLE=controller`, NodeActive absent/0 |
+| controller+node | Required VPS-0 project mode: Controller + first native Swarm member, one record counted once | `STS_ROLE=controller` + `NodeActive=1` |
 | node | Native Ookla-compatible service + Swarm Agent and P2P surface | `STS_ROLE=node` |
 
 **Guest Discovery Worker is NOT a runtime role.** It runs on Cloudflare,
@@ -178,7 +177,7 @@ Controller (VPS-0):
 curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.4.0-beta.3/install-controller.sh | bash
 ```
 
-Node (VPS-2 and beyond):
+Node (VPS-2 — not yet deployed — and later additional nodes):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.4.0-beta.3/install-node.sh | bash
@@ -264,12 +263,9 @@ Uninstall (state/identity/consent preserved by default):
 curl -fsSL .../install-node.sh | bash -- --uninstall   # add --purge to remove state
 ```
 
-## NodeActive (controller opt-in, absent by default)
+## NodeActive (controller native-plane opt-in; required on VPS-0)
 
-`NodeActive` is a case-sensitive, OPTIONAL controller setting. It is NOT in
-any template (not even commented) — the operator adds `NodeActive=1` by
-hand to `.env` on the controller to run it as controller+native-node on
-the same 8080. Absent/0 = controller-only. Malformed values exit 78
+`NodeActive` is a case-sensitive controller setting. It is NOT in any template (not even commented). The operator explicitly adds `NodeActive=1` to VPS-0 `.env`: the project requires VPS-0 to be both Controller and first native Swarm Node on the same 8080, counted once. Absent/0 leaves the generic binary in controller-only mode and is a project-topology deviation/blocker on VPS-0. Malformed values exit 78
 (CONFIG_INVALID) and never silently activate the node role. See CONTRACT §1.
 
 ## Configuration reference
@@ -289,7 +285,7 @@ ingress-relay implementation per CONTRACT §0.7; runbook in
 
 | Key | Role | Meaning |
 |---|---|---|
-| `STS_DISTRIBUTOR_BACKENDS` | node / controller+node | comma list `[name@]host:port[:weight]` (weight default 1; at most 8). Any Ookla-compatible server works, e.g. the untouched production F-Node on VPS-1 |
+| `STS_DISTRIBUTOR_BACKENDS` | node / controller+node | comma list `[name@]host:port[:weight]` (weight default 1; at most 8). Any Ookla-compatible server works, e.g. an explicitly configured external reference such as VPS-1; static backend use does not enroll it in the Swarm |
 | `STS_DISTRIBUTOR_LOCAL_WEIGHT` | node / controller+node | local engine share (default 1; 0 = control/loss only — still the terminal fallback) |
 | `STS_DISTRIBUTOR_FROM_SWARM` | node / controller+node | `1` = add healthy, controller-reachable members from the VERIFIED signed snapshot (capacity-weighted) |
 | `STS_DISTRIBUTOR_PROBE_BYTES` | node / controller+node | per-backend capacity probe DOWNLOAD size (default 4194304; 0 = health-only) |
