@@ -57,14 +57,14 @@ before implementation. Do not silently choose the newest-sounding wording.
 
 ## 2. Canonical architecture — non-negotiable
 
-**One Master Controller on VPS-0, zero or more native Swarm Nodes on VPS
-hosts, and zero or more Guest Discovery Workers running on Cloudflare.**
+Read [topology-and-deployment-state.md](../architecture/topology-and-deployment-state.md) as the binding VPS inventory/membership correction. Never describe VPS-0 as outside the Swarm, VPS-1 as enrolled without a signed registry record, or VPS-2 as deployed.
 
-- Master Controller = the single Swarm policy/administrative authority.
+**VPS-0 is the Master Controller AND first native Swarm Node (one host, one member record); VPS-1 is an external protected reference/backend unless signed membership proves enrollment; VPS-2 is not deployed and is the next intended new Swarm Node; zero or more shared Guest Discovery Workers run on Cloudflare.**
+
+- VPS-0 = Master Controller AND first native Swarm member. Its recorded live mode is `STS_ROLE=controller` + `NodeActive=1`; count it exactly once. The controller authority remains unique.
 - Master Discovery = the signed discovery API served BY the Controller;
   it is not a separate VPS or second controller.
-- Swarm Node = VPS running native Ookla-compatible measurement service
-  and Swarm Agent.
+- Swarm Node = enrolled VPS running native Ookla-compatible measurement service and Swarm Agent. VPS-0 is the first; VPS-2 is not deployed/enrolled yet. VPS-1 is not counted without signed membership evidence.
 - Guest Discovery Worker = external Cloudflare Worker, not a VPS, node,
   daemon role, controller replica, administrator or measurement proxy.
 - One Guest Worker may be shared by all nodes. The VPS/operator that
@@ -205,7 +205,7 @@ requirements/evidence.
   logical milestone.
 - Do not change source/config/deploy VPS-0, VPS-1, VPS-2, Cloudflare zones,
   DNS, firewall or unrelated services without explicit authorization.
-  VPS-1 defaults read-only; VPS-2 deployment belongs to the operator.
+  VPS-1 is a protected external reference/backend and defaults read-only; do not infer membership from its Ookla registration or V8 backend use. VPS-2 is not deployed/enrolled and its deployment belongs to the operator.
 - Never put passwords, private keys, tokens, cookies, raw environment
   files, exact private physical addresses or sensitive logs in GitHub,
   prompts, reports, screenshots or final output.
