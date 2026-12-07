@@ -149,7 +149,7 @@ func NewServer(cfg Config) (*Server, error) {
 	}
 	s.pool = makeDownloadPool()
 	if cfg.Distributor != nil {
-		dist, err := newDistributor(*cfg.Distributor, time.Duration(cfg.MaxConnectionSeconds)*time.Second, s.sink)
+		dist, err := newDistributor(*cfg.Distributor, time.Duration(cfg.MaxConnectionSeconds)*time.Second, cfg.Version, s.sink)
 		if err != nil {
 			return nil, err
 		}

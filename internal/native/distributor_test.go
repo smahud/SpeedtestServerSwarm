@@ -73,7 +73,8 @@ func distReadLine(t *testing.T, br *bufio.Reader) string {
 
 // classifyWithFeed pipes writes[0] as the multiplexer first chunk and the
 // remaining writes (with optional per-write delays: delays[i-1] is applied
-// before writes[i]) into the classifier. The pipe stays open until
+// before writes[i]) into the ingress gate (which answers handshakes itself;
+// the peer goroutine drains those HELLO replies). The pipe stays open until
 // classification returns, simulating a live request/response client.
 func classifyWithFeed(t *testing.T, d *distributor, writes []string, delays []time.Duration) (DistClass, []byte) {
 	t.Helper()
@@ -81,6 +82,14 @@ func classifyWithFeed(t *testing.T, d *distributor, writes []string, delays []ti
 	hold := make(chan struct{})
 	go func() {
 		defer c2.Close()
+		go func() { // drain the gate's own HELLO replies (request/response client)
+			buf := make([]byte, 512)
+			for {
+				if _, err := c2.Read(buf); err != nil {
+					return
+				}
+			}
+		}()
 		for i := 1; i < len(writes); i++ {
 			if i-1 < len(delays) && delays[i-1] > 0 {
 				time.Sleep(delays[i-1])
@@ -91,10 +100,10 @@ func classifyWithFeed(t *testing.T, d *distributor, writes []string, delays []ti
 		}
 		<-hold // keep the pipe open until classification finished
 	}()
-	cls, head := d.classify(c1, []byte(writes[0]))
+	g := d.gateClassify(c1, []byte(writes[0]))
 	close(hold)
 	_ = c1.Close()
-	return cls, head
+	return g.cls, g.head
 }
 
 // ---- classification ----
@@ -138,17 +147,23 @@ func TestDistributorClassifyStream(t *testing.T) {
 	}{
 		{"measure both lines one chunk", []string{"HI " + uuid + "\r\nDOWNLOAD 5000\r\n"}, nil, DistMeasure},
 		{"measure second chunk immediate", []string{"HI " + uuid + "\n", "DOWNLOAD 5000\n"}, []time.Duration{0}, DistMeasure},
-		{"measure second chunk within grace", []string{"HI " + uuid + "\n", "DOWNLOAD 5000\n"}, []time.Duration{20 * time.Millisecond}, DistMeasure},
+		{"measure second chunk within budget", []string{"HI " + uuid + "\n", "DOWNLOAD 5000\n"}, []time.Duration{20 * time.Millisecond}, DistMeasure},
 		{"binary hello", []string{"\x17\x00\xa5\x03binaryblob"}, nil, DistControl},
-		{"control conn expires grace", []string{"HI\n"}, nil, DistControl},
+		{"control conn expires budget", []string{"HI\n"}, nil, DistControl},
+		{"non-handshake first line routes local immediately", []string{"GETIP\n"}, nil, DistControl},
 		{"loss channel classifies control", []string{"HI " + uuid + "\n", "INITPLOSS\n"}, []time.Duration{0}, DistControl},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			d := &distributor{cfg: DistributorConfig{ClassifyGrace: 200 * time.Millisecond, ClassifyWait: time.Second}}
+			d := &distributor{cfg: DistributorConfig{ClassifyWait: 300 * time.Millisecond}}
+			start := time.Now()
 			cls, head := classifyWithFeed(t, d, tc.writes, tc.delays)
+			took := time.Since(start)
 			if cls != tc.want {
 				t.Fatalf("class = %v, want %v", cls, tc.want)
+			}
+			if strings.Contains(tc.name, "immediately") && took > 150*time.Millisecond {
+				t.Fatalf("immediate routing took %v; the gate must not delay non-measure first lines", took)
 			}
 			var all strings.Builder
 			for _, w := range tc.writes {
@@ -181,7 +196,7 @@ func TestDistributorMeasurementAcrossNodes(t *testing.T) {
 		Distributor: &DistributorConfig{
 			Backends:      []BackendSpec{{Name: "remote-a", Addr: fmt.Sprintf("127.0.0.1:%d", backendPort), Weight: 1}},
 			LocalWeight:   1,
-			ClassifyGrace: 2 * time.Millisecond,
+			ClassifyWait:  5 * time.Millisecond,
 			ProbeBytes:    0,
 			ProbeEvery:    time.Hour, // no probe churn during the test
 		},
@@ -222,6 +237,15 @@ func TestDistributorMeasurementAcrossNodes(t *testing.T) {
 		mc.Close()
 	}
 
+	// the control conn routes LOCAL once the gate's budget expires; wait
+	// deterministically instead of racing the stats check with the timer.
+	waitDeadline := time.Now().Add(2 * time.Second)
+	for ingress.DistStats().LocalConns < 3 {
+		if time.Now().After(waitDeadline) {
+			break
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
 	st := ingress.DistStats()
 	if !st.Enabled || len(st.Backends) != 1 {
 		t.Fatalf("dist stats: %+v", st)
@@ -251,7 +275,7 @@ func TestDistributorUploadAcrossNodes(t *testing.T) {
 		Distributor: &DistributorConfig{
 			Backends:      []BackendSpec{{Name: "remote-a", Addr: fmt.Sprintf("127.0.0.1:%d", backendPort), Weight: 1}},
 			LocalWeight:   1,
-			ClassifyGrace: 2 * time.Millisecond,
+			ClassifyWait:  5 * time.Millisecond,
 			ProbeBytes:    0,
 			ProbeEvery:    time.Hour,
 		},
@@ -295,7 +319,7 @@ func TestDistributorLossChannelStaysLocal(t *testing.T) {
 		Distributor: &DistributorConfig{
 			Backends:      []BackendSpec{{Name: "remote-a", Addr: fmt.Sprintf("127.0.0.1:%d", backendPort), Weight: 1}},
 			LocalWeight:   1,
-			ClassifyGrace: 2 * time.Millisecond,
+			ClassifyWait:  5 * time.Millisecond,
 			ProbeBytes:    0,
 			ProbeEvery:    time.Hour,
 		},
@@ -361,7 +385,7 @@ func TestDistributorDeadBackendFallback(t *testing.T) {
 		Distributor: &DistributorConfig{
 			Backends:      []BackendSpec{{Name: "dead", Addr: fmt.Sprintf("127.0.0.1:%d", deadPort), Weight: 3}},
 			LocalWeight:   1,
-			ClassifyGrace: 2 * time.Millisecond,
+			ClassifyWait:  5 * time.Millisecond,
 			ProbeBytes:    0,
 			ProbeEvery:    time.Hour,
 		},
