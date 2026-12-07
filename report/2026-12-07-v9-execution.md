@@ -1,5 +1,7 @@
 # V9 execution record — documentation correction milestone + live-proof transcription
 
+> **Current topology correction:** this historical report's VPS-0 ingress + VPS-1 backend evidence is V8 external-backend/relay evidence only, not proof of two enrolled Swarm members. VPS-0 is Controller + first native member; VPS-1 is not assumed enrolled; VPS-2 has not been deployed/enrolled anywhere with this project. Current interpretation and V9 lab qualifications: [topology correction report](2026-12-07-topology-correction-and-docs-reconciliation.md).
+
 Date: 2026-12-07 (WIB). Session: MASTER PROMPT V9
 (docs/context/MASTER_PROMPT_V9_TRUE_DISTRIBUTED_PAYLOAD.md — the active
 execution prompt). Audited main HEAD at session start: `2dc9d054d29c505a68349bc12e79965fc9722c9d`
