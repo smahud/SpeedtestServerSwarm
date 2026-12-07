@@ -1,5 +1,7 @@
 # Network feasibility verdict (P0) — data plane
 
+**Physical topology note:** VPS-0 is Controller + first native Swarm Node; VPS-1 is an external reference/backend unless signed membership proves enrollment; VPS-2 is not deployed/enrolled and is the next intended member. The V9 C-1 two-namespace CI lab is not physical multi-node acceptance. See [topology-and-deployment-state.md](topology-and-deployment-state.md).
+
 Full analysis with evidence table: `docs/research/p0-feasibility.md` (in-repo; the original private execution
 workspace). Summary for the repository.
 
