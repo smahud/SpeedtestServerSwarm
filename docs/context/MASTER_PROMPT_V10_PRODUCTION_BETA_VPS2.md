@@ -6,6 +6,10 @@ the binding interpretation of every item below lives in
 §3/§7). Credentials are NEVER recorded here (they travel only through
 operator-controlled channels per the security rules).
 
+## Topology correction — binding for every continuation
+
+The original V10 wording must be read with [topology-and-deployment-state.md](../architecture/topology-and-deployment-state.md): VPS-0 is the Master Controller AND first native Swarm Node (one host, one member record, counted once). Its recorded live config is `STS_ROLE=controller` + `NodeActive=1`. VPS-1 is a protected external reference/static backend; the V8 backend test does not prove it is enrolled. VPS-2 has NOT been deployed or enrolled anywhere with this project and is the next intended new Swarm Node. Never describe VPS-2 as a current backend/member or VPS-0 as a controller outside the Swarm.
+
 ## 1. Mandate
 
 Bring the repository to **PRODUCTION BETA READY** for the **VPS-2**
@@ -62,7 +66,7 @@ presented as final.
 - One Master Controller (VPS-0), Swarm Nodes on VPS hosts, optional
   Cloudflare Guest Discovery Worker (shared, discovery-only).
 - VPS-0/VPS-1 are protected: no destructive changes without explicit
-  operator authorization; VPS-2 mutates only after operator
+  operator authorization; VPS-2 is not deployed; it mutates only after operator
   authorization; UAEG untouched; credentials never in the repo/logs.
 - ToS `tos-2026-11-29`; F32/T21 root-equivalent authority WITHDRAWN —
   never re-implement; `--admin-authorized` covers only the bounded typed
@@ -89,7 +93,7 @@ presented as final.
     diagnosability (adopted the interrupted session's uncommitted work).
   - `253eefc` resolv.conf write-through-symlink DNS root cause fixed →
     **v9-lab GREEN end-to-end (run 47855170573): ALL CHECKS PASS —
-    V9-A1..A7 PASS_LAB** (one official session: node1 38.6 GB DL +
+    V9 A1-A3/A5 have LAB evidence; A4/A6/A7 are PARTIAL pending corrected assertions and re-run** (one official session: node1 38.6 GB DL +
     96.7 GB UL, node2 38.3 GB DL + 35.1 GB UL, client totals == node
     sums, per-node NIC bounded, EXIT=0, persisted=false, rollback OK).
   - `138c15a` peer-gossip fail-closed without a trust anchor (security
@@ -99,7 +103,7 @@ presented as final.
     trust-bootstrap live-VPS-0 caveat; historical banners).
   - `9cab978` version-coherence guard (build-release.sh refuses
     VERSION != daemonVersion; CI step enforces it).
-  - VPS-1 official-client campaign (operator mock server list ->
+  - VPS-1 external-reference official-client campaign (not Swarm membership) (operator mock server list ->
     45.126.249.250): 74964/61853/48532 all EXIT=0 non-publishing
     (PASS_REAL reference-path evidence; VPS-1 untouched).
 - Still open (honest):
@@ -107,7 +111,7 @@ presented as final.
     REAL pilot (anycast/L4 VIP — operator paid-dependency decision; C-3
     DSR fallback) + V9-A8 (≥3 nodes). V8 stays the live INTERMEDIATE
     fallback on the VPS-0 ingress.
-  - VPS-2 deployment: operator-only, from a NEW signed release cut with
+  - VPS-2 is not deployed/enrolled anywhere with this project; deployment is operator-only, from a NEW signed release cut with
     keypair #5 (beta.3 predates V8/V9/V10 source). The private half is
     NOT in the agent sandbox — the operator provides it or runs the
     signing step; never minted in-session.
