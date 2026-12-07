@@ -429,15 +429,18 @@ func (d *distributor) proxyMeasure(c net.Conn, head []byte, b *distBackend, ip s
 		d.failBackend(b, "replay: "+err.Error())
 		return false // c stays open: the caller re-picks (local) with the live conn
 	}
+	b.bytesC2B.Add(int64(len(head))) // the replayed head is upload-direction traffic too
 	b.connsServed.Add(1)
 	d.emitD(EventDistRoute, map[string]any{"ip": ip, "class": "measure", "backend": b.spec.Name, "addr": b.spec.Addr})
+	// LIVE per-backend attribution: the counting readers update the
+	// backend byte counters as traffic flows (DistStats/metrics show
+	// real per-node contribution DURING a session, not only after it).
+	baseUp, baseDown := b.bytesC2B.Load(), b.bytesB2C.Load()
 	var wg sync.WaitGroup
-	var c2b, b2c atomic.Int64
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		n, err := io.Copy(up, c)
-		c2b.Store(n)
+		_, err := io.Copy(up, countingReader{r: c, n: &b.bytesC2B})
 		if err == nil {
 			if tc, ok := up.(*net.TCPConn); ok {
 				_ = tc.CloseWrite() // propagate the client half-close
@@ -450,8 +453,7 @@ func (d *distributor) proxyMeasure(c net.Conn, head []byte, b *distBackend, ip s
 	}()
 	go func() {
 		defer wg.Done()
-		n, err := io.Copy(c, up)
-		b2c.Store(n)
+		_, err := io.Copy(c, countingReader{r: up, n: &b.bytesB2C})
 		if err == nil {
 			if tc, ok := c.(*net.TCPConn); ok {
 				_ = tc.CloseWrite()
@@ -463,10 +465,27 @@ func (d *distributor) proxyMeasure(c net.Conn, head []byte, b *distBackend, ip s
 		}
 	}()
 	wg.Wait()
-	b.bytesC2B.Add(c2b.Load())
-	b.bytesB2C.Add(b2c.Load())
-	d.emitD(EventDistClose, map[string]any{"backend": b.spec.Name, "addr": b.spec.Addr, "bytes_up": c2b.Load(), "bytes_down": b2c.Load()})
+	d.emitD(EventDistClose, map[string]any{
+		"backend": b.spec.Name, "addr": b.spec.Addr,
+		"bytes_up":   b.bytesC2B.Load() - baseUp,
+		"bytes_down": b.bytesB2C.Load() - baseDown,
+	})
 	return true
+}
+
+// countingReader forwards reads to r while adding the transferred byte
+// count to n atomically (live per-backend attribution).
+type countingReader struct {
+	r io.Reader
+	n *atomic.Int64
+}
+
+func (cr countingReader) Read(p []byte) (int, error) {
+	n, err := cr.r.Read(p)
+	if n > 0 {
+		cr.n.Add(int64(n))
+	}
+	return n, err
 }
 
 // serveNetGaugeDistributed routes one demultiplexed NetGauge connection:
@@ -653,15 +672,15 @@ func (d *distributor) probeAll() {
 
 // DistBackendStats is one backend's distribution statistics snapshot.
 type DistBackendStats struct {
-	Name      string
-	Addr      string
-	FromSwarm bool
-	Healthy   bool
-	RTTms     int64
-	DLMbps    float64
+	Name        string
+	Addr        string
+	FromSwarm   bool
+	Healthy     bool
+	RTTms       int64
+	DLMbps      float64
 	ConnsServed int64
-	BytesUp   int64
-	BytesDown int64
+	BytesUp     int64
+	BytesDown   int64
 }
 
 // DistStats is the distributor snapshot (tests, operator evidence,

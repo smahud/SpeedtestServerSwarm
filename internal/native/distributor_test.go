@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -208,6 +207,11 @@ func TestDistributorMeasurementAcrossNodes(t *testing.T) {
 		if _, err := mc.Write([]byte("HI " + distUUID + "\nDOWNLOAD 5000\n")); err != nil {
 			t.Fatal(err)
 		}
+		// the engine (local or remote, through the relay) answers the HI
+		// handshake first, then streams the payload
+		if got := distReadLine(t, mbr); !strings.HasPrefix(got, "HELLO ") {
+			t.Fatalf("measure conn %d: HELLO = %q", i, got)
+		}
 		payload := make([]byte, 5000)
 		if _, err := io.ReadFull(mbr, payload); err != nil {
 			t.Fatalf("measure conn %d: download payload: %v", i, err)
@@ -263,6 +267,9 @@ func TestDistributorUploadAcrossNodes(t *testing.T) {
 	}
 	if _, err := uc.Write(payload); err != nil {
 		t.Fatal(err)
+	}
+	if got := distReadLine(t, ubr); !strings.HasPrefix(got, "HELLO ") {
+		t.Fatalf("upload conn HELLO = %q", got)
 	}
 	got := distReadLine(t, ubr)
 	if !strings.HasPrefix(got, "OK 8192 ") {
@@ -352,11 +359,11 @@ func TestDistributorDeadBackendFallback(t *testing.T) {
 		Ports:    []int{ingressPort},
 		BindHost: "127.0.0.1",
 		Distributor: &DistributorConfig{
-			Backends:     []BackendSpec{{Name: "dead", Addr: fmt.Sprintf("127.0.0.1:%d", deadPort), Weight: 3}},
-			LocalWeight:  1,
+			Backends:      []BackendSpec{{Name: "dead", Addr: fmt.Sprintf("127.0.0.1:%d", deadPort), Weight: 3}},
+			LocalWeight:   1,
 			ClassifyGrace: 2 * time.Millisecond,
-			ProbeBytes:   0,
-			ProbeEvery:   time.Hour,
+			ProbeBytes:    0,
+			ProbeEvery:    time.Hour,
 		},
 	})
 	addr := fmt.Sprintf("127.0.0.1:%d", ingressPort)
@@ -365,6 +372,9 @@ func TestDistributorDeadBackendFallback(t *testing.T) {
 	mbr := bufio.NewReader(mc)
 	if _, err := mc.Write([]byte("HI " + distUUID + "\nDOWNLOAD 3000\n")); err != nil {
 		t.Fatal(err)
+	}
+	if got := distReadLine(t, mbr); !strings.HasPrefix(got, "HELLO ") {
+		t.Fatalf("fallback conn HELLO = %q", got)
 	}
 	payload := make([]byte, 3000)
 	if _, err := io.ReadFull(mbr, payload); err != nil {
