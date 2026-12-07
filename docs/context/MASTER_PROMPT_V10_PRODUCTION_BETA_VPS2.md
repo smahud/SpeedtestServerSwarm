@@ -107,7 +107,7 @@ presented as final.
     45.126.249.250): 74964/61853/48532 all EXIT=0 non-publishing
     (PASS_REAL reference-path evidence; VPS-1 untouched).
 - Still open (honest):
-  - V9 §0.7: A1..A7 PASS_LAB but §0.7 overall stays OPEN/NO-GO until a
+  - V9 §0.7: A1-A3/A5 have namespace-emulation LAB evidence; A4/A6/A7 are PARTIAL; §0.7 stays OPEN/NO-GO until a
     REAL pilot (anycast/L4 VIP — operator paid-dependency decision; C-3
     DSR fallback) + V9-A8 (≥3 nodes). V8 stays the live INTERMEDIATE
     fallback on the VPS-0 ingress.
