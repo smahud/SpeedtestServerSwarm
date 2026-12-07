@@ -152,10 +152,18 @@ run_official_cli() { # $1="ip netns exec NS" ("" = host); sets OUT_PATH + RUN_EX
   local nsexec="${1:-}" hosts="$LAB/hosts"
   OUT_PATH="$LAB/session-$(date +%s%N).json"
   printf '127.0.0.1 localhost\n%s %s\n127.0.0.1 results.speedtest.net\n' "$VIP_OR_LOCAL" "$SERVER_HOST" > "$hosts"
-  # -rm: mount namespace + uid map (works unprivileged AND as root)
-  $nsexec unshare -rm sh -c "mount --bind $hosts /etc/hosts && exec timeout 240 $LAB/speedtest --accept-license --accept-gdpr -s $SERVER_ID -f json" \
+  # -rm: mount namespace + uid map (works unprivileged AND as root);
+  # CLIENT_MOUNTS: hosts override always; + resolv.conf override in the
+  # full lab (the client netns must not inherit a host loopback resolver)
+  $nsexec unshare -rm sh -c "${CLIENT_MOUNTS[@]} && exec timeout 240 $LAB/speedtest --accept-license --accept-gdpr -s $SERVER_ID -f json" \
     > "$OUT_PATH" 2> "$OUT_PATH.err"
   RUN_EXIT=$?
+  if [ "$RUN_EXIT" != "0" ]; then
+    # diagnosability: the CLI's own error output belongs in the CI log
+    echo "---- official CLI failed (exit $RUN_EXIT); stderr: ----" >&2
+    tail -6 "$OUT_PATH.err" >&2 || true
+    echo "--------------------------------------------------------" >&2
+  fi
 }
 
 cli_field() { # $1=json $2=python expr over d
@@ -185,6 +193,7 @@ launch_node_daemon() { # $1=ns $2=dir
 if [ "${V9_LAB_SELFTEST:-}" = "1" ]; then
   echo "== V9 ECMP lab SELFTEST (no netns; CLI + analysis plumbing) =="
   VIP_OR_LOCAL="127.0.0.1"
+  CLIENT_MOUNTS=("mount --bind $LAB/hosts /etc/hosts")
   rm -rf "$LAB"; mkdir -p "$LAB"
   GO_BIN="$(command -v go || true)"
   [ -n "$GO_BIN" ] || { echo "go toolchain required"; exit 1; }
@@ -212,12 +221,16 @@ fi
 # ============================================================================
 echo "== V9 C-1 ECMP lab (netns; official-client acceptance protocol; LAB) =="
 rm -rf "$LAB"; mkdir -p "$LAB"
+CLIENT_MOUNTS=("mount --bind $LAB/hosts /etc/hosts" "mount --bind $LAB/resolv.conf /etc/resolv.conf")
+# public resolvers for the client namespace (the host resolver may bind to
+# a host-loopback address that does not exist inside the netns)
+printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\noptions timeout:2 attempts:2\n' > "$LAB/resolv.conf"
 GO_BIN="$(command -v go || true)"
 [ -n "$GO_BIN" ] || { echo "go toolchain required"; exit 1; }
 (cd "$ROOT" && "$GO_BIN" build -o "$LAB/speedtestserver" ./cmd/speedtestserver) || exit 1
 acquire_cli || { echo "v9-ecmp-lab: cannot acquire the official CLI"; exit 1; }
 note "official CLI: $($LAB/speedtest --version 2>/dev/null | head -1)"
-note "daemon under test: $($LAB/speedtestserver -version 2>/dev/null | head -1)"
+note "daemon under test: $(strings "$LAB/speedtestserver" 2>/dev/null | grep -m1 "^1\.4\.0" | head -1) (built from source at this SHA)"
 
 HOST_IFACE="$(ip route get 8.8.8.8 2>/dev/null | head -1 | sed -n 's/.* dev \([^ ]*\).*/\1/p')"
 [ -n "$HOST_IFACE" ] || { echo "cannot determine the default interface"; exit 1; }
@@ -230,7 +243,11 @@ cleanup() {
   ip link del vh 2>/dev/null
   ip route del 10.99.0.0/16 via 10.99.254.2 2>/dev/null
   iptables -t nat -D POSTROUTING -s 10.99.0.0/16 -o "$HOST_IFACE" -j MASQUERADE 2>/dev/null
+  iptables -D FORWARD -s 10.99.0.0/16 -j ACCEPT 2>/dev/null
+  iptables -D FORWARD -d 10.99.0.0/16 -j ACCEPT 2>/dev/null
   sysctl -qw net.ipv4.ip_forward="$IPFWD_RESTORE" 2>/dev/null
+  # evidence files must be readable by the CI artifact upload (non-root)
+  chmod -R a+rX "$LAB" 2>/dev/null
 }
 trap cleanup EXIT
 
@@ -271,13 +288,25 @@ ip -n $NS_C route add default via 10.99.0.1
 ip -n $NS_N1 route add default via 10.99.1.1
 ip -n $NS_N2 route add default via 10.99.2.1
 ip -n $NS_R route add default via 10.99.254.1
-ip -n $NS_R sysctl -qw net.ipv4.ip_forward=1
+# NOTE: `ip -n <ns> sysctl` is NOT valid iproute2 syntax — sysctl must run
+# INSIDE the namespace via `ip netns exec` (the first CI run failed
+# exactly this way: no ip_forward, no L4 hash policy).
+ip netns exec $NS_R sysctl -qw net.ipv4.ip_forward=1
 # CRITICAL: L4 (5-tuple) hashing — the L3 default would send EVERY flow to
 # the same next-hop and no distribution would occur.
-ip -n $NS_R sysctl -qw net.ipv4.fib_multipath_hash_policy=1
+ip netns exec $NS_R sysctl -qw net.ipv4.fib_multipath_hash_policy=1
+# the client namespace is IPv4-only: avoid IPv6 "network unreachable"
+# fast-fail paths in the client's config fetch
+ip netns exec $NS_C sysctl -qw net.ipv6.conf.all.disable_ipv6=1 2>/dev/null || true
+IPFWD_RESTORE="$(sysctl -n net.ipv4.ip_forward)"
 sysctl -qw net.ipv4.ip_forward=1
 ip route add 10.99.0.0/16 via 10.99.254.2 dev vh
 iptables -t nat -A POSTROUTING -s 10.99.0.0/16 -o "$HOST_IFACE" -j MASQUERADE
+# Docker-managed hosts default the FORWARD chain to DROP — the client
+# namespace's internet path (config/server-list fetch) needs explicit
+# ACCEPTs inserted at the TOP of the chain (both directions).
+iptables -I FORWARD 1 -s 10.99.0.0/16 -j ACCEPT
+iptables -I FORWARD 1 -d 10.99.0.0/16 -j ACCEPT
 
 # the anycast VIP: BOTH nodes announce it (on lo); the router ECMP-splits flows
 ip -n $NS_N1 addr add $VIP/32 dev lo
@@ -295,6 +324,12 @@ launch_node_daemon $NS_N1 "$LAB/node-1"
 launch_node_daemon $NS_N2 "$LAB/node-2"
 wait_hello "ip netns exec $NS_N1" "10.99.1.2" && ok "node1 daemon serves HI->HELLO" || { bad "node1 daemon not ready"; exit 1; }
 wait_hello "ip netns exec $NS_N2" "10.99.2.2" && ok "node2 daemon serves HI->HELLO" || { bad "node2 daemon not ready"; exit 1; }
+
+# --- client internet-path diagnostics (config/server-list fetch path) --------
+log "client connectivity diagnostics (DNS + config endpoint through the NAT)"
+ip netns exec $NS_C unshare -rm sh -c "${CLIENT_MOUNTS[@]} && \
+  cat /etc/resolv.conf | head -2 && \
+  (curl -fsS -m 12 -o /dev/null -w 'config-endpoint: HTTP %{http_code}\n' https://www.speedtest.net/ || echo 'config-endpoint: FAILED')" >&2 || true
 
 # --- A0 baseline: single-node session through the same VIP ----------------------
 log "BASELINE session (all flows -> node1): loss/throughput reference"
