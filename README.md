@@ -34,8 +34,11 @@ self-healing P2P membership exchange through controller-SIGNED snapshots
 
 **What it is not:** not a fork of `smahud/SpeedtestServer` (read-only
 reference). It never relays measurement payload through the controller,
-peers, or the Cloudflare guest; no per-session cross-VPS aggregation is
-claimed; measurement results are never manipulated. See
+peers, or the Cloudflare guest as an authority; measurement results are
+never manipulated. Single-session multi-node distribution WITHIN one
+pinned endpoint is implemented per the V8 owner decision
+(CONTRACT §0.6): PASS_LAB, live official-client proof pending — see
+`docs/architecture/single-session-distribution.md` and
 `docs/architecture/feasibility.md`.
 
 ## Binding product target (CONTRACT §0)
@@ -55,10 +58,12 @@ claimed; measurement results are never manipulated. See
 - **Together serving real clients:** eligible nodes serve authentic
   independent official-client sessions as one cooperating infrastructure;
   verify selection/distribution against real client behavior. No relay
-  through controller/peer/Guest, no unsupported per-session multi-VPS
-  pooling, no inflated results. If official protocol prevents a desired
-  property, record the limitation and seek operator decision, not a
-  custom-client workaround.
+  through controller/peer/Guest as authority, no unsupported cross-endpoint
+  or DNS round-robin single-session schemes, no inflated results. The V8
+  single-session multi-node distribution (CONTRACT §0.6) works within the
+  one pinned endpoint, is PASS_LAB and awaits its live proof. If official
+  protocol prevents a desired property, record the limitation and seek
+  operator decision, not a custom-client workaround.
 - **Guest Discovery:** zero or more optional Cloudflare Workers run outside
   the VPS fleet and provide shared, discovery-only caches for controller-
   signed public records. Any authorized node's operator may provision or
@@ -230,6 +235,31 @@ the same 8080. Absent/0 = controller-only. Malformed values exit 78
 (CONFIG_INVALID) and never silently activate the node role. See CONTRACT §1.
 
 ## Configuration reference
+
+### V8 single-session distribution (opt-in ingress)
+
+One unmodified official client session can be served by multiple
+physical nodes (CONTRACT §0.6): the ingress distributes DOWNLOAD/UPLOAD
+connections across healthy weighted backends while control, loss and
+UDP stay local. Absent keys = the classic single-node path (the default
+everywhere). Requires the native plane (`STS_ROLE=node` or controller
+with `NodeActive=1`); anything else is CONFIG_INVALID (exit 78). Live
+official-client proof: pending (runbook in
+[docs/architecture/single-session-distribution.md](docs/architecture/single-session-distribution.md)).
+
+| Key | Role | Meaning |
+|---|---|---|
+| `STS_DISTRIBUTOR_BACKENDS` | node / controller+node | comma list `[name@]host:port[:weight]` (weight default 1; at most 8). Any Ookla-compatible server works, e.g. the untouched production F-Node on VPS-1 |
+| `STS_DISTRIBUTOR_LOCAL_WEIGHT` | node / controller+node | local engine share (default 1; 0 = control/loss only — still the terminal fallback) |
+| `STS_DISTRIBUTOR_FROM_SWARM` | node / controller+node | `1` = add healthy, controller-reachable members from the VERIFIED signed snapshot (capacity-weighted) |
+| `STS_DISTRIBUTOR_PROBE_BYTES` | node / controller+node | per-backend capacity probe DOWNLOAD size (default 4194304; 0 = health-only) |
+
+Nodes now also report REAL measured DL/UL throughput in their signed
+heartbeats (`capacity_dl`/`capacity_ul`), which the controller persists
+into member records and the distributor uses for swarm-derived backend
+weights. Aggregate session throughput is bounded by the ingress node's
+port capacity (relayed backend traffic transits the ingress) — a
+documented topology property, not a hidden limitation.
 
 Active templates: `templates/env.controller`, `templates/env.node`,
 `templates/OoklaServer.properties`. `.env.example` carries the legacy-key
