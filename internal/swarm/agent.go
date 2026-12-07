@@ -999,7 +999,19 @@ func (a *Agent) applyEnvelope(env *Signed) error {
 // persists the last-known-good locator (the previous NodeMux wiring only
 // fed the Gossiper — the active locator could go stale). Same verification
 // rule as every other path: no anchor, no apply.
+//
+// V10 fail-closed correction: an inbound envelope arrives from a PEER —
+// an untrusted source that can POST /swarm/v1/gossip freely. The nil-
+// anchor case previously fell through Gossiper.ApplyEnvelope's "verify
+// only when an anchor exists" path and merged the UNVERIFIED snapshot
+// into the registry (and, with STS_DISTRIBUTOR_FROM_SWARM=1, steered
+// relay backends with attacker-chosen addresses). Master-direct responses
+// (enroll/heartbeat/sync — the operator-configured TLS channel) remain
+// the ONLY snapshots applied without a pinned anchor.
 func (a *Agent) ApplyInbound(env *Signed) error {
+        if a.anchor() == nil {
+                return errors.New("inbound peer snapshot refused: no trust anchor configured (fail closed)")
+        }
         return a.applyEnvelope(env)
 }
 

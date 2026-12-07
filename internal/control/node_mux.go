@@ -10,8 +10,10 @@ package control
 // The incoming snapshot is applied ONLY after its controller signature
 // verifies against the node's pinned trust anchor — a malicious peer can
 // never inject membership records. When no anchor is configured the handler
-// still answers with our own (empty) state: gossip without trust simply
-// carries nothing (fail closed, F02/F06).
+// still answers with our own (empty) state and REFUSES the peer's snapshot
+// with 403: gossip without trust simply carries nothing (fail closed,
+// F02/F06 — enforced at this ingress since the V10 correction; before it,
+// the nil-anchor case fell through and applied unverified).
 //
 // V7b (F30/T19 critical ingress correction): when the daemon runs a real
 // Agent, inbound envelopes are routed through the Agent's SINGLE verified
@@ -70,6 +72,15 @@ func NodeMuxApplier(gos *swarm.Gossiper, anchor swarm.Anchor, apply func(*swarm.
                                         http.Error(w, "unverified snapshot: "+err.Error(), http.StatusForbidden)
                                         return
                                 }
+                        } else if anchor == nil {
+                                // V10 fail-closed correction: the gossiper-only path
+                                // (legacy/lab surface, incl. main's agent-less fallback
+                                // mux) previously fell through to ApplyEnvelope's
+                                // verify-only-with-anchor branch and merged a peer's
+                                // UNVERIFIED snapshot into the registry. A peer-sourced
+                                // envelope without a pinned controller key is refused.
+                                http.Error(w, "unverified snapshot: no trust anchor configured", http.StatusForbidden)
+                                return
                         } else if _, err := gos.ApplyEnvelope(in.Snapshot, anchor); err != nil {
                                 // invalid signature: reject the exchange entirely — never
                                 // apply unverified data (fail closed)

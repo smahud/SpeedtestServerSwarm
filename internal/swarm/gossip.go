@@ -175,6 +175,13 @@ func (g *Gossiper) PeerFailed(addr string) {
 // NOTHING is applied. V7b (F30/T19): an envelope whose NetworkID differs
 // from the first-verified one is a FOREIGN SWARM and is rejected whole
 // (fail closed), never partially merged.
+//
+// TRUST DOMAINS (V10 clarification, enforced by the callers): a nil anchor
+// skips signature verification and is ONLY acceptable on the MASTER-DIRECT
+// channel (enroll/heartbeat/sync responses over the operator-configured
+// TLS locator). PEER-sourced envelopes (inbound gossip handler, GossipState
+// Apply, gossip-loop responses) must be refused by their ingress when no
+// anchor is pinned — Agent.ApplyInbound and control.NodeMuxApplier do so.
 func (g *Gossiper) ApplyEnvelope(s *Signed, anchor Anchor) (int, error) {
         if s == nil || len(s.Payload) == 0 {
                 return 0, nil
@@ -247,6 +254,9 @@ func (g *Gossiper) EnvelopeRevision() int64 {
 func (g *Gossiper) Apply(gs *GossipState, anchor Anchor) int {
         if gs == nil || gs.From == "" {
                 return 0
+        }
+        if anchor == nil {
+                return 0 // peer-sourced state without an anchor: nothing applies (fail closed)
         }
         g.mu.Lock()
         last := g.lastPush[string(gs.From)]
