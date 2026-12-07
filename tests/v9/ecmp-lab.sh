@@ -173,31 +173,90 @@ FULL_MODE=0
 #    so the override is applied to the GLOBAL /etc/hosts + /etc/resolv.conf
 #    with backup/restore in cleanup — the same hosts-override procedure as
 #    every recorded official-client campaign, on an ephemeral CI host.
-apply_client_overrides() { # full lab only (root); idempotent
+#    resolv.conf GOTCHA (CI run 47850847403): the runner's /etc/resolv.conf
+#    is a SYMLINK into systemd-resolved's stub (proof: the run's resolv.orig
+#    backup, copied with cp -a, was itself a symlink and upload-artifact v4
+#    silently skipped it). Writing THROUGH the link clobbered the stub file,
+#    which resolved can rewrite mid-lab: the baseline session fetched its
+#    config fine at 15:11:15, then every distributed attempt from 15:11:49
+#    died ~5s in with "Configuration - Couldn't resolve host name
+#    (HostNotFoundException)" while the VIP path stayed up (nodes saw ZERO
+#    connections). The override therefore: (a) REPLACES resolv.conf with a
+#    REAL regular file — never writing through a symlink; (b) prefers the
+#    runner's own upstream resolvers (/run/systemd/resolve/resolv.conf —
+#    the stub's 127.0.0.53 is unreachable from the client netns) and falls
+#    back to public resolvers; (c) RE-VERIFIES itself before every
+#    official-client run (self-healing against any host-side rewrite);
+#    (d) hard-fails loudly when the client ns cannot resolve the config
+#    host, so a DNS outage can never masquerade as a distribution failure.
+DNS_SERVERS=""
+WANT_RESOLV=""
+apply_client_overrides() { # full lab only (root); idempotent + self-healing
   [ "$FULL_MODE" = "1" ] || return 0
-  # ${...:-0}: with `set -u` the FIRST call runs before OVERRIDE_APPLIED is
-  # ever assigned — CI run 47840964440 died exactly here ("OVERRIDE_APPLIED:
-  # unbound variable", ~9s into the lab, before any CLI session). Mirror the
-  # guarded form already used by restore_client_overrides below.
-  [ "${OVERRIDE_APPLIED:-0}" = "1" ] && return 0
-  cp -a /etc/hosts "$LAB/hosts.orig" 2>/dev/null || true
-  cp -a /etc/resolv.conf "$LAB/resolv.orig" 2>/dev/null || true
-  printf '\n# --- v9-ecmp-lab override (restored on exit) ---\n%s %s\n127.0.0.1 results.speedtest.net\n' \
-    "$VIP" "$SERVER_HOST" >> /etc/hosts
-  printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\noptions timeout:2 attempts:2\n' > /etc/resolv.conf
-  OVERRIDE_APPLIED=1
+  if [ "${OVERRIDE_APPLIED:-0}" != "1" ]; then
+    # first application: back up /etc/hosts and the resolv.conf STATE
+    # (${...:-0}: with `set -u` the first call runs before OVERRIDE_APPLIED
+    # is ever assigned — CI run 47840964440 died exactly here)
+    cp -a /etc/hosts "$LAB/hosts.orig" 2>/dev/null || true
+    if [ -L /etc/resolv.conf ]; then
+      : > "$LAB/resolv.was-symlink"
+      readlink /etc/resolv.conf > "$LAB/resolv.link" 2>/dev/null || true
+    else
+      cp /etc/resolv.conf "$LAB/resolv.orig" 2>/dev/null || true
+    fi
+    printf '\n# --- v9-ecmp-lab override (restored on exit) ---\n%s %s\n127.0.0.1 results.speedtest.net\n' \
+      "$VIP" "$SERVER_HOST" >> /etc/hosts
+    # prefer the runner's own upstream resolvers (routable from the client
+    # ns through the NAT); fall back to public resolvers
+    DNS_SERVERS="$(awk '/^nameserver[ \t]/ && $2 != "127.0.0.53" {print $2}' /run/systemd/resolve/resolv.conf 2>/dev/null | head -2 | tr '\n' ' ')"
+    [ -n "${DNS_SERVERS// /}" ] || DNS_SERVERS="1.1.1.1 8.8.8.8"
+    local ns
+    WANT_RESOLV=""
+    for ns in $DNS_SERVERS; do WANT_RESOLV="${WANT_RESOLV}nameserver ${ns}\n"; done
+    WANT_RESOLV="${WANT_RESOLV}options timeout:2 attempts:2\n"
+    OVERRIDE_APPLIED=1
+  fi
+  # (re)pin resolv.conf as a REAL regular file (rm first: kills any symlink;
+  # re-writes only when the file is not exactly what we want)
+  if [ -L /etc/resolv.conf ] || [ ! -f /etc/resolv.conf ] \
+     || [ "$(cat /etc/resolv.conf 2>/dev/null)" != "$(printf "$WANT_RESOLV")" ]; then
+    rm -f /etc/resolv.conf
+    printf "$WANT_RESOLV" > /etc/resolv.conf
+  fi
+  # hosts override line self-heal (host-side /etc/hosts rewrites)
+  grep -q "^${VIP} ${SERVER_HOST}\$" /etc/hosts 2>/dev/null \
+    || printf '%s %s\n127.0.0.1 results.speedtest.net\n' "$VIP" "$SERVER_HOST" >> /etc/hosts
 }
 restore_client_overrides() {
   [ "${OVERRIDE_APPLIED:-0}" = "1" ] || return 0
   [ -f "$LAB/hosts.orig" ] && cp -a "$LAB/hosts.orig" /etc/hosts 2>/dev/null
-  [ -f "$LAB/resolv.orig" ] && cp -a "$LAB/resolv.orig" /etc/resolv.conf 2>/dev/null
+  # resolv.conf: recreate the original SYMLINK (the real-file override never
+  # touched the link target), or restore the original regular-file content
+  if [ -f "$LAB/resolv.was-symlink" ]; then
+    rm -f /etc/resolv.conf
+    local target
+    target="$(cat "$LAB/resolv.link" 2>/dev/null || echo /run/systemd/resolve/stub-resolv.conf)"
+    ln -s "$target" /etc/resolv.conf 2>/dev/null || cp "$target" /etc/resolv.conf 2>/dev/null || true
+  elif [ -f "$LAB/resolv.orig" ]; then
+    cp -a "$LAB/resolv.orig" /etc/resolv.conf 2>/dev/null
+  fi
   OVERRIDE_APPLIED=0
 }
 run_official_cli() { # $1="ip netns exec NS" ("" = host); sets OUT_PATH + RUN_EXIT
   local nsexec="${1:-}" hosts="$LAB/hosts"
   OUT_PATH="$LAB/session-$(date +%s%N).json"
   if [ "$FULL_MODE" = "1" ]; then
-    # global override already applied (apply_client_overrides)
+    # self-heal the override right before EVERY official-client run: the
+    # runner may have rewritten resolv.conf since the last session
+    apply_client_overrides
+    # DNS sanity gate: if the config host is unresolvable even after the
+    # re-pin, a session failure would be INFRA, not distribution — say so
+    # loudly instead of letting it masquerade as an A1/A2 miss
+    if ! ip netns exec "$NS_C" getent hosts www.speedtest.net >/dev/null 2>&1; then
+      bad "client ns DNS dead before the session (www.speedtest.net unresolvable)"
+      annot "dns dead" "getent www.speedtest.net failed in the client ns after the resolv.conf re-pin — any session failure below is DNS INFRA, not ECMP distribution"
+      { echo; echo "=== resolv.conf at DNS failure ($(date -u +%FT%TZ)) ==="; ls -la /etc/resolv.conf 2>/dev/null; cat /etc/resolv.conf 2>/dev/null; echo; } >> "$LAB/diag-sessions.txt" 2>&1 || true
+    fi
     $nsexec timeout 240 "$LAB/speedtest" --accept-license --accept-gdpr -s "$SERVER_ID" -f json \
       > "$OUT_PATH" 2> "$OUT_PATH.err"
   else
@@ -214,6 +273,9 @@ run_official_cli() { # $1="ip netns exec NS" ("" = host); sets OUT_PATH + RUN_EX
     {
       echo "=== session $(basename "$OUT_PATH") EXIT=$RUN_EXIT ($(date -u +%FT%TZ)) ==="
       tail -6 "$OUT_PATH.err" 2>/dev/null
+      echo "--- /etc/resolv.conf at failure ---"
+      ls -la /etc/resolv.conf 2>/dev/null
+      cat /etc/resolv.conf 2>/dev/null
       echo "--- stdout(json) tail ---"
       tail -2 "$OUT_PATH" 2>/dev/null
       echo
