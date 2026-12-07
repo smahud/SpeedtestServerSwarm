@@ -147,7 +147,72 @@ entrypoint/flags from the release README; do not use legacy `install.sh`.
   environment files, exact private physical addresses or sensitive logs
   in GitHub, reports or this runbook.
 
-## 7. Historical records
+## 7. VPS-2 release handoff checklist (V10b state, 2026-12-07 — OPERATOR-executed)
+
+Everything in this section is operator-only: the agent never holds the
+signer private key or VPS credentials. Recommended version:
+**v1.5.0-beta.1** (minor bump — the V8 distribution engine, the V9 lab
+and the V10 trust bootstrap are new capabilities since 1.4.0-beta.3;
+final choice is the operator's release-prep decision).
+
+### 7.1 Release-prep commit (from a green main, single commit)
+
+1. `VERSION` -> `1.5.0-beta.1`
+2. `cmd/speedtestserver/main.go` `var daemonVersion = "1.5.0-beta.1"`
+   (the CI version-coherence step enforces the equality — introduced
+   2026-12-07, commit `9cab978`)
+3. `RELEASE_TAG` in `install-node.sh`, `install-controller.sh` and
+   `installer/install-core.sh` -> `v1.5.0-beta.1`
+4. Run `tools/release-pin.sh` (regenerates UPDATER_SHA256 /
+   RELEASE_ANCHOR_PEM / CORE_SHA256 pins — idempotent)
+5. Update the README install URLs to the new tag
+6. Push; require ALL THREE CI jobs green on the exact SHA (build-test,
+   scale-lab, v9-lab)
+
+### 7.2 Build, sign, publish (signer keypair #5)
+
+1. `tools/build-release.sh <green-sha> <out-dir> <keypair5-private.pem>`
+   — double-build determinism, per-arch Ed25519-signed manifests,
+   SHA256SUMS, SBOM, BUILD_PROVENANCE, artifact verification
+2. Verify the key's public half against CONTRACT §9:
+   DER SHA-256 `f60952f14d42b5eecc9183c4d6a4462cd4f6293e78bf1bb6abacae396fe8c727`
+   (`templates/release.pub` must match)
+3. Tag `v1.5.0-beta.1` at the exact green SHA; publish the GitHub
+   prerelease with the kit
+4. Live-URL verification + clean-install lab against the published URLs
+   (exactly as beta.2/beta.3 were verified)
+
+### 7.3 VPS-0 controller update (operator console; rollback pattern §6)
+
+Backup `.env` + current binary first. Install the new controller build,
+restart, then verify: `/swarm/v1/health` = ok; the signed discovery
+envelope now carries `signer_pub`; the V8 distribution ingress still
+enabled (journal line `distribution: enabled`). Rollback = restore the
+backed-up `.env` + binary + restart.
+
+### 7.4 VPS-2 node install (fresh host; the beta acceptance START, §0.4)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.5.0-beta.1/install-node.sh | bash
+# first run: STATUS=CONFIG_REQUIRED (exit 10) — edit the TWO files:
+#   /opt/speedtestserver-node/.env  (NodeName/NodeAddress/NodeCity/
+#     NodeProvince/NodeCountry, STS_ROLE=node,
+#     STS_MASTER_API=http://speedtest.yapsidarussalam.or.id:8080,
+#     STS_ADVERTISE_ENDPOINT=http://<vps2-host>:8080)
+#   /opt/speedtestserver-node/OoklaServer.properties (keep 8080)
+# STS_TRUST_PUB: leave unset — the installer bootstrap fetches signer_pub
+# (works once §7.3 is done); until then use the manual pin (VPS-0:
+# /var/lib/speedtestserver/controller_signer.json, public half = last 64
+# hex of "priv").
+# rerun the SAME command with --accept-terms -> STATUS=ENROLLED (exit 0)
+```
+
+Open 8080 tcp+udp inbound. Verify on VPS-0: `GET /swarm/v1/members`
+(operator bearer) shows the new node. Then the acceptance protocol:
+official CLI pinned session vs VPS-2, P2P discovery, capacity reporting,
+restart/reboot soak, and the production-beta gates (CONTRACT §0.4).
+
+## 8. Historical records
 
 Older entries in this file's Git history refer to the V1/V2 hybrid
 prototype, including 5060/8080, `install.sh`, per-operator Guest wording,

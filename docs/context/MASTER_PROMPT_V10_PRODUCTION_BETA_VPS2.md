@@ -75,25 +75,45 @@ presented as final.
 - 8080 is the only mandatory inbound Swarm port; installer UX stays
   config-first, two files, same command rerun.
 
-## 4. V10 session state (what the next session inherits)
+## 4. Session state (V10 + V10b continuation, 2026-12-07 — what the next session inherits)
 
-- Baseline at session start: main `7418125` (V9 docs milestone), all 11
-  PRs merged (squash), release `v1.4.0-beta.3` (does NOT contain V8
-  source), CI 2 jobs green at HEAD.
-- Delivered by the V10 session (see the execution record for exact
-  SHAs and CI run IDs): trust-bootstrap (F35), endpoint templates (F36),
-  binary hygiene (F37), documentation re-sync (F38), the V9 C-1 ECMP lab
-  + CI job, and fresh official-client evidence.
+- Baseline at V10 session start: main `7418125` (V9 docs milestone), all
+  11 PRs merged (squash), release `v1.4.0-beta.3` (does NOT contain V8
+  source). The V10 session delivered F35 trust bootstrap, F36 endpoint
+  templates, F37 binary hygiene, F38 documentation re-sync, the V9 C-1
+  ECMP lab + CI job, fresh official-client evidence.
+- Delivered by the V10b continuation (report/
+  2026-12-07-v10b-production-beta-execution.md; every commit green on
+  its exact SHA):
+  - `927a349` v9-lab `set -u` crash fixed + public-annotation
+    diagnosability (adopted the interrupted session's uncommitted work).
+  - `253eefc` resolv.conf write-through-symlink DNS root cause fixed →
+    **v9-lab GREEN end-to-end (run 47855170573): ALL CHECKS PASS —
+    V9-A1..A7 PASS_LAB** (one official session: node1 38.6 GB DL +
+    96.7 GB UL, node2 38.3 GB DL + 35.1 GB UL, client totals == node
+    sums, per-node NIC bounded, EXIT=0, persisted=false, rollback OK).
+  - `138c15a` peer-gossip fail-closed without a trust anchor (security
+    correction; v10_failclosed_test.go; run 47856367687 GREEN).
+  - `df58b9b` documentation zero-contradiction sweep (beta.3 is NOT the
+    VPS-2 release — a NEW signed release is required; T22 COMPLETE;
+    trust-bootstrap live-VPS-0 caveat; historical banners).
+  - `9cab978` version-coherence guard (build-release.sh refuses
+    VERSION != daemonVersion; CI step enforces it).
+  - VPS-1 official-client campaign (operator mock server list ->
+    45.126.249.250): 74964/61853/48532 all EXIT=0 non-publishing
+    (PASS_REAL reference-path evidence; VPS-1 untouched).
 - Still open (honest):
-  - V9-A1..A8 final verdicts: the C-1 lab must produce sustained CI
-    evidence, then ≥3-node scale, then a REAL anycast/L4 pilot under
-    operator authorization (provider/paid dependency = operator
-    decision). NO-GO for §0.7 remains until then.
-  - VPS-2 deployment: operator-only, from a NEW signed release cut by
-    the operator with keypair #5 (beta.3 predates V8/V9/V10 source).
+  - V9 §0.7: A1..A7 PASS_LAB but §0.7 overall stays OPEN/NO-GO until a
+    REAL pilot (anycast/L4 VIP — operator paid-dependency decision; C-3
+    DSR fallback) + V9-A8 (≥3 nodes). V8 stays the live INTERMEDIATE
+    fallback on the VPS-0 ingress.
+  - VPS-2 deployment: operator-only, from a NEW signed release cut with
+    keypair #5 (beta.3 predates V8/V9/V10 source). The private half is
+    NOT in the agent sandbox — the operator provides it or runs the
+    signing step; never minted in-session.
   - Live VPS-0 controller does not yet serve `signer_pub` (pre-V10
-    binary): updating VPS-0 is operator-gated; manual STS_TRUST_PUB
-    remains the documented path until then.
+    binary, verified live 2026-12-07): updating VPS-0 is operator-gated;
+    manual STS_TRUST_PUB remains the documented path until then.
   - Real-host systemd reboot/crash soak, typed-maintenance real-host
     authorization evidence, offline signer rotation ceremony, SLSA
     provenance — all operator-gated (CONTRACT §9).

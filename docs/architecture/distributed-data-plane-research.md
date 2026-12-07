@@ -104,7 +104,19 @@ lab or a lab router), official-CLI non-publishing runs, per-node byte
 counters, loss-figure validity check (compare against single-node
 baseline), then real-VPS pilot under operator authorization.
 
-**Lab status (V10 session, 2026-12-07): IMPLEMENTED and wired into CI.**
+**Lab status (V10 session, 2026-12-07): IMPLEMENTED, wired into CI, and —
+as of the 2026-12-07 continuation session — GREEN END-TO-END: CI run
+47855170573 at main `253eefc` (job `v9-lab`) recorded ALL CHECKS PASS
+with the unmodified official client: A0 baseline EXIT=0 (node1 81.6 GB
+DL / 139.9 GB UL single-path), distributed attempt 1 EXIT=0 at
+113.7 Gbps DL / 90.6 Gbps UL aggregate with node1 contributing 38.6 GB
+DL + 96.7 GB UL and node2 38.3 GB DL + 35.1 GB UL in the SAME session
+(client totals equal the node sums — no inflation), per-node NIC
+counters bounded by each node's own payload (no transit), rollback to
+single-path verified. V9-A1..A7 are PASS_LAB; see
+report/REQUIREMENT_TRACEABILITY.md. Remaining for §0.7: the REAL pilot
+(anycast VIP or provider L4 — operator paid-dependency decision) and
+V9-A8 (≥3 nodes).**
 `tests/v9/ecmp-lab.sh` (CI job `v9-lab`, root/CAP_NET_ADMIN on the
 GitHub runner) builds the exact topology above in network namespaces:
 client ns + ECMP router ns (fib_multipath_hash_policy=1 — per-flow L4

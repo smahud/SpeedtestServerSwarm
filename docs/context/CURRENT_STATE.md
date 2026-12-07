@@ -1,10 +1,12 @@
-# Current state — V10 session: trust bootstrap + V9 C-1 ECMP lab delivered; V9 §0.7 verdicts pending CI; VPS-2 operator-gated
+# Current state — V10b continuation: v9-lab GREEN end-to-end (V9-A1..A7 PASS_LAB), peer-gossip fail-closed, docs at zero contradictions; release + VPS-2 operator-gated
 
-Updated: 2026-12-07 WIB (V10 session — production-beta execution: audit,
-correctness/security fixes, the C-1 ECMP lab, fresh official-client
-evidence). Execution records:
+Updated: 2026-12-07 WIB (V10b continuation session — v9-lab CI repair to
+GREEN, security fix, documentation zero-contradiction sweep, VPS-1
+official-client campaign, release-prep readiness). Execution records:
+[report/2026-12-07-v10b-production-beta-execution.md](../../report/2026-12-07-v10b-production-beta-execution.md)
+(this session), preceded by
 [report/2026-12-07-v10-execution.md](../../report/2026-12-07-v10-execution.md)
-(this session),
+(V10 session),
 [MASTER_PROMPT_V10_PRODUCTION_BETA_VPS2.md](MASTER_PROMPT_V10_PRODUCTION_BETA_VPS2.md)
 (the durable V10 record), preceded by the V9 records
 ([audit](../../report/2026-12-07-v9-documentation-audit.md) +
@@ -13,7 +15,7 @@ handoff checkpoint. Read [START_HERE.md](START_HERE.md), the binding
 [CONTRACT.md](../../CONTRACT.md) (§0.6 status + §0.7 target + the V10
 notes in §3/§7) first.
 
-## VERDICT: V8 = INTERMEDIATE and live-proven; V9 §0.7 = OPEN (NO-GO) with the C-1 lab now operational in CI
+## VERDICT: V8 = INTERMEDIATE and live-proven; V9 §0.7 = OPEN (NO-GO) with the C-1 lab GREEN in CI — V9-A1..A7 PASS_LAB (2026-12-07, run 47855170573)
 
 - **Main at V10 session start:** `7418125` (V9 docs milestone; matched the
   operator's audited baseline; all 11 PRs squash-merged — no stranded
@@ -115,10 +117,20 @@ remains `tos-2026-11-29`.)
   branches + pull_request, pinned action SHAs, no `continue-on-error`.
 - The V10 documentation re-audit found the V9 milestone's architecture.md
   §6 rewrite was never actually applied (recorded as F38) plus four other
-  stale spots — all fixed this session (see
-  report/2026-12-07-v10-execution.md §1/§4).
-- MASTER_PROMPT_V8 was never committed (historical); the V9/V10 records
-  carry the durable prompt chain.
+  stale spots — all fixed in the V10 session; the V10b continuation swept
+  the REMAINING contradictions to zero (beta.3-not-for-VPS-2 framing in
+  CONTRACT §9/README/runbook/START_HERE, T22 line, trust-bootstrap
+  caveat, historical banners; see
+  report/2026-12-07-v10b-production-beta-execution.md §4).
+- V10b continuation chain (every commit green on its exact SHA before
+  the next push): `927a349` (v9-lab set -u fix + public diagnosability),
+  `253eefc` (resolv.conf symlink root cause — **v9-lab GREEN run
+  47855170573: ALL CHECKS PASS, V9-A1..A7 PASS_LAB**), `138c15a`
+  (peer-gossip fail-closed without an anchor; run 47856367687 GREEN),
+  `df58b9b` (docs sweep), `9cab978` (version-coherence guard) + this
+  report's push. A NEW CI step enforces VERSION == daemonVersion.
+- MASTER_PROMPT_V8 was never committed (historical); the V9/V10/V10b
+  records carry the durable prompt chain.
 
 ## Active requirements and gates (V10 view)
 
@@ -131,7 +143,8 @@ remains `tos-2026-11-29`.)
 | F35 (V10) | Trust bootstrap (signer_pub + verified installer pin, fail-closed) | **CLOSED-LAB (V10)** — 107-check installer lab; live VPS-0 serves it after the operator updates the controller |
 | T22 | Real VPS-0/VPS-1 qualification before VPS-2 | **COMPLETE (V7b + 6 Dec continuation; PASS_REAL)** — VPS-0 controller + V8 ingress LIVE; VPS-1 read-only |
 | T23 | Every pushed commit green on its exact SHA | Restored since `b5c8a22`; V10 session pushes verified from the Actions history (see the v10 execution record §6) |
-| V9-A1..A8 | CONTRACT §0.7 acceptance criteria (true distributed payload, no single-node transit) | **INVESTIGATION — C-1 lab OPERATIONAL in CI** (`v9-lab`); verdicts pending sustained runs; ≥3-node scale + real pilot operator-gated |
+| V9-A1..A7 | CONTRACT §0.7 acceptance criteria (true distributed payload, no single-node transit) | **PASS_LAB (C-1 ECMP lab, 2026-12-07, CI run 47855170573 @ 253eefc)** — one session, two nodes, node1 38.6GB DL + 96.7GB UL / node2 38.3GB DL + 35.1GB UL, client totals == node sums (no inflation), per-node NIC bounded (no transit), EXIT=0 persisted=false; evidence artifact per run |
+| V9-A8 | ≥3 nodes | **NOT_RUN** (2-node lab) — real anycast/L4 pilot = operator paid-dependency decision |
 | VPS-2 | Operator-only beta deployment | NOT deployed; requires a NEW signed release (beta.3 predates V8/V9/V10 source) |
 
 ## Last recorded infrastructure observations — revalidate before acting
@@ -175,11 +188,12 @@ Dated observations (7 December 2026), not claims of current live status:
 1. DONE — V10 session: fresh audit, F35 trust bootstrap, F36/F37/F38
    fixes, the C-1 ECMP lab wired into CI, fresh official-client evidence
    (report/2026-12-07-v10-execution.md).
-2. NEXT — verify the `v9-lab` CI evidence on the pushed SHA (first full
-   netns ECMP run with the official client); fix at the root cause if
-   red. With sustained green evidence, prepare the C-1 REAL-pilot
-   proposal (anycast IP / provider L4 VIP options + costs — operator
-   decision; C-3 DSR remains the documented fallback candidate).
+2. DONE (V10b) — `v9-lab` verified GREEN on `253eefc` (run 47855170573,
+   ALL CHECKS PASS; two root-cause repairs: the `set -u` crash and the
+   resolv.conf write-through-symlink DNS failure). NEXT — sustained green
+   on subsequent pushes; prepare the C-1 REAL-pilot proposal (anycast IP
+   / provider L4 VIP options + costs — operator decision; C-3 DSR
+   remains the documented fallback candidate).
 3. Operator gates: cut the new signed release (keypair #5) from a green
    main SHA for VPS-2; update the live VPS-0 controller so it serves
    `signer_pub` (until then the manual STS_TRUST_PUB pin is the
