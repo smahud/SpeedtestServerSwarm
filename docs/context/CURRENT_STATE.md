@@ -54,6 +54,8 @@ notes in §3/§7) first.
 
 ## Canonical architecture correction — binding
 
+**Binding topology correction:** VPS-0 is the Master Controller AND first native Swarm Node (`NodeActive=1` in the recorded live configuration), represented by one member record and counted once. VPS-1 is a protected external reference/static backend; its V8 backend use is not Swarm enrollment. VPS-2 has not been deployed or enrolled anywhere with this project; it is the next intended new Swarm Node. C-1's two namespaces are not physical VPS nodes. See [topology-and-deployment-state.md](../architecture/topology-and-deployment-state.md). This paragraph supersedes older shorthand in the checkpoint.
+
 **VPS inventory truth:** VPS-0 is Controller + first native Swarm Node; VPS-1 is protected reference/backend only unless a signed registry record proves enrollment; VPS-2 is not deployed/enrolled with this project and is the next intended member. The V8 test using VPS-1 as static backend is an external backend test, not a two-member Swarm acceptance test. The V9 netns C-1 lab uses virtual namespaces on one CI host, not physical VPS members. These distinctions supersede any loose use of “node1/node2” in old lab output.
 
 **VPS-0 is the Master Controller AND first native Swarm Node (one host, one member record); VPS-1 is an external reference/backend unless signed membership proves enrollment; VPS-2 is NOT deployed and is the next intended new Swarm Node; zero or more shared Guest Discovery Workers run on Cloudflare.**
@@ -125,7 +127,7 @@ remains `tos-2026-11-29`.)
 - V10b continuation chain (every commit green on its exact SHA before
   the next push): `927a349` (v9-lab set -u fix + public diagnosability),
   `253eefc` (resolv.conf symlink root cause — **v9-lab GREEN run
-  47855170573: ALL CHECKS PASS, V9-A1..A7 PASS_LAB**), `138c15a`
+  47855170573: ALL CHECKS PASS, V9 A1-A3/A5 LAB evidence; A4/A6/A7 PARTIAL**), `138c15a`
   (peer-gossip fail-closed without an anchor; run 47856367687 GREEN),
   `df58b9b` (docs sweep), `9cab978` (version-coherence guard) + this
   report's push. A NEW CI step enforces VERSION == daemonVersion.
