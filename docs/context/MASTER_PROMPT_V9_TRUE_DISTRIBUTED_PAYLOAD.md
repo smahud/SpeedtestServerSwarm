@@ -1,5 +1,7 @@
 # MASTER PROMPT V9 — True Distributed Payload (EXECUTION RECORD)
 
+> **Topology interpretation superseded/clarified 7 Dec 2026:** VPS-0 is Controller + first native Swarm Node (one member record); VPS-1 is a protected external reference/backend and not assumed enrolled; VPS-2 has not been deployed/enrolled anywhere with this project and is the next intended new member. The planned first physical V9 pair is VPS-0 + VPS-2. See [topology-and-deployment-state.md](../architecture/topology-and-deployment-state.md). This clarification does not change the V9 payload acceptance target.
+
 Status: **ACTIVE execution prompt/record** (delivered by the operator
 2026-12-07). This document supersedes
 [MASTER_PROMPT_V7B_PRODUCTION_BETA_CLOSURE.md](MASTER_PROMPT_V7B_PRODUCTION_BETA_CLOSURE.md)
