@@ -12,7 +12,7 @@ Read each document completely, in this order:
 3. CONTRACT.md
 4. README.md
 5. SECURITY.md
-6. TERMS_OF_SERVICE.md and docs/policy/TERMS_OF_SERVICE_DRAFT_tos-2026-12-09.md
+6. TERMS_OF_SERVICE.md, docs/policy/TERMS_OF_SERVICE_DRAFT_tos-2026-12-09.md, docs/policy/TERMS_OF_SERVICE_APPROVAL_2026-12-10.md and docs/policy/TERMS_OF_SERVICE_LOCK_2026-12-10.sha256
 7. docs/context/START_HERE.md
 8. docs/context/CURRENT_STATE.md
 9. docs/architecture/IMPLEMENTATION_GAP_REGISTER_2026-12-10.md
@@ -75,11 +75,11 @@ One unmodified official Ookla client session to speedtest.lumajangnetworks.my.id
 5. Request/record owner action for GitHub ruleset/branch protection requiring CODEOWNERS review. The hash guard detects accidental changes but does not enforce human approval. Do not claim locked until readback confirms protection.
 
 ### Phase B — ToS and consent migration (P0)
-1. Read docs/policy/CONSENT_AND_TOS_REVIEW_2026-12-10.md and the revised draft ToS. Obtain explicit operator sign-off on the exact ToS text and dedicated-host/no-mixed-workload condition. Do not infer consent from the old hard-coded boolean.
-2. Freeze the approved ToS bytes and SHA-256 digest in the signed release metadata. Only after sign-off, update source ToSVersion and durable consent schema.
+1. The operator has approved and frozen tos-2026-12-09, including dedicated-host/no-mixed-workload. Read the approval record, frozen ToS and SHA-256 lock; do not ask again for the same approval and do not edit the ToS without explicit dated authorization.
+2. Verify the exact ToS SHA-256 lock; bind the approved digest into signed release metadata. Update source ToSVersion and durable consent schema only to this exact frozen version/digest.
 3. Bind accepted version+document digest, NodeID, NetworkID, authority scope, host-eligibility declaration and automatic membership scope to consent and the complete signed enrollment proof.
 4. Update installer to display the complete signed-release ToS before any persistent mutation and require fresh explicit acceptance; decline leaves no project artifacts, and declined upgrade preserves the old working release/config.
-5. Decline must abort without installing resident services/agents/privileged helpers/persistence.
+5. Decline must abort without installing resident services/agents/privileged helpers/persistence. Existing installations with stale consent must be upgraded only after fresh acceptance; decline preserves the previous working release.
 6. Existing tos-2026-11-29 consent must fail closed for the new release until explicit re-acceptance.
 7. Test clean install, decline with zero persistent artifacts, reaccept, old consent, corrupt/mismatched version/digest/NetworkID/scope, dedicated-host accept/decline, upgrade refusal preserving the old release, rollback and idempotency.
 
