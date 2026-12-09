@@ -1,3 +1,7 @@
+> **HISTORICAL / SUPERSEDED — 2026-12-09:** Retained as historical context/evidence, not an active execution instruction. Follow START_HERE, CONTRACT and docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md for current decisions. Conflicting instructions about manual per-node approval, optional membership, VPS-1 external/read-only/static-backend status, typed-maintenance-only Controller authority, optional cache-only Guest, or old ingress-relay acceptance are superseded. Do not execute this archived prompt as written.
+
+---
+
 # MASTER PROMPT V9 — True Distributed Payload (EXECUTION RECORD)
 
 Status: **ACTIVE execution prompt/record** (delivered by the operator
