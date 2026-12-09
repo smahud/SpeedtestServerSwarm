@@ -88,11 +88,11 @@ The Controller must independently validate the expected NetworkID, ToS version/d
 
 ## 4. One policy decision required from the operator
 
-The old active ToS (`TERMS_OF_SERVICE.md §1`) and source consent checker (`internal/consent/consent.go:32,117-119`) require a dedicated host with no mixed workloads. The new draft currently says only that the owner must choose a suitable host; it neither expressly preserves nor expressly removes the old dedicated-host condition. The source currently records `DedicatedHost=true` automatically, so it is not a genuine attestation.
+The old active ToS (`TERMS_OF_SERVICE.md §1`) and source consent checker (`internal/consent/consent.go:32,117-119`) require a dedicated host with no mixed workloads. The revised draft now explicitly preserves this condition and requires a real owner declaration. The source still records `DedicatedHost=true` automatically, so it is not a genuine attestation.
 
-**Recommended conservative default:** retain the existing dedicated-host / no-unrelated-workloads requirement until the operator explicitly changes it. If retained, the installer must ask for an explicit declaration and fail closed when it is not accepted. If the intended policy is to allow mixed workloads, that is a material policy change and must be stated in the ToS and security/isolation requirements before implementation.
+**Recommended conservative default:** retain the existing dedicated-host / no-unrelated-workloads requirement, as the operator-approved amendment did not explicitly repeal it. If the operator wants mixed workloads, that is a material policy change and the ToS/security/isolation requirements must be revised before implementation.
 
-Do not silently infer the answer from the old source's hard-coded boolean.
+Do not silently infer the declaration from the old source's hard-coded boolean.
 
 ## 5. Technical implementation sequence after sign-off
 
