@@ -10,7 +10,7 @@
 
 The documentation reconciliation continues on branch docs/operator-architecture-reconciliation-2026-12-09 and PR #13. This is a documentation/design alignment task. No Go source, TypeScript Worker, shell installer, live VPS, UAEG service, DNS record or Cloudflare resource has been changed by this documentation pass.
 
-The 2026-12-09 operator-approved architecture is binding. The Constitution and Amendment are read-only absent explicit dated operator permission. The previous checkpoint is preserved at [CURRENT_STATE_HISTORY_2026-12-09.md](CURRENT_STATE_HISTORY_2026-12-09.md).
+The 2026-12-09 operator-approved architecture is binding. The Constitution and Amendment are read-only absent explicit dated operator permission. On 2026-12-10 the operator approved and froze ToS version tos-2026-12-09, including dedicated-host/no-mixed-workload; its exact SHA-256 is recorded in docs/policy/TERMS_OF_SERVICE_LOCK_2026-12-10.sha256. The ToS is a P0 implementation baseline, not yet active on any host. The previous checkpoint is preserved at [CURRENT_STATE_HISTORY_2026-12-09.md](CURRENT_STATE_HISTORY_2026-12-09.md).
 
 ## 2. Binding architecture snapshot
 
@@ -27,7 +27,7 @@ The 2026-12-09 operator-approved architecture is binding. The Constitution and A
 ## 3. Source facts checked at the audit baseline
 
 These are current repository source observations, not claims of target compliance:
-- internal/swarm.ToSVersion remains tos-2026-11-29.
+- internal/swarm.ToSVersion remains tos-2026-11-29 until P0 consent migration is implemented; approved/frozen target is tos-2026-12-09.
 - internal/consent stores explicit, identity-bound, versioned consent and a legacy AdminAuthorized flag; it does not bind NetworkID, exact ToS digest or authority scope. `cmd/speedtestserver/main.go` hard-codes DedicatedHost=true instead of obtaining a real owner attestation.
 - ordinary role=node enrollment is automatically admitted after valid consent/version, proof-of-possession, endpoint policy and durable Controller registry write. Current Enrollment.Binder does not bind every consent/policy field (including NetworkID and dedicated-host declaration); the new protocol must close this gap.
 - cmd/speedtestserver/main.go still requires NodeActive=1 to make the Controller a native node; absent/0 is Controller-only.
@@ -52,7 +52,7 @@ These are current repository source observations, not claims of target complianc
 | Area | Status |
 |---|---|
 | Automatic ordinary-node enrollment after existing consent | PARTIAL |
-| New ToS version for root-equivalent authority | NOT IMPLEMENTED; technical review complete, exact wording/host policy awaiting operator sign-off |
+| New ToS version for root-equivalent authority | APPROVED + FROZEN for P0; NOT ACTIVE / source migration not implemented |
 | VPS-0 Controller + native node default | NOT MET; source still uses NodeActive=1 |
 | VPS-1 native Swarm membership | NOT PROVEN |
 | Full root-equivalent Controller management | NOT IMPLEMENTED |
@@ -68,11 +68,11 @@ These are current repository source observations, not claims of target complianc
 ## 6. Next safe sequence
 
 1. Finish the one-by-one documentation audit and remove active contradictions.
-2. Review the revised ToS draft and docs/policy/CONSENT_AND_TOS_REVIEW_2026-12-10.md; explicitly confirm the dedicated-host/no-mixed-workload condition, then approve and freeze the exact ToS before source activation.
+2. Implement P0 against the approved/frozen tos-2026-12-09 bytes and SHA-256 lock. Do not edit the ToS; any policy change requires explicit dated operator authorization.
 3. Complete the current requirement traceability and gap register.
 4. Verify the docs-contract job passes on the final exact SHA; targeted stale-policy phrase checks are now included.
 5. Configure GitHub ruleset/branch protection with CODEOWNERS review; repository permissions/API currently do not expose the required write operation.
-6. After ToS sign-off, implement consent schema, installer pre-consent UX/decline cleanup, signed enrollment binder and automatic role/membership migration.
+6. Implement consent schema, installer pre-consent UX/decline cleanup, signed enrollment binder and automatic role/membership migration against the frozen digest.
 7. Implement secure root-equivalent Controller management.
 8. Implement VPS-1 Guest provisioning and the shared node-signed metadata bridge.
 9. Prove physical direct DL+UL distribution across multiple nodes.
