@@ -81,3 +81,14 @@ leave announcement; local stop always wins, works offline), or uninstall
 leave, your membership is tombstoned (revoked) and cannot be silently
 resurrected; re-joining requires a fresh explicit consent record for the
 current version.
+
+
+## Operator-approved mandatory consent expansion — 2026-12-09 (next ToS version required)
+
+The previous source-matched ToS version (tos-2026-11-29) does NOT establish consent to the materially expanded authority approved on 2026-12-09. Do not silently treat old consent as acceptance of this scope. Before any release implements the new management model, introduce a new versioned ToS identifier (proposed: tos-2026-12-09), bind it into the source consent version, installer prompt and durable consent record, and require fresh explicit acceptance. Decline means installation aborts; there is no install-without-membership mode.
+
+By accepting the new ToS and installing this project, the owner expressly authorizes: (1) automatic membership of this host in the configured Swarm NetworkID without per-node manual approval; (2) sharing signed operational/node metadata and participating in peer/Guest discovery; (3) eligible contribution of this host's native measurement capacity to cooperative sessions; and (4) the Master Controller on VPS-0 to exercise full root-equivalent remote administration over this host for legitimate project operation, including OS/package/security updates, project updates, configuration, service, filesystem, dependency, network/firewall repair, diagnostics, rollback, reboot and owner-assisted manual administration.
+
+This authority is host-wide in technical capability, not restricted to the project directory or a typed command allow-list. It must use strong authentication, authorization, audit, replay protection, revocation, key protection and recovery. It does not transfer host/provider ownership or provider-account credentials. Peers and Cloudflare Guest do not receive root authority. The owner retains provider-account control and out-of-band recovery responsibility. Leave/revocation must terminate Controller authority after trust revocation.
+
+The installer must display this scope before consent and persist the accepted ToS version against the node identity. No implicit consent, prechecked acceptance, or silent upgrade of an existing node is allowed. Existing installations must explicitly re-accept the new version before the expanded privileged management capability is activated.
