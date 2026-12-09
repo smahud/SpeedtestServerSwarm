@@ -3,7 +3,7 @@
 **Contract status:** Operator-approved target  
 **Last reconciled:** 2026-12-10  
 **Architecture authority:** [Architecture Constitution](docs/architecture/ARCHITECTURE_CONSTITUTION.md) and [Operator Architecture Amendment 2026-12-09](docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md)  
-**Implementation truth:** [Implementation Gap Register](docs/architecture/IMPLEMENTATION_GAP_REGISTER_2026-12-10.md) and [Requirement Traceability](report/REQUIREMENT_TRACEABILITY.md)
+**Implementation truth:** [Implementation Gap Register](docs/architecture/IMPLEMENTATION_GAP_REGISTER_2026-12-10.md) and [Requirement Traceability](report/REQUIREMENT_TRACEABILITY_2026-12-10.md)
 
 This document is the binding product and acceptance contract. The Constitution and Amendment are the operator-controlled read-only design baselines. This Contract translates them into product behavior and acceptance criteria. Source code, installer behavior, CI results and live deployment must be assessed separately; a requirement in this document is not proof that it is implemented.
 
