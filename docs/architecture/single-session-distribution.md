@@ -1,204 +1,85 @@
-> **BINDING OPERATOR CORRECTION — 2026-12-09:** This document is subordinate to the operator-approved architecture amendment at docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md. Any older description of VPS-1 as external/static/read-only, Controller typed-maintenance-only, per-node manual approval, optional Guest, or permanent standalone membership is superseded. Install + explicit acceptance automatically joins every project installation; Controller has full root-equivalent remote administration authority over accepted members; VPS-0 and VPS-1 are both native members; VPS-1 provisions shared Guest Discovery; VPS-2 and later installs auto-join. The data-plane acceptance target is one unmodified official client session to VPS-1's registered endpoint with direct actual DL and UL contribution from multiple physical nodes and no mandatory single-node transit relay. Do not confuse historical V8 ingress relay or namespace labs with final physical acceptance. See the amendment for complete binding semantics.
+# Single-Session Multi-Node Measurement Distribution
 
----
+**Binding requirement:** [CONTRACT §6](../../CONTRACT.md) and [Operator Architecture Amendment](OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md).
 
-# Single-session multi-node distribution (V8)
+## 1. Final objective
 
-Owner decision: 2026-12-07 (Master Prompt V8). This document is the
-canonical architecture and operator runbook for the V8 capability:
-**one unmodified official Speedtest client session served by multiple
-physical Swarm nodes.**
+One unmodified official Ookla client session connects to the registered VPS-1 endpoint:
 
-**Status (V9 update, 2026-12-07):** the runbook Phases below were
-EXECUTED and recorded — capability label `PASS_REAL` (official Ookla CLI
-1.2.0.84, non-publishing, hosts-override; 5 distributed sessions EXIT=0;
-per-node attribution on both nodes; evidence transcribed in
-report/2026-12-07-v9-execution.md; the executing fix commit is `2dc9d05`).
-**V8 is an INTERMEDIATE milestone, not the final architecture
-(CONTRACT §0.7):** the ingress-relay topology transports every remote
-backend connection THROUGH the ingress node, so aggregate throughput is
-bounded by the ingress port capacity. The FINAL target (actual DL/UL
-payload on multiple physical nodes without a single-node payload-transit
-bottleneck) is tracked by
-[distributed-data-plane-research.md](distributed-data-plane-research.md).
+- speedtest.lumajangnetworks.my.id:8080
+- Ookla directory Server ID 75239
+- physical registered host: VPS-1
 
-## 1. Verified official-client behavior (the foundation)
+Within that one session, at least two independent physical Swarm nodes must directly serve actual Download payload and at least two independent physical nodes must directly receive actual Upload payload. No single VPS may carry all remote measurement payload as transit. Cloudflare Guest and the Controller control plane never carry measurement payload.
 
-The parent-repo diversion lab (smahud/SpeedtestServer
-`validation/diversion-lab/`, official Ookla CLI 1.2.0.84, unmodified,
-non-publishing, 3/3 reproductions) established:
+The client remains unmodified and computes a genuine result. Do not combine separate client sessions, manipulate bytes/results, spoof server identity or use DNS tricks to claim one-session distribution.
 
-1. The client pins ONE endpoint (host:port) for the whole session and
-   never re-resolves. DNS round-robin therefore cannot split one session.
-2. Every measurement connection is independent: each performs its own
-   `HI` handshake; an encrypted-binary hello answered with `ERROR` makes
-   the client fall back to plaintext ON THAT CONNECTION.
-3. The loss channel — TCP `INITPLOSS`/`PLOSS` connections AND UDP `LOSS`
-   datagrams — MUST terminate on one backend; splitting it corrupts the
-   reported packet loss (lab findings F8a/F8b).
-4. A session's connections can be served by different backends behind the
-   pinned endpoint while the client still computes a legitimate aggregate
-   result (lab-verified at the connection level, 3/3, EXIT=0).
+## 2. Required flow model
 
-The earlier feasibility verdict ("single-session aggregation UNSUPPORTED")
-remains true for DNS round-robin and for cross-endpoint schemes; V8 works
-WITHIN the pinned endpoint, which the lab proved viable. See
-[feasibility.md](feasibility.md) for the reconciled verdict.
+The client uses the registered endpoint as its logical entry point. The Swarm must steer eligible per-connection measurement flows to healthy native physical nodes. Each selected node terminates its own measurement flow and sends/receives payload directly with the client through a validated symmetric network path.
 
-## 2. Architecture
+The design must preserve:
+- official server identity and directory registration;
+- TLS certificate, SNI, ALPN and daemon identity semantics;
+- per-connection handshake and session state;
+- HTTP/HTTPS/WebSocket behavior;
+- UDP loss/control-channel affinity and correct attribution;
+- symmetric routing for both DL and UL;
+- health/capacity-aware selection, withdrawal and fallback;
+- exact per-node byte accounting and genuine client completion.
 
-The distribution engine (`internal/native/distributor.go`) is an opt-in
-ingress layer inside the existing per-port multiplexer. With no backends
-configured the distributor is nil and the daemon is byte-identical to the
-classic single-node path.
+Do not assume the Ookla directory Server ID is identical to a native daemon protocol UUID. Verify each identity field and its client behavior.
 
-```
-official client ──(pins ONE endpoint)──▶ INGRESS daemon :8080
-   ├── CONTROL  hello/probes/ping/GETIP/INITPLOSS/PLOSS/binary ──▶ LOCAL engine
-   ├── MEASURE  DOWNLOAD/UPLOAD ──▶ weighted round-robin over healthy backends
-   │       ├── local engine (weight STS_DISTRIBUTOR_LOCAL_WEIGHT, default 1)
-   │       └── remote native backends (static list + swarm-derived)
-   └── UDP LOSS ──▶ LOCAL engine (in-process responder)
-   HTTP / WS / TLS demultiplexing: unchanged, always local
-```
+## 3. What does not satisfy the target
 
-Classification is per-connection: the ingress buffers whole command lines
-(bounded: 16 lines / 16 KiB / 750 ms total, 15 ms grace once a complete
-non-measurement line was seen) until a routing-relevant command appears,
-then replays every consumed byte byte-exactly to the chosen target.
-Anything not clearly measurement classifies CONTROL and is served by the
-local engine — probes, pings and trickling writers never pay more than
-the short grace. A measurement command arriving after the grace is still
-served CORRECTLY by the local engine (degraded distribution, never a
-broken session).
+- A central ingress that terminates client TCP and proxies every remote backend flow.
+- One VPS forwarding all remote DL or UL payload for other nodes.
+- DNS round-robin or multiple independent endpoints where the client pins one endpoint.
+- Multiple official-client sessions or multi-user aggregate throughput.
+- Separate test results combined by a dashboard.
+- Namespace-only lab results presented as physical VPS proof.
+- Synthetic counters, guessed capacity or fabricated client output.
+- A Worker/Cloudflare path carrying measurement payload.
 
-Backend selection is weighted round-robin over the healthy set; the LOCAL
-engine is always the terminal fallback (a dead backend is excluded live
-on dial failure and re-included by the next successful probe). Backends
-are probed on a fixed cadence (TCP dial + `HI`→`HELLO` + optional bounded
-`DOWNLOAD` whose timing yields a REAL measured Mbps per backend).
+## 4. Current V8 implementation — intermediate only
 
-Backends may be:
-- **Static** — `STS_DISTRIBUTOR_BACKENDS=[name@]host:port[:weight]`
-  (at most 8; weight default 1). Any Ookla-compatible server works,
-  including the untouched production parent-repo daemon on VPS-1.
-- **Swarm-derived** (`STS_DISTRIBUTOR_FROM_SWARM=1`) — healthy,
-  controller-reachable native members from the VERIFIED controller-signed
-  membership snapshot, capacity-weighted from their REPORTED measured DL
-  capacity, appearing and disappearing automatically with membership.
+The current Go V8 distributor is implemented in internal/native/distributor.go and wired by cmd/speedtestserver/distribution.go. It classifies measurement commands and proxies eligible connections to remote backends. Its own comments and metrics describe relayed connections and bytes. All remote backend payload transits the ingress node.
 
-The ingress must run the native plane (`STS_ROLE=node`, or controller
-with `NodeActive=1`); configuring distribution on a controller-only
-daemon is CONFIG_INVALID (exit 78), fail closed.
+The V8 path has historical live official-client evidence and is useful as an intermediate/fallback experiment. It is not the approved final data plane because the ingress remains a mandatory transit bottleneck. Keep it only until a replacement has passed the full acceptance protocol and rollback is proven.
 
-## 3. Capacity reporting (V8 §7)
+## 5. V9 ECMP candidate status
 
-Nodes report REAL measured serving throughput in their signed heartbeats:
-`AgentConfig.NativeStats` samples an EWMA over the native plane's
-cumulative byte counters (including distributor-relayed traffic) and
-populates the signature-covered `capacity_dl`/`capacity_ul` fields the
-controller already persists into member records. The controller+node
-ingress refreshes its own member capacity on a 30 s ticker
-(`UpdateSelfCapacity`). These values feed swarm-derived backend weights
-(100 Mbps ≈ +1 share, bounded 1..20). Nothing is fabricated: an idle node
-reports ~0.
+The repository contains tests/v9/ecmp-lab.sh and a CI v9-lab job. The recorded V9 campaign reports A1–A7 PASS_LAB for an ECMP/netns laboratory topology using the official client. This is lab evidence on the CI/test environment, not proof that independent physical VPS-0/VPS-1/VPS-2 nodes contribute payload in production.
 
-## 4. Honest limits
+A candidate is not selected for production solely because its namespace lab passes. It must be deployed and tested on the real provider network, including symmetric return routing, provider anti-spoofing, public endpoint behavior, UDP loss channel and TLS identity.
 
-- **Ingress-egress bound.** Aggregate session throughput is bounded by
-  the INGRESS node's port capacity: relayed backend traffic transits the
-  ingress. Distribution adds serving capacity up to that bound and splits
-  per-connection load across nodes; it cannot exceed a single endpoint's
-  egress. This is physics of the pinned-endpoint client behavior, not an
-  implementation deficiency. **Under CONTRACT §0.7 (V9, 2026-12-07) this
-  bound makes V8 INTERMEDIATE only:** a final architecture must remove the
-  single-node payload-transit bottleneck (see
-  distributed-data-plane-research.md). Measured live on VPS-0: DL
-  486 -> 151 Mbps (ingress egress is the smaller pipe) while UL
-  156 -> 226 Mbps.
-- **Per-IP admission at backends.** A busy ingress multiplexes many
-  clients into one source IP at each backend; raise
-  `OoklaServer.ipTracking.maxConnPerIp` on backends if you serve many
-  concurrent sessions through one ingress.
-- **Measurement semantics preserved.** The client computes its own
-  aggregate; the swarm never inflates, rewrites or synthesizes results.
+## 6. Candidate mechanisms
 
-## 5. Operator runbook (live proof procedure)
+Candidates may include:
+1. Anycast/ECMP VIP with per-flow hashing and direct server return.
+2. Provider L4 load balancer with direct-server-return/client-IP preservation.
+3. LVS-DR/LVS-IPIP or eBPF/kernel steering.
+4. A minimal application-aware edge only if it does not transit bulk payload and preserves loss/control semantics.
 
-Goal: one official CLI session with real measurement traffic observed on
-at least two physical nodes. Prerequisites: UAEG access to VPS-0
-(controller) and read-only observation access to VPS-1; the official CLI
-binary (sha256-verified) on the test client.
+The method is flexible; the final behavior is not. A candidate requiring a new paid service must be presented to the operator before adoption. Avoid adding frameworks or dependencies without measurable need.
 
-1. **Baseline (Phase A).** From the test client, run ≥5 official CLI
-   sessions against VPS-1 only (hosts-override of a chosen server ID to
-   `45.126.249.250`, non-publishing per the parent runbook:
-   `results.speedtest.net` mocked to loopback). Record DL/UL/ping/loss
-   per run plus VPS-1 CPU/network counters via UAEG.
-2. **Prepare the ingress (Phase B).** On VPS-0, add to
-   `/opt/speedtestserver/.env`:
-   `NodeActive=1`,
-   `STS_DISTRIBUTOR_BACKENDS=45.126.249.250:8080` (VPS-1 as static
-   backend — the production F-Node is NOT modified; it only receives
-   ordinary NetGauge connections from the ingress),
-   optionally `SPEEDTESTSERVER_METRICS=/var/lib/speedtestserver/metrics.jsonl`.
-   Record consent (`--accept-terms`), restart the service, verify
-   `speedtestserver.service` active, `/swarm/v1/health` ok and the
-   `distribution: enabled` log line. Back up `.env` first; rollback =
-   restore `.env` and restart.
-3. **Distributed run (Phase C).** Point the SAME test client's
-   hosts-override at the VPS-0 public address instead of VPS-1. Run the
-   official CLI once. During the run, capture on VPS-0 the metrics
-   events (`dist_route`/`dist_close` with per-backend bytes) or
-   `DistStats` via a short status probe; on VPS-1 capture connection
-   counts and bytes from the ingress IP (ss / iptraf / journal).
-   Acceptance: the single session shows DOWNLOAD/UPLOAD connections
-   attributed to BOTH VPS-0 (local engine) and VPS-1 (remote backend),
-   with byte-correct payloads (the client completes with EXIT=0 and a
-   loss figure consistent with the local loss channel).
-4. **Comparative runs (Phase D).** Alternate baseline (VPS-1 only) and
-   distributed (VPS-0 ingress + VPS-1 backend) sessions from the same
-   client and network, ≥5 each; report median DL/UL separately,
-   variation, per-node contribution and the ingress-egress bound
-   honestly (if VPS-0's port is the smaller of the two, the distributed
-   total is capped by it — report that as a topology property).
-5. **Record.** Append the evidence (run outputs, per-node counters,
-   timestamps) to `report/` and flip the status labels in
-   `report/REQUIREMENT_TRACEABILITY.md` from IMPLEMENTED_NOT_VALIDATED to
-   PASS_REAL where earned.
+## 7. Mandatory physical acceptance procedure
 
-## 6. Security posture
+1. Record release SHA, VPS identities, public endpoint, route, NIC names and baseline health.
+2. Run a matched VPS-1-only baseline using the same official client/version and comparable conditions.
+3. Start at least two independent physical serving nodes and verify their signed membership, health and capacity.
+4. Start per-node native counters and physical NIC counters on all participating nodes.
+5. Execute one official, unmodified client session to the registered VPS-1 hostname/Server ID.
+6. Prove at least two physical nodes contributed real DL bytes and at least two contributed real UL bytes.
+7. Prove no node carried all remote payload transit; compare daemon bytes and NIC ingress/egress per node.
+8. Verify client EXIT=0, result integrity, TLS/session behavior and UDP loss/control semantics.
+9. Withdraw one node and verify safe re-steering/fallback without corrupting the session.
+10. Restore ordinary VPS-1 single-node behavior and prove rollback.
 
-- Static backends are operator-configured only; swarm-derived backends
-  come exclusively from controller-SIGNED snapshots and inherit the
-  endpoint admission policy (public addresses, port 8080, SSRF guards).
-- The distributor carries no credentials, signs nothing, and cannot
-  issue policy; it relays measurement connections only.
-- No client modification, no result manipulation, no interception of
-  third-party endpoints. Official client behavior and semantics are
-  preserved end to end (CONTRACT §0.1).
+The evidence package must include client version/output, exact command, timestamps, release SHA, node identities, native metrics, NIC counters, routing/steering state, loss-channel evidence, baseline comparison and rollback result. No production PASS is claimed without this package.
 
-## 7. Relationship to the previous contract text
+## 8. Status
 
-The V8 owner decision supersedes the CONTRACT §0.2 sentence that
-prohibited per-session multi-VPS pooling and the §8 "not offered" claim;
-the reconciliation is recorded in CONTRACT §0.6 (dated). The V9 owner
-decision (§0.7) then extended the target: V8's within-pinned-endpoint
-ingress-relay distribution is the INTERMEDIATE milestone; the FINAL
-acceptance target requires actual DL/UL payload on multiple physical
-nodes with no single-node payload-transit bottleneck. All other
-invariants — official clients only, no result inflation, no relay through
-Guest/peers as authority, controller-only policy — are unchanged. The
-Cloudflare Guest remains discovery-only and carries no measurement
-payload.
-
-## 8. Runbook execution record (2026-12-07)
-
-Phases A-D executed in the V8 session's follow-up run: Phase B prepared
-the VPS-0 ingress (backup + rollback, NodeActive=1, VPS-1 static backend,
-metrics JSONL); the first live run exposed the request/response HELLO
-flaw, fixed by the protocol-aware gate (commit `2dc9d05` — which also
-broke main's build until the V9 repair `b5c8a22`); Phase C/D produced the
-PASS_REAL evidence recorded in report/2026-12-07-v9-execution.md. Raw run
-artifacts live with the session deliverables; the durable in-repo record
-is the transcription + commit trail.
+- V8 ingress proxy: IMPLEMENTED / PASS_REAL historical, INTERMEDIATE only.
+- V9 ECMP candidate: PASS_LAB in the recorded lab campaign; physical multi-VPS acceptance NOT_RUN / OPEN.
+- Final one-session direct multi-node DL+UL: TARGET / NOT YET PROVEN.
