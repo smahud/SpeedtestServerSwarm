@@ -1,57 +1,44 @@
-> **BINDING OPERATOR CORRECTION — 2026-12-09:** This document is subordinate to the operator-approved architecture amendment at docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md. Any older description of VPS-1 as external/static/read-only, Controller typed-maintenance-only, per-node manual approval, optional Guest, or permanent standalone membership is superseded. Install + explicit acceptance automatically joins every project installation; Controller has full root-equivalent remote administration authority over accepted members; VPS-0 and VPS-1 are both native members; VPS-1 provisions shared Guest Discovery; VPS-2 and later installs auto-join. The data-plane acceptance target is one unmodified official client session to VPS-1's registered endpoint with direct actual DL and UL contribution from multiple physical nodes and no mandatory single-node transit relay. Do not confuse historical V8 ingress relay or namespace labs with final physical acceptance. See the amendment for complete binding semantics.
+# Feasibility and Acceptance Verdict
 
----
+**Last reviewed:** 2026-12-10  
+**Binding target:** CONTRACT §6.
 
-# Network feasibility verdict (P0) — data plane
+## 1. Verdict matrix
 
-Full analysis with evidence table: `docs/research/p0-feasibility.md` (in-repo; the original private execution
-workspace). Summary for the repository.
-
-| Claim | Verdict | One-line reason |
+| Capability | Current evidence | Target status |
 |---|---|---|
-| Single-session DL aggregation (official CLI, multiple VPS) | PASS_REAL within one pinned endpoint (V8, INTERMEDIATE — ingress-relay bound); UNSUPPORTED across endpoints/DNS | The client pins ONE endpoint and never re-resolves — but its independent per-connection handshakes let an ingress distribute measurement connections across backends (diversion-lab 3/3; live official-client proof 2026-12-07) |
-| Single-session UL aggregation | PASS_REAL within one pinned endpoint (V8, INTERMEDIATE) | same mechanism on the upload direction (live: UL 156→226 Mbps) |
-| Cross-endpoint / DNS round-robin single-session split | UNSUPPORTED | CLI resolves once, pins one endpoint, no redirect surface (0 HTTP requests during NetGauge runs) |
-| Multi-user aggregate capacity | PARTIAL (design-supported) | DNS round-robin / L4 distribution splits USERS across nodes; requires per-node TLS identity + provider policy; not single-session |
-| Control-plane cooperation (discovery, gossip, policy) | VERIFIED (design) | standard HTTPS + DNS; no Ookla cooperation needed |
-| Native daemon ↔ official CLI | VERIFIED upstream (TS reference, 3/3 lab runs); Go port verified by the V6/V7 official-CLI campaigns | byte-parity locked by tests; official CLI EXIT=0 against the Go daemon (VPS-1 campaign 9/9) |
+| Native Go Ookla-compatible daemon | Unit/e2e/protocol tests and historical official-client campaigns | Implemented for tested protocol scope; revalidate release SHA |
+| Durable node identity and signed Controller membership | Go tests for consent, proof-of-possession, replay, signed snapshots and gossip | Implemented baseline; automatic admission semantics need migration for new ToS |
+| Automatic membership on install + accept | Ordinary node role auto-enrolls after consent; legacy installer has consent/standalone variants | Partial; installer/role migration required |
+| VPS-0 Controller + native node by default | Current source still requires NodeActive=1 | Not met |
+| VPS-1 native member + Guest provisioner | Existing official Ookla ID 75239; prior project qualification was read-only | Not yet proven as Swarm member/provisioner |
+| Full root-equivalent Controller management | Current code has typed drain/resume/restart/repair plus diagnostic | Not implemented |
+| Shared node-signed Guest metadata bridge | Current Worker caches Controller-signed discovery only | Not implemented |
+| P2P and Guest recovery during Controller outage | Existing signed snapshot gossip and optional Guest discovery cache | Partial; full node metadata and queued registration flow missing |
+| V8 single-session connection distribution | Official-client live evidence via ingress proxy | Implemented intermediate; all remote payload transits ingress |
+| V9 C1 ECMP lab | CI/netns A1–A7 lab evidence | PASS_LAB only |
+| Final physical direct multi-node DL+UL in one session | No independent physical multi-VPS acceptance evidence | OPEN / NOT PROVEN |
+| CI on exact final branch SHA | Must inspect GitHub Actions for the final commit | Not asserted here |
+| Technical read-only architecture lock | CODEOWNERS exists; no ruleset/branch protection active at audit | Not enforced |
 
-Provider prerequisites for the multi-user capability: all nodes in an
-endpoint group hold the endpoint TLS identity; provider permits multiple
-A/AAAA records and equal service quality; no shaping (Ookla acceptance
-policy, fetched 2026-11-27).
+## 2. What is feasible and what remains unproven
 
-**V8 reconciliation (owner decision 2026-12-07):** the original
-"UNSUPPORTED" verdict for single-session aggregation was scoped to
-cross-endpoint and DNS schemes, which remain unsupported. The V8
-single-session multi-node capability works WITHIN the pinned endpoint
-(per-connection distribution by an ingress), is implemented and
-live-proven (PASS_REAL, recorded 2026-12-07 — see
-[single-session-distribution.md](single-session-distribution.md)).
-The honest bound: aggregate session throughput is capped by the ingress
-node's port capacity, because relayed backend traffic transits the
-ingress.
+The Go daemon, signed control plane, identity, consent, P2P and native protocol work provide a foundation. The final distribution design is not yet established. A relay can split client connections but does not remove the ingress throughput ceiling. Direct multi-node contribution requires a network topology that lets each selected physical node exchange payload directly with the client.
 
-**V9 reconciliation (owner decision 2026-12-07, CONTRACT §0.7):** the
-ingress-relay bound above makes V8 an INTERMEDIATE milestone, not the
-final verdict. The FINAL target — actual DL/UL payload distributed across
-physical nodes with NO single-node payload-transit bottleneck — is now a
-binding acceptance target under active INVESTIGATION
-([distributed-data-plane-research.md](distributed-data-plane-research.md));
-no candidate (L4 steering, DSR/anycast, eBPF) is validated yet. This
-file's earlier "UNSUPPORTED" scopes remain accurate for cross-endpoint and
-DNS round-robin schemes only. The full evidence table lives at
-`docs/research/p0-feasibility.md` (in-repo; the "evidence/" workspace
-path referenced below is the original private execution workspace).
+C1 ECMP lab evidence supports continued investigation but cannot establish provider behavior. The real deployment must validate provider anti-spoofing, routing symmetry, TLS identity, session affinity, UDP loss channel and per-node counters.
 
-## What this project does NOT do
+## 3. Root management feasibility
 
-- No client patches, wrappers, interception, IP spoofing, DNS manipulation
-  of official endpoints, or submission of experimental results to public
-  Ookla systems.
-- No relay/tunnel presented as "aggregation" beyond the ingress-egress
-  bound — measured in the upstream audit to lock every lane at the
-  relaying VPS's egress (429–473 Mbps); the V8 distributor documents the
-  same bound instead of hiding it.
-- No synthetic capacity, inflated results, or measurement manipulation of
-  any kind.
+Full root-equivalent Controller authority is technically implementable with a dedicated privileged management agent and authenticated outbound control channel. The current typed maintenance code is not a partial version of this authority; it is a deliberately restricted older design. A new protocol, ToS version, installer migration, root-capable local executor, job audit and revocation/recovery behavior are required.
+
+## 4. Guest bridge feasibility
+
+The existing Worker provides signed Controller discovery cache and KV persistence. The target adds node-signed announcements and bounded registration queues. This is a protocol extension, not just a wording change. It must preserve independent verification, NetworkID isolation, sequence monotonicity, expiry, rate limits and no secrets/payload.
+
+## 5. Go / TypeScript responsibilities
+
+Go remains the native server, Controller, Agent and node identity/runtime language. TypeScript remains limited to Cloudflare Worker implementation and tests. Do not move native measurement or Controller authority into a Worker.
+
+## 6. Decision
+
+Do not declare Production Beta or Production Final from CI/lab evidence alone. Production Beta begins with operator deployment of VPS-2 after the new ToS/management/installer baseline is ready. Production Final requires the physical acceptance criteria in CONTRACT §6 and all security/soak/rollback gates.
