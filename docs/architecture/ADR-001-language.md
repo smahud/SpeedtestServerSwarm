@@ -12,7 +12,7 @@ Kubernetes, UAEG or Cloudflare dependency"), and an installer that ships one
 static executable. The master prompt §4 requires a controlled Go/Rust
 comparison or a documented provisional choice.
 
-## Evidence (see ../../evidence/adr001-bench.md for raw numbers)
+## Evidence (see ../research/adr001-bench.md for raw numbers)
 
 - Executed: Go 1.23.4 micro-benchmarks on the hot path primitives —
   buffered streaming (31.8–32.5 GB/s in-memory), NetGauge line round-trips
