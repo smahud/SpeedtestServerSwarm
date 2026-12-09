@@ -87,3 +87,12 @@ Ship secret material in the repository, embed management credentials in
 the binary, weaken TLS verification, accept unverifiable update artifacts,
 provide public arbitrary shell execution, or let a Guest Worker or ordinary
 peer acquire controller/admin authority.
+
+
+## Operator-approved root-equivalent Controller authority — mandatory target (2026-12-09)
+
+The earlier text in this file describing typed-maintenance-only Controller authority and prohibiting root-equivalent access is superseded by the operator-approved [Architecture Amendment](docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md). The Master Controller on VPS-0 is required to have full root-equivalent remote administrative authority over every accepted Swarm member. This is disclosed and accepted explicitly during installation; it is not optional typed maintenance and is not granted to peers or Guest Worker.
+
+The implementation must use per-node identity, mutually authenticated encrypted transport, Controller-only authorization, signed jobs, replay protection, expiry, idempotency, bounded execution, durable audit, secret/key rotation and revocation, safe update/rollback, and an owner-controlled out-of-band recovery path. No unauthenticated public shell, shared root password, or execution of untrusted Guest/peer content is permitted. A privileged management agent may run with root-equivalent capability because that is the approved requirement; do not weaken it to service-only access.
+
+The current code and old ToS consent version must not be represented as already satisfying this requirement. A new ToS version and explicit fresh consent are required before release activation. Security controls constrain how the authority is exercised; they do not remove or narrow the authority itself.
