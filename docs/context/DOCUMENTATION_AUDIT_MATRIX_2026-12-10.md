@@ -72,7 +72,10 @@
 | 62 | report/phase-b.md | Historical execution evidence | Historical evidence banner added |
 | 63 | tests/fixtures/netgauge-transcript.md | Test fixture | Reviewed; fixture data only, no architecture authority |
 
-| 64 | docs/context/DOCUMENTATION_AUDIT_MATRIX_2026-12-10.md | Active audit matrix | This file; enumerates and classifies the 63 Markdown files present immediately before the matrix itself was added |\n\n## 2. Cross-document consistency conclusions
+| 64 | docs/context/DOCUMENTATION_AUDIT_MATRIX_2026-12-10.md | Active audit matrix | This file; enumerates and classifies the original 63 Markdown files present immediately before the matrix itself was added |
+| 65 | docs/policy/CONSENT_AND_TOS_REVIEW_2026-12-10.md | Active policy/technical review | Source-verified consent gaps, revised ToS sign-off requirements and migration acceptance criteria |
+
+## 2. Cross-document consistency conclusions
 
 The active canonical set now uses one consistent target:
 - automatic membership after install + explicit ToS acceptance;
@@ -99,9 +102,18 @@ Current implementation status is stated separately. The active docs do not claim
 9. Configure GitHub ruleset/branch protection for CODEOWNERS-protected architecture files. The available repository connection did not expose write permission for this setting; owner action is required.
 10. Run all CI jobs on the final exact branch head and preserve the result.
 
-## 4. Supporting non-Markdown governance controls\n\n| Path | Purpose | Status |\n|---|---|---|\n| .github/CODEOWNERS | Assigns operator ownership to the Constitution, Amendment and lock manifest | Added; requires branch protection to enforce review |\n| docs/architecture/LOCKED_ARCHITECTURE.sha1 | Pins Git blob hashes of the two read-only architecture files | Added; CI checks hashes |\n| .github/scripts/check_docs_contract.py | Checks active-doc links, ToS/source version, required START_HERE references, CODEOWNERS and locked hashes | Added; targeted withdrawn-policy phrase detection included; broaden only if new contradictions justify it |\n| .github/workflows/ci.yml | Runs the docs-contract check on push and pull request | Added; exact SHA CI result must pass |\n\n## 5. Final audit verdict
+## 4. Supporting non-Markdown governance controls
 
-**Documentation state:** Core active documents rewritten and cross-linked; all 63 Markdown files individually classified; historical prompts/reports preserved and labelled.  
+| Path | Purpose | Status |
+|---|---|---|
+| .github/CODEOWNERS | Assigns operator ownership to the Constitution, Amendment and lock manifest | Added; requires branch protection to enforce review |
+| docs/architecture/LOCKED_ARCHITECTURE.sha1 | Pins Git blob hashes of the two read-only architecture files | Added; CI checks hashes |
+| .github/scripts/check_docs_contract.py | Checks active-doc links, ToS/source version, required START_HERE references, CODEOWNERS and locked hashes | Added; targeted withdrawn-policy phrase detection included; broaden only if new contradictions justify it |
+| .github/workflows/ci.yml | Runs the docs-contract check on push and pull request | Added; exact SHA CI result must pass |
+
+## 5. Final audit verdict
+
+**Documentation state:** Core active documents rewritten and cross-linked; the original 63 Markdown files were individually classified; the audit matrix and consent/ToS review are now added as files 64 and 65; historical prompts/reports preserved and labelled.  
 **Implementation state:** New architecture requirements remain open as listed in the gap register.  
 **Governance state:** Textual read-only policy and CODEOWNERS exist; technical branch protection is not yet enforced.  
 **CI state:** Must be checked against the final head SHA after all documentation commits.  
