@@ -1,3 +1,7 @@
+> **BINDING OPERATOR CORRECTION — 2026-12-09:** This document is subordinate to the operator-approved architecture amendment at docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md. Any older description of VPS-1 as external/static/read-only, Controller typed-maintenance-only, per-node manual approval, optional Guest, or permanent standalone membership is superseded. Install + explicit acceptance automatically joins every project installation; Controller has full root-equivalent remote administration authority over accepted members; VPS-0 and VPS-1 are both native members; VPS-1 provisions shared Guest Discovery; VPS-2 and later installs auto-join. The data-plane acceptance target is one unmodified official client session to VPS-1's registered endpoint with direct actual DL and UL contribution from multiple physical nodes and no mandatory single-node transit relay. Do not confuse historical V8 ingress relay or namespace labs with final physical acceptance. See the amendment for complete binding semantics.
+
+---
+
 # Single-session multi-node distribution (V8)
 
 Owner decision: 2026-12-07 (Master Prompt V8). This document is the
