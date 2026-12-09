@@ -1,809 +1,266 @@
-> **BINDING OPERATOR CORRECTION — 2026-12-09:** Read [OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md](docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md) (relative path may differ from this file) before relying on this document. Where any text below conflicts with that amendment, the amendment controls. The binding decisions are: install + explicit acceptance automatically makes every project installation a Swarm member without per-node manual approval; declining means do not install; VPS-0 is Controller + native node; VPS-1 is official F-Node + native node + designated Guest provisioner; VPS-2 and every later installation auto-join; Controller has full root-equivalent remote administrative authority over all accepted members as disclosed at install; Guest is a shared signed metadata/discovery bridge, not a root administrator or payload proxy; one official-client session to VPS-1 must receive real direct DL and UL payload from multiple physical nodes without a single-node mandatory transit relay. This document has not yet been fully line-by-line reconciled merely by this notice; see the reconciliation report for remaining work and evidence.
+# SpeedtestServerSwarm — Binding Product Contract
 
----
+**Contract status:** Operator-approved target  
+**Last reconciled:** 2026-12-10  
+**Architecture authority:** [Architecture Constitution](docs/architecture/ARCHITECTURE_CONSTITUTION.md) and [Operator Architecture Amendment 2026-12-09](docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md)  
+**Implementation truth:** [Implementation Gap Register](docs/architecture/IMPLEMENTATION_GAP_REGISTER_2026-12-10.md) and [Requirement Traceability](report/REQUIREMENT_TRACEABILITY.md)
 
-# CONTRACT — SpeedtestServerSwarm (current binding product contract)
+This document is the binding product and acceptance contract. The Constitution and Amendment are the operator-controlled read-only design baselines. This Contract translates them into product behavior and acceptance criteria. Source code, installer behavior, CI results and live deployment must be assessed separately; a requirement in this document is not proof that it is implemented.
 
-This is the CURRENT contract of record. It supersedes the historical
-`docs/context/` documents (kept intact as history — see
-`docs/context/MASTER_PROMPT_...V2.md` and
-`docs/context/SpeedtestServerSwarm_AUDIT_HANDOFF_2026-11-29.md`). Where
-this file and older documents disagree, this file wins. Honesty rule:
-implementation descriptions are evidence-qualified; the mandatory target
-in §0 is distinct from implemented/lab-tested behavior. Untested or incomplete
-items remain open.
+If a source file, test, template, old prompt, README passage or historical report conflicts with the approved architecture, the implementation or stale document must be corrected. Do not weaken the architecture to make existing code appear compliant.
 
-Document hierarchy (V9, 2026-12-07): CONTRACT is the single binding
-authority; README must agree with it; docs/context/START_HERE.md is the
-mandatory new-agent entry point; docs/context/CURRENT_STATE.md records the
-actual current repository and operational state (dated; revalidate live);
-architecture/operations/research/validation documents are
-implementation-neutral technical contracts and dated evidence; historical
-prompts and reports are history only and never override CONTRACT. Status
-labels used across all documents: TARGET, IMPLEMENTED, PASS_LAB,
-PASS_REAL, INTERMEDIATE, INVESTIGATION, NOT_RUN, BLOCKED, WITHDRAWN.
-Target statements are always distinct from implemented claims; evidence
-recorded only in a commit message is NOT recorded — it must reach report/
-before it counts.
+## 0. Product definition
 
-## 0. Binding architecture, original target and release acceptance (operator decision, 2026-12-06)
+SpeedtestServerSwarm is one cooperative, independently operated ecosystem of native Ookla-compatible measurement servers and a shared Swarm control/discovery plane. Every installation of this project that receives explicit owner consent automatically becomes a member of the configured NetworkID. There is no permanent standalone, observer-only, reference-only, external-backend-only or non-member installation mode.
 
-The product is a cooperative native Speedtest server swarm, not merely a
-fleet inventory or a parallel test-client campaign. The goal is for eligible
-nodes to cooperate as one discoverable, self-healing infrastructure serving
-real, unmodified Ookla clients. Centralized administrative authority,
-decentralized knowledge/discovery, independent native measurement endpoints.
-Preserve the original target; do not quietly replace it with a custom-client
-solution, a benchmarking-only tool, or a dashboard. The following are
-MANDATORY TARGETS, not assertions that they are already implemented.
-Sections 1–9 describe the implementation and remaining gaps. Where an older
-document conflicts with this explicit operator decision, this section wins.
-README must agree with this contract. Any change to an architectural
-invariant or acceptance gate requires explicit operator approval and a
-dated rationale; do not redefine a failed or incomplete requirement as
-optional to get a green report.
+The final measurement goal is one unmodified official Ookla client session using the existing registered VPS-1 endpoint while multiple independent physical Swarm nodes directly serve real Download (DL) and Upload (UL) payload for that same session. No single VPS may be the mandatory transit relay for all remote measurement payload. The client computes genuine results; no result or byte-count manipulation is permitted.
 
-### 0.0 Canonical entities, roles and terminology
+The project retains one central policy authority, decentralized knowledge/discovery, and independent native measurement endpoints. It is not a custom-client project, a multi-session benchmarking wrapper, or a conventional central proxy.
 
-The canonical topology is **one Master Controller on VPS-0, zero or more
-native Swarm Nodes on VPS hosts, and zero or more Guest Discovery Workers
-running on Cloudflare**.
+## 1. Canonical topology and roles
 
-- **Master Controller:** the single control/policy authority for this
-  NetworkID. Initially hosted on VPS-0.
-- **Master Discovery:** the signed `/swarm/v1/discovery` API served BY the
-  Master Controller. It is not a separate VPS, service authority or
-  Cloudflare Worker.
-- **Swarm Node:** a VPS/server running the native Ookla-compatible
-  measurement service and the Swarm Agent.
-- **Swarm Agent:** the per-node software component handling enrollment,
-  heartbeat, sync, P2P gossip, locator adoption and recovery.
-- **Guest Discovery Worker:** an optional Cloudflare Worker that caches
-  and serves controller-signed public discovery data. It is not a VPS,
-  Swarm Node, controller replica, administrator, enrollment authority,
-  measurement server or daemon role.
-- **Guest locator:** the public URL of an approved Guest Worker.
-- **Controller locator:** the mutable URL used to reach Master Discovery.
-- **NetworkID/trust anchor:** the stable network identity and pinned
-  controller signer public key; neither is a domain, IP or Worker URL.
-
-The Worker is shared infrastructure for the whole NetworkID. The node
-whose operator provisions it does not own it exclusively and does not gain
-controller authority. A Guest Worker is never a “guest node” or
-“node+guest server”. See
-[canonical roles and authority](docs/architecture/roles-and-authority.md)
-for the full glossary and current-versus-target distinctions.
-
-### 0.1 Official Ookla clients ONLY
-
-The server adapts to the client, never the reverse. Mandatory end-to-end
-measurement standard: authentic, unmodified Ookla Speedtest CLI obtained
-from an authorized official source; preserve compatibility with the
-official web (speedtest.net), desktop and mobile clients wherever their
-actual transports apply. Record client provenance/version and actual
-results; verify official Host Tester manually with operator involvement.
-No custom/modified Speedtest client, unofficial replacement, custom
-measurement protocol, client patch/plugin, or synthetic result may be
-used to satisfy a compatibility, performance, or beta gate. Internal unit
-tests, protocol fixtures, HTTP health probes and control-plane harnesses
-remain valid diagnostic tools ONLY, never substitutes for actual official
-measurement. Read the parent repository's official-client research and
-HTTPS/WSS work as reference, not as permission to change the contract.
-Do not bypass portal/CAPTCHA, impersonate another registered server, submit
-misattributed results, or manipulate measurements or ranking. A genuine
-test against the intended registered endpoint may use the official result
-normally; isolated candidate tests must not publish misleading public
-results. If official client cannot legitimately discover a candidate, record
-the limitation and use authorized testing/official operator acceptance,
-not a custom-client workaround.
-
-### 0.2 Cooperation and topology
-
-VPS-0 is the persistent Master Controller, bootstrap
-speedtest.yapsidarussalam.or.id:8080; AI sessions and UAEG are development
-and authorized administration tools, not runtime dependencies. Controller
-is the only administrative/policy authority. NodeActive is absent from
-ALL default templates; only operator-added NodeActive=1 activates the
-controller's native node role. Other nodes have no controller privileges.
-VPS-1 is an existing reference and reported official Ookla F-Node
-(ID 75239, 1 Dec 2026; verify before authorized pilot). Protect its current
-production and UAEG services. VPS-2 is STC Functional per operator,
-not yet deployed with this project; operator performs its clean beta
-installation. Additional eligible nodes join through the same installer.
-F/STC/H/E classifications from the parent SWARM_NODE_MODEL are inventory/
-capability distinctions, not new administrative roles or proof of
-official approval. A registered F-Node and its capacity must meet the
-current external hosting requirements independently. 8080 is the only
-mandatory inbound port for Swarm; official hosting requirements are
-separate (do not silently change properties or open other ports).
-
-Every enrolled authorized member must automatically learn, retain, exchange
-and reconcile verified swarm information: controller locator, peer
-identities, usable advertised endpoints, capabilities/roles, freshness,
-membership changes and revocations. Knowledge propagates transitively over
-bounded peers, not only via controller polling. Test sparse chain
-node81 -> node98 -> node76 -> node54 -> node198 -> controller, long-offline
-rejoin, cold restart, changed node/controller IP, stale DNS, partition
-and recovery, with no manual full-registry injection. All reachable
-authorized participants converge on valid current information. During
-controller outage, existing native services and authorized peer discovery
-continue; peer/guest cannot issue policy or promote themselves. Node-owned
-endpoint changes may be learned through authenticated records within
-controller-authorized scope; authority, revocation, freshness and
-conflicts must remain verifiable. If every trusted path is unreachable,
-recovery is impossible until one returns; never promise otherwise.
-Persist trusted discovery state and verify actual network interactions.
-
-### 0.2.1 Stable controller identity, mutable locator and manual re-announcement
-
-The initial bootstrap locator is `speedtest.yapsidarussalam.or.id:8080`.
-It is NOT the trust anchor and is NOT permanently hard-coded. The trust
-anchor is the persistent controller signing identity / NetworkID. Ordinary
-domain, public IP, TLS endpoint or network-route changes MUST preserve the
-same controller signer, NetworkID and node identities. Key rotation is a
-separate, explicitly authorized cryptographic trust-anchor transition,
-never an accidental side effect of changing an address.
-
-The signed discovery state MUST carry a monotonic `locator_revision`
-independent of the membership registry revision, current canonical
-controller API locator, bounded fallback locator(s), publication/expiry
-metadata, NetworkID and the approved Guest locator list. A locator-only
-change or manual force re-announce MUST advance this revision even when
-no node joins or leaves. Persist it atomically before publish/ack. Every
-node must apply it through ALL ingress paths (enroll, heartbeat, sync,
-inbound/outbound P2P gossip, Guest recovery), update BOTH its verified
-gossip state and active Agent locator, persist last-known-good state, and
-ack the applied locator revision. Same-revision conflict, stale revision,
-foreign NetworkID, bad signature, expired record and unsafe endpoint are
-rejected. A newer signed locator overrides the original configured seed;
-the seed remains a last-resort bootstrap only.
-
-The controller MUST provide an operator-only dashboard action/API to
-**Change / Force Re-announce Controller Locator**. It preflights the new
-endpoint (scheme/port/DNS/public-address/TLS/real health + signed
-discovery with the same NetworkID/key), persists and signs a new locator
-revision, audits the action, pushes to reachable known nodes with bounded
-concurrency/retries, publishes to configured Guests, and relies on bounded
-P2P gossip for transitive propagation. It must report revision, timestamp,
-current/fallback locators, observed controller health, Guest publish state,
-known member count, acknowledgements, and offline/stale/unknown members.
-No full registry editing on nodes. If no dashboard exists, implement the
-smallest secure controller-only operator surface needed; do not build an
-unrelated SPA. The old locator should remain reachable during a grace
-period when feasible; redirects are not a migration strategy.
-
-“Online” is observed from recent health + signature-valid discovery/sync,
-not inferred from a cached Guest document. Status must distinguish online,
-suspect, offline and unknown, with last successful observation and lease
-age. A Guest may serve last-known-good data while the controller is down,
-but must label it cached/stale and has no command authority.
-
-Controller relocation must propagate to every REACHABLE authorized member
-of the SAME NetworkID through direct push, P2P and/or Guest. Offline or
-partitioned nodes converge automatically when any trusted path returns.
-If all trusted paths are unavailable, recovery is impossible until one
-returns; do not promise magical delivery. The “1000 nodes” target means
-1000 members of this same swarm, not implicit federation of unrelated
-NetworkIDs. See [controller discovery architecture](docs/architecture/controller-discovery.md).
-
-**Current implementation status (V7b, 6 Dec 2026):** the durable independent
-`locator_revision`, the operator Change/Force Re-announce action
-(`POST /swarm/v1/admin/discovery/announce` + `GET /swarm/v1/admin/discovery/status`),
-the all-ingress Agent locator adoption (inbound gossip included), bounded
-fallback locators, signed locator-ack tracking and real daemon-level
-migration tests (incl. a 100-daemon scale-lab phase) are IMPLEMENTED and
-lab-tested on the `v7b/production-beta-closure` workstream. See the V7B
-execution record for the exact evidence; real-host VPS-0 deployment and
-operator acceptance remain the live gates.
-
-### 0.2.2 Owner authorization, typed maintenance and host boundary
-
-Every managed Swarm Node must be a dedicated OoklaServer/Swarm host, not a
-mixed-use/shared workload. The host owner retains ownership and general
-administrative control. Enrollment requires explicit, durable,
-identity-bound and versioned consent to the current ToS; consent is
-revocable by leaving/revocation. The current version is
-`tos-2026-11-29`, matching `internal/swarm.ToSVersion`.
-
-The Controller is the sole Swarm policy and maintenance authority, but
-this does NOT grant it unrestricted operating-system root access. The
-current product contract is:
-
-- Controller-originated project maintenance is limited to the authenticated,
-  controller-signed, expiry/replay-protected and audited typed operation
-  set implemented by the product: `drain|resume|restart|repair|diagnostic`.
-- The typed administration capability requires the separate explicit
-  `--admin-authorized` consent recorded on the node. Ordinary enrollment
-  consent and dedicated-host declaration do not silently imply this
-  optional typed administration permission.
-- The typed executor is limited to project-owned service operations and
-  its local privilege boundary. It is not a general remote shell or
-  arbitrary command runner.
-- General OS/root administration, if required for host maintenance, stays
-  on a separate legitimate owner-provisioned authenticated channel outside
-  the public Swarm protocol. Existing UAEG may be used only where already
-  authorized; it is protected infrastructure and is not a runtime
-  dependency for a new node.
-- Ordinary nodes, peers and Guest Workers cannot originate, alter, relay
-  as authority, delegate or execute controller maintenance. No shared
-  root password, hidden persistence or unauthenticated shell is allowed.
-
-A cryptographic root-of-trust key and the operating-system root account
-are different concepts. Do not infer host-root authority from a signing
-key, controller role, dedicated-host declaration or typed-maintenance
-consent. Do not add mandatory root-equivalent access, a privileged executor
-for arbitrary commands, or a new ToS version without a separate explicit,
-dated operator decision and matching source/test migration. The V7
-root-equivalent requirement F32/T21 is WITHDRAWN and is not an implementation
-gate.
-
-**Serving clients together** means eligible native endpoints participate
-in one cooperative infrastructure, with automatic topology/capacity
-awareness and safe admission/availability behavior; multiple genuine
-independent official-client sessions can use different eligible nodes.
-Validate any selection or distribution mechanism against actual official
-client behavior and legitimate advertised endpoints. The controller,
-peers and Guest do not relay measurement payload as an authority; do not
-invent an unsupported cross-endpoint mechanism that pools several VPS
-into a single official client measurement via DNS tricks. No synthetic
-capacity, inflated results, identity
-spoofing, or bypass of Ookla selection/monitoring. If a desired
-distribution property cannot be achieved under official protocol and
-policy, document the evidence and exact limitation, mark it unresolved
-and obtain operator decision rather than silently change the target.
-Parallel official-CLI runs against VPS-1 measure VPS-1, not VPS-2 hosting
-capacity or end-user single-session aggregation. Pilot separately,
-authorized, bounded and non-disruptive. Campaign execution is not a
-replacement for actual cooperative server operation.
-
-(V9 note, 2026-12-07: the pre-V8 prohibition of per-session multi-VPS
-pooling in this section is superseded for WITHIN-pinned-endpoint
-per-session distribution by §0.6 and the §0.7 target; the prohibitions on
-cross-endpoint and DNS-trick schemes remain fully in force.)
-
-### 0.3 Guest Discovery — Cloudflare Worker, optional deployment, shared use
-
-Guest Discovery is an optional external discovery/cache layer implemented
-as a Cloudflare Worker. The Worker runs on Cloudflare infrastructure, not
-on a VPS. It is not a Swarm Node, a controller replica, a membership role,
-an administrator or a measurement endpoint. A Worker provisioned by VPS-1,
-VPS-2 or any later authorized node is shared by the entire NetworkID; it
-is not attached exclusively to the provisioning node.
-
-Deployment is optional; the product capability and its lab verification
-are mandatory. The intended installer flow is: an operator enables Guest
-provisioning and supplies their own permitted, appropriately scoped
-Cloudflare credential locally; the installer deploys the project Worker,
-creates/configures Workers KV, pins the controller PUBLIC trust key,
-sets an initial origin, verifies the Worker, and submits its URL for
-authenticated/auditable approval by the Controller. Cloudflare credentials
-are provisioning-only: never send them to the Worker, Controller registry,
-P2P gossip, other VPS, reports or Git. The Controller private signing key
-must never leave VPS-0.
-
-Approved Guest URLs are published inside controller-signed discovery
-state. Every node and approved Guest must automatically learn, persist
-and share the current approved Guest locator list. A new Worker must not
-require editing every node's `.env`. Guest refresh origin must follow the
-newest verified signed controller locator; `SWARM_ORIGIN` is initial
-bootstrap/fallback, not a permanent dependency on VPS-0's old domain.
-
-Public Guest records may contain only minimal, approved bootstrap
-metadata: NetworkID, controller locator(s), locator/freshness/revision/
-expiry metadata and approved Guest locator(s) as required. No full private
-registry, exact physical addresses, node secrets, private endpoints,
-operator bearer, Cloudflare credential, controller private key or
-measurement payload. A public signed controller locator is an intentional
-bootstrap exception to the rule against exposing arbitrary node endpoints.
-
-The Worker must verify controller signature, NetworkID, freshness,
-monotonicity, expiry and revocation scope before accepting a record;
-invalid/stale/conflicting records never replace last-known-good. It must
-distinguish live controller health from cached data, use persistent KV
-when claiming durable last-known-good behavior, bound refresh/write rates,
-and fail honestly when no valid record exists. Test cold-isolate restart,
-origin loss/rollover, cross-Guest sharing, quota/backoff, stale/invalid
-records and no-CF operation. No payload relay, traffic proxy, admin
-authority or required paid Cloudflare service is allowed.
-
-**Current implementation status (V7b, 6 Dec 2026):** the Worker enforces
-the full consumer policy (signature, NetworkID, freshness, expiry,
-monotonic revision) on BOTH origin refresh and publish, FAILS CLOSED
-without the pinned anchor (an unverified origin document is never cached
-or served), and follows the newest VERIFIED controller locator (origin
-rollover; `SWARM_ORIGIN` is bootstrap/fallback only). The approved Guest
-list travels inside the controller-SIGNED snapshot, is learned and
-persisted by every node (no `.env` edits), and the authenticated/auditable
-controller registration route (`POST /swarm/v1/admin/guests`) persists
-the list and force re-announces it. Optional installer-driven Cloudflare
-provisioning exists (`installer/guest-provision.sh`, local credentials
-only, fail-closed). Workerd runtime tests W1–W16 and real-daemon Go
-integration tests cover the matrix; live Worker TRUST_PUB pinning and a
-recorded live deployment are the remaining operator actions. F31/T20 is
-closed at lab level; deployment itself remains optional.
-
-### 0.4 Production beta is the VPS-2 deployment and operational acceptance
-
-Distinguish three gates:
-- **BETA_READY / installer handoff:** all mandatory implementation and
-  pre-deployment lab/security/compatibility gates evidenced, zero known
-  unresolved critical/high blockers, signed tested release candidate
-  available at real verified URLs, README/CONTRACT accurate. VPS-0 controller
-  is installed and live with signed discovery, stable identity and current
-  locator; deployed Guest (if present) has the verified controller trust
-  key and serves valid signed data. VPS-1 official F-Node is independently
-  validated read-only using operator credentials, without disturbing
-  Ookla/UAEG. VPS-2 not yet deployed. No beta-ready claim based on green CI, kit or tag alone.
-- **BETA_DEPLOYED / acceptance in progress:** operator deploys VPS-2 using
-  the NEW project's verified configuration-first URL script. Controller,
-  native nodes, P2P discovery and configured Guest automatically learn
-  and share verified information, including new-node identity, membership
-  and endpoint changes, without manual registry editing. The network
-  cooperatively serves authentic official-client sessions through eligible
-  native endpoints; prove actual results, not just enrollment. Test
-  8080-only Swarm operation, signed lifecycle/update/rollback, restart/
-  reboot, outage and recovery, accurate health and authorized management.
-  The actual beta acceptance starts here, not at publication.
-- **PRODUCTION_FINAL:** the same feature-complete beta passes operator
-  manual acceptance and required real-world stability/compatibility gates;
-  no unresolved mandatory defects. Promote that functional implementation,
-  not a different untested build. If a defect appears, fix and retest a
-  new beta. Official hosting submission/acceptance for each candidate is
-  a separate operator/third-party gate. Never claim zero possible bugs or
-  formal certification.
-
-### 0.5 Commit, CI and evidence discipline
-
-Every pushed source or documentation commit MUST trigger the required
-GitHub Actions workflow and reach GREEN on that exact commit SHA before
-the next logical milestone/commit is treated as complete. All development
-branches must be covered by push triggers; no skipped jobs, disabled
-checks, `continue-on-error`, branch-filter holes, red merges or manual
-claims of success. Run focused and full local checks before committing,
-push promptly, wait for CI, diagnose and fix failures deterministically.
-A flaky test is a defect to fix, not a reason to rerun until lucky.
-The final main HEAD and exact signed release tag both require green CI.
-Traceability and reports must record exact SHA, workflow run and result.
-
-Keep Go, one binary, systemd, existing file-backed state, two installer
-entrypoints with one common core, one signed updater, bounded gossip and
-one controller authority. Dedicated hosts and explicit versioned revocable
-owner consent are mandatory. Preserve the Controller's exclusive Swarm policy authority and the
-bounded typed-maintenance boundary in §0.2.2; node/peer/Guest must never
-gain it. Preserve UAEG without making it a runtime dependency.
-No new architecture, dependency or infrastructure unless a measured
-necessity is documented and approved. Enterprise grade = evidence-based
-correctness, security, performance, reliability and maintainability,
-not more frameworks. Preserve T01–T20 and T22–T23, F01–F31 and
-subsequent verified findings. F32/T21 are withdrawn by the operator
-clarification and must not be implemented. Close all feasible gates,
-mark operator-only checks honestly.
-The V5 execution target and previous audit remain binding unless expressly
-clarified here. Update README, CONTRACT, traceability and CURRENT_STATE
-with each verified milestone; source/tests and checkpoint must be pushed,
-not left solely in an ephemeral agent session.
-
-### 0.6 Single-session multi-node distribution (owner decision, 2026-12-07)
-
-The project owner has explicitly decided (Master Prompt V8, delivered
-2026-12-07) that the product target INCLUDES serving ONE unmodified
-official Speedtest client session with MULTIPLE physical Swarm nodes
-working in parallel. This supersedes the earlier §0.2 wording that
-prohibited per-session multi-VPS pooling and the §8 "not offered"
-claim; those sentences must be read as historical (pre-V8) scope.
-
-Implementation status is evidence-qualified, not assumed: the per-
-connection distribution ingress (control/loss/UDP stay local;
-DOWNLOAD/UPLOAD spread across healthy weighted backends behind the one
-pinned endpoint; LOCAL terminal fallback) is implemented and PASS_LAB
-(two real daemons, per-node byte attribution). The LIVE official-client
-multi-VPS proof was EXECUTED on 2026-12-07 (runbook Phases C/D; official
-Ookla CLI 1.2.0.84, non-publishing, hosts-override): PASS_REAL, recorded
-in report/2026-12-07-v9-execution.md (evidence trail: the fix commit
-2dc9d05 message plus the V9 transcription; raw run artifacts live with
-the session deliverables). Per §0.7 this V8 implementation is
-INTERMEDIATE: it proves connection-level distribution, remote backend
-payload processing, per-node attribution and official-client completion
-— NOT the final no-transit-bottleneck target.
-
-Binding invariants of this decision:
-- Official clients only, unmodified; the client's own aggregation and
-  result semantics are preserved (§0.1 unchanged).
-- No result inflation or manipulation of any kind; per-node traffic is
-  attributable and honestly reported.
-- The aggregate-session-throughput bound is the INGRESS node's port
-capacity (relayed backend traffic transits the ingress); this limit is
-documented, not hidden.
-- The Guest Discovery Worker remains discovery-only; the Controller's
-policy authority, signed membership and endpoint admission are
-unchanged; distribution backends are operator-configured or derived
-only from controller-SIGNED snapshots.
-- VPS-1's production service and registration are protected; live
-changes require the backup/rollback procedure of the runbook.
-
-### 0.7 True distributed payload (owner decision V9, 2026-12-07)
-
-The project owner has decided (Master Prompt V9, 2026-12-07; durable
-record: docs/context/MASTER_PROMPT_V9_TRUE_DISTRIBUTED_PAYLOAD.md) that
-the FINAL product target includes serving ONE unmodified official client
-session with actual DL and UL payload work distributed across multiple
-physical Swarm nodes WITHOUT any single node being the mandatory transit
-for all remote measurement payload. An architecture under which all
-backend payload still transits one node is an intermediate milestone
-only and may never be presented as final. This is a mandatory acceptance
-target, not an optional optimization.
-
-Acceptance criteria (all mandatory; unmodified official clients only;
-LAB and REAL evidence labeled separately; NO-GO if not met):
-1. at least two physical nodes contribute actual DL payload bytes;
-2. at least two physical nodes contribute actual UL payload bytes;
-3. per-node bytes are measured independently on each node;
-4. the client completes successfully (EXIT=0, non-publishing procedure)
-   with measurement semantics and packet-loss coherence preserved;
-5. no single node forwards all remote payload — proven by per-node
-   interface/byte counters, never by diagrams or simulated claims;
-6. no artificial result inflation and no hidden throughput bottleneck;
-7. CPU and network-interface utilization recorded; aggregate throughput
-   and per-node contributions reported;
-8. scale tests increase the number of actual physical nodes where
-   possible.
-
-Investigation mandate: evaluate data-plane candidates objectively (L4
-packet steering; direct-server-return; kernel routing and eBPF; native
-endpoint distribution; connection-specific backend selection;
-return-path symmetry and routing constraints; TCP connection and
-source-address preservation; UDP loss-channel coherence; TLS and
-official client protocol behavior; DL/UL asymmetry; interface capacity
-and CPU limits) under docs/architecture/distributed-data-plane-research.md
-— no technology is assumed to work until tested. Binding constraints: no
-custom or modified clients; no result manipulation; no new mandatory
-paid external service (any such dependency is surfaced as an operator
-decision, never adopted silently); no silent change to the
-single-controller authority model; preserve working V8 until a tested
-replacement passes the acceptance protocol above.
-
-## 1. Product and roles
-
-One Go product (`speedtestserver`), one binary, all roles by configuration:
-
-| Role | What runs | How selected |
+| Entity | Binding role | Membership |
 |---|---|---|
-| controller (controller-only) | control plane ONLY on 8080 (no native measurement service, no native candidate advertised) | `STS_ROLE=controller`, NodeActive absent or 0 |
-| controller+node | control plane + native node on the same 8080 (single member record `controller+node`, counted once) | `STS_ROLE=controller` + operator-added `NodeActive=1` |
-| node | native measurement daemon + Swarm Agent (gossip/health surface on 8080) | `STS_ROLE=node` |
+| VPS-0 | Master Controller + native Swarm measurement node | One member, counted once |
+| VPS-1 | Registered Ookla F-Node, current directory Server ID 75239; native Swarm node; initial Cloudflare Guest provisioner | One member after project install + consent |
+| VPS-2 | Future Production Beta node; not yet deployed with this project | Automatically joins on install + consent |
+| Every later project VPS/server | Native measurement node + Swarm Agent | Automatically joins on install + consent |
+| Cloudflare Guest Worker | Shared metadata/discovery store-and-forward bridge | Not a VPS member or measurement node |
+| Official Ookla client | Unmodified client | Not a Swarm member |
+| Operator / host owner | Infrastructure owner and consent authority | Owns provider account and out-of-band recovery |
 
-A Cloudflare Guest Worker is an external service, not an additional
-runtime role or member VPS. The presence of legacy `node+guest` strings
-in internal membership code does not change this architecture.
+F-Node, STC-Node, H-Node and similar labels describe hosting or functional capability. They do not decide membership eligibility. There is no exception for VPS-1 or future VPSs. The only Master Controller is VPS-0. VPS-1 is not a static backend-only, external reference, passive observer or read-only Swarm outsider.
 
-**NodeActive (binding rule):** a case-sensitive OPTIONAL controller-only
-setting. It does NOT appear in `.env.example` or in any auto-downloaded
-default template — not even as a commented placeholder. The operator adds
-`NodeActive=1` by hand; `NodeActive=0` or absent means controller-only; a
-malformed value is CONFIG_INVALID (exit 78) and never silently activates
-the node role. Documentation lives in this file and README only.
+The VPS-1 registered endpoint for the primary acceptance scenario is:
+- Hostname: speedtest.lumajangnetworks.my.id
+- Port: 8080
+- Ookla directory Server ID: 75239
+- Physical host: VPS-1
 
-## 2. Ports and properties (single authority)
+VPS-2 is not deployed with this project yet. Do not describe it as installed, enrolled, beta-tested or production-ready until the operator actually deploys and tests it.
 
-`OoklaServer.properties` is the ONLY port authority. Port 8080 is
-mandatory everywhere (fail-closed). Additional ports are OPTIONAL,
-configured only in properties, advertised/inventoried with verified
-reachability and usable only as genuine fallback. 5060, 8443, 22, and UAEG
-ports are never required by the swarm. The controller-only control service
-rides 8080. Outbound DNS/HTTPS for bootstrap/updates is not a public
-inbound requirement.
+## 2. Installation, consent and automatic membership
 
-## 3. Identity, trust, consent
+### 2.1 The one-time membership decision
 
-- Node identity: Ed25519 key generated locally; canonical NodeID
-  `n-` + sha256(pub)[:16] hex (128-bit fingerprint), full key binding
-  checked at enroll/rejoin; private key stays local (0600, mode-checked).
-- Enrollment binds the FULL metadata (endpoint, role, display name,
-  coarse location, exact address) into the challenge proof; nonce is
-  single-use; role forgery needs an operator grant; revoked members
-  cannot re-enroll.
-- Consent: durable, identity-bound, version-pinned ToS acceptance
-  (`consent.json`); no enrollment without it; malformed/stale records fail
-  closed (see TERMS_OF_SERVICE.md, version `tos-2026-11-29`).
-- Trust anchors: the controller signer is a persistent Ed25519 key
-  (state dir, 0600). All membership data travels ONLY inside
-  controller-SIGNED snapshot envelopes (members + revision + MasterAPI +
-  network id). Nodes pin the controller signer (STS_TRUST_PUB hex,
-  out-of-band) — with the anchor, peers exchange verified snapshots P2P;
-  without it, nodes sync directly with the configured controller only.
-  A separate release signer key exists for the update channel.
-  KNOWN GAP (documented honestly): the offline root-of-trust hierarchy and
-  client-certificate validation are NOT implemented; the controller signer
-  is the online anchor today. Lab plaintext control via
-  STS_TLS_SKIP_VERIFY=1 is a loud, lab-only escape hatch.
+**INSTALL + EXPLICIT ACCEPTANCE OF THE COMPLETE ToS = AUTOMATIC SWARM MEMBERSHIP.**  
+**DECLINE = DO NOT INSTALL.**
 
-  V10 trust bootstrap (operator instruction 2026-12-07, master prompt
-  §6.4): the public discovery envelope now carries `signer_pub` (the
-  controller signer PUBLIC KEY, 64 hex) next to the signature, and the
-  node installer RESOLVES the anchor when STS_TRUST_PUB is unset:
-  operator-provided key > verified fetch from the configured
-  STS_MASTER_API/discovery (Ed25519 signature verified with the served
-  key over the exact payload bytes; the advertised master_api must equal
-  the configured locator; expiry checked; TLS-verified on https, loud
-  warning + printed DER-SHA256 fingerprint on plain http) > CONFIG_INVALID
-  fail-closed (nothing installed). A managed Swarm Node therefore always
-  ends up with the controller identity anchor pinned, and P2P gossip is
-  ON by default for managed installs. The controller signer key and the
-  release signing key (templates/release.pub) remain DIFFERENT keys in
-  DIFFERENT trust domains and are never mixed. The bootstrap controller
-  must run a binary that serves `signer_pub` (the live VPS-0 controller
-  predates it until the operator updates it; until then the documented
-  manual pin path applies).
+There is no per-node human approval, invitation acceptance, administrator click, manual allow-list action or post-install enrollment approval. The owner makes one informed consent decision during installation. The decision covers:
+1. Automatic membership in the configured NetworkID.
+2. The native Swarm Agent and native Ookla-compatible measurement service.
+3. Sharing signed operational/node metadata needed for discovery, health, capacity and coordination.
+4. Eligible participation in cooperative measurement sessions.
+5. Full root-equivalent remote administrative authority of the authenticated Master Controller on VPS-0, as defined in §3.
 
-## 4. Membership, P2P, self-healing
+Dedicated-host suitability, port/endpoint policy, identity proof, cryptographic checks, NetworkID checks, replay protection, revocation checks and capacity limits remain automatic technical validation. They are not manual approval gates. F/STC/H labels never create a membership approval queue.
 
-- Controller: durable registry (members.json, inventory.json), persisted
-  writes are fail-visible (an enrollment that cannot persist is not
-  acknowledged), health sweeper (suspect/offline transitions), heartbeats
-  (signed, clock-skew-bounded, LastSeen durable), reachability probes
-  (bounded, known members only, role-aware — controller-only members are
-  not native-probed).
-- Heartbeat acceptance is REPLAY-SAFE (V4, F18): the controller keeps a
-  durable per-member sequence high-water (members.json `hb_high`);
-  a heartbeat at or below the accepted high-water is rejected —
-  regardless of the 300s skew bound and across controller restarts.
-  A failed durable write rolls the in-memory record back — the
-  heartbeat is NOT acknowledged (fail-visible) and the rejected
-  sequence remains reusable. The agent persists its request sequence
-  (agent_seq.json) before each signed request, so a restarting node
-  continues above the controller's accepted high-water.
-- Nodes: heartbeats + master sync + bounded peer gossip
-  (push-pull anti-entropy, per-peer rate limits, dedup). Member records
-  enter a node ONLY through verified controller-signed envelopes — a
-  malicious peer cannot forge membership. Durable peer cache
-  (registry.json): a long-offline node keeps its last-known members;
-  recovery is possible while any known peer/seed path exists; without any
-  reachable known peer or seed, rediscovery is impossible (stated, not
-  hidden). No node promotes itself to controller on controller outage.
-- Runtime schedules are INDEPENDENT (V4, F15): enrollment retry,
-  heartbeat, master sync and peer gossip each advance on their own
-  timer. Peer gossip runs in EVERY agent state (pending and freshly
-  restarted included) from the durable peer cache — a controller
-  outage never freezes P2P knowledge flow, verified by regression
-  test (gossip continues during outage + across cold restart with the
-  controller dead; native service and peer gossip continue as stated).
-- Dynamic controller locator (V4, F16): every verified snapshot
-  envelope carries the controller's MasterAPI; the agent adopts it ONLY
-  from strictly-fresher (revision-monotonic) verified envelopes (any
-  source: enroll/heartbeat/sync/peer gossip), keeps a durable
-  lastknown-good copy (master_locator.json) restored on cold restart,
-  and tries [active locator, operator seed] as enrollment candidates.
-  A controller that moves (old URL dead) is re-learned through peer
-  gossip without operator intervention; a forged locator from an
-  untrusted key is never adopted (verified by regression test).
-- Topology evidence: 100-identity sparse-chain convergence test
-  (node81→98→76→54→198 + 95 more in short chains) over real HTTP with
-  one-record seeds; multi-process daemon e2e over independent 8080
-  sockets (loopback-alias lab; true netns needs a privileged lab).
+### 2.2 Required installation sequence
 
-## 5. Administration and UAEG continuity
+A compliant installer must:
+1. Explain the project, data sharing, measurement participation and full Controller authority before consent.
+2. Require an explicit affirmative acceptance of the exact current ToS version. No prechecked, inferred or silent acceptance.
+3. Abort installation if the owner declines. No resident agent, service, privileged helper, persistence or membership is created.
+4. Validate OS/architecture, dedicated-host policy, port conflicts, endpoint and configuration safely.
+5. Create or restore a durable unique NodeID and per-node identity keypair.
+6. Bind the accepted ToS version and timestamp to that NodeID in a durable consent record.
+7. Install and start the native measurement service and Swarm Agent.
+8. Automatically submit a proof-of-possession registration to the configured NetworkID.
+9. Discover and synchronize peers, Controller locator, Guest locators, signed membership, health, capacity and software version.
+10. Establish the authenticated Controller management channel and report its state truthfully.
 
-- Controller is the ONLY Swarm policy and maintenance authority. The V6
-  typed maintenance implementation is a bounded project-service capability,
-  not general host-root authority. Controller-only `POST /swarm/v1/admin/ops`
-  uses the operator bearer token (fail-closed) and the closed typed action
-  set `drain|resume|restart|repair|diagnostic`; command-like actions are
-  rejected. Directives are controller-SIGNED, expiry-bounded and verified
-  node-side (pinned signer, target match, closed action set, monotonic OpID
-  replay guard and explicit optional `--admin-authorized` consent).
-  F28 reliability: a directive remains pending until the node ACKS durable
-  application in a SIGNED heartbeat (`applied_op`); application persists
-  before ack, with idempotent retry across response loss and restart.
-  The audit trail records queued → delivered → applied (or expired/
-  superseded). `restart` uses the normal signal/systemd supervisor path;
-  `repair` runs bounded checks and writes `maintenance_report.json`.
-  Real-host authorization evidence is operator-gated; MANAGED_READY is
-  NOT claimed. General host-root administration, if needed, stays on a
-  separate owner-provisioned channel outside the Swarm protocol.
-- Existing UAEG on VPS-0/VPS-1 is a development asset: unchanged,
-  untouched, no credential rotation, no port/config change. Nodes never
-  require UAEG or another public port to enroll.
-- Native network-facing daemon runs least-privilege (system user, hardened
-  systemd unit).
+The user should not have to approve the node again in a dashboard or manually add its NodeID after successful install + consent. The Controller records the automatic admission result and remains the single membership/policy authority.
 
-## 6. Guest Discovery (Cloudflare Worker) — optional external cache
+### 2.3 Controller outage during installation
 
-The Guest Worker is a separate Cloudflare service shared by the network;
-it is not a VPS role. The current source exposes `GET /discovery`,
-`POST /publish` and `GET /healthz`. Workerd/Miniflare tests cover
-controller-signature verification, last-known-good KV persistence when
-bound, cold-isolate restore, freshness/monotonicity checks, size limits,
-rate limiting and honest failure when no valid record exists.
+If VPS-0 is temporarily unreachable, an installation with valid local consent and identity remains an accepted member pending synchronization, reported as MEMBER_PENDING_SYNC / MANAGEMENT_PENDING_CONNECTIVITY. The node retries trusted Controller, Guest and peer discovery automatically. When a trusted path returns, registration and synchronization complete without human approval.
 
-V7b (6 Dec 2026): the approved Guest list now ALSO travels inside the
-controller-SIGNED snapshot (`SnapshotDoc.guest_locators`); every node
-learns and persists it without `.env` edits; the Agent Guest consumer
-enforces the full NetworkID/freshness/expiry/revision policy before
-adopting `master_api`; the Worker origin follows the newest VERIFIED
-controller locator (rollover — `SWARM_ORIGIN` is bootstrap/fallback
-only) and fails closed without the pinned anchor; the authenticated
-controller registration route (`POST /swarm/v1/admin/guests`) persists
-the approved list durably and force re-announces it to the whole
-NetworkID; optional installer-driven provisioning exists
-(`installer/guest-provision.sh`, operator-local Cloudflare credentials
-that never leave the provisioning host). `POST /publish` still
-authenticates the RECORD, not the publishing caller's NodeID — content
-authenticity, not per-node authorization, which grants no privilege.
-F31/T20 is closed at lab level (workerd W1–W16 + real-daemon Go tests);
-the live Worker TRUST_PUB pin and any live deployment are operator
-actions. Deployment itself remains optional. No-CF operation remains
-fully functional. No private registry, credentials, controller private
-key, admin authority or measurement payload may enter the Worker.
+A pending node must not claim that the Controller has acknowledged its membership or that remote root management is online before those facts are true. Pending synchronization is a connectivity state, not a permanent standalone mode or a human approval queue. If every trusted path is unavailable, the node cannot invent a Controller signature or global registry acknowledgement.
 
-## 7. Installer and lifecycle
+### 2.4 Consent version migration
 
-Two stable entrypoints, `install-controller.sh` and `install-node.sh`
-(pinned release tag), sharing installer/install-core.sh. F26 chain of
-trust: the REVIEWED LAUNCHERS pin the installer core's sha256 for the
-tag; the core embeds the release trust anchor and the updater's pinned
-sha256; the binary must match an Ed25519-SIGNED per-arch manifest
-(version bound to the tag, arch bound to the host, digest bound to the
-bytes); reruns revalidate the installed binary against the ROOT-OWNED
-trusted manifest in the workspace trust dir (never daemon-writable
-state); a tampered binary with a matching same-channel sidecar is
-refused; missing/tampered trusted metadata is repaired from the
-verified channel or the install fails CLOSED. First run
-prepares ONLY the two config templates (.env + OoklaServer.properties) in
-a deterministic role workspace and stops in CONFIG_REQUIRED (exit 10) —
-no service, no enrollment, no user, no firewall change before both files
-are valid. Rerun validates as DATA (dotenv parsed, never sourced),
-requires explicit durable consent, installs the sha256-verified binary,
-writes a hardened systemd unit (Restart=always, RestartPreventExitStatus=78,
-non-root, EnvironmentFile), enables+starts, verifies health and
-enrollment status (STATUS= line + exit codes; documented in README).
-Reruns are idempotent (no restart without change, no env truncation, no
-new identity); failure rolls back without touching state/config;
-`--uninstall` preserves state unless `--purge`.
+Consent is durable, explicit, identity-bound, versioned and revocable. A material change to the authority granted requires a new ToS version and fresh acceptance. The source currently binds consent to tos-2026-11-29; that older version does not prove acceptance of the newly approved full root-equivalent Controller authority.
 
-V10 additions (operator instruction 2026-12-07): (1) the node installer
-pins the controller signer anchor between consent and any service
-mutation — see the trust-bootstrap note in §3 (manual key > verified
-fetch > fail-closed CONFIG_INVALID; the loud lab-only hatch is
-STS_TRUST_BOOTSTRAP=off); (2) the default controller endpoint in the
-templates is `http://speedtest.yapsidarussalam.or.id:8080` — matching
-the LIVE controller (verified 2026-12-07: the control plane serves HTTP
-and its own signed discovery advertises the http:// locator); switch to
-https:// only after enabling the TLS pair in OoklaServer.properties.
+A new ToS candidate, source version constant, installer consent presentation and migration tests are required before enabling the new privileged management capability. Existing installations must re-accept. Never silently reinterpret old consent or silently upgrade an existing node into the expanded authority model. See [ToS migration draft](../policy/TERMS_OF_SERVICE_DRAFT_tos-2026-12-09.md).
 
-Systemd lifecycle evidence: unit contract + installer lab with a REAL
-daemon-spawning systemctl shim (L1–L10 + updater U0–U8 + the V10
-trust-bootstrap B-series; 107 checks at the V10 session);
-REAL reboot/crash-loop evidence on a real host is PENDING (operator
-deploys VPS-2).
+## 3. Master Controller administrative authority
 
-Privilege model (V4 Phase B, F21): the executable and config are
-ROOT-OWNED (`.env` mode 0600 root, properties 0644 daemon-readable,
-bin 0755 root); the service user writes ONLY its state directory
-(`ReadWritePaths=${STATE}` — no WORKDIR write); an existing binary is
-sha256-revalidated on rerun; the unit update is transactional (prior
-unit snapshotted + restored on failure); an unreadable TLS pair is
-CONFIG_INVALID before any mutation; post-install verification is
-role-specific (node: native HI probe). Uninstall removes the release
-channel and timers.
+The Master Controller on VPS-0 has full root-equivalent remote administrative authority over every accepted Swarm member. This is a binding product requirement and a material part of installation consent.
 
-Signed update channel (V4 Phase B, F19/F20 substrate — OPT-IN): the
-installer places `auto-update.sh` and the release trust anchor
-(`templates/release.pub` → `$WORKDIR/trust/release.pub`, root-owned)
-into the workspace. The updater is role-aware, verifies an
-openssl-ed25519 SIGNED manifest `{version, arch, sha256, url,
-signature}` against that anchor, binds the manifest arch to the host,
-enforces monotonic anti-rollback (explicit operator recovery override
-`STS_ALLOW_ROLLBACK=1`), single-flights via flock, swaps the binary
-transactionally with a crash-recovery journal, probes the new binary
-functionally per role BEFORE committing, and restores the
-last-known-good on any failure. It never runs unless the role `.env`
-sets `STS_MANIFEST_URL` — no URL, no update. The release signer key is
-distinct from the controller identity key; only its PUBLIC half lives
-in this repository.
+The capability is host-wide in technical authority, not restricted to the project directory, service files or a fixed typed command allow-list. When operationally required, the Controller must be able to perform legitimate host-administration actions including:
+- OS package, kernel and security updates;
+- project binary, installer, configuration and dependency updates;
+- systemd/service installation, configuration, start, stop, restart and recovery;
+- filesystem, disk, ownership, permissions and storage repair;
+- network interface, routing, DNS and firewall configuration/repair;
+- diagnosis, health/resource inspection, logs and evidence collection;
+- backup, rollback, reboot and recovery;
+- arbitrary legitimate host-level administrative actions required to operate and repair the accepted member;
+- owner-assisted manual administration initiated through the Controller management surface.
 
-## 8. Compatibility and claims
+This is not permission for peers or Guest Worker to administer hosts. Only the authenticated Master Controller management plane can authorize privileged jobs. A node may verify and execute a Controller job; it may not accept a peer-originated job or a job merely stored/forwarded by Guest.
 
-OoklaServer protocol parity (NetGauge, HTTP surface, WS, TLS/ALPN, SSL
-properties semantics, UDP, byte accounting, ipTracking) is implemented and
-regression-tested against the official binary's empirically documented
-behavior (docs/research/ssl-props, tests/e2e). Protocol parity is NOT
-official Ookla platform acceptance. Per-session multi-node distribution
-WITHIN one pinned endpoint is implemented (V8 owner decision §0.6) and
-live-proven PASS_REAL (recorded 2026-12-07) as an INTERMEDIATE
-ingress-relay implementation; the V9 §0.7 true-distributed-payload
-target remains OPEN (INVESTIGATION; nothing validated — see
-docs/architecture/distributed-data-plane-research.md); cross-endpoint or
-DNS round-robin single-session schemes remain unsupported, and
-multi-user aggregate capacity remains a separate real capability.
-Measurement results are never manipulated.
+### 3.1 Required security properties
 
-## 9. What is explicitly NOT done yet (honest list)
+Full authority must be implemented securely:
+- unique durable identity and mutually authenticated encrypted management transport;
+- Controller-only authorization of privileged operations;
+- signed and integrity-protected job envelopes;
+- monotonic job IDs, expiry, replay protection, idempotency and bounded execution/output;
+- durable local and Controller-side audit of actor, target, intent, job ID, start, completion, result and relevant output;
+- secure key storage, rotation, revocation and compromise recovery;
+- no shared root passwords, private keys or bearer tokens between nodes;
+- no unauthenticated public shell or exposed generic management listener;
+- safe update transaction, backup and rollback on interruption;
+- owner-visible consent, emergency disable and out-of-band provider recovery;
+- revocation/leave/uninstall terminates Controller authority after trust revocation.
 
-- The V9 §0.7 target is NOT achieved: V8 relays every remote backend
-  connection through the ingress node (measured live: aggregate DL
-  bounded by the ingress egress pipe). The distributed data-plane
-  investigation is INVESTIGATION status — no candidate validated; NO-GO
-  for the §0.7 acceptance criteria until real tests pass on physical
-  nodes.
+The Controller does not need a separate human approval for each individual command after the owner has accepted this scope during installation. However, each job must still be authenticated, authorized, audited and attributable to the Controller/operator. Do not weaken the required authority to typed-only maintenance in the name of security; implement the security controls around the approved authority.
 
-- Real VPS-2 deployment and real-systemd reboot/crash soak (PENDING —
-  operator executes the verified install command on the NEW signed release
-  cut from a green main SHA with signer keypair #5. V10 decision
-  (2026-12-07, report/2026-12-07-v10-execution.md): v1.4.0-beta.3
-  PREDATES the V8/V9/V10 source and is NOT the VPS-2 deployment release;
-  that deployment IS the production beta acceptance start).
-- Offline root-of-trust hierarchy; client-cert mutual TLS on control
-  (documented known gap: the controller signer is the online anchor;
-  message-level Ed25519 signatures + operator bearer protect the
-  control plane today).
-- Real-host authorization evidence for typed maintenance (drain/resume/
-  restart/repair are implemented and lab-tested end-to-end; the
-  real-VPS authorization demonstration is operator-gated; MANAGED_READY
-  not claimed).
-- F20 ceremony remainder: the current release signer (keypair #5, public
-  half `templates/release.pub`, DER SHA-256 f60952f1…c727; rotated at the
-  v1.4.0-beta.3 release-prep commit 1c2020e) was generated in the agent
-  sandbox — same custody model as beta.1/beta.2; ROTATE through a true
-  offline ceremony before production-final promotion. SLSA provenance
-  attestation and a full reproducible-build program remain PENDING
-  (deterministic double builds + SBOM + provenance notes ARE in the kit).
-- Cloudflare Guest deployment is operator-optional. F31/T20 (installer
-  provisioning, authenticated registration, dynamic signed Guest-list
-  propagation, origin rollover) is CLOSED at lab level (V7b; §0.3/§6);
-  the live Worker has TRUST_PUB pinned and serves verified discovery.
-  Additional live deployments are operator-optional, and a live
-  deployment is never proof of a valid trust anchor or valid discovery
-  without recorded verification.
-- Official-client fresh-run evidence and the authorized VPS-0/VPS-1/VPS-2
-  real-world gates (operator-gated; see §0.4).
-- Hybrid (direct-edge) migration: FROZEN by decision; legacy experiments
-  preserved, not activated.
+### 3.2 Current implementation boundary
 
-CLOSED at lab level by the V6 session (evidence:
-report/REQUIREMENT_TRACEABILITY.md + report/2026-12-05-v6-beta-completion.md):
-F26 (signed install chain, launcher pins, root-owned trusted metadata),
-F27 (strict SemVer updater comparator), F28 (pending-until-ack directives
-with expiry/supersede/idempotent retry), F29 (endpoint admission policy,
-SSRF-safe no-redirect probes, serialized fail-visible durable sequences,
-honest native-readiness selfHealth), F22 remainder (restart/repair typed
-ops), F17 (Guest KV persistence + signature-verified publish from any
-authorized node + controller push + node bootstrap consumer, runtime-
-tested on real workerd), F23 (100 real daemons: convergence 6.1s,
-recovery 1.5–4.5s, server CPU-per-byte overhead 0.4–4.1% (≤5% target),
-RSS ~13.7 MB/daemon; 1000-identity production-path stress p95 3.7 ms;
-measured rev-skip optimization). Plus: CI push trigger repaired (was a
-plain YAML string — only PR triggers ever fired), controller+node
-self-record sweeper decay fixed, updater equal-version tamper detection
-added. Current version: **1.4.0-beta.3** (source; the signed release kit is
-cut from the exact tested final commit; the post-release version policy
-keeps source at beta.3 until the operator's release-prep commit).
-Production beta and final acceptance follow §0.4.
+The current source implements Controller-authenticated typed project maintenance (drain, resume, restart and repair) plus a read-only diagnostic action. It checks a separate optional admin-authorized consent flag and does not provide general root-equivalent host administration. The new requirement is therefore NOT IMPLEMENTED yet. The old source and ToS must not be described as satisfying §3. The privileged management agent, job protocol, audit/revocation lifecycle and fresh ToS consent are implementation gates.
 
+## 4. Control plane, identity, P2P and membership
 
-# Operator-approved architecture amendment — 2026-12-09
+There is one NetworkID and one Master Controller policy authority. Every node has a unique durable NodeID and private key. The Controller identity/trust anchor is stable across locator changes. Changing a domain/IP/route must not silently rotate the Controller key or NetworkID.
 
-This amendment is binding and overrides any contradictory earlier paragraph in this CONTRACT until the detailed line-by-line reconciliation is complete. The full specification is [docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md](docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md).
+All nodes must discover and share:
+- Controller locator and bounded fallback locators;
+- NetworkID and public trust metadata;
+- signed membership and revocation state;
+- node identity, endpoint and endpoint revision;
+- role/capabilities, software version and protocol compatibility;
+- health, last-seen, capacity, DL/UL contribution and freshness/expiry;
+- Guest locators and recovery metadata.
 
-## A. Automatic membership
+Direct P2P gossip and Guest exchange complement Controller synchronization. Peer information is accepted only after cryptographic, NetworkID, freshness, monotonicity and revocation verification. Nodes converge transitively through bounded peer relationships; full mesh is not required. No peer or Guest may create policy, issue Controller commands, promote itself to Controller or reverse a revocation.
 
-INSTALL + explicit acceptance of the complete ToS = automatic membership in the configured Swarm NetworkID. DECLINE = DO NOT INSTALL. There is no per-node manual approval, invitation/allow-list step or permanent standalone/external-backend-only project installation. Automatic proof-of-possession, identity, signature, NetworkID and replay checks are machine security checks, not human approval. If Controller connectivity is temporarily absent, the accepted member remains pending synchronization and retries through trusted Guest/P2P paths; it must not become a permanent standalone node or wait for manual approval when connectivity returns.
+Membership removal/revocation is an explicit operator-authorized lifecycle operation and must propagate. A revoked NodeID cannot silently rejoin. A valid installation must not be blocked by a human per-node approval queue.
 
-## B. Full root-equivalent Controller authority
+## 5. Cloudflare Guest Discovery — shared bridge
 
-The Master Controller on VPS-0 has full root-equivalent remote administrative authority over every accepted member, disclosed and explicitly accepted during installation. This includes OS/security/package updates, project updates, configuration, systemd/service management, filesystem/dependency/network/firewall repair, diagnostics, rollback, reboot and owner-assisted manual administration. This supersedes all earlier typed-maintenance-only, optional admin-authorized, project-only and no-root statements. Implementation must provide mutual authentication, Controller-only authorization, signed/replay-protected jobs, audit, expiry, revocation, secret protection and out-of-band recovery. It must not be weakened to a typed allow-list. Peers and Guest do not receive this authority.
+VPS-1 is the designated initial Guest provisioner and stores the operator-supplied Cloudflare API token locally. Use the narrowest practical Cloudflare scope. The token must never be sent to the Worker, Controller, peer nodes, Git, logs or reports. It is a provisioning credential, not a runtime shared secret.
 
-## C. Mandatory roles
+The provisioned Worker and persistent storage are shared by the whole NetworkID. Guest is a store-and-forward discovery bridge, not merely a static Controller-document cache. It supports:
+- Controller locator, trust and signed membership/revocation snapshots;
+- node-signed, identity-bound announcements;
+- node endpoint and endpoint revision;
+- health, capacity, DL/UL contribution, version, sequence, last-seen and expiry;
+- signed registration requests/receipts that can be synchronized with Controller when it returns;
+- Guest locator and recovery metadata.
 
-VPS-0 is Master Controller + native Swarm node and counts once. VPS-1 is registered official Ookla F-Node (Server ID 75239) + native Swarm node + initial Cloudflare Guest provisioner. VPS-2 is not yet deployed with this project; its install + accept automatically makes it a member and starts Production Beta. Every subsequent project VPS/server installation automatically joins. F/STC/H classifications do not determine membership eligibility. VPS-1 is not an external/static/read-only backend exception.
+The originating node signs its own announcement. Guest validates envelope structure, signature, NetworkID, identity/membership binding, sequence, expiry, size and rate limits. It stores and serves verified envelopes without changing their meaning. Receivers independently verify all records. Cached data is clearly marked last-known-good/stale and is never proof of current liveness.
 
-## D. Shared Guest bridge
+When VPS-0 is offline, Guest and reachable peers continue to help nodes discover each other, share valid state, locate Controller and queue/relay signed registration information. Guest does not approve membership, create policy, sign as Controller, independently revoke a member, become a Controller replica or gain root authority. Guest never carries Ookla measurement payload.
 
-Cloudflare Guest is a shared, signed, bounded metadata/discovery store-and-forward bridge for all members. It carries Controller locator/trust/membership information and node-signed identity-bound announcements for endpoints, health, capacity, version, sequence and expiry. Receivers independently verify records. Guest may relay accepted registration information while Controller is offline; no manual approval is introduced. Guest is not a Controller replica, root administrator or measurement-payload proxy. VPS-1 is the initial designated provisioner and stores the Cloudflare API token locally; the token is never placed in Worker, peer, logs or Git.
+If Guest is unavailable, direct Controller and P2P paths continue. If all trusted discovery paths are unavailable, nodes retain bounded last-known-good state and retry. Existing trusted native services should continue subject to freshness and security-lease policy. VPS-1 provisioning is the initial shared bridge path; additional nodes do not need separate Workers or Cloudflare API tokens.
 
-## E. Final measurement requirement
+### 5.1 Current implementation boundary
 
-One unmodified official Ookla client session connects to VPS-1's registered endpoint (currently speedtest.lumajangnetworks.my.id:8080, directory Server ID 75239). Multiple physical native nodes must directly contribute actual DL and actual UL payload in that same session. No single VPS may be a mandatory transit relay for all remote payload. Client results remain genuine; no result/byte inflation or client modification. Anycast/ECMP, provider L4/DSR, LVS/eBPF or another method may be evaluated; method is flexible, final behavior is not. V8 ingress relay and namespace-only labs are not final physical acceptance.
+Current Worker source is an optional discovery cache that validates and serves Controller-signed discovery envelopes through GET /discovery, POST /publish and GET /healthz. It does not yet implement node-signed status announcements or the complete shared metadata store-and-forward protocol. The provisioning script is manually invoked and the Controller Guest URL registration is a separate operator action. These are gaps against §5, not completed capabilities.
 
-## F. Consent version and implementation status
+## 6. Measurement data plane — mandatory final outcome
 
-The old source-matched ToS version does not prove acceptance of this materially expanded root authority. A new ToS version, source consent constant, installer display/acceptance flow and migration test are required before the new management capability is released. This CONTRACT amendment defines the target; it does not claim that current source already implements it. See the reconciliation report for remaining document and implementation gates.
+The official, unmodified client uses one logical registered endpoint:
+- speedtest.lumajangnetworks.my.id:8080
+- Ookla directory Server ID 75239
+- physical registered host VPS-1
+
+The client is not modified, patched or instructed to combine results from independent server selections. Multiple physical nodes must directly terminate and serve eligible measurement flows belonging to the same official-client session. Each contributing node sends/receives its own payload directly with the client over a validated symmetric path. No single VPS may carry all remote measurement payload as transit. Cloudflare Guest is never in the measurement payload path.
+
+### 6.1 Mandatory physical acceptance evidence
+
+On one official-client session to the registered VPS-1 endpoint:
+1. At least two independent physical Swarm nodes contribute actual DL payload bytes.
+2. At least two independent physical Swarm nodes contribute actual UL payload bytes.
+3. Per-node native daemon counters and independent physical NIC counters corroborate each contribution.
+4. Packet/byte accounting proves no one VPS forwards all remote payload for other nodes.
+5. Client completes normally (EXIT=0), with genuine result and no byte/result inflation.
+6. TCP/TLS/HTTP/WebSocket/session behavior and UDP loss/control-channel semantics remain coherent.
+7. Capacity/health-aware steering and safe withdrawal/recovery are demonstrated.
+8. A matched VPS-1-only baseline and safe rollback to ordinary single-node operation are recorded.
+
+At least two physical nodes must contribute in BOTH directions. A node that only contributes DL, or only contributes UL, does not satisfy the full gate.
+
+### 6.2 Allowed investigation methods and rejected shortcuts
+
+Anycast/ECMP, provider L4 with direct server return, LVS-DR/IPIP, eBPF/kernel steering or another method may be investigated. The method is flexible; the final behavior is not. Every method must be tested against actual official-client connection patterns, daemon identity/UUID, TLS certificate/ALPN, per-connection handshake, UDP loss-channel affinity, endpoint reachability and symmetric routing.
+
+The V8 application distributor is an intermediate ingress-relay design: remote backend payload transits the ingress node. It is not final acceptance. DNS round-robin, separate official-client sessions, multiple users, namespace-only simulation, synthetic byte counters, lab routers or a relay that forwards all payload through one VPS do not prove the required physical one-session distribution.
+
+### 6.3 Current implementation boundary
+
+V8 distributor code proxies remote measurement streams through the ingress and records relayed byte counters. It is explicitly INTERMEDIATE. The V9 ECMP candidate has CI/lab evidence (including A1–A7 in the recorded lab campaign), but this is not proof of production physical multi-node DL+UL contribution. The final §6.1 acceptance remains OPEN / NOT PROVEN until tested on the real physical VPS fleet using the official client.
+
+## 7. Installation and operating constraints
+
+The installation experience must remain simple, idempotent and safe:
+- one stable Controller entrypoint and one stable node entrypoint sharing a reviewed installer core;
+- config-first validation and clear edit/resume instructions;
+- explicit ToS acceptance before creating a resident agent or privileged service;
+- no hidden service, persistence, user, firewall or membership mutation before consent and successful preflight;
+- safe backups, atomic updates, rollback and identity preservation;
+- no silent overwrite of existing configuration;
+- no arbitrary downloads or execution of unverified release bytes;
+- status output that distinguishes configuration required, consent required, pending synchronization, enrolled, management online/offline and failure;
+- clean uninstall/leave/revocation behavior.
+
+The target VPS-0 install creates Controller + native node automatically; it must not require an operator to remember to add NodeActive=1. VPS-1 installs the native node and provisions the shared Guest bridge. Every later VPS/server uses the same node installation and automatically joins after consent. There is no standalone install mode for this project.
+
+Port 8080 remains the only mandatory inbound Swarm port unless the operator explicitly approves and documents a protocol change. OoklaServer.properties remains the single authority for official measurement ports. Do not open UAEG, SSH or other ports as hidden Swarm prerequisites. Preserve existing UAEG and unrelated host configuration; UAEG is not a runtime dependency and must not be modified as a shortcut.
+
+The legacy install.sh path currently has a different consent/standalone behavior and must not be presented as the supported installation path. The stable entrypoints are install-controller.sh and install-node.sh, subject to release-tag and CI verification.
+
+## 8. VPS lifecycle and release gates
+
+- Development and pre-beta validation: VPS-0 and VPS-1.
+- VPS-0: Controller + native node; one member, counted once.
+- VPS-1: official F-Node + native member + initial Guest provisioner.
+- VPS-2: not deployed with this project yet.
+- Production Beta starts only when the operator deploys the verified beta release to VPS-2. Install + consent automatically joins VPS-2.
+- Production Beta validates the complete contract across VPS-0, VPS-1 and VPS-2: membership, Controller root management, Guest bridge, P2P, direct DL/UL contribution, recovery, security, stability and rollback.
+- Production Final is declared only after all mandatory physical, security, soak, operational and rollback gates pass on the same release and the operator explicitly approves promotion.
+
+Do not conflate a CI lab, local test, VPS-0/VPS-1 development, beta-ready artifact, actual VPS-2 deployment and Production Final.
+
+## 9. Evidence and status vocabulary
+
+Use these labels consistently:
+- TARGET: approved required behavior, not claimed implemented.
+- IMPLEMENTED: source path and commit exist; tests/evidence still stated separately.
+- PASS_LAB: test passed in a controlled lab/CI environment.
+- PASS_REAL: tested on the named real physical host/network with evidence.
+- INTERMEDIATE: useful partial implementation that does not satisfy final acceptance.
+- INVESTIGATION: candidates under evaluation; no final conclusion.
+- NOT_RUN: no test executed.
+- BLOCKED: cannot test due to an identified prerequisite.
+- NOT_IMPLEMENTED: no implementation exists.
+- SUPERSEDED: old instruction retained for history only.
+
+Every acceptance claim includes exact commit SHA, environment, command, result, test artifact/report and remaining limitations. CI must pass on the exact release candidate SHA. A passing lab test is never presented as physical production proof.
+
+## 10. Read-only governance and future agents
+
+The Architecture Constitution and Operator Architecture Amendment are read-only unless the operator gives explicit, dated permission in the active conversation. Every agent must read both in full before repository work, then read this Contract, README, START_HERE, CURRENT_STATE and all task-relevant architecture/operations/evidence docs.
+
+If implementation conflicts with approved design, fix implementation. If a genuine design change appears necessary, stop and submit a proposal; do not silently alter the locked documents or implement a weaker interpretation. Historical prompts/reports remain evidence only and must be clearly labelled superseded where they conflict.
+
+A textual read-only instruction is not technical immutability. CODEOWNERS has been added, but the repository currently has no active branch protection/ruleset verified. Do not claim technical locking until GitHub rules are actually enabled and inspected.
+
+## 11. Current source baseline — truth, not target
+
+The following facts were checked against the reconciliation branch source at the audit baseline:
+- internal/swarm.ToSVersion is still tos-2026-11-29.
+- internal/consent stores durable versioned, NodeID-bound consent and an AdminAuthorized boolean; Check requires explicit current-version consent and dedicated-host declaration.
+- internal/swarm/agent.go automatically retries node enrollment after consent and requires a trust anchor for signed P2P snapshot verification.
+- internal/control/api.go automatically admits an ordinary role=node enrollment after consent/version match, key fingerprint binding, single-use challenge proof, endpoint policy and durable registry write. Privileged roles currently use an operator role grant.
+- cmd/speedtestserver/main.go still makes VPS-0's native node role depend on NodeActive=1; absent/0 is Controller-only. This is not the approved default target.
+- internal/swarm/maintenance.go and internal/control/api.go implement a closed typed maintenance set, not root-equivalent host administration.
+- guest/src/worker.ts currently validates Controller-signed discovery records; it does not implement the complete node-signed metadata bridge.
+- installer/install-core.sh still exposes optional --admin-authorized and manually requests NodeActive=1 for Controller+node.
+- install.sh is a legacy path with separate consent semantics and standalone behavior; it is not the supported target installer.
+- internal/native/distributor.go implements V8 ingress proxying; remote payload transits the ingress.
+- tests/v9/ecmp-lab.sh and CI v9-lab provide lab evidence only, not physical VPS acceptance.
+
+The complete gap-by-gap mapping is in [IMPLEMENTATION_GAP_REGISTER_2026-12-10.md](docs/architecture/IMPLEMENTATION_GAP_REGISTER_2026-12-10.md). No requirement in this section is considered complete merely because the source baseline was inspected.
