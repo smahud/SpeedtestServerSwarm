@@ -99,7 +99,7 @@ Current implementation status is stated separately. The active docs do not claim
 9. Configure GitHub ruleset/branch protection for CODEOWNERS-protected architecture files. The available repository connection did not expose write permission for this setting; owner action is required.
 10. Run all CI jobs on the final exact branch head and preserve the result.
 
-## 4. Final audit verdict
+## 4. Supporting non-Markdown governance controls\n\n| Path | Purpose | Status |\n|---|---|---|\n| .github/CODEOWNERS | Assigns operator ownership to the Constitution, Amendment and lock manifest | Added; requires branch protection to enforce review |\n| docs/architecture/LOCKED_ARCHITECTURE.sha1 | Pins Git blob hashes of the two read-only architecture files | Added; CI checks hashes |\n| .github/scripts/check_docs_contract.py | Checks active-doc links, ToS/source version, required START_HERE references, CODEOWNERS and locked hashes | Added; stale-policy phrase detection remains open |\n| .github/workflows/ci.yml | Runs the docs-contract check on push and pull request | Added; exact SHA CI result must pass |\n\n## 5. Final audit verdict
 
 **Documentation state:** Core active documents rewritten and cross-linked; all 63 Markdown files individually classified; historical prompts/reports preserved and labelled.  
 **Implementation state:** New architecture requirements remain open as listed in the gap register.  
