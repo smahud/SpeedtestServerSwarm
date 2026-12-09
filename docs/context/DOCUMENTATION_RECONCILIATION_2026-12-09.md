@@ -41,6 +41,7 @@ The full immutable design is in docs/architecture/OPERATOR_ARCHITECTURE_AMENDMEN
 - docs/context/START_HERE.md — mandatory agent reading order and current execution prompt.
 - docs/context/CURRENT_STATE.md — rewritten truthful checkpoint; previous body preserved separately.
 - docs/context/MASTER_PROMPT_V11_CANONICAL_IMPLEMENTATION.md — new current next-agent execution prompt.
+- .github/scripts/check_docs_contract.py, .github/workflows/ci.yml and docs/architecture/LOCKED_ARCHITECTURE.sha1 — active-document link/ToS/entrypoint/owner/hash guard now runs in CI.
 
 ### New audit and traceability artifacts
 - docs/architecture/IMPLEMENTATION_GAP_REGISTER_2026-12-10.md — source-level gap register and implementation order.
@@ -98,7 +99,7 @@ The audit does not claim that every historical paragraph has been rewritten; his
 **Implementation:** New requirements remain open as listed; this pass did not change source.  
 **Consent:** New root-authority ToS is draft only; active source version remains tos-2026-11-29.  
 **Governance:** CODEOWNERS added; technical branch protection not yet enforced.  
-**CI:** No green claim until every required job completes successfully on the final exact SHA.  
+**CI:** A docs-contract job has been added. No green claim until every required job (docs-contract, build-test, scale-lab and v9-lab) completes successfully on the final exact SHA.  
 **Production:** No VPS-2 deployment or Production Beta acceptance is claimed.
 
 PR #13 must remain Draft until the internal-link audit, final CI, owner review and remaining documentation gates are complete. It must not be described as a source implementation or Production Beta completion.
