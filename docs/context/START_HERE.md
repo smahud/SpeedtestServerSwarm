@@ -17,14 +17,15 @@ No agent, developer, reviewer or automated task may begin repository changes bef
 4. README.md — project overview and truthful current state.
 5. SECURITY.md — threat model and root-equivalent management safeguards.
 6. TERMS_OF_SERVICE.md — current source-bound version only.
-7. docs/policy/TERMS_OF_SERVICE_DRAFT_tos-2026-12-09.md — draft for next version; NOT ACTIVE until source/installer migration.
-8. docs/context/CURRENT_STATE.md — exact current repo, source and infrastructure facts.
-9. docs/architecture/IMPLEMENTATION_GAP_REGISTER_2026-12-10.md — source-level gaps and closure evidence.
-10. report/REQUIREMENT_TRACEABILITY_2026-12-10.md — current OPR requirement map.
-11. All task-relevant architecture docs: architecture.md, roles-and-authority.md, controller-discovery.md, single-session-distribution.md, distributed-data-plane-research.md, feasibility.md and protocol-parity.md.
-12. All task-relevant operations docs: runbook.md, migration.md, vps0-gate.md and deployment-vps1.md.
-13. Relevant tests, reports, CI workflow and exact current GitHub checks.
-14. docs/context/MASTER_PROMPT_V11_CANONICAL_IMPLEMENTATION.md for execution instructions.
+7. docs/policy/TERMS_OF_SERVICE_DRAFT_tos-2026-12-09.md — draft for next version; NOT ACTIVE until operator sign-off and source/installer migration.
+8. docs/policy/CONSENT_AND_TOS_REVIEW_2026-12-10.md — mandatory technical review, unresolved host-eligibility decision and consent implementation requirements.
+9. docs/context/CURRENT_STATE.md — exact current repo, source and infrastructure facts.
+10. docs/architecture/IMPLEMENTATION_GAP_REGISTER_2026-12-10.md — source-level gaps and closure evidence.
+11. report/REQUIREMENT_TRACEABILITY_2026-12-10.md — current OPR requirement map.
+12. All task-relevant architecture docs: architecture.md, roles-and-authority.md, controller-discovery.md, single-session-distribution.md, distributed-data-plane-research.md, feasibility.md and protocol-parity.md.
+13. All task-relevant operations docs: runbook.md, migration.md, vps0-gate.md and deployment-vps1.md.
+14. Relevant tests, reports, CI workflow and exact current GitHub checks.
+15. docs/context/MASTER_PROMPT_V11_CANONICAL_IMPLEMENTATION.md for execution instructions.
 
 Historical master prompts and reports are evidence only. They are not current instructions.
 
