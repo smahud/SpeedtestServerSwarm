@@ -42,9 +42,10 @@ for rel in ACTIVE_DOCS:
     if not content:
         continue
     # Code examples are not documentation links; skip fenced blocks.
-    content = re.sub(r"(?ms)^\\s*\\x60{3}.*?^\\s*\\x60{3}\\s*$", "", content)
+    fence = chr(96) * 3
+    content = re.sub(r"(?ms)^\s*" + re.escape(fence) + r".*?^\s*" + re.escape(fence) + r"\s*$", "", content)
     source = ROOT / rel
-    for raw in re.findall(r"\\]\\(([^)]+)\\)", content):
+    for raw in re.findall(r"\]\(([^)]+)\)", content):
         target = raw.strip()
         if target.startswith("<") and ">" in target:
             target = target[1:target.index(">")]
@@ -65,8 +66,8 @@ for rel in ACTIVE_DOCS:
 # 2. The active ToS label must match the source consent version exactly.
 swarm = read("internal/swarm/swarm.go")
 terms = read("TERMS_OF_SERVICE.md")
-src_version = re.search(r'const\\s+ToSVersion\\s*=\\s*"([^"]+)"', swarm)
-doc_version = re.search(r"\\*\\*Active source version:\\*\\*\\s*([^\\s]+)", terms)
+src_version = re.search(r'const\s+ToSVersion\s*=\s*"([^"]+)"', swarm)
+doc_version = re.search(r"\*\*Active source version:\*\*\s*([^\s]+)", terms)
 if not src_version:
     errors.append("could not find internal/swarm.ToSVersion")
 elif not doc_version:
