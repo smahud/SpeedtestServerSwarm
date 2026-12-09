@@ -70,7 +70,7 @@ These are current repository source observations, not claims of target complianc
 1. Finish the one-by-one documentation audit and remove active contradictions.
 2. Review the new draft ToS; do not activate it until source/installer consent migration is implemented and tested.
 3. Complete the current requirement traceability and gap register.
-4. Extend the docs-contract CI guard with active-document stale-policy phrase detection; link, ToS/source and architecture-hash checks are now present.
+4. Verify the docs-contract job passes on the final exact SHA; targeted stale-policy phrase checks are now included.
 5. Configure GitHub ruleset/branch protection with CODEOWNERS review; repository permissions/API currently do not expose the required write operation.
 6. Implement ToS/consent and automatic role migration.
 7. Implement secure root-equivalent Controller management.
