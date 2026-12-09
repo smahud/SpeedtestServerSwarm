@@ -2,3 +2,8 @@
 /docs/architecture/ARCHITECTURE_CONSTITUTION.md @smahud
 /docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md @smahud
 /docs/architecture/LOCKED_ARCHITECTURE.sha1 @smahud
+
+# Frozen operator-approved ToS baseline; edits and lock changes require operator review.
+/docs/policy/TERMS_OF_SERVICE_DRAFT_tos-2026-12-09.md @smahud
+/docs/policy/TERMS_OF_SERVICE_APPROVAL_2026-12-10.md @smahud
+/docs/policy/TERMS_OF_SERVICE_LOCK_2026-12-10.sha256 @smahud
