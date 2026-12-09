@@ -3,25 +3,33 @@
 **DRAFT — NOT ACTIVE**
 
 **Proposed version:** tos-2026-12-09  
-**Status:** Operator-approved target scope; not yet bound by source or installer.  
+**Status:** Operator-approved architecture scope; exact ToS wording remains pending operator sign-off and legal review. Not active in source or installer.  
 **Activation condition:** Update the source consent version, installer consent UX, durable consent schema/migration, tests and release notes; require fresh explicit acceptance from every existing installation. Until then, the active source version remains tos-2026-11-29.
 
 ## 1. Acceptance and automatic membership
 
-By explicitly accepting this ToS and completing installation, the owner authorizes this host to become a member of the configured SpeedtestServerSwarm NetworkID automatically. There is no per-node manual approval, invitation or allow-list step. If the owner declines, the installer aborts and does not install a resident Swarm agent, service, privileged helper, persistence or membership.
+Before making persistent project changes, the installer must display the complete exact ToS text from the signed release and obtain one explicit affirmative acceptance. Interactive acceptance must default to NO; non-interactive installation requires an explicit acceptance flag. Silence, EOF, running as root, executing the installer or using sudo is not acceptance. The consent record must bind the exact ToS version and SHA-256 digest of the displayed document.
 
-The installation creates or restores a durable node identity, starts the native measurement service and Swarm Agent, and automatically registers using cryptographic proof-of-possession. Cryptographic, endpoint, NetworkID, revocation, freshness and policy checks are automatic security checks, not human approval gates. If the Controller is offline, the node remains pending synchronization and retries through trusted Guest/peer paths until it can synchronize; no human approval is requested when connectivity returns.
+By accepting this ToS and completing installation, the owner authorizes this host to become a member of the configured SpeedtestServerSwarm NetworkID automatically. There is no per-node manual approval, invitation or allow-list step. If the owner declines or does not affirmatively accept, a clean installation aborts before creating persistent project files, identity keys, resident agents, services, privileged helpers, timers or membership. If an existing installation's owner declines a new-version upgrade, the installer must preserve the existing working release, configuration and data without applying the new release or enabling new authority.
+
+The owner also explicitly declares that the host is dedicated to the SpeedtestServerSwarm measurement and management workload and will not run unrelated workloads. The official Ookla-compatible service and Swarm components are part of that dedicated workload. If this declaration is not true, the installation must not proceed under this version of the terms.
+
+After acceptance, the installation creates or restores a durable node identity, binds the installation to the accepted NetworkID and Controller trust anchor, starts the native measurement service and Swarm Agent, and automatically registers using cryptographic proof-of-possession. Cryptographic, endpoint, NetworkID, revocation, freshness and policy checks are automatic security checks, not human approval gates. If the Controller is offline, the node remains an accepted member pending synchronization and retries through trusted Guest/peer paths until it can synchronize; no human approval is requested when connectivity returns. Remote administration is not considered online until the node authenticates the Controller and completes its privileged management channel.
 
 ## 2. Data and operational participation
 
 The owner authorizes the node to:
-- run the native Ookla-compatible measurement service;
-- contribute eligible native capacity to cooperative measurement sessions;
+- run the native Ookla-compatible measurement service and Swarm Agent;
+- contribute eligible native capacity to cooperative measurement sessions, including serving genuine download and upload payload directly to official clients when assigned;
+- consume CPU, memory, storage and network bandwidth for measurement, control, discovery, updates, diagnostics and recovery;
+- incur provider bandwidth, data-transfer or egress charges that arise from genuine client measurement traffic and project operations;
 - publish signed operational metadata required for discovery, health, capacity, software version, endpoint and recovery;
 - exchange verified membership, revocation, Controller locator and Guest locator information through P2P and the shared Guest bridge;
 - retain bounded last-known-good state and retry synchronization during outages.
 
-The project must not fabricate measurement results, manipulate reported bytes, modify official clients or route measurement payload through Cloudflare Guest.
+Operational metadata may include NodeID, NetworkID, public-key identity, public endpoint, role, display name, coarse location, health, capacity, software version, last-seen time, sequence/expiry and signed membership/revocation or locator records. Exact physical address and other operator-only inventory must remain Controller-protected and must not be published in peer gossip or Guest records.
+
+The project must not fabricate measurement results, manipulate reported bytes, modify official clients or route measurement payload through Cloudflare Guest. Cloudflare processes and stores the signed discovery/metadata records sent to the Guest Worker; it does not receive measurement payload, root credentials, node private keys or the Cloudflare API token.
 
 ## 3. Full root-equivalent Controller authority
 
@@ -38,7 +46,7 @@ This authority is host-wide in technical capability and is not limited to projec
 - arbitrary legitimate host-level administrative actions needed to operate and repair the accepted member;
 - owner-assisted manual administration initiated through the Controller management surface.
 
-The owner accepts that the Controller can cause material host changes and downtime when performing these actions. Because the Controller's authority is fleet-wide, compromise of VPS-0, its management signing authority or an authorized operator credential could expose every accepted member to host-level compromise. The owner acknowledges this concentration of trust and the operational blast radius. The project must mitigate it through authentication, audit, key protection, revocation and recovery, but cannot promise that compromise risk is zero. The Controller must authenticate each job, authorize it centrally, sign and protect its integrity, enforce replay protection/expiry/idempotency, bound execution/output, and durably audit actor, target, purpose, job ID, timing and result. This is a broad technical authority, not a hidden or unauthenticated public shell.
+The owner accepts that the Controller can initiate legitimate host-level administrative actions without asking the owner to approve every individual job, and that such actions can cause material host changes, service interruption, data loss or downtime. Because the Controller's authority is fleet-wide, compromise of VPS-0, its management signing authority or an authorized operator credential could expose every accepted member to host-level compromise. The owner acknowledges this concentration of trust and operational blast radius. The project must mitigate it through mutual authentication, separate key purposes, authorization, signed jobs, audit, key protection, revocation and recovery, but cannot promise that compromise risk is zero. The Controller must authenticate each job, authorize it centrally, sign and protect its integrity, enforce replay protection/expiry/idempotency, bound execution/output, and durably audit actor, target, purpose, job ID, timing and result. This is a broad technical authority, not a hidden or unauthenticated public shell. It is limited to legitimate operation, security, maintenance, repair and recovery of the accepted Swarm member, not unrelated activity.
 
 No peer node, ordinary node, Cloudflare Guest Worker or third party receives this root-equivalent authority. Root passwords and private keys are not shared between nodes. The Controller's privileged management channel must be revocable and auditable.
 
@@ -46,18 +54,20 @@ No peer node, ordinary node, Cloudflare Guest Worker or third party receives thi
 
 This ToS does not transfer legal ownership of the host, provider account, billing account, domain, DNS zone or credentials held outside the host. The owner retains control of the hosting-provider account and an out-of-band recovery path. The project must provide a documented leave/revocation/uninstall path. Once the node's trust is revoked and removal is acknowledged, Controller authority over that node ceases.
 
-The owner remains responsible for choosing a suitable host, provider terms, backups and external account security. Controller authority is limited to the accepted project-management purpose and must not be used for unrelated activity.
+The owner remains responsible for choosing a suitable dedicated host, complying with hosting-provider terms, ensuring adequate bandwidth and capacity, paying applicable provider charges, maintaining backups and protecting external account security. Controller authority is limited to the accepted project-management purpose and must not be used for unrelated activity.
 
-## 5. Cloudflare Guest
+## 5. Cloudflare Guest and metadata handling
 
-VPS-1 is the designated initial Guest provisioner. Its operator-supplied Cloudflare API token is held locally on VPS-1 with narrow scope and is never sent to the Worker, other nodes, Git, logs or reports. The Worker is shared discovery/metadata infrastructure for the NetworkID. It can validate, store and forward signed records but cannot create policy, sign as Controller, approve/revoke membership, administer a host or carry Ookla measurement payload.
+VPS-1 is the designated initial Guest provisioner. Its operator-supplied Cloudflare API token is held locally on VPS-1 with narrow scope and is never sent to the Worker, other nodes, Git, logs or reports. The Worker is shared discovery/metadata infrastructure for the NetworkID. Cloudflare may process and store signed discovery and operational metadata needed for that function. Records are bounded, signed, NetworkID-bound and freshness/expiry-aware; expired or stale records must not be treated as proof of current liveness. The Worker can validate, store and forward signed records but cannot create policy, sign as Controller, approve/revoke membership, administer a host or carry Ookla measurement payload.
+
+The project must document the concrete retention periods for Guest metadata, Controller inventory and privileged-management audit logs before activating this ToS. At minimum, Guest records must honor their signed expiry, exact physical inventory must remain Controller-protected, and privileged audit records must be durable and access-controlled.
 
 ## 6. Revocation, leaving and fresh acceptance
 
 Consent may be revoked by the documented leave/uninstall process. The Controller records a signed revocation/tombstone and distributes it through trusted peers and Guest. The privileged management channel must stop after trust revocation. A removed node cannot silently rejoin; rejoining requires a new explicit acceptance and fresh identity/policy lifecycle.
 
-A material change to this ToS requires a new version and fresh explicit acceptance. No prechecked, inferred or silent consent is permitted.
+A material change to this ToS requires a new version and fresh explicit acceptance. No prechecked, inferred or silent consent is permitted. Re-acceptance is bound to the exact document digest, NodeID, NetworkID and accepted authority scope; changing the document bytes without changing the digest/version must fail closed.
 
 ## 7. Effective date and implementation condition
 
-This is a draft policy text. It becomes the active ToS only after the source's version constant, installer display/acceptance flow, consent record migration, Controller enrollment protocol and acceptance tests are updated and released coherently. Existing tos-2026-11-29 records do not count as acceptance of this draft.
+This is a draft policy text. It becomes the active ToS only after the operator approves the exact wording, the document bytes and SHA-256 digest are frozen, the source version constant and signed release metadata are updated, the installer displays this complete document before persistent mutation, the durable consent schema and Controller enrollment proof bind all claims, metadata/audit retention periods are published, and acceptance tests pass on one release. Existing tos-2026-11-29 records do not count as acceptance of this draft. Jurisdiction-specific legal review is required before public legal publication.
