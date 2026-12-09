@@ -1,10 +1,10 @@
-> **HISTORICAL SNAPSHOT — preserved 2026-12-10.** This file is the prior CURRENT_STATE.md body captured before the 2026-12-10 reconciliation rewrite. It contains older policy statements and statuses. It is evidence only; it is not current architecture authority. Follow docs/context/CURRENT_STATE.md, CONTRACT.md and docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md.
+> **HISTORICAL SNAPSHOT — preserved 2026-12-10.** This file is the prior CURRENT_STATE.md body captured before the 2026-12-10 reconciliation rewrite. It contains older policy statements and statuses. It is evidence only; it is not current architecture authority. Follow docs/context/CURRENT_STATE.md, CONTRACT.md and docs/architecture/../architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md.
 
 ---
 
 # CURRENT OPERATOR-APPROVED ARCHITECTURE — 2026-12-09
 
-> Read the complete [Operator Architecture Amendment](../architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md) and [Documentation Reconciliation Report](DOCUMENTATION_RECONCILIATION_2026-12-09.md). This section is the current operator decision. Historical state below is retained as dated evidence and must not be mistaken for current design authority.
+> Read the complete [Operator Architecture Amendment](../architecture/../architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md) and [Documentation Reconciliation Report](DOCUMENTATION_RECONCILIATION_2026-12-09.md). This section is the current operator decision. Historical state below is retained as dated evidence and must not be mistaken for current design authority.
 
 ## Current binding target (not a claim of implementation)
 
@@ -24,7 +24,7 @@ The documentation reconciliation branch is in progress. Some active files have p
 
 ---
 
-> **BINDING OPERATOR CORRECTION — 2026-12-09:** This document is subordinate to [OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md](OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md). All earlier statements below that describe manual per-node approval, optional/standalone membership, VPS-1 as external/read-only/static backend, typed-maintenance-only Controller access, optional Guest-only cache, or lack of root-equivalent Controller authority are superseded and must not guide implementation. Current binding rule: install + explicit ToS acceptance automatically joins every project VPS/server to the Swarm; decline aborts. Controller has full root-equivalent remote administration authority over all accepted members. VPS-0 is Controller + native node; VPS-1 is official F-Node + native node + Guest provisioner; VPS-2 and later installs auto-join. Guest is a shared signed metadata/discovery bridge. One official-client session to VPS-1 must eventually receive direct DL and UL payload from multiple physical nodes without a mandatory single-node payload relay. See amendment for complete semantics. This notice establishes precedence; it does not falsely claim that all detailed text below has already been rewritten.
+> **BINDING OPERATOR CORRECTION — 2026-12-09:** This document is subordinate to [../architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md](../architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md). All earlier statements below that describe manual per-node approval, optional/standalone membership, VPS-1 as external/read-only/static backend, typed-maintenance-only Controller access, optional Guest-only cache, or lack of root-equivalent Controller authority are superseded and must not guide implementation. Current binding rule: install + explicit ToS acceptance automatically joins every project VPS/server to the Swarm; decline aborts. Controller has full root-equivalent remote administration authority over all accepted members. VPS-0 is Controller + native node; VPS-1 is official F-Node + native node + Guest provisioner; VPS-2 and later installs auto-join. Guest is a shared signed metadata/discovery bridge. One official-client session to VPS-1 must eventually receive direct DL and UL payload from multiple physical nodes without a mandatory single-node payload relay. See amendment for complete semantics. This notice establishes precedence; it does not falsely claim that all detailed text below has already been rewritten.
 
 ---
 
