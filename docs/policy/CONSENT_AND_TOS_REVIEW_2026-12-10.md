@@ -2,7 +2,7 @@
 
 **Repository:** smahud/SpeedtestServerSwarm  
 **Review scope:** Proposed ToS `tos-2026-12-09`, durable consent, installer acceptance UX and Controller enrollment proof.  
-**Decision status:** Technical review complete; operator sign-off on the remaining host-eligibility policy is required before the text can be frozen. This is not legal advice and does not activate the draft.  
+**Decision status:** Technical review complete; the draft has been revised to preserve the existing dedicated-host/no-mixed-workload condition and to disclose measurement bandwidth/provider egress, metadata and Cloudflare processing. Operator sign-off on that host-eligibility condition and the exact wording is still required before the text can be frozen. This is not legal advice and does not activate the draft.  
 **Active source version:** `tos-2026-11-29` — unchanged.
 
 ## 1. Executive verdict
