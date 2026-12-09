@@ -72,7 +72,7 @@ One unmodified official Ookla client session to speedtest.lumajangnetworks.my.id
 2. Verify every Markdown file and operational template against the approved architecture.
 3. Resolve remaining contradictions; update the audit matrix and reconciliation report.
 4. Add/verify docs link checks, stale active-doc checks and source/ToS version consistency checks in CI as a separate code change.
-5. Request/record owner action for GitHub ruleset/branch protection if repository permissions do not allow configuration. Do not claim locked until readback confirms it.
+5. Request/record owner action for GitHub ruleset/branch protection requiring CODEOWNERS review. The hash guard detects accidental changes but does not enforce human approval. Do not claim locked until readback confirms protection.
 
 ### Phase B — ToS and consent migration (P0)
 1. Finalize draft tos-2026-12-09.
