@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ACTIVE_DOCS = [
     "CONTRACT.md", "README.md", "SECURITY.md", "TERMS_OF_SERVICE.md",
     "docs/policy/TERMS_OF_SERVICE_DRAFT_tos-2026-12-09.md",
+    "docs/policy/CONSENT_AND_TOS_REVIEW_2026-12-10.md",
     "docs/architecture/ARCHITECTURE_CONSTITUTION.md",
     "docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md",
     "docs/architecture/architecture.md",
@@ -103,6 +104,7 @@ for phrase in [
     "MASTER_PROMPT_V11_CANONICAL_IMPLEMENTATION.md",
     "IMPLEMENTATION_GAP_REGISTER_2026-12-10.md",
     "REQUIREMENT_TRACEABILITY_2026-12-10.md",
+    "CONSENT_AND_TOS_REVIEW_2026-12-10.md",
 ]:
     if phrase not in start:
         errors.append(f"START_HERE.md missing mandatory reference: {phrase}")
