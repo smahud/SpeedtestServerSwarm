@@ -83,7 +83,7 @@ Known implementation gaps:
 - Guest currently serves Controller-signed discovery cache, not the full node-signed shared metadata bridge.
 - V8 still relays remote measurement payload through the ingress.
 - V9 ECMP evidence is lab-only; physical multi-node DL+UL acceptance is open.
-- GitHub main branch protection/ruleset is not active; CODEOWNERS alone does not technically lock the architecture files.
+- GitHub main branch protection/ruleset is not active. CODEOWNERS and a CI hash guard detect changes, but without branch protection they do not enforce mandatory owner review.
 
 No VPS-2 deployment, production host modification, DNS change or Cloudflare deployment is authorized by this documentation work. See [CURRENT_STATE.md](docs/context/CURRENT_STATE.md) for the exact audit checkpoint.
 
