@@ -27,7 +27,8 @@ The full immutable design is in docs/architecture/OPERATOR_ARCHITECTURE_AMENDMEN
 - SECURITY.md — rewritten with root-equivalent Controller threat model and safeguards.
 - TERMS_OF_SERVICE.md — clarified as current source-bound tos-2026-11-29 only; not sufficient for new root scope.
 - docs/policy/TERMS_OF_SERVICE_DRAFT_tos-2026-12-09.md — revised inactive draft now explicitly covers dedicated-host attestation, real DL/UL traffic and provider egress, metadata/Guest processing, and exact document digest binding.
-- docs/policy/CONSENT_AND_TOS_REVIEW_2026-12-10.md — source-verified ToS/consent review and operator sign-off checklist.
+- docs/policy/CONSENT_AND_TOS_REVIEW_2026-12-10.md — source-verified ToS/consent review and migration criteria.
+- docs/policy/TERMS_OF_SERVICE_APPROVAL_2026-12-10.md and TERMS_OF_SERVICE_LOCK_2026-12-10.sha256 — operator approval and immutable exact-byte SHA-256 lock for P0.
 - docs/architecture/architecture.md — rewritten three-plane system architecture.
 - docs/architecture/roles-and-authority.md — rewritten membership and authority model.
 - docs/architecture/controller-discovery.md — rewritten enrollment, P2P and Guest bridge protocol.
@@ -85,7 +86,7 @@ The audit does not claim that every historical paragraph has been rewritten; his
 
 1. Run an automated internal-link check across all Markdown files; fix any broken links.
 2. The docs-contract guard now checks active links, targeted withdrawn-policy phrases, ToS/source version, START_HERE references, CODEOWNERS and locked-file hashes; branch protection requiring owner review remains outstanding.
-3. Review and sign off the revised ToS draft, including dedicated-host policy and exact content; only then activate source consent migration.
+3. The operator approved and froze the revised ToS, including dedicated-host policy, on 2026-12-10. Implement source consent migration only against the locked bytes and digest; do not edit the policy without explicit dated authorization.
 4. Implement source consent migration, automatic VPS-0 Controller+node role, automatic member installer and remove divergent legacy install behavior.
 5. Implement secure root-equivalent Controller management and full audit/revocation/recovery.
 6. Implement node-signed Guest metadata bridge and automatic VPS-1 provisioning.
@@ -98,7 +99,7 @@ The audit does not claim that every historical paragraph has been rewritten; his
 
 **Documentation:** Core active docs aligned; 63 Markdown files classified; new audit matrix and current traceability created.  
 **Implementation:** New requirements remain open as listed; this pass did not change source.  
-**Consent:** New root-authority ToS is draft only; active source version remains tos-2026-11-29.  
+**Consent:** ToS tos-2026-12-09 is approved/frozen as the P0 baseline with a CI-enforced SHA-256 lock; it remains NOT ACTIVE on hosts until source migration and fresh acceptance. Active source version remains tos-2026-11-29.  
 **Governance:** CODEOWNERS added; technical branch protection not yet enforced.  
 **CI:** A docs-contract job has been added. No green claim until every required job (docs-contract, build-test, scale-lab and v9-lab) completes successfully on the final exact SHA.  
 **Production:** No VPS-2 deployment or Production Beta acceptance is claimed.
