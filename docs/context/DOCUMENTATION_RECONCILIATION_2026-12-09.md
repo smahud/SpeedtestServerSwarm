@@ -1,127 +1,104 @@
-# Documentation reconciliation report — 2026-12-09
+# Documentation Reconciliation — 2026-12-10
 
+**Repository:** smahud/SpeedtestServerSwarm  
 **Branch:** docs/operator-architecture-reconciliation-2026-12-09  
-**Base:** main at 172d9a75f788dc6c7d191a1b0d7ae13a9174fec2  
-**Status:** PARTIAL RECONCILIATION — NOT READY TO CLAIM ZERO CONTRADICTIONS  
-**Scope:** Documentation and historical-document governance only. No Go, TypeScript, shell installer, environment template, live VPS, DNS, Cloudflare resource or credential was changed.
+**PR:** #13 (Draft; do not merge as fully complete until CI and owner review)  
+**Scope:** Architecture and documentation reconciliation only. No Go/TypeScript/shell source, VPS, UAEG, DNS or Cloudflare resource was changed by this pass.
 
 ## 1. Binding operator decisions
 
-The complete binding design is in [OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md](../architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md). It supersedes conflicting older text.
+The full immutable design is in docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md. The active product contract is CONTRACT.md.
 
-1. INSTALL + explicit acceptance of ToS = automatic Swarm membership. Decline = do not install. There is no per-node manual approval or permanent standalone/external-backend mode.
-2. Controller has full root-equivalent remote administrative authority over every accepted member, disclosed and accepted at installation. This includes OS and project updates, configuration/network/firewall repair, service management, diagnosis, rollback, and owner-assisted manual administration. It must be securely authenticated, audited, revocable and recoverable.
-3. VPS-0 is Master Controller + native Swarm node (one member).
-4. VPS-1 is official Ookla F-Node (Server ID 75239) + native Swarm node + initial Cloudflare Guest provisioner.
-5. VPS-2 is not yet deployed with this project; installing/accepting it automatically makes it a member and begins Production Beta.
-6. Every subsequent project VPS/server installation follows the same automatic membership rule.
-7. Cloudflare Guest is a shared, signed metadata/discovery store-and-forward bridge for all nodes. It is not a root administrator, Controller replica or measurement payload proxy.
-8. The final data-plane goal is one unmodified official-client session to the registered VPS-1 endpoint, with actual direct DL and UL payload contributed by multiple physical nodes and no mandatory single-node transit relay.
-9. Methods are flexible; final behavior and acceptance evidence are not.
-10. The Architecture Constitution and this amendment are operator-controlled read-only documents. No agent may edit them without explicit operator permission.
+1. INSTALL + explicit acceptance of the complete ToS automatically joins every project installation to the configured Swarm NetworkID. DECLINE = DO NOT INSTALL. No per-node manual approval or permanent standalone project install.
+2. Master Controller on VPS-0 has full root-equivalent remote administrative authority over every accepted member, disclosed and accepted during installation.
+3. VPS-0 is Controller + native node and counts once.
+4. VPS-1 is registered official Ookla F-Node (Server ID 75239) + native node + initial Cloudflare Guest provisioner.
+5. VPS-2 is not yet deployed with this project. Its install + accept automatically joins and begins Production Beta.
+6. Every later project VPS/server automatically joins; F/STC/H hosting labels do not gate membership.
+7. Guest is a shared signed metadata/discovery store-and-forward bridge for all nodes, not a Controller replica, root administrator or measurement proxy.
+8. One unmodified official client session to VPS-1's registered endpoint must receive actual direct DL and UL payload from multiple physical nodes, with no mandatory single-node transit relay.
+9. Architecture Constitution and Amendment are read-only without explicit dated operator permission.
 
-## 2. Changes made on this branch
+## 2. Documents updated in this pass
 
-A binding amendment was added:
-- docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md
+### Active canonical documents rewritten or aligned
+- CONTRACT.md — rewritten as the binding product contract, including current source gaps.
+- README.md — rewritten as project overview and honest current state.
+- SECURITY.md — rewritten with root-equivalent Controller threat model and safeguards.
+- TERMS_OF_SERVICE.md — clarified as current source-bound tos-2026-11-29 only; not sufficient for new root scope.
+- docs/policy/TERMS_OF_SERVICE_DRAFT_tos-2026-12-09.md — new inactive draft for fresh consent.
+- docs/architecture/architecture.md — rewritten three-plane system architecture.
+- docs/architecture/roles-and-authority.md — rewritten membership and authority model.
+- docs/architecture/controller-discovery.md — rewritten enrollment, P2P and Guest bridge protocol.
+- docs/architecture/single-session-distribution.md — rewritten final physical acceptance procedure.
+- docs/architecture/distributed-data-plane-research.md — updated candidate matrix and evidence limits.
+- docs/architecture/feasibility.md — updated current feasibility verdict.
+- docs/architecture/protocol-parity.md — separated protocol parity from physical distribution.
+- docs/operations/runbook.md — rewritten safe operations and no-deploy boundaries.
+- docs/operations/migration.md — rewritten migration path.
+- docs/operations/vps0-gate.md — replaced historical plan with current acceptance gate.
+- docs/operations/deployment-vps1.md — current target role and deployment gate added; historical deployment record preserved.
+- docs/context/START_HERE.md — mandatory agent reading order and current execution prompt.
+- docs/context/CURRENT_STATE.md — rewritten truthful checkpoint; previous body preserved separately.
+- docs/context/MASTER_PROMPT_V11_CANONICAL_IMPLEMENTATION.md — new current next-agent execution prompt.
 
-Precedence notices were added to:
-- CONTRACT.md
-- README.md
-- SECURITY.md
-- TERMS_OF_SERVICE.md
-- docs/architecture/ARCHITECTURE_CONSTITUTION.md
-- docs/context/START_HERE.md
-- docs/context/CURRENT_STATE.md
-- docs/architecture/architecture.md
-- docs/architecture/controller-discovery.md
-- docs/architecture/roles-and-authority.md
-- docs/architecture/single-session-distribution.md
-- docs/architecture/distributed-data-plane-research.md
-- docs/architecture/feasibility.md
-- docs/architecture/protocol-parity.md
-- docs/context/MASTER_PROMPT_V10_PRODUCTION_BETA_VPS2.md
-- docs/operations/runbook.md
-- docs/operations/deployment-vps1.md
-- docs/operations/migration.md
-- docs/operations/vps0-gate.md
-- report/REQUIREMENT_TRACEABILITY.md
+### New audit and traceability artifacts
+- docs/architecture/IMPLEMENTATION_GAP_REGISTER_2026-12-10.md — source-level gap register and implementation order.
+- report/REQUIREMENT_TRACEABILITY_2026-12-10.md — current OPR-001..OPR-018 matrix.
+- docs/context/DOCUMENTATION_AUDIT_MATRIX_2026-12-10.md — one-by-one classification of all 63 Markdown files in the branch tree.
+- docs/context/CURRENT_STATE_HISTORY_2026-12-09.md — prior checkpoint preserved as history.
 
-Historical/superseded notices were added to:
-- docs/context/MASTER_PROMPT_SPEEDTESTSERVERSWARM_P2P_SELF_HEALING_V2.md
-- docs/context/MASTER_PROMPT_SPEEDTESTSERVERSWARM_V3_UNIFIED_COMPLETION.md
-- docs/context/MASTER_PROMPT_SPEEDTESTSERVERSWARM_V4_ENTERPRISE_READINESS.md
-- docs/context/MASTER_PROMPT_V5_FINAL_PRODUCTION_BETA.md
-- docs/context/MASTER_PROMPT_V6_SWARM_BETA_COMPLETION.md
-- docs/context/MASTER_PROMPT_V6A_DOCUMENTATION_AND_CI_STABILIZATION.md
-- docs/context/MASTER_PROMPT_V7_CONTROLLER_ANCHOR_AND_VPS_VALIDATION.md
-- docs/context/MASTER_PROMPT_V7B_PRODUCTION_BETA_CLOSURE.md
-- docs/context/MASTER_PROMPT_V9_TRUE_DISTRIBUTED_PAYLOAD.md
-- docs/context/PRODUCTION_BETA_VPS2_EXECUTION.md
-- docs/context/ENTERPRISE_PRODUCTION_READINESS_TARGET_V4.md
-- docs/context/SESSION_HANDOFF_2026-11-29_PHASEB.md
-- docs/context/SpeedtestServerSwarm_AUDIT_HANDOFF_2026-11-29.md
-- docs/context/OPERATOR_MILESTONE_2026-12-01.md
-- report/FINAL_SWARM_READINESS.md
+### Historical prompts/reports/research labelled
+All earlier master prompts, handoffs, V4/V6/V7/V8/V9/V10 reports, readiness matrices, old traceability and research evidence are marked historical/superseded where they could otherwise be mistaken for current policy. Raw evidence and historical observations were preserved.
 
-Historical evidence/research scope notices were added to:
-- report/2026-12-06-v7b-execution.md
-- report/2026-12-07-v10-execution.md
-- report/2026-12-07-v10b-production-beta-execution.md
-- report/2026-12-07-v8-single-session-distribution.md
-- report/2026-12-07-v9-execution.md
-- docs/research/2026-11-27-execution.md
-- docs/research/adr001-bench.md
-- docs/research/p0-feasibility.md
-- docs/research/test-evidence.md
-- docs/validation/swarm-baseline.md
+## 3. Source-level contradictions discovered
 
-## 3. Critical source contradictions found during audit
+The current source still differs materially from the approved architecture:
+- internal/swarm.ToSVersion is tos-2026-11-29.
+- internal/consent records old dedicated-host and optional typed-admin consent.
+- internal/control/api.go ordinary role=node admission is automatic after explicit consent/version, proof-of-possession, endpoint policy and durable write; privileged legacy roles still use roleGrants.
+- Enrollment.Binder currently does not bind every consent/policy field required by the new protocol (including NetworkID and dedicated-host declaration); controller-side enrollment validation must be upgraded.
+- cmd/speedtestserver/main.go still requires NodeActive=1 for VPS-0 native membership.
+- installer/install-core.sh still documents manual NodeActive=1 and optional --admin-authorized.
+- internal/swarm/maintenance.go and Controller admin route are typed-only, not root-equivalent host administration.
+- guest/src/worker.ts handles Controller-signed discovery cache, not node-signed shared metadata or registration queue.
+- installer/guest-provision.sh is manually invoked and uses a separate Controller Guest registration action.
+- internal/native/distributor.go implements V8 ingress proxying; remote payload transits the ingress.
+- V9 ECMP tests are lab evidence only; no physical multi-VPS direct DL+UL proof is present.
 
-The previous main-branch docs contain explicit contradictions, not merely missing context:
-- CONTRACT §0.2.2 withdraws root-equivalent authority and limits Controller to optional typed maintenance.
-- CONTRACT §0.3 describes Guest deployment as optional/cache-only and denies membership/administrative authority.
-- README describes VPS-1 as a reference and optional Guest.
-- SECURITY.md prohibits Controller OS-root access and says typed maintenance only.
-- TERMS_OF_SERVICE.md describes bounded service maintenance, optional separate admin consent and no general root access.
-- START_HERE.md repeats withdrawn F32/T21 root-equivalent authority and manual/limited administration.
-- CURRENT_STATE.md repeats that same withdrawn model.
-- architecture.md and roles-and-authority.md describe Controller as typed-maintenance-only.
-- single-session-distribution.md still records the V8 VPS-0 ingress + VPS-1 static backend test as the active execution recipe.
-- VPS-1 deployment and historical beta execution instructions describe VPS-1 as read-only/external.
-- old master prompts contain contradictory membership and administration requirements.
+Exact source paths, current tests and required closure evidence are in IMPLEMENTATION_GAP_REGISTER_2026-12-10.md.
 
-The new amendment is the binding correction. The notices prevent old passages from being treated as current policy, but they do not by themselves rewrite every contradictory paragraph.
+## 4. One-by-one audit conclusion
 
-## 4. Work still required before claiming full reconciliation
+The branch tree contained 63 Markdown files at the audit checkpoint. Each was individually opened and classified in DOCUMENTATION_AUDIT_MATRIX_2026-12-10.md:
+- active canonical docs were rewritten or explicitly aligned;
+- locked architecture files were read and left untouched;
+- historical prompts/reports/research were preserved and labelled;
+- current ToS and inactive new ToS draft were separated;
+- current implementation status and target behavior are stated separately.
 
-This branch must NOT be described as a complete line-by-line zero-contradiction reconciliation until the following are completed:
+The audit does not claim that every historical paragraph has been rewritten; historical documents intentionally retain original evidence. They are clearly marked as non-authoritative.
 
-1. Rewrite CONTRACT sections 0.2.2, 0.3, enrollment, ToS/consent, administrative authority, lifecycle, security and acceptance criteria so the amendment is integrated into the contract body rather than only referenced by a banner.
-2. Rewrite README's topology, membership, Controller authority, Guest behavior, install UX and current-state summary.
-3. Rewrite SECURITY.md to specify the privileged management threat model and mandatory controls without denying root authority.
-4. Publish a new ToS version covering automatic membership and full root-equivalent Controller authority. The currently source-matched ToS version is old; do not claim existing consent covers this material expansion. Update consent version constants and installer prompts in a separate implementation task before release.
-5. Rewrite all architecture documents in full, especially roles-and-authority, controller-discovery, architecture, data-plane and single-session distribution.
-6. Rewrite START_HERE and CURRENT_STATE as the mandatory handoff for future agents; correct links to the amendment.
-7. Rewrite the VPS-1 deployment and runbook to migrate/operate VPS-1 as a native member and Guest provisioner without harming its existing Ookla service or UAEG.
-8. Rewrite traceability so automatic membership, full root management, Guest bridge and direct physical payload have explicit IDs, tests and evidence.
-9. Audit every remaining Markdown document and every operationally relevant config/template/script comment. Historical records must be labelled, not rewritten as false history.
-10. Add a dedicated reconciliation CI check that detects contradictory forbidden phrases in active docs and verifies the architecture lock files are unchanged without operator authorization.
-11. Configure GitHub CODEOWNERS/ruleset/branch protection for the two locked files. Repository main branch was observed unprotected at the time of audit; this branch does not claim technical lock enforcement.
-12. Run all mandatory CI workflows on the final documentation commit SHA and report exact results.
+## 5. Remaining work before PR can be considered fully reconciled
 
-## 5. Consent/version migration warning
+1. Run an automated internal-link check across all Markdown files; fix any broken links.
+2. Add docs consistency CI for active-doc stale phrases, ToS/source version consistency, required links and locked-file hash guard.
+3. Review and finalize the new ToS draft with the operator before source activation.
+4. Implement source consent migration, automatic VPS-0 Controller+node role, automatic member installer and remove divergent legacy install behavior.
+5. Implement secure root-equivalent Controller management and full audit/revocation/recovery.
+6. Implement node-signed Guest metadata bridge and automatic VPS-1 provisioning.
+7. Validate VPS-1 project membership/Guest on the real host with explicit authorization.
+8. Prove direct physical multi-node DL+UL distribution with one official client session.
+9. Configure GitHub ruleset/branch protection requiring CODEOWNERS review. CODEOWNERS exists, but main protection was false and repository rulesets were empty at audit; the available connector did not expose write permission.
+10. Check all mandatory CI jobs on the final exact branch head SHA and record results.
 
-The current source-matched ToS version found in repository history is tos-2026-11-29. The new operator decision materially expands Controller authority to full root-equivalent host administration. Documentation must not pretend old consent already accepted this new scope. The next implementation/release must introduce a new ToS version, show the complete scope before install, require fresh explicit acceptance, and test refusal/acceptance/idempotency/revocation. Until that is implemented and accepted, the newly approved root-management requirement is a binding target but not a proven live capability.
+## 6. Honest status
 
-## 6. Data-plane proof warning
+**Documentation:** Core active docs aligned; 63 Markdown files classified; new audit matrix and current traceability created.  
+**Implementation:** New requirements remain open as listed; this pass did not change source.  
+**Consent:** New root-authority ToS is draft only; active source version remains tos-2026-11-29.  
+**Governance:** CODEOWNERS added; technical branch protection not yet enforced.  
+**CI:** No green claim until every required job completes successfully on the final exact SHA.  
+**Production:** No VPS-2 deployment or Production Beta acceptance is claimed.
 
-V8's old VPS-0 ingress-relay evidence is intermediate and does not meet the final no-single-node-transit requirement. Existing ECMP namespace/CI evidence is lab evidence only. The final proof must use the official client, VPS-1's registered hostname and Server ID, and independent physical counters on at least two nodes in both DL and UL directions.
-
-## 7. Read-only governance warning
-
-The amendment and Architecture Constitution contain explicit read-only instructions. At audit time, GitHub main branch reported protected=false and required status checks disabled. No CODEOWNERS/ruleset/branch protection was configured by this change. Technical enforcement remains an operator/repository-administration task. Do not claim that the files are technically immutable yet.
-
-## 8. Verification status
-
-This branch has not yet been merged. No source code or runtime deployment was changed. CI status for the final branch head must be fetched after all edits. The reconciliation status remains PARTIAL until every item in §4 is completed and reviewed.
+PR #13 must remain Draft until the internal-link audit, final CI, owner review and remaining documentation gates are complete. It must not be described as a source implementation or Production Beta completion.
