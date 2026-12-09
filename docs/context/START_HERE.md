@@ -18,7 +18,7 @@ No agent, developer, reviewer or automated task may begin repository changes bef
 5. SECURITY.md — threat model and root-equivalent management safeguards.
 6. TERMS_OF_SERVICE.md — current source-bound version only.
 7. docs/policy/TERMS_OF_SERVICE_DRAFT_tos-2026-12-09.md — draft for next version; NOT ACTIVE until operator sign-off and source/installer migration.
-8. docs/policy/CONSENT_AND_TOS_REVIEW_2026-12-10.md — mandatory technical review, unresolved host-eligibility decision and consent implementation requirements.
+8. docs/policy/CONSENT_AND_TOS_REVIEW_2026-12-10.md — mandatory technical review, ToS sign-off checklist and consent implementation requirements.
 9. docs/context/CURRENT_STATE.md — exact current repo, source and infrastructure facts.
 10. docs/architecture/IMPLEMENTATION_GAP_REGISTER_2026-12-10.md — source-level gaps and closure evidence.
 11. report/REQUIREMENT_TRACEABILITY_2026-12-10.md — current OPR requirement map.
