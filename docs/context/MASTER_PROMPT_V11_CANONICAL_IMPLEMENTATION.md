@@ -53,7 +53,7 @@ One unmodified official Ookla client session to speedtest.lumajangnetworks.my.id
 
 ## 2. Repository and governance rules
 
-- Start by fetching exact main SHA, PR state, branch head, uncommitted changes (if available), workflow state and full file tree.
+- Start by fetching exact main SHA, PR state, all open branches/PRs, branch head, uncommitted changes (if available), workflow state and full file tree. Identify relevant unmerged work; merge or archive it deliberately, never silently abandon or blindly merge stale branches.
 - Use the current approved branch or create a dedicated branch from latest main; never overwrite another agent's branch.
 - Do not edit ARCHITECTURE_CONSTITUTION.md or OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md without explicit, dated operator permission in the active conversation.
 - If code conflicts with approved docs, fix code. If design change seems necessary, stop and submit a written proposal; do not implement it.
@@ -61,7 +61,7 @@ One unmodified official Ookla client session to speedtest.lumajangnetworks.my.id
 - Keep source implementation, CI/lab evidence, real-host evidence and operator acceptance distinct.
 - Do not weaken tests, suppress failures, add continue-on-error, or call a queued/failed/skipped job green.
 - Every push must be checked on its exact SHA. GitHub Actions must be green for all required jobs.
-- No credentials, API tokens, private keys, operator bearer, root passwords, raw .env files or private host data in Git, issues, reports or artifacts.
+- The operator will provide required credentials separately in the active agent session when needed. Do not invent credentials, request them prematurely, hardcode them or copy them into docs. Use them only for explicitly authorized operations and only in ephemeral/local secret storage. No credentials, API tokens, private keys, operator bearer, root passwords, raw .env files or private host data in Git, issues, reports or artifacts.
 - No VPS-2 deployment, VPS production change, DNS change, UAEG change or Cloudflare resource change without explicit operator authorization.
 - Do not over-engineer. Choose the smallest secure design that meets the full contract.
 
