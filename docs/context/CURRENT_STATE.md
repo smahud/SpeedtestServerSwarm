@@ -29,7 +29,7 @@ The 2026-12-09 operator-approved architecture is binding. The Constitution and A
 These are current repository source observations, not claims of target compliance:
 - internal/swarm.ToSVersion remains tos-2026-11-29.
 - internal/consent stores explicit, identity-bound, versioned consent and an AdminAuthorized flag.
-- ordinary role=node enrollment is automatically admitted after valid consent/version, proof-of-possession, endpoint policy and durable Controller registry write.
+- ordinary role=node enrollment is automatically admitted after valid consent/version, proof-of-possession, endpoint policy and durable Controller registry write. Current Enrollment.Binder does not bind every consent/policy field (including NetworkID and dedicated-host declaration); the new protocol must close this gap.
 - cmd/speedtestserver/main.go still requires NodeActive=1 to make the Controller a native node; absent/0 is Controller-only.
 - installer/install-core.sh still documents manual NodeActive=1 and optional --admin-authorized.
 - internal/swarm/maintenance.go and Controller admin ops implement typed drain/resume/restart/repair and diagnostic, not full root-equivalent administration.
