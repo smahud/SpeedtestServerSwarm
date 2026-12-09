@@ -1,56 +1,81 @@
-# START HERE — mandatory agent entrypoint
+# START HERE — Mandatory Agent Entry Point
 
-**Current architecture authority:** [Architecture Constitution](../architecture/ARCHITECTURE_CONSTITUTION.md) and the complete [Operator Architecture Amendment 2026-12-09](../architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md).  
-**Reconciliation status:** PARTIAL; see [Documentation Reconciliation Report](DOCUMENTATION_RECONCILIATION_2026-12-09.md).  
-**Rule:** Do not begin code, configuration, deployment, review or prompt work until the required documents below have been read in full.
+**Current architecture authority:** [Architecture Constitution](../architecture/ARCHITECTURE_CONSTITUTION.md) and complete [Operator Architecture Amendment](../architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md).  
+**Binding product contract:** [CONTRACT.md](../../CONTRACT.md).  
+**Current implementation gaps:** [IMPLEMENTATION_GAP_REGISTER_2026-12-10.md](../architecture/IMPLEMENTATION_GAP_REGISTER_2026-12-10.md).  
+**Current requirement matrix:** [REQUIREMENT_TRACEABILITY_2026-12-10.md](../../report/REQUIREMENT_TRACEABILITY_2026-12-10.md).  
+**Current execution prompt:** [MASTER_PROMPT_V11_CANONICAL_IMPLEMENTATION.md](MASTER_PROMPT_V11_CANONICAL_IMPLEMENTATION.md).  
+**Audit status:** [DOCUMENTATION_AUDIT_MATRIX_2026-12-10.md](DOCUMENTATION_AUDIT_MATRIX_2026-12-10.md).
+
+No agent, developer, reviewer or automated task may begin repository changes before reading the mandatory documents below in full.
 
 ## 1. Mandatory reading order
 
-1. [Architecture Constitution](../architecture/ARCHITECTURE_CONSTITUTION.md) — read-only governance.
-2. [Operator Architecture Amendment 2026-12-09](../architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md) — complete binding end-to-end architecture and correction to older contradictory decisions.
-3. [CONTRACT.md](../../CONTRACT.md) — product and acceptance contract. The amendment overrides conflicting legacy paragraphs until the line-by-line reconciliation is complete.
-4. [README.md](../../README.md) — product, installation and operator overview.
-5. [SECURITY.md](../../SECURITY.md) and [TERMS_OF_SERVICE.md](../../TERMS_OF_SERVICE.md) — consent and full root-equivalent Controller authority. Do not claim old ToS consent covers the newly expanded scope.
-6. [CURRENT_STATE.md](CURRENT_STATE.md) — current repository, deployment and evidence status; distinguish design from implementation.
-7. All relevant architecture documents: [architecture](../architecture/architecture.md), [roles and authority](../architecture/roles-and-authority.md), [controller discovery](../architecture/controller-discovery.md), [single-session distribution](../architecture/single-session-distribution.md), [distributed data-plane research](../architecture/distributed-data-plane-research.md), [feasibility](../architecture/feasibility.md), [protocol parity](../architecture/protocol-parity.md).
-8. All relevant operations documents: [runbook](../operations/runbook.md), [VPS-1 deployment](../operations/deployment-vps1.md), [migration](../operations/migration.md), [VPS-0 gate](../operations/vps0-gate.md).
-9. [Requirement traceability](../../report/REQUIREMENT_TRACEABILITY.md), [final readiness history](../../report/FINAL_SWARM_READINESS.md), and exact execution reports relevant to the task.
-10. Historical master prompts only for history. They are not current instructions unless explicitly re-issued by the operator.
+1. docs/architecture/ARCHITECTURE_CONSTITUTION.md — read-only governance.
+2. docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md — complete binding architecture.
+3. CONTRACT.md — binding product requirements and acceptance.
+4. README.md — project overview and truthful current state.
+5. SECURITY.md — threat model and root-equivalent management safeguards.
+6. TERMS_OF_SERVICE.md — current source-bound version only.
+7. docs/policy/TERMS_OF_SERVICE_DRAFT_tos-2026-12-09.md — draft for next version; NOT ACTIVE until source/installer migration.
+8. docs/context/CURRENT_STATE.md — exact current repo, source and infrastructure facts.
+9. docs/architecture/IMPLEMENTATION_GAP_REGISTER_2026-12-10.md — source-level gaps and closure evidence.
+10. report/REQUIREMENT_TRACEABILITY_2026-12-10.md — current OPR requirement map.
+11. All task-relevant architecture docs: architecture.md, roles-and-authority.md, controller-discovery.md, single-session-distribution.md, distributed-data-plane-research.md, feasibility.md and protocol-parity.md.
+12. All task-relevant operations docs: runbook.md, migration.md, vps0-gate.md and deployment-vps1.md.
+13. Relevant tests, reports, CI workflow and exact current GitHub checks.
+14. docs/context/MASTER_PROMPT_V11_CANONICAL_IMPLEMENTATION.md for execution instructions.
+
+Historical master prompts and reports are evidence only. They are not current instructions.
 
 ## 2. Binding project rules — do not reinterpret
 
-- INSTALL + explicit acceptance of the complete ToS = automatic membership in the configured Swarm NetworkID. DECLINE = DO NOT INSTALL. No per-node manual approval, invitation acceptance or permanent standalone/external-backend-only project install.
-- Every accepted project installation runs the native Swarm node/agent and automatically registers using durable identity and proof-of-possession. Connectivity outages cause pending synchronization/retry, not a manual approval queue.
-- Master Controller on VPS-0 has full root-equivalent remote administrative authority over every accepted member, disclosed and accepted during installation. It includes OS/system updates, project updates, repair, configuration, network/firewall, service management, diagnosis, rollback and owner-assisted manual administration. It is not typed-maintenance-only.
-- VPS-0 = Controller + native node, counted once.
-- VPS-1 = registered official Ookla F-Node (Server ID 75239) + native node + initial Cloudflare Guest provisioner. VPS-1 is not an external/static/read-only backend.
-- VPS-2 is not yet deployed with this project. Its install + accept automatically makes it a member and begins Production Beta.
-- Every later project VPS/server installation automatically joins.
-- Cloudflare Guest is a shared signed metadata/discovery store-and-forward bridge for all members. It is not a Controller replica, root administrator or measurement payload proxy.
-- The final objective is one unmodified official-client session to VPS-1's registered endpoint, with actual direct DL and UL payload served by multiple physical nodes and no mandatory single-node payload transit relay.
-- Method is flexible; final outcome is not. Never relabel V8 ingress relay, namespace simulation or separate sessions as final physical acceptance.
-- Do not claim implementation or acceptance from architecture prose. Use exact SHA, environment and independent evidence.
+- INSTALL + explicit acceptance of the complete ToS = automatic membership in the configured NetworkID. DECLINE = DO NOT INSTALL.
+- No per-node manual approval, invitation acceptance, allow-list click or permanent standalone project installation.
+- Controller outage creates MEMBER_PENDING_SYNC; node retries trusted Guest/peer paths and synchronizes automatically when connectivity returns.
+- VPS-0 = Master Controller + native node, counted once.
+- VPS-1 = registered official Ookla F-Node, Server ID 75239 + native node + initial Guest provisioner.
+- VPS-2 is not deployed with this project; install + accept automatically joins and starts Production Beta.
+- Every later project VPS/server install automatically joins; F/STC/H labels do not exclude membership.
+- Master Controller on VPS-0 has full root-equivalent remote administrative authority over every accepted member, explicitly disclosed and accepted during install. It is not typed-maintenance-only.
+- Cloudflare Guest is a shared signed metadata/discovery store-and-forward bridge; not Controller replica, root administrator or measurement proxy.
+- Final measurement objective is one unmodified official client session to VPS-1's registered endpoint, with actual direct DL and UL payload from multiple physical nodes and no mandatory single-node transit relay.
+- V8 ingress relay is intermediate only; V9 namespace/CI evidence is lab-only.
+- Methods may change; approved outcomes and acceptance evidence may not be weakened.
+- Source implementation, lab evidence, physical host evidence and operator acceptance must remain distinct.
 
 ## 3. Consent and root-management migration warning
 
-The source-matched older ToS version does not prove that an owner accepted the newly approved full root-equivalent Controller authority. A new ToS version and source/installer consent migration are required before a release can claim this requirement is implemented. Never silently reuse old consent. See the amendment and reconciliation report.
+The source still binds tos-2026-11-29. That version does not prove consent to the newly approved full root-equivalent Controller authority. The 2026-12-09 draft ToS is NOT ACTIVE. A new source version, consent schema, installer display, fresh acceptance and migration tests must be completed before release activation. Never silently reuse old consent.
 
 ## 4. Read-only architecture governance
 
-No agent may edit the Constitution or Amendment without explicit dated operator approval. If code conflicts with them, fix code. If a design change appears necessary, stop and submit a proposal. Do not make unilateral architecture changes. Textual read-only policy must be backed by GitHub CODEOWNERS/rulesets/branch protection; verify the actual settings before claiming technical protection.
+Do not edit the Constitution or Amendment without explicit, dated operator permission in the active conversation. If code conflicts with them, fix code. If design change appears necessary, stop and submit a proposal. Do not make unilateral changes.
+
+A textual read-only instruction is not technical immutability. CODEOWNERS exists, but GitHub branch protection/ruleset was not active at the audit baseline. Verify actual GitHub protection before claiming the documents are technically locked.
 
 ## 5. Work discipline
 
-- Inspect the exact current main SHA and all relevant source/docs before acting.
-- Maintain a requirement-to-code-to-test-to-evidence trace.
-- Make small, reviewable changes; do not over-engineer.
-- Never weaken tests, suppress failures, or use continue-on-error.
-- Every pushed commit must run all mandatory workflows; inspect checks for the exact SHA.
-- Preserve historical evidence as history and label superseded instructions; never rewrite past results as if new features already existed.
-- Do not deploy VPS-2 or alter production VPS/UAEG/DNS/Cloudflare resources unless the operator explicitly authorizes that operation.
-- Do not put credentials, private keys, tokens, raw env files or sensitive host data in Git or reports.
-- End every task with exact files, changes, commit SHA, CI results, remaining blockers and next action.
+- Inspect exact main SHA, branch, PR, file tree, source, CI and live state before acting.
+- Read every relevant document, not only search snippets or headers.
+- Maintain requirement → design → source → test → evidence traceability.
+- Do not change locked files without permission.
+- Preserve historical reports; mark superseded prompts; do not rewrite history as new implementation.
+- Never weaken tests, suppress failures or claim queued/skipped CI is green.
+- No credentials, API tokens, private keys, operator bearer, root passwords or raw .env files in Git/reports/artifacts.
+- No VPS-2 deployment, production VPS change, UAEG change, DNS change or Cloudflare resource change without explicit operator authorization.
+- Keep changes minimal and avoid over-engineering.
+- End every task with exact paths, commit SHA, tests/CI, evidence, remaining gaps and GO/NO-GO.
 
-## 6. Reconciliation is not yet complete
+## 6. Current known gaps
 
-The current branch contains the binding amendment and precedence notices, but several older document bodies still contain contradictory paragraphs. The reconciliation report lists every known critical conflict and remaining line-by-line task. Do not claim documentation is fully aligned until those tasks are completed and verified.
+- New ToS version and fresh consent migration are not implemented.
+- VPS-0 still requires NodeActive=1 for native membership in source.
+- Full root-equivalent Controller management is not implemented; current ops are typed-only.
+- VPS-1 Swarm Agent membership and Guest provisioning are not proven.
+- Guest currently caches Controller-signed discovery; full node-signed shared bridge is not implemented.
+- V8 relays remote payload through ingress; V9 ECMP evidence is lab-only.
+- Final physical direct multi-node DL+UL in one official-client session is not proven.
+- GitHub architecture file technical protection is not enforced yet.
+
+See the gap register for exact source paths, tests and required closure evidence. Do not claim documentation or production readiness is complete until the audit matrix and all acceptance gates are closed.
