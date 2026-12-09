@@ -1,357 +1,106 @@
-> **BINDING OPERATOR CORRECTION — 2026-12-09:** This document is subordinate to [OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md](OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md). All earlier statements below that describe manual per-node approval, optional/standalone membership, VPS-1 as external/read-only/static backend, typed-maintenance-only Controller access, optional Guest-only cache, or lack of root-equivalent Controller authority are superseded and must not guide implementation. Current binding rule: install + explicit ToS acceptance automatically joins every project VPS/server to the Swarm; decline aborts. Controller has full root-equivalent remote administration authority over all accepted members. VPS-0 is Controller + native node; VPS-1 is official F-Node + native node + Guest provisioner; VPS-2 and later installs auto-join. Guest is a shared signed metadata/discovery bridge. One official-client session to VPS-1 must eventually receive direct DL and UL payload from multiple physical nodes without a mandatory single-node payload relay. See amendment for complete semantics. This notice establishes precedence; it does not falsely claim that all detailed text below has already been rewritten.
+# Controller Discovery, Membership Synchronization and Guest Bridge
 
----
+**Binding design:** [Operator Architecture Amendment](OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md) and [CONTRACT §2, §4, §5](../../CONTRACT.md).
 
-# Controller identity, mutable discovery and force re-announcement
+## 1. Authority and identity
 
-Status: binding target, operator clarification 2026-12-06. Read with
-[CONTRACT.md §0.2](../../CONTRACT.md) and the implementation status below.
-This document defines behavior; it does NOT claim that the current source
-already implements every item. The canonical entity glossary is
-[roles-and-authority.md](roles-and-authority.md).
+VPS-0 is the sole Master Controller and membership/policy authority for one NetworkID. Controller identity is anchored by persistent cryptographic key material; the Controller locator is mutable and may change without changing NetworkID, node identities or authority. Ordinary DNS/IP/TLS/route changes do not rotate the trust anchor.
 
-## 0. Canonical entities involved in discovery
+Every native node has a unique durable NodeID and private key. The node's public-key fingerprint binds its identity. Nodes independently verify Controller-signed policy/membership/revocation snapshots and node-signed operational announcements.
 
-- **Master Controller:** the sole authority, initially on VPS-0.
-- **Master Discovery:** the signed `/swarm/v1/discovery` endpoint served by
-  that Controller. It is not a second VPS or separate authority.
-- **Swarm Node:** a VPS running the native measurement service and Agent.
-- **Guest Discovery Worker:** an optional Cloudflare Worker, running outside
-  the VPS fleet. It is not a node, member VPS, controller replica or
-  administrative role.
-- **Guest locator:** an approved Worker URL shared by all nodes in the
-  same NetworkID. The node that provisions it does not own it exclusively.
+## 2. Automatic enrollment — no per-node approval
 
-The canonical topology is one Controller, many native nodes, and zero or
-more shared Cloudflare Workers. A Guest Worker caches/serves signed public
-discovery only; it never controls a node or relays measurement traffic.
+The installation owner makes the one-time membership decision: install + explicit ToS acceptance. After acceptance, the installer creates/restores identity and the Agent automatically begins enrollment.
 
-## 1. The key distinction: identity is not an address
+Target enrollment flow:
+1. Node obtains the configured NetworkID and Controller trust anchor through the trusted bootstrap path.
+2. Node requests a fresh single-use challenge bound to its NodeID.
+3. Node signs the complete enrollment binder: NodeID, NetworkID, ToS version, endpoint, requested standard node capability, metadata, sequence and challenge.
+4. Controller verifies key fingerprint, signature, nonce/expiry/replay, consent version, NetworkID, endpoint policy, revocation, policy/capacity and duplicate identity.
+5. Controller durably writes membership before acknowledging.
+6. Controller returns a signed membership snapshot and policy.
+7. Node verifies and persists the snapshot, starts heartbeat/P2P and publishes its signed announcement.
+8. Nodes and Guest converge on the updated state.
 
-The swarm must never confuse the Controller's cryptographic identity with
-the network address used to reach it.
+There is no human Approve action, manual NodeID allow-list or invitation acceptance. The current source already automatically admits ordinary role=node enrollments after explicit consent and proof-of-possession; privileged legacy roles still use operator grants. The target standard membership path must not require role grants or manual approval.
 
-| Term | Meaning | Can it change during ordinary migration? |
+A declined ToS aborts installation. A node with accepted consent but no Controller path enters MEMBER_PENDING_SYNC, retries through trusted Guest and peers, and synchronizes automatically when a trusted path returns. It must not fabricate a Controller signature or claim a globally committed membership before the Controller's durable acknowledgement.
+
+## 3. Signed state and monotonicity
+
+Controller-originated records include:
+- NetworkID;
+- membership revision;
+- policy revision and validity window;
+- Controller locator revision (independent of membership revision);
+- current Controller API locator and bounded fallbacks;
+- approved Guest locators;
+- signed member identity/role/endpoint/health/capacity/version records;
+- revocation tombstones;
+- issue time and expiry.
+
+Node-originated announcements include:
+- NetworkID and NodeID;
+- public-key identity binding;
+- endpoint and endpoint revision;
+- software/protocol version;
+- health, capacity, actual DL/UL contribution and last-seen;
+- monotonic node sequence and expiry;
+- signature over the exact canonical envelope.
+
+A receiver rejects foreign NetworkID, invalid signature, mismatched identity, replayed/lower sequence, stale/expired record, conflicting same-revision record, revoked identity and unsafe endpoint. A cached record is last-known-good only; it never proves current liveness. Exact physical address and private inventory remain Controller-protected and are not placed in public gossip or Guest records.
+
+## 4. P2P discovery
+
+Nodes exchange verified state through bounded push-pull gossip and anti-entropy. Full mesh is not required. Sparse-chain propagation must converge transitively across reachable members. Peer records are not trusted merely because a peer sent them; the receiver verifies the original node signature or Controller signature.
+
+P2P continues during Controller outage for already-known trusted members. The Agent keeps bounded last-known-good state, retries heartbeat/sync independently of gossip, and can learn a newer signed Controller locator from any trusted path. Peers cannot create policy, sign as Controller, grant root authority, approve a node or undo a revocation.
+
+## 5. Controller locator migration
+
+The Controller locator is not the trust anchor. A locator-only change advances a durable monotonic locator_revision independent of membership revision. The Controller validates new endpoint health and signed discovery using the same NetworkID and trust anchor, persists the revision, publishes to configured Guest, and pushes to reachable nodes. Nodes apply only strictly newer verified locator state, persist it, acknowledge the applied revision and retain a bounded fallback.
+
+Status must distinguish online, suspect, offline and unknown using recent signed observations. A cached Guest document is not a live health probe. Offline or partitioned nodes converge automatically when any trusted Controller, peer or Guest path returns.
+
+## 6. Guest Discovery — shared metadata store-and-forward
+
+VPS-1 is the designated initial provisioner and stores the Cloudflare API token locally. The token is used only against Cloudflare's API over TLS and never enters the Worker, other VPS, Controller registry, Git or logs.
+
+The Worker and persistent storage are shared by the entire NetworkID. Guest supports both Controller-signed state and node-signed announcements. It validates the exact envelope, identity, NetworkID, sequence/revision, expiry, size and rate limit; stores the verified signed bytes; and serves them to any member. It must not rewrite or re-sign a node's record. Every receiver verifies signatures independently.
+
+When Controller is offline:
+- existing nodes can exchange signed node state through Guest and direct P2P;
+- nodes can retrieve last-known-good Controller locator/membership/revocation data, labelled with freshness;
+- a newly accepted installation can submit a signed registration request for later Controller synchronization;
+- Guest queues/stores bounded registration metadata but does not approve membership or create the Controller's durable membership record;
+- when Controller returns, queued registration data is verified and processed automatically, with no human approval.
+
+Guest never has the Controller private key, root authority, policy authority or measurement payload. It cannot issue commands or independently revoke members. If Guest is down, direct Controller/P2P continues. If all trusted paths are down, nodes retry and retain bounded last-known-good data; they do not fabricate state.
+
+## 7. Guest data classes
+
+| Data | Origin/signature | Guest behavior |
 |---|---|---|
-| NetworkID / Controller identity | Stable identity derived from the persistent controller signing key; the current trust anchor pinned by nodes | NO |
-| Trust anchor | Controller signer public key/fingerprint delivered out-of-band and used to verify signed records | NO for an address change; key rotation is a separate root-authorized ceremony |
-| Bootstrap seed | Initial locator configured at install, currently `speedtest.yapsidarussalam.or.id:8080` | YES; it is a seed, not an immutable authority |
-| Canonical controller locator | Current preferred API endpoint, e.g. `https://speedtest.yapsidarussalam.or.id:8080` | YES, by signed monotonic announcement |
-| Fallback locator(s) | Additional currently valid controller API URLs/IPs retained during migration | YES, by signed announcement |
-| Guest locator(s) | Optional Cloudflare Worker discovery URLs for this NetworkID | YES, through signed discovery update |
-| Membership revision | Version of member registry changes | Independent of locator migration |
-| Locator revision | Monotonic version of controller address/endpoint state | Advances whenever locator state is changed or force-reannounced |
+| Controller discovery, policy, membership, revocation, locator | Controller-signed | Validate, store, forward; receiver re-verifies |
+| Node endpoint/health/capacity/version/sequence | Node-signed | Validate identity/NetworkID/sequence/expiry; store, forward; receiver re-verifies |
+| Registration request/receipt | Node-signed request; Controller-signed receipt | Queue bounded request; never treat request as membership acceptance |
+| Cloudflare API token | VPS-1 local provisioner only | Never accepted by Worker or any other node |
+| Controller private key, root credential, release private key | Private trust material | Never accepted, stored or forwarded |
+| Ookla measurement payload | Client ↔ serving physical node | Never enters Guest |
 
-The current domain remains the initial bootstrap/canonical locator until
-the operator changes it. A future domain or public IP change MUST NOT
-create a new NetworkID, regenerate node identities, replace the controller
-signer, or require manual re-enrollment of the whole swarm.
+## 8. Current implementation boundary
 
-A controller key compromise/rotation is NOT a normal locator migration.
-It requires a separately authorized cryptographic trust-anchor transition
-and revocation procedure. “Root of trust” here means a cryptographic
-authority, not OS-root access to a VPS. Never silently trust a new key
-because it appeared at a new IP or domain.
+The current source has:
+- Controller-signed discovery snapshots with membership, Controller locator, locator revision, fallbacks and Guest locator list;
+- node Agent verification/adoption of Controller-signed snapshots and bounded P2P gossip;
+- a Worker that validates Controller-signed discovery envelopes and serves GET /discovery, POST /publish and GET /healthz;
+- optional Worker provisioning from installer/guest-provision.sh and a separate Controller Guest URL registration action.
 
-## 2. Signed controller locator announcement
+The current source does NOT yet implement:
+- node-signed status/metadata records in Guest;
+- shared store-and-forward of all member announcements and signed registration requests;
+- automatic VPS-1 Guest provisioning as a mandatory install stage;
+- automatic Guest registration without the current separate operator action;
+- a full Controller-offline new-member registration and eventual auto-commit path.
 
-The controller publishes one authenticated, signed, network-scoped
-announcement containing at least:
-
-- NetworkID and controller signer/key identity;
-- monotonically increasing `locator_revision` (separate from membership
-  revision);
-- canonical primary controller API URL and a bounded list of fallback URLs;
-- optional previous locator(s) with a bounded migration/grace period;
-- issued-at, expiry/lease and publication metadata;
-- current approved Guest locator list and its revision.
-
-The controller signs the exact canonical payload with its existing
-persistent controller key. The durable locator state is written atomically
-and made durable BEFORE the announcement is exposed or an acknowledgement
-is counted. It must survive service restart and reboot. A locator-only
-change must create a new locator revision even when no member joins/leaves
-and membership revision does not change.
-
-Consumers accept an announcement only when all checks pass:
-1. signature verifies against the already pinned controller anchor;
-2. NetworkID and controller identity match the enrolled swarm;
-3. locator revision is strictly newer, or is byte-identical/idempotent at
-   the same revision; same-revision conflict and rollback are rejected;
-4. endpoint scheme, host, port, DNS result, redirect and SSRF policy pass;
-5. issued-at/expiry/lease and revocation rules pass;
-6. durable local persistence succeeds before reporting applied/acknowledged.
-
-An announcement from another NetworkID is a different swarm, not a peer
-update. Cross-network federation is not implicit and requires a separate
-explicit trust design and operator approval.
-
-## 3. Manual controller rediscovery / force announcement
-
-The controller is the only authority allowed to originate a new
-controller-locator announcement. The controller operator needs a manual
-action in the controller dashboard, labelled clearly, for example:
-
-**Change / Re-announce Controller Locator**
-
-The minimal operator workflow is:
-
-1. Operator enters or selects the new canonical endpoint and optional
-   fallback endpoint(s), or chooses “force re-announce current endpoint”.
-2. Controller validates syntax/policy and performs a bounded preflight:
-   the endpoint must resolve to an allowed public address, reach the real
-   controller health/discovery surface, present the expected TLS identity
-   where TLS is configured, and serve a signed document with the SAME
-   NetworkID and signer. Do not rely on HTTP redirects.
-3. Operator confirms the change. The controller persists the new locator
-   state, increments `locator_revision`, signs the announcement, and
-   records a durable audit event.
-4. Controller publishes the signed announcement to its configured Guest
-   workers and pushes it to reachable known swarm peers using bounded
-   concurrency/retries. It does not require an O(N²) full mesh.
-5. Every receiving node verifies, persists and acknowledges the new
-   locator revision. Nodes then propagate the verified envelope through
-   their existing bounded P2P anti-entropy/gossip paths. This is the
-   transitive “one node tells its peers, their peers tell their peers”
-   propagation, including sparse chains.
-6. Guest workers keep the last-known-good signed announcement and serve
-   it to nodes that have lost their direct controller and peer paths.
-7. Dashboard reports the revision, timestamp, current endpoint, health,
-   Guest publication result, known member count, acknowledgements,
-   stale/offline/unknown members and retry status. Never claim every
-   member has applied the update when only a subset has acknowledged it.
-
-This is a control-plane announcement, not an unbounded network scan and
-not a request for every node to be configured manually. It must not require
-editing every node's `.env` after initial bootstrap.
-
-The repository has controller APIs and the operator locator-announcement
-surface (V7b, 2026-12-06): `POST /swarm/v1/admin/discovery/announce` plus
-`GET /swarm/v1/admin/discovery/status`, both operator-bearer-authenticated,
-running LIVE on VPS-0. There is still NO dashboard UI (by scope decision —
-the smallest secure controller-only API surface was implemented instead of
-a dashboard); if a dashboard is ever added it must reuse the same secure
-operator authentication model with CSRF protection and must never place
-bearer tokens in page source, URLs, localStorage or logs. Do not build a
-large SPA or unrelated dashboard.
-
-If the old domain is already unreachable, the operator must access the
-controller via a known new public IP/domain or a trusted local/SSH tunnel
-and perform the action there. A dashboard on an unreachable old address
-cannot broadcast by magic. Keep the old locator serving during a migration
-grace period when possible; do not depend on redirects.
-
-## 4. Node behavior: all ingress paths update the active locator
-
-A node must apply the same verified locator state whether it arrives via:
-
-- direct enroll response;
-- controller heartbeat response;
-- controller sync response;
-- inbound P2P gossip request;
-- outbound P2P gossip response;
-- Guest Discovery bootstrap/recovery;
-- controller re-announce push.
-
-Every path must update BOTH the verified gossip snapshot and the Agent's
-active locator state. It is not sufficient to update only the Gossiper's
-cached envelope. The node atomically persists the current primary,
-fallbacks and locator revision, then includes the applied locator revision
-in its signed heartbeat/gossip acknowledgement.
-
-A peer may relay a controller-signed announcement but may never author,
-alter, downgrade or revoke it. The controller remains the sole policy and
-administrative authority. The native measurement service and peer gossip
-continue during controller outage; no node promotes itself to controller.
-
-Nodes prefer the newest verified canonical locator, then its verified
-fallback list, then the original configured seed as a last-resort bootstrap.
-The configured seed is not allowed to override a newer signed locator.
-Endpoint health is measured separately from signature validity: a valid
-signed locator may be temporarily unreachable. Preserve the last-known-good
-record and report the controller as suspect/offline rather than erasing it.
-
-## 5. Controller online/offline state
-
-“Online” is an observed state, not a claim inside a stale cached document.
-Track at least:
-
-- last successful controller health response;
-- last successful signed discovery/snapshot verification;
-- last known locator revision;
-- last successful peer/Guest observation;
-- time since last controller lease/heartbeat;
-- current status: online, suspect, offline or unknown.
-
-A Guest serving a cached signed record proves that the record was once
-valid; it does NOT prove the controller is currently online. Include
-fetched-at / last-origin-success / age metadata and enforce a bounded
-staleness lease. After expiry, show stale/unknown and fail closed for
-controller administration while allowing already-running native service
-and permitted peer discovery to continue.
-
-The dashboard must distinguish:
-- controller reachable and signature-valid;
-- controller unreachable but valid last-known-good locator exists;
-- Guest reachable with fresh/cached data;
-- Guest data stale or absent;
-- member has applied locator revision;
-- member is offline/unobserved (not falsely counted as updated).
-
-## 6. Guest Discovery is a Cloudflare cache, not a node or commander
-
-A Guest Discovery Worker is deployed on Cloudflare infrastructure. It is
-not installed as a daemon on a VPS, is not a Swarm Node, is not a controller
-replica and is not a member role. It is optional, shared by the whole
-NetworkID, and may be provisioned/associated by the operator of any
-authorized node that has permission to use their own appropriately scoped
-Cloudflare credentials.
-
-The authority boundaries are:
-
-- **Master Controller:** sole source of policy, membership authority and
-  new controller-signed locator/discovery announcements.
-- **Swarm Nodes:** run their own native service, exchange verified signed
-  knowledge and apply Controller-authorized state.
-- **Guest Discovery Worker:** stores/serves a last-known-good
-  controller-signed public discovery record. It has no policy, admin,
-  enrollment, signing, revocation, root or measurement authority.
-
-The Worker is not attached exclusively to the node that deployed it. A
-single approved Worker can be used by VPS-1, VPS-2 and all later nodes.
-Several independent Workers may exist for resilience. A new Worker URL
-must be approved through an authenticated, auditable Controller workflow and included
-in its signed Guest locator list before it is treated as a trusted path.
-
-The target installer workflow is optional at deployment time but mandatory
-as a product capability: when the operator enables it and supplies local
-Cloudflare permission, the installer provisions the Worker, creates/binds
-Workers KV, pins the Controller PUBLIC key, sets an initial origin, deploys,
-health-checks and submits the URL for Controller approval. Cloudflare
-credentials are provisioning-only; they must never enter the Worker,
-registry, gossip, another VPS, report or repository.
-
-The current Worker source has `GET /discovery`, `POST /publish` and
-`GET /healthz`. It verifies the Controller signature on a published
-record and persists last-known-good state when Workers KV is bound. The
-current `POST /publish` authenticates the record content, not the
-publishing caller's NodeID; do not claim per-node caller authentication.
-The Worker receives no Controller private key or admin credential.
-
-Current implementation gaps — **SUPERSEDED (V7b closure, 2026-12-06):**
-F30/T19 and F31/T20 are CLOSED at lab level (CONTRACT §0.2.1/§0.3 status
-notes; 12 real-daemon locator tests + workerd W1-W16 + a 100-daemon
-scale-lab migration phase; the VPS-0 controller runs them LIVE with
-locator_rev observed 2 and the Guest TRUST_PUB pinned). The list below is
-the preserved pre-V7b audit state — kept as history, not current status:
-
-- The installer does not provision Worker/KV or register a returned URL.
-- Controller `STS_GUEST_URLS` and node `STS_GUEST_BOOTSTRAP` are still
-  static configuration paths.
-- `DiscoveryDoc` carries Guest locators but `SnapshotDoc` does not;
-  automatic adoption by all nodes/Agents through P2P is not proven.
-- Worker `SWARM_ORIGIN` is configured statically; automatic rollover to
-  the newest verified controller locator is not implemented.
-- A live Worker without the correct pinned `TRUST_PUB` cannot be treated
-  as a working trusted discovery path. Current origin refresh can cache/serve
-  a record marked unverified when the anchor is absent; with an anchor it
-  verifies the signature but does not yet enforce full NetworkID,
-  updated-at freshness, monotonic revision and revocation policy.
-- The current Agent Guest consumer verifies the controller signature but
-  does not yet enforce NetworkID/freshness/expiry/revision before adopting
-  `master_api`. This must be fixed at the consumer, not assumed from the
-  Worker response.
-- Current `POST /publish` authenticates record content, not the caller's
-  NodeID. It is public signed-record republication, not per-node auth.
-- Workers KV persistence must be verified from the actual binding; a
-  memory-only Worker is degraded and is not durable last-known-good storage.
-
-HISTORICAL (pre-V7b audit residue): these WERE the F31/T20 open
-acceptance requirements; F31/T20 closed at lab level by V7b (see §6's
-SUPERSEDED banner above and REQUIREMENT_TRACEABILITY). Worker source and
-workerd tests are useful substrate, not by themselves proof of live
-provisioning, registration, propagation, cross-Guest sharing or origin
-rollover; the live Worker is verified by its pinned-TRUST_PUB healthz.
-No-CF operation must remain fully functional.
- 
-## 7. Scale, reachability and honest guarantees
-
-The “1000 nodes” scenario means up to 1000 authorized members of the SAME
-NetworkID. The controller can seed/push the announcement to its known
-members; bounded peer gossip propagates transitively. Do not use full mesh
-or unbounded polling. A node that is offline or partitioned cannot receive
-an update until at least one trusted path (known peer, new/old controller
-locator, or Guest) becomes reachable. Report it as pending/stale, then
-converge automatically on rejoin. If every trusted path is lost, no system
-can guarantee rediscovery.
-
-Acceptance tests must include:
-- controller domain remains the same while its public IP changes;
-- domain changes to a different domain;
-- domain changes to a public IP endpoint where TLS/port policy permits;
-- force re-announce with unchanged URL;
-- locator change with NO membership change;
-- same key/NetworkID preserved across restart/migration;
-- 5+ real daemon sparse chain and 100-daemon propagation lab;
-- 1000-member/identity stress with acknowledgements and stale/offline
-  reporting;
-- node receives announcement through inbound gossip and persists it;
-- cold restart uses new locator, not stale seed;
-- offline node rejoins through a peer or Guest;
-- multiple Guest workers exchange the newest signed record;
-- forged key, foreign NetworkID, stale/equal-conflicting revision,
-  expired lease, private endpoint, redirect and DNS-rebinding attempts
-  are rejected;
-- dashboard/API audit, auth, retry and acknowledgement behavior.
-
-## 8. Verified implementation gaps at the 2026-12-06 audit
-
-**HISTORICAL AUDIT STATE (pre-V7b), superseded by the V7b closure
-(2026-12-06):** the gaps below were closed at lab level by V7b
-(v7b_locator_test.go, v7b_guest_test.go, v7b_provision_test.go, guest
-W1-W16, scale-lab migration phase) and the live controller is deployed
-on VPS-0 with the announce/status routes and durable locator revision.
-Read CONTRACT §0.2.1/§0.3 and REQUIREMENT_TRACEABILITY for current
-status. The list is preserved as the audit trail.
-
-The V6 code contains useful signed-snapshot, P2P, Worker KV/publish and
-bootstrap groundwork, but the complete controller relocation and Guest
-lifecycle are NOT implemented end-to-end.
-
-### Controller locator — F30/T19 (historically OPEN; closed at lab level by V7b)
-
-- `SetMasterAPI` is a startup/runtime setter; no controller-only manual
-  locator change/force-announce route or dashboard UI was found.
-- No independent durable `locator_revision` was found;
-  `SnapshotDoc.Revision` is membership revision.
-- Inbound `NodeMux` applies a snapshot to Gossiper without updating the
-  Agent active locator and durable `master_locator.json`.
-- The current migration test uses a fake rescuer and a sentinel enrollment
-  to bump membership revision; it does not prove manual operator
-  announcement or a real NodeMux-to-Agent sparse chain.
-- The dashboard/API status and member acknowledgement coverage are not
-  implemented/proven.
-
-### Guest lifecycle — F31/T20 (historically OPEN; closed at lab level by V7b)
-
-- `DiscoveryDoc` includes Guest locators but `SnapshotDoc` does not;
-  Agent GuestBootstrap remains static `STS_GUEST_BOOTSTRAP`.
-- Controller Guest URLs remain static `STS_GUEST_URLS`; automatic
-  authenticated registration and signed-list adoption by every node are
-  not proven.
-- Installer does not deploy Worker/KV or register the returned Worker URL.
-- Guest Worker still has a configured `SWARM_ORIGIN`; automatic origin
-  rollover from the newest verified controller locator is not implemented.
-- The current Worker validates controller-signed record content, not the
-  publishing caller's node identity.
-- The live Worker observation recorded on 6 Dec had KV bound but
-  `TRUST_PUB` unset; /discovery and /publish returned 503. This is a
-  dated observation and must be revalidated before use.
-- VPS-0's `/swarm/v1/discovery` was observed returning 404 at that time;
-  the Swarm Controller was not yet deployed there.
-
-Treat these as open acceptance work, not as claims that all V6 features
-failed. Preserve the working V6 signed snapshot, P2P, Worker runtime,
-updater and scale implementation. Close the gaps with focused source
-changes and real end-to-end tests. Do not create a new VPS “Guest role”,
-second Controller, general proxy or measurement relay.
+These are target gaps, not completed features. See [Implementation Gap Register](IMPLEMENTATION_GAP_REGISTER_2026-12-10.md).
