@@ -89,4 +89,4 @@ No VPS-2 deployment, production host modification, DNS change or Cloudflare depl
 
 ## Development checks
 
-The CI workflow currently includes the docs-contract guard (active-document links, ToS/source version, required agent entrypoint references, CODEOWNERS and locked architecture hashes), Go build/vet/unit/race/e2e, cross-build, installer tests, Guest Worker typecheck/runtime tests, scale lab and V9 ECMP lab. A green CI result applies only to the exact commit SHA and lab scope shown in GitHub Actions. It does not prove real-host root management, Guest deployment or physical multi-node payload distribution.
+The CI workflow currently includes the docs-contract guard (active-document links, targeted withdrawn-policy phrases, ToS/source version, required agent entrypoint references, CODEOWNERS and locked architecture hashes), Go build/vet/unit/race/e2e, cross-build, installer tests, Guest Worker typecheck/runtime tests, scale lab and V9 ECMP lab. A green CI result applies only to the exact commit SHA and lab scope shown in GitHub Actions. It does not prove real-host root management, Guest deployment or physical multi-node payload distribution.
