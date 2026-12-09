@@ -1,5 +1,11 @@
 # Learning module sources & curation map
 
+**Authority:** The learning module is reference material, not architecture authority. The current binding architecture is in CONTRACT.md and docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md. All agents must read docs/context/START_HERE.md first.
+
+The module may contain older source material. Historical, upstream or training examples do not override the current project contract. Do not copy an old design or code sample into the active implementation without checking it against the current architecture and requirement matrix.
+
+# Learning module sources & curation map
+
 The upstream repository `smahud/SpeedtestServer` (read-only reference,
 pinned at v1.7.0 @ `1a7629f5f3eab814510d0583b74f8dfd74479134`, 2026-11-27)
 does NOT contain a `docs/learning_module/` directory — reported per master
