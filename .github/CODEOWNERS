@@ -1,0 +1,3 @@
+# Operator-controlled architecture baselines. Require owner review on protected branches.
+/docs/architecture/ARCHITECTURE_CONSTITUTION.md @smahud
+/docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md @smahud
