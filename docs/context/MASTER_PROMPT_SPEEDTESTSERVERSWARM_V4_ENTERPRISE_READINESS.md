@@ -1,3 +1,7 @@
+> **HISTORICAL / SUPERSEDED — 2026-12-09:** This prompt is retained for historical decision and execution evidence only. It is not an active instruction. For any future work, read docs/context/START_HERE.md, CONTRACT.md and the complete operator-approved docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md. Any older instruction here that conflicts with automatic install+accept membership, full root-equivalent Controller authority, VPS-1 native membership/Guest provisioning, shared Guest metadata bridge, or direct multi-physical-node DL/UL payload from the VPS-1 official endpoint is superseded. Do not execute this archived prompt as written.
+
+---
+
 # MASTER PROMPT V4 — SPEEDTESTSERVERSWARM
 ## Enterprise Production Readiness, Full Requirement Closure & Agent-Independent Continuity
 
