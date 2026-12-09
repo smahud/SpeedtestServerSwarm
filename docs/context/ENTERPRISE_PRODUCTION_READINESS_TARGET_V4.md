@@ -1,3 +1,7 @@
+> **HISTORICAL BASELINE — 2026-12-09:** Preserve this document as historical context/evidence. It is not the current architecture authority. Read docs/context/START_HERE.md and docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md. Any conflict with automatic install+accept membership, full root-equivalent Controller authority, VPS-1 native membership and Guest provisioning, shared Guest metadata exchange, or direct multi-physical-node DL/UL distribution through the VPS-1 registered endpoint is superseded. Historical PASS claims remain limited to the exact scope/environment/SHA originally tested and do not prove the newly approved requirements.
+
+---
+
 > **Current architecture clarification (6 Dec 2026):** This V4 target remains a historical source of non-conflicting enterprise/security/acceptance gates. For current entity names and authority boundaries, follow [CONTRACT.md](../../CONTRACT.md) and [canonical roles and authority](../architecture/roles-and-authority.md). A Guest Discovery Worker is an external Cloudflare Worker, not a VPS/node role. Controller authority does not imply OS-root access; optional `--admin-authorized` consent is limited to typed project-service maintenance, while general host administration remains on a separate owner-provisioned channel. F32/T21 root-equivalent Controller authority is withdrawn.
 
 
