@@ -1,3 +1,7 @@
+> **HISTORICAL EVIDENCE — ARCHITECTURE SUPERSEDED 2026-12-09:** This document is retained for the exact date, commit, host and test scope it originally records. It is not current architecture authority or an active execution instruction. Read docs/context/START_HERE.md, CONTRACT.md and docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md. Historical PASS claims do not prove automatic membership, full root-equivalent Controller authority, the shared node-signed Guest bridge or direct physical multi-node DL+UL distribution unless that exact behavior was tested in the recorded environment.
+
+---
+
 # Phase A — baseline, P0 trust/role/port gaps, negative tests
 
 Date: 2026-11-29 · Branch: phase-a/p0-trust-auth · Base: main@7310033
