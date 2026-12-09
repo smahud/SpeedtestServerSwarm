@@ -1,3 +1,7 @@
+> **HISTORICAL EVIDENCE — ARCHITECTURE SUPERSEDED 2026-12-09:** This document is retained for the exact date, commit, host and test scope it originally records. It is not current architecture authority or an active execution instruction. Read docs/context/START_HERE.md, CONTRACT.md and docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md. Historical PASS claims do not prove automatic membership, full root-equivalent Controller authority, the shared node-signed Guest bridge or direct physical multi-node DL+UL distribution unless that exact behavior was tested in the recorded environment.
+
+---
+
 # V9 documentation audit — contradiction matrix and hierarchy correction
 
 Date: 2026-12-07 (WIB). Session: MASTER PROMPT V9 (first milestone:
