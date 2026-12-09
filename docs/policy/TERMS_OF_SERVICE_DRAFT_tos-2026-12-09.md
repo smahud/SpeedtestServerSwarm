@@ -1,10 +1,10 @@
 # Draft Terms of Service — proposed tos-2026-12-09
 
-**DRAFT — NOT ACTIVE**
+**APPROVED & FROZEN FOR P0 IMPLEMENTATION — NOT ACTIVE**
 
 **Proposed version:** tos-2026-12-09  
-**Status:** Operator-approved architecture scope; exact ToS wording remains pending operator sign-off and legal review. Not active in source or installer.  
-**Activation condition:** Update the source consent version, installer consent UX, durable consent schema/migration, tests and release notes; require fresh explicit acceptance from every existing installation. Until then, the active source version remains tos-2026-11-29.
+**Status:** Exact wording approved by the project operator on 2026-12-10 and frozen as the P0 implementation baseline. This document is not yet active in source or installer and does not itself record consent from any host. Jurisdiction-specific legal review remains required before public legal publication.  
+**Activation condition:** Implement and test the source consent version, immutable SHA-256 binding, installer consent UX, durable consent migration, signed enrollment proof, Controller validation and release metadata; require fresh explicit acceptance from every existing installation. Until that release is deployed and each host re-accepts, the active source version remains tos-2026-11-29.
 
 ## 1. Acceptance and automatic membership
 
