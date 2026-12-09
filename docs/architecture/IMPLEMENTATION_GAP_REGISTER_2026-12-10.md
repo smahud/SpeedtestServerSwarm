@@ -32,7 +32,7 @@ The current Go/Worker project is a useful foundation, but it does not yet satisf
 - Consent record stores NodeID, timestamp, dedicated-host declaration and AdminAuthorized boolean.
 - Ordinary role=node enrollment is automatic after consent/version match, public-key fingerprint binding, one-time challenge proof, endpoint policy and durable registry write.
 - The Controller currently accepts privileged legacy role values only after an operator role grant.
-- The current enrollment binder does not make the new full root-management consent true; source must be migrated before release.
+- The current Enrollment.Binder omits NetworkID, DedicatedHost and AdminAuthorized from its signed message, and the Controller handler does not independently enforce the dedicated-host declaration. The new protocol must bind and validate all consent/policy claims (NodeID, NetworkID, ToS version, dedicated-host, accepted authority scope, role, endpoint, metadata and challenge) before automatic admission. The current binder does not make the new full root-management consent true; source must be migrated before release.
 
 ### 3.2 Controller and native node role
 - cmd/speedtestserver/main.go sets controller native membership only when NodeActive=1.
