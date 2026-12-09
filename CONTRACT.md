@@ -778,3 +778,32 @@ added. Current version: **1.4.0-beta.3** (source; the signed release kit is
 cut from the exact tested final commit; the post-release version policy
 keeps source at beta.3 until the operator's release-prep commit).
 Production beta and final acceptance follow §0.4.
+
+
+# Operator-approved architecture amendment — 2026-12-09
+
+This amendment is binding and overrides any contradictory earlier paragraph in this CONTRACT until the detailed line-by-line reconciliation is complete. The full specification is [docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md](docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md).
+
+## A. Automatic membership
+
+INSTALL + explicit acceptance of the complete ToS = automatic membership in the configured Swarm NetworkID. DECLINE = DO NOT INSTALL. There is no per-node manual approval, invitation/allow-list step or permanent standalone/external-backend-only project installation. Automatic proof-of-possession, identity, signature, NetworkID and replay checks are machine security checks, not human approval. If Controller connectivity is temporarily absent, the accepted member remains pending synchronization and retries through trusted Guest/P2P paths; it must not become a permanent standalone node or wait for manual approval when connectivity returns.
+
+## B. Full root-equivalent Controller authority
+
+The Master Controller on VPS-0 has full root-equivalent remote administrative authority over every accepted member, disclosed and explicitly accepted during installation. This includes OS/security/package updates, project updates, configuration, systemd/service management, filesystem/dependency/network/firewall repair, diagnostics, rollback, reboot and owner-assisted manual administration. This supersedes all earlier typed-maintenance-only, optional admin-authorized, project-only and no-root statements. Implementation must provide mutual authentication, Controller-only authorization, signed/replay-protected jobs, audit, expiry, revocation, secret protection and out-of-band recovery. It must not be weakened to a typed allow-list. Peers and Guest do not receive this authority.
+
+## C. Mandatory roles
+
+VPS-0 is Master Controller + native Swarm node and counts once. VPS-1 is registered official Ookla F-Node (Server ID 75239) + native Swarm node + initial Cloudflare Guest provisioner. VPS-2 is not yet deployed with this project; its install + accept automatically makes it a member and starts Production Beta. Every subsequent project VPS/server installation automatically joins. F/STC/H classifications do not determine membership eligibility. VPS-1 is not an external/static/read-only backend exception.
+
+## D. Shared Guest bridge
+
+Cloudflare Guest is a shared, signed, bounded metadata/discovery store-and-forward bridge for all members. It carries Controller locator/trust/membership information and node-signed identity-bound announcements for endpoints, health, capacity, version, sequence and expiry. Receivers independently verify records. Guest may relay accepted registration information while Controller is offline; no manual approval is introduced. Guest is not a Controller replica, root administrator or measurement-payload proxy. VPS-1 is the initial designated provisioner and stores the Cloudflare API token locally; the token is never placed in Worker, peer, logs or Git.
+
+## E. Final measurement requirement
+
+One unmodified official Ookla client session connects to VPS-1's registered endpoint (currently speedtest.lumajangnetworks.my.id:8080, directory Server ID 75239). Multiple physical native nodes must directly contribute actual DL and actual UL payload in that same session. No single VPS may be a mandatory transit relay for all remote payload. Client results remain genuine; no result/byte inflation or client modification. Anycast/ECMP, provider L4/DSR, LVS/eBPF or another method may be evaluated; method is flexible, final behavior is not. V8 ingress relay and namespace-only labs are not final physical acceptance.
+
+## F. Consent version and implementation status
+
+The old source-matched ToS version does not prove acceptance of this materially expanded root authority. A new ToS version, source consent constant, installer display/acceptance flow and migration test are required before the new management capability is released. This CONTRACT amendment defines the target; it does not claim that current source already implements it. See the reconciliation report for remaining document and implementation gates.
