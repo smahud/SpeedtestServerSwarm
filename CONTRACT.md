@@ -81,7 +81,7 @@ A pending node must not claim that the Controller has acknowledged its membershi
 
 Consent is durable, explicit, identity-bound, versioned and revocable. A material change to the authority granted requires a new ToS version and fresh acceptance. The source currently binds consent to tos-2026-11-29; that older version does not prove acceptance of the newly approved full root-equivalent Controller authority.
 
-A new ToS candidate, source version constant, installer consent presentation and migration tests are required before enabling the new privileged management capability. Existing installations must re-accept. Never silently reinterpret old consent or silently upgrade an existing node into the expanded authority model. See [ToS migration draft](../policy/TERMS_OF_SERVICE_DRAFT_tos-2026-12-09.md).
+A new ToS candidate, source version constant, installer consent presentation and migration tests are required before enabling the new privileged management capability. Existing installations must re-accept. Never silently reinterpret old consent or silently upgrade an existing node into the expanded authority model. See [ToS migration draft](docs/policy/TERMS_OF_SERVICE_DRAFT_tos-2026-12-09.md).
 
 ## 3. Master Controller administrative authority
 
