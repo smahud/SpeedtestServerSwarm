@@ -48,7 +48,7 @@
 | 38 | docs/operations/migration.md | Active migration guide | Rewritten for automatic membership, VPS-0/VPS-1 roles, ToS migration and rollback |
 | 39 | docs/operations/runbook.md | Active operations runbook | Rewritten for consent, membership, root management, Guest, outages, data plane and no-deploy limits |
 | 40 | docs/operations/vps0-gate.md | Active VPS-0 acceptance gate | Rewritten; Controller + native node default and full root management gates explicit |
-| 41 | docs/policy/TERMS_OF_SERVICE_DRAFT_tos-2026-12-09.md | Draft policy | Revised with explicit host declaration, bandwidth/provider-egress disclosure, metadata/Guest processing, root-authority risk, digest-bound consent and activation gates; still NOT ACTIVE pending operator sign-off and implementation |
+| 41 | docs/policy/TERMS_OF_SERVICE_DRAFT_tos-2026-12-09.md | Approved/frozen P0 policy baseline | Operator-approved on 2026-12-10, dedicated-host/no-mixed-workload retained, SHA-256 locked; NOT ACTIVE on hosts until source/installer migration and fresh acceptance |
 | 42 | docs/research/2026-11-27-execution.md | Historical research record | Historical scope notice; no current authority |
 | 43 | docs/research/adr001-bench.md | Historical benchmark evidence | Historical scope notice; Go benchmark decision remains referenced through ADR |
 | 44 | docs/research/p0-feasibility.md | Historical feasibility research | Historical scope notice; superseded verdict is not current |
@@ -73,7 +73,9 @@
 | 63 | tests/fixtures/netgauge-transcript.md | Test fixture | Reviewed; fixture data only, no architecture authority |
 
 | 64 | docs/context/DOCUMENTATION_AUDIT_MATRIX_2026-12-10.md | Active audit matrix | This file; enumerates and classifies the original 63 Markdown files present immediately before the matrix itself was added |
-| 65 | docs/policy/CONSENT_AND_TOS_REVIEW_2026-12-10.md | Active policy/technical review | Source-verified consent gaps, revised ToS sign-off requirements and migration acceptance criteria |
+| 65 | docs/policy/CONSENT_AND_TOS_REVIEW_2026-12-10.md | Active policy/technical review | Source-verified consent gaps and P0 migration acceptance criteria |
+| 66 | docs/policy/TERMS_OF_SERVICE_APPROVAL_2026-12-10.md | Active operator approval record | Explicit approval of frozen tos-2026-12-09 and implementation boundaries |
+| 67 | docs/policy/TERMS_OF_SERVICE_LOCK_2026-12-10.sha256 | Non-Markdown policy lock | SHA-256 digest of the exact frozen ToS bytes, verified by CI |
 
 ## 2. Cross-document consistency conclusions
 
@@ -113,7 +115,7 @@ Current implementation status is stated separately. The active docs do not claim
 
 ## 5. Final audit verdict
 
-**Documentation state:** Core active documents rewritten and cross-linked; the original 63 Markdown files were individually classified; the audit matrix and consent/ToS review are now added as files 64 and 65; historical prompts/reports preserved and labelled.  
+**Documentation state:** Core active documents rewritten and cross-linked; the original 63 Markdown files were individually classified; the audit matrix, consent/ToS review and operator approval record bring the Markdown inventory to 66; the SHA-256 lock is an additional non-Markdown file; historical prompts/reports preserved and labelled.  
 **Implementation state:** New architecture requirements remain open as listed in the gap register.  
 **Governance state:** Textual read-only policy and CODEOWNERS exist; technical branch protection is not yet enforced.  
 **CI state:** Must be checked against the final head SHA after all documentation commits.  
