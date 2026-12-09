@@ -1,3 +1,7 @@
+> **BINDING OPERATOR CORRECTION — 2026-12-09:** Follow docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md. Any conflicting historical procedure is superseded. Install + accept automatically makes the host a Swarm member without per-node approval; decline aborts. Controller has full root-equivalent administration authority over accepted members. VPS-0 is Controller + node; VPS-1 is official F-Node + node + initial Guest provisioner; VPS-2 and later installations auto-join. Guest is a shared signed metadata bridge, never a payload proxy or root administrator. Final data-plane acceptance is direct multi-physical-node DL and UL contribution to one official-client session using VPS-1's registered endpoint, with no single-node mandatory payload transit. This banner does not convert historical test evidence into a PASS; verify exact implementation and evidence separately.
+
+---
+
 > **Historical deployment record — 28 Nov 2026.** This records the older V1/V2 installation and port layout. It is not a current installation procedure or proof of current VPS-1 state. Do not infer that 5060 is mandatory for the Swarm or use the old `install.sh`/binary instructions. VPS-1 is protected existing official Ookla infrastructure; current qualification is read-only by default. See [CURRENT_STATE.md](../context/CURRENT_STATE.md), [CONTRACT.md](../../CONTRACT.md) and [runbook.md](runbook.md).
 
 # Deployment note — VPS-1 (2026-11-28)
