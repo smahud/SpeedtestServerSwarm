@@ -17,15 +17,16 @@ No agent, developer, reviewer or automated task may begin repository changes bef
 4. README.md — project overview and truthful current state.
 5. SECURITY.md — threat model and root-equivalent management safeguards.
 6. TERMS_OF_SERVICE.md — current source-bound version only.
-7. docs/policy/TERMS_OF_SERVICE_DRAFT_tos-2026-12-09.md — draft for next version; NOT ACTIVE until operator sign-off and source/installer migration.
-8. docs/policy/CONSENT_AND_TOS_REVIEW_2026-12-10.md — mandatory technical review, ToS sign-off checklist and consent implementation requirements.
-9. docs/context/CURRENT_STATE.md — exact current repo, source and infrastructure facts.
-10. docs/architecture/IMPLEMENTATION_GAP_REGISTER_2026-12-10.md — source-level gaps and closure evidence.
-11. report/REQUIREMENT_TRACEABILITY_2026-12-10.md — current OPR requirement map.
-12. All task-relevant architecture docs: architecture.md, roles-and-authority.md, controller-discovery.md, single-session-distribution.md, distributed-data-plane-research.md, feasibility.md and protocol-parity.md.
-13. All task-relevant operations docs: runbook.md, migration.md, vps0-gate.md and deployment-vps1.md.
-14. Relevant tests, reports, CI workflow and exact current GitHub checks.
-15. docs/context/MASTER_PROMPT_V11_CANONICAL_IMPLEMENTATION.md for execution instructions.
+7. docs/policy/TERMS_OF_SERVICE_DRAFT_tos-2026-12-09.md — exact operator-approved, SHA-256-frozen P0 ToS; NOT ACTIVE on hosts until implementation, release and fresh acceptance.
+8. docs/policy/TERMS_OF_SERVICE_APPROVAL_2026-12-10.md and TERMS_OF_SERVICE_LOCK_2026-12-10.sha256 — approval record, immutable digest and change-control rules.
+9. docs/policy/CONSENT_AND_TOS_REVIEW_2026-12-10.md — mandatory source-verified technical review and consent implementation criteria.
+10. docs/context/CURRENT_STATE.md — exact current repo, source and infrastructure facts.
+11. docs/architecture/IMPLEMENTATION_GAP_REGISTER_2026-12-10.md — source-level gaps and closure evidence.
+12. report/REQUIREMENT_TRACEABILITY_2026-12-10.md — current OPR requirement map.
+13. All task-relevant architecture docs: architecture.md, roles-and-authority.md, controller-discovery.md, single-session-distribution.md, distributed-data-plane-research.md, feasibility.md and protocol-parity.md.
+14. All task-relevant operations docs: runbook.md, migration.md, vps0-gate.md and deployment-vps1.md.
+15. Relevant tests, reports, CI workflow and exact current GitHub checks.
+16. docs/context/MASTER_PROMPT_V11_CANONICAL_IMPLEMENTATION.md for execution instructions.
 
 Historical master prompts and reports are evidence only. They are not current instructions.
 
@@ -47,7 +48,7 @@ Historical master prompts and reports are evidence only. They are not current in
 
 ## 3. Consent and root-management migration warning
 
-The source still binds tos-2026-11-29. That version does not prove consent to the newly approved full root-equivalent Controller authority. The 2026-12-09 draft ToS is NOT ACTIVE. A new source version, consent schema, installer display, fresh acceptance and migration tests must be completed before release activation. Never silently reuse old consent.
+The operator approved and froze the exact ToS version tos-2026-12-09 on 2026-12-10, including dedicated-host/no-mixed-workload. Its exact bytes are SHA-256 locked in docs/policy/TERMS_OF_SERVICE_LOCK_2026-12-10.sha256. It remains NOT ACTIVE on hosts: source still binds tos-2026-11-29 until P0 source migration, signed release binding, installer display, fresh acceptance and migration tests are complete. Never silently reuse old consent or edit the frozen document without explicit dated operator authorization.
 
 ## 4. Read-only architecture governance
 
