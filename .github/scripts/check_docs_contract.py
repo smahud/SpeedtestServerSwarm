@@ -63,6 +63,22 @@ for rel in ACTIVE_DOCS:
         if not dest.exists():
             errors.append(f"broken link in {rel}: {raw}")
 
+# 1b. Active design documents must not revive withdrawn architecture rules.
+STALE_SCAN_DOCS = [rel for rel in ACTIVE_DOCS if rel != "docs/operations/deployment-vps1.md"]
+STALE_POLICY_PHRASES = [
+    "F32/T21 root-equivalent host authority is withdrawn",
+    "VPS-1 is a read-only reference",
+    "VPS-1 must remain a read-only reference",
+    "VPS-1 is an external reference-only backend",
+    "Guest is optional and cache-only",
+    "manual approval is required for each node",
+]
+for rel in STALE_SCAN_DOCS:
+    content = read(rel).casefold()
+    for phrase in STALE_POLICY_PHRASES:
+        if phrase.casefold() in content:
+            errors.append(f"stale architecture directive in {rel}: {phrase}")
+
 # 2. The active ToS label must match the source consent version exactly.
 swarm = read("internal/swarm/swarm.go")
 terms = read("TERMS_OF_SERVICE.md")
