@@ -1,98 +1,116 @@
-> **BINDING OPERATOR CORRECTION — 2026-12-09:** Read [OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md](docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md) (relative path may differ from this file) before relying on this document. Where any text below conflicts with that amendment, the amendment controls. The binding decisions are: install + explicit acceptance automatically makes every project installation a Swarm member without per-node manual approval; declining means do not install; VPS-0 is Controller + native node; VPS-1 is official F-Node + native node + designated Guest provisioner; VPS-2 and every later installation auto-join; Controller has full root-equivalent remote administrative authority over all accepted members as disclosed at install; Guest is a shared signed metadata/discovery bridge, not a root administrator or payload proxy; one official-client session to VPS-1 must receive real direct DL and UL payload from multiple physical nodes without a single-node mandatory transit relay. This document has not yet been fully line-by-line reconciled merely by this notice; see the reconciliation report for remaining work and evidence.
+# Security Policy and Threat Model
 
----
+**Last reconciled:** 2026-12-10  
+**Binding design:** [Architecture Constitution](docs/architecture/ARCHITECTURE_CONSTITUTION.md), [Operator Architecture Amendment](docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md), and [CONTRACT §3–5](CONTRACT.md).
 
-# Security policy
+## 1. Reporting
 
-## Reporting
+Report suspected vulnerabilities privately to the repository owner/maintainer. Do not publish credentials, private keys, Cloudflare tokens, operator bearer tokens, private host addresses, raw environment files or exploit details in public issues. Include affected commit, component, impact and a safe reproduction. Rotate any credential that may have been exposed.
 
-Report vulnerabilities privately to the repository owner via GitHub
-security advisories ("Report a vulnerability" on this repository's Security
-tab). Do not open public issues for vulnerabilities. Reports are handled
-personally by the operator; there is no formal bounty program.
+## 2. Security architecture
 
-## Canonical security boundaries
+The Swarm has one NetworkID and one Master Controller authority on VPS-0. Every accepted installation has a unique durable NodeID and private identity key. The Controller has two separate trust responsibilities:
+- policy/membership signing and discovery;
+- authenticated privileged administration of accepted hosts.
 
-Read [CONTRACT.md](CONTRACT.md) and
-[the canonical roles and authority model](docs/architecture/roles-and-authority.md)
-before changing security-sensitive code. The project has one Master
-Controller, native Swarm Nodes on VPS hosts, and optional Guest Discovery
-Workers on Cloudflare. Master Discovery is an API served by the Controller;
-a Guest Worker is never a node, controller replica or administrator.
+These responsibilities must use cryptographically distinct key material or explicitly separated key purposes. The software release-signing key is also a separate trust domain. Cloudflare Guest has no Controller signing key and no administrative authority.
 
-## Threat model highlights
+The operator-approved design grants the Master Controller full root-equivalent remote administrative authority over every accepted member. This is disclosed and accepted in the ToS before installation. This authority is not optional typed maintenance and must not be weakened to project-directory-only access. Security is achieved by authenticating, authorizing, auditing, revoking and recovering the privileged channel—not by removing the approved authority.
 
-- **Controller identity:** the Controller uses a persistent Ed25519 signer.
-  Nodes pin its PUBLIC key and verify controller-signed membership and
-  discovery records. Ordinary domain/IP/TLS changes do not change the
-  signer or NetworkID.
-- **Key separation:** the controller identity signer and software release
-  signer are distinct. The offline root-of-trust hierarchy and mutual
-  client-certificate control transport remain known gaps; do not claim
-  those controls are complete. Cryptographic root-of-trust terminology
-  does not imply OS-root access to a host.
-- **Enrollment:** automatic but explicit-consent-gated and identity-proofed
-  (challenge signed by the node's own key). Consent is durable,
-  identity-bound and versioned; current ToS/source version is
-  `tos-2026-11-29`. Dedicated-host declaration is required. Optional
-  typed administration requires separate `--admin-authorized` consent.
-- **Control plane:** authenticated operator administration; controller-
-  signed, expiry/replay-protected typed maintenance operations only
-  (`drain|resume|restart|repair|diagnostic`). The Swarm does not provide
-  general remote shell or arbitrary command execution. General OS/root
-  administration, if needed, remains on a separate legitimate
-  owner-provisioned authenticated channel outside the public Swarm
-  protocol.
-- **Node/peer boundary:** peers may relay verified controller-signed
-  state but cannot create policy, promote themselves to Controller,
-  issue maintenance or obtain another node's credentials.
-- **Guest Worker:** optional Cloudflare discovery cache only. It receives
-  the controller PUBLIC trust key, never the private signer, operator
-  bearer, Cloudflare deployment token, node private key or host-admin
-  credentials. It cannot enroll/revoke nodes, sign policy, issue commands
-  or relay measurement payload. Current `POST /publish` validates the
-  record signature, not the publishing caller's NodeID. The origin-refresh
-  path can cache/serve an `unverified` record when TRUST_PUB is absent;
-  with an anchor it verifies signature but does not yet enforce full
-  NetworkID/freshness/monotonicity/revocation policy. The Agent Guest
-  consumer also lacks full NetworkID/freshness/expiry/revision validation.
-  Therefore current Guest source is not yet trusted end-to-end recovery;
-  fail closed until F31/T20 is implemented and tested.
-- **Data plane:** each native Swarm Node independently serves Ookla-
-  compatible measurement traffic. No shared secret is placed in the
-  repository; per-connection state stays with the socket owner; spoofed-IP
-  UDP loss datagrams are dropped. Measurement payload never passes through
-  Controller, peer or Guest.
-- **Updates:** signed manifest + SHA-256 + fail-closed verification; on
-  health-check failure after update, automatic rollback to last-known-good.
+## 3. Trust boundaries and actors
 
-## Host hardening expectations
+| Actor/component | Trusted capability | Explicitly not trusted for |
+|---|---|---|
+| Operator / host owner | Owns host/provider account; grants installation consent; controls out-of-band recovery | Must not expose provider credentials to Swarm |
+| Master Controller VPS-0 | Sole membership/policy authority; root-equivalent admin authority over accepted members | Must not accept peer/Guest policy or unverified jobs |
+| Native Swarm node | Own identity; serves its own measurement flows; signs its own announcements; verifies Controller jobs | Cannot administer peers or grant Controller authority |
+| Peer node | Exchanges signed, bounded, verified records | Cannot invent membership, policy, revocation or admin commands |
+| Cloudflare Guest Worker | Validates/stores/forwards signed discovery and metadata envelopes | No root, policy, Controller signing, enrollment approval or measurement payload |
+| Official Ookla client | Genuine measurement client | Never modified, spoofed or supplied synthetic results |
+| Release channel | Publishes signed version/architecture-bound artifacts | Release key cannot sign membership or administrative jobs |
 
-Dedicated machine; least-privilege service user; root-owned executable and
-configuration; writable state isolated to the state directory; systemd
-protections as shipped by the installer (NoNewPrivileges, ProtectHome,
-ProtectSystem=strict, PrivateTmp); firewall limited to service ports; no
-other services sharing the speedtest ports. Port 8080 is the only
-mandatory inbound Swarm port. Existing UAEG and unrelated services are
-protected and are not dependencies for a new node.
+## 4. Mandatory controls
 
-The Controller does not receive mandatory root-equivalent authority over
-every node. The optional typed-maintenance consent does not grant general
-host-root access. Do not add such authority or change the ToS version
-without explicit dated operator approval and matching source/test changes.
+### 4.1 Identity, consent and admission
+- Generate a unique Ed25519 identity locally per node; protect private key with restrictive permissions.
+- Bind NodeID to public-key fingerprint and proof-of-possession.
+- Bind endpoint, role, NetworkID and consent version into authenticated enrollment proof.
+- Use single-use challenge nonce, expiry, replay protection and durable sequence high-water.
+- Store explicit ToS consent durably, identity-bound and versioned; fail closed on absent, corrupt, stale or mismatched consent.
+- Install + accept automatically joins; no human per-node approval. Cryptographic/policy checks are automatic security gates.
+- Revocation is durable and monotonic; a revoked identity cannot silently rejoin.
 
-## What we will never do
+### 4.2 Root-equivalent Controller management
+The target management plane must provide:
+- mutual authentication between Controller and each node;
+- Controller-only authorization of privileged jobs;
+- signed, integrity-protected job envelopes and authenticated encrypted transport;
+- monotonically increasing job IDs, expiry, replay protection and idempotent retry;
+- bounded job execution, resource use and output capture;
+- durable audit at both Controller and node, including operator/actor, target, purpose, job ID, action, time, result and relevant output;
+- secure key storage, rotation, revocation and compromise response;
+- safe transactional updates, backups, rollback and crash recovery;
+- an emergency disable and owner-controlled out-of-band recovery path;
+- no shared root passwords or private keys;
+- no public unauthenticated shell and no peer-originated privileged execution.
 
-Ship secret material in the repository, embed management credentials in
-the binary, weaken TLS verification, accept unverifiable update artifacts,
-provide public arbitrary shell execution, or let a Guest Worker or ordinary
-peer acquire controller/admin authority.
+The Controller may perform any legitimate host-level administrative action required for the accepted project purpose. The executor must not be limited to a fixed typed action enum. A root-capable local management agent may execute a signed Controller job; the public data-plane listener must not become a shell interface.
 
+### 4.3 P2P and Guest
+- Verify Controller-signed membership/policy/revocation snapshots and node-signed node announcements independently at each receiver.
+- Bind every record to NetworkID, NodeID, sequence/revision and expiry.
+- Reject foreign-network, malformed, stale, replayed, revoked or conflicting records.
+- Bound message size, rate, peer count, retries and storage.
+- Treat Guest records as untrusted until their signatures and semantics are verified.
+- Label cached last-known-good data stale; it is not proof of current liveness.
+- Never forward Controller private keys, root credentials, bearer tokens, Cloudflare API tokens or measurement payload through Guest.
+- A Worker may store and forward signed envelopes but may not create, edit or sign their authority.
 
-## Operator-approved root-equivalent Controller authority — mandatory target (2026-12-09)
+### 4.4 Software supply chain
+- Pin installer core and updater digests in reviewed release entrypoints.
+- Verify signed release manifest, version, architecture and artifact digest before execution.
+- Keep release signing key separate from Controller and node identity keys.
+- Protect trusted manifest metadata from daemon writes.
+- Use transactional binary replacement, functional health check and rollback.
+- Do not run code from unpinned main branch as a production installer.
+- Preserve checksums, SBOM and provenance evidence; do not claim SLSA/reproducibility gates passed without artifacts.
 
-The earlier text in this file describing typed-maintenance-only Controller authority and prohibiting root-equivalent access is superseded by the operator-approved [Architecture Amendment](docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md). The Master Controller on VPS-0 is required to have full root-equivalent remote administrative authority over every accepted Swarm member. This is disclosed and accepted explicitly during installation; it is not optional typed maintenance and is not granted to peers or Guest Worker.
+### 4.5 Measurement integrity
+- Preserve official Ookla client compatibility; do not modify the client or fabricate results.
+- Each node's counters must reflect bytes it actually served/received.
+- Independent physical NIC counters must corroborate daemon counters.
+- No single VPS may relay all remote payload in the final distributed data plane.
+- Guest and Controller control traffic must never become a measurement payload path.
 
-The implementation must use per-node identity, mutually authenticated encrypted transport, Controller-only authorization, signed jobs, replay protection, expiry, idempotency, bounded execution, durable audit, secret/key rotation and revocation, safe update/rollback, and an owner-controlled out-of-band recovery path. No unauthenticated public shell, shared root password, or execution of untrusted Guest/peer content is permitted. A privileged management agent may run with root-equivalent capability because that is the approved requirement; do not weaken it to service-only access.
+## 5. Data minimization and secrets
 
-The current code and old ToS consent version must not be represented as already satisfying this requirement. A new ToS version and explicit fresh consent are required before release activation. Security controls constrain how the authority is exercised; they do not remove or narrow the authority itself.
+Only the minimum metadata needed for membership, discovery, health, capacity and measurement coordination may be shared. Exact physical address and operator-only inventory must not be gossiped publicly unless separately approved. Node private keys, Controller private key, release private key, root credentials, API tokens and operator bearer tokens must never be placed in public discovery records, Guest storage, Git, reports or logs.
+
+VPS-1 stores the operator-provided Cloudflare API token locally for Guest provisioning. Use the narrowest practical Cloudflare permissions and restrictive file/process environment handling. The Worker receives only public trust metadata and configuration; it never receives the API token.
+
+## 6. Current source security posture — verified boundary
+
+The current source includes:
+- durable NodeID identity and Ed25519 proof-of-possession;
+- explicit versioned consent records and fail-closed consent checks;
+- controller-signed membership snapshots and monotonic/replay checks;
+- operator bearer authentication for Controller administrative HTTP routes;
+- typed maintenance directives (drain, resume, restart, repair) with expiry, sequence checks and durable acknowledgement;
+- signed discovery records and a Guest Worker that verifies Controller signatures, freshness and NetworkID;
+- a pinned signed release/update chain.
+
+The current source does NOT yet implement the approved root-equivalent Controller management plane. The current maintenance action set is typed and restricted. The current consent version is tos-2026-11-29 and its admin-authorized field represents optional typed maintenance consent only. The current Guest Worker does not implement the full node-signed shared metadata bridge. The current Controller endpoint's TLS/mTLS posture must be revalidated; message-level Ed25519 signatures and an operator bearer do not by themselves prove mutual TLS.
+
+## 7. Release blockers
+
+Do not release the expanded architecture as implemented until:
+1. A new ToS version is active in source and installer and every existing member has freshly accepted it.
+2. The root-capable management agent/protocol, audit, revocation and recovery are implemented and tested.
+3. VPS-0 is automatically configured as Controller + native node.
+4. VPS-1 is installed as a native member and provisions the shared Guest bridge.
+5. Guest supports node-signed metadata exchange with independent verification and outage/recovery tests.
+6. One official-client session physically demonstrates direct multi-node DL and UL with no single-node transit relay.
+7. CI and security checks pass on the exact release SHA.
+8. CODEOWNERS and GitHub rulesets/branch protection technically protect the locked architecture documents.
+
+Security controls are mandatory, but they must not be used as a rationale to silently withdraw the operator-approved authority or data-plane objective.
