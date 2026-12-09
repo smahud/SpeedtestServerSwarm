@@ -25,7 +25,7 @@
 | 15 | docs/architecture/single-session-distribution.md | Active data-plane acceptance | Rewritten; V8 intermediate and direct physical DL+UL acceptance explicit |
 | 16 | docs/context/CURRENT_STATE.md | Active living checkpoint | Rewritten; source and infrastructure facts distinguished from target |
 | 17 | docs/context/CURRENT_STATE_HISTORY_2026-12-09.md | Historical checkpoint | Created to preserve the prior Current State body as dated evidence |
-| 18 | docs/context/DOCUMENTATION_RECONCILIATION_2026-12-09.md | Active reconciliation report | To be updated with this audit's completed work and remaining source/CI/governance gates |
+| 18 | docs/context/DOCUMENTATION_RECONCILIATION_2026-12-09.md | Active reconciliation report | Rewritten with this audit's completed work and remaining source/CI/governance gates |
 | 19 | docs/context/ENTERPRISE_PRODUCTION_READINESS_TARGET_V4.md | Historical target | Historical/superseded banner; compatible quality gates preserved as reference only |
 | 20 | docs/context/MASTER_PROMPT_SPEEDTESTSERVERSWARM_P2P_SELF_HEALING_V2.md | Historical prompt | Marked HISTORICAL/SUPERSEDED; do not execute |
 | 21 | docs/context/MASTER_PROMPT_SPEEDTESTSERVERSWARM_V3_UNIFIED_COMPLETION.md | Historical prompt | Marked HISTORICAL/SUPERSEDED; do not execute |
@@ -72,7 +72,7 @@
 | 62 | report/phase-b.md | Historical execution evidence | Historical evidence banner added |
 | 63 | tests/fixtures/netgauge-transcript.md | Test fixture | Reviewed; fixture data only, no architecture authority |
 
-## 2. Cross-document consistency conclusions
+| 64 | docs/context/DOCUMENTATION_AUDIT_MATRIX_2026-12-10.md | Active audit matrix | This file; enumerates and classifies the 63 Markdown files present immediately before the matrix itself was added |\n\n## 2. Cross-document consistency conclusions
 
 The active canonical set now uses one consistent target:
 - automatic membership after install + explicit ToS acceptance;
