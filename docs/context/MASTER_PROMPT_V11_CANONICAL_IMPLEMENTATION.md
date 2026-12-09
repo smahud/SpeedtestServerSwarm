@@ -75,13 +75,13 @@ One unmodified official Ookla client session to speedtest.lumajangnetworks.my.id
 5. Request/record owner action for GitHub ruleset/branch protection requiring CODEOWNERS review. The hash guard detects accidental changes but does not enforce human approval. Do not claim locked until readback confirms protection.
 
 ### Phase B — ToS and consent migration (P0)
-1. Finalize draft tos-2026-12-09.
-2. Update source ToSVersion and durable consent schema as required.
-3. Bind accepted version, NodeID, NetworkID, automatic membership scope and root-equivalent authority to consent and enrollment proof.
-4. Update installer to display the complete ToS and require fresh explicit acceptance.
+1. Read docs/policy/CONSENT_AND_TOS_REVIEW_2026-12-10.md and obtain explicit operator sign-off on the exact ToS text and the dedicated-host/no-mixed-workload policy. Do not infer the answer from the old hard-coded boolean.
+2. Freeze the approved ToS bytes and SHA-256 digest in the signed release metadata. Only after sign-off, update source ToSVersion and durable consent schema.
+3. Bind accepted version+document digest, NodeID, NetworkID, authority scope, host-eligibility declaration and automatic membership scope to consent and the complete signed enrollment proof.
+4. Update installer to display the complete signed-release ToS before any persistent mutation and require fresh explicit acceptance; decline leaves no project artifacts, and declined upgrade preserves the old working release/config.
 5. Decline must abort without installing resident services/agents/privileged helpers/persistence.
 6. Existing tos-2026-11-29 consent must fail closed for the new release until explicit re-acceptance.
-7. Test clean install, decline, reaccept, stale/corrupt/mismatched consent, upgrade, rollback and idempotency.
+7. Test clean install, decline with zero persistent artifacts, reaccept, old consent, corrupt/mismatched version/digest/NetworkID/scope, dedicated-host accept/decline, upgrade refusal preserving the old release, rollback and idempotency.
 
 ### Phase C — automatic role and membership migration (P0)
 1. VPS-0 installer defaults to Controller + native node; remove manual NodeActive requirement from the target UX.
