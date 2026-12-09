@@ -83,7 +83,7 @@ The audit does not claim that every historical paragraph has been rewritten; his
 ## 5. Remaining work before PR can be considered fully reconciled
 
 1. Run an automated internal-link check across all Markdown files; fix any broken links.
-2. Extend the new docs-contract CI guard with active-document stale-policy phrase detection; its current checks cover active links, ToS/source version, START_HERE references, CODEOWNERS and locked-file hashes.
+2. The docs-contract guard now checks active links, targeted withdrawn-policy phrases, ToS/source version, START_HERE references, CODEOWNERS and locked-file hashes; branch protection requiring owner review remains outstanding.
 3. Review and finalize the new ToS draft with the operator before source activation.
 4. Implement source consent migration, automatic VPS-0 Controller+node role, automatic member installer and remove divergent legacy install behavior.
 5. Implement secure root-equivalent Controller management and full audit/revocation/recovery.
