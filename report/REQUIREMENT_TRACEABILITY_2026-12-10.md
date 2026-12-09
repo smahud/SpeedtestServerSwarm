@@ -37,7 +37,7 @@
 | OPR-015 | UAEG and unrelated host configuration preserved | CONTRACT §7; runbook | installer backups/rollback; historical host reports | Before/after service, port, file and process inventory on authorized host | OPERATOR-GATED |
 | OPR-016 | CI green on exact final SHA | CONTRACT §9; .github/workflows/ci.yml | Go/installer/Worker/scale/V9 CI | Exact final head SHA, all jobs completed success; no skipped/continue-on-error | NOT ASSERTED |
 | OPR-017 | Architecture Constitution and Amendment read-only, technically protected | Constitution §Read-only; Amendment §10 | .github/CODEOWNERS | Owner enables branch protection/ruleset, required CODEOWNERS review/status checks; verify readback and negative test | NOT ENFORCED |
-| OPR-018 | Docs contradictions prevented by CI and mandatory agent reading | START_HERE; CONTRACT §10 | docs/context/START_HERE.md; .github/workflows/ci.yml | Link checks, active-doc stale phrase checks, ToS/source version check, locked-file hash guard, all-doc audit | NOT IMPLEMENTED |
+| OPR-018 | Docs contradictions prevented by CI and mandatory agent reading | START_HERE; CONTRACT §10 | docs/context/START_HERE.md; .github/workflows/ci.yml docs-contract job; .github/scripts/check_docs_contract.py; docs/architecture/LOCKED_ARCHITECTURE.sha1 | Existing test: python3 .github/scripts/check_docs_contract.py. It checks active-doc links, ToS/source match, required START_HERE links, CODEOWNERS and locked-file hashes. Remaining: stale-policy phrase detector, branch protection requiring owner review and evidence that future agents read the docs | PARTIAL |
 
 ## 3. Current code and test anchors
 
