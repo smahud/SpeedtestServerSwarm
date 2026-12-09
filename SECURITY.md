@@ -19,6 +19,8 @@ The operator-approved design grants the Master Controller full root-equivalent r
 
 ## 3. Trust boundaries and actors
 
+**Controller compromise has fleet-wide impact:** because the approved Controller holds root-equivalent authority over every accepted member, compromise of VPS-0, its management signing authority or an authorized operator credential can lead to host-level compromise across the Swarm. VPS-0 is therefore the highest-trust and highest-impact asset. Protect it with hardened access, MFA at the human access boundary, minimal operator accounts, protected key storage, independent backups, monitoring and a tested emergency revocation procedure. Never describe this risk as eliminated by typed commands or by the Worker; the accepted design deliberately grants broad authority.
+
 | Actor/component | Trusted capability | Explicitly not trusted for |
 |---|---|---|
 | Operator / host owner | Owns host/provider account; grants installation consent; controls out-of-band recovery | Must not expose provider credentials to Swarm |
