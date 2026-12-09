@@ -82,7 +82,7 @@ The audit does not claim that every historical paragraph has been rewritten; his
 ## 5. Remaining work before PR can be considered fully reconciled
 
 1. Run an automated internal-link check across all Markdown files; fix any broken links.
-2. Add docs consistency CI for active-doc stale phrases, ToS/source version consistency, required links and locked-file hash guard.
+2. Extend the new docs-contract CI guard with active-document stale-policy phrase detection; its current checks cover active links, ToS/source version, START_HERE references, CODEOWNERS and locked-file hashes.
 3. Review and finalize the new ToS draft with the operator before source activation.
 4. Implement source consent migration, automatic VPS-0 Controller+node role, automatic member installer and remove divergent legacy install behavior.
 5. Implement secure root-equivalent Controller management and full audit/revocation/recovery.
@@ -90,7 +90,7 @@ The audit does not claim that every historical paragraph has been rewritten; his
 7. Validate VPS-1 project membership/Guest on the real host with explicit authorization.
 8. Prove direct physical multi-node DL+UL distribution with one official client session.
 9. Configure GitHub ruleset/branch protection requiring CODEOWNERS review. CODEOWNERS exists, but main protection was false and repository rulesets were empty at audit; the available connector did not expose write permission.
-10. Check all mandatory CI jobs on the final exact branch head SHA and record results.
+10. Check all mandatory CI jobs (including docs-contract) on the final exact branch head SHA and record results.
 
 ## 6. Honest status
 
