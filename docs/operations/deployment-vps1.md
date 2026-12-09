@@ -1,3 +1,26 @@
+# VPS-1 — Current target deployment and historical record
+
+**Target role:** Registered Ookla F-Node (Server ID 75239) + native Swarm node + initial Cloudflare Guest provisioner.  
+**Membership rule:** install + explicit acceptance automatically joins the Swarm; no per-node approval.  
+**Current truth:** The prior 2026-11-28 deployment record below does not prove that the Swarm Agent is installed/enrolled on VPS-1 or that Guest provisioning is active. Revalidate live before any operation.
+
+## Current deployment gate
+
+Before installing the project Agent on VPS-1:
+- obtain explicit operator authorization and a maintenance window;
+- inventory the existing official Ookla daemon, properties, TLS files, ports, firewall, UAEG and unrelated services;
+- make and verify backups and rollback;
+- ensure the new ToS version and root-equivalent management implementation are active and freshly accepted;
+- ensure the installer preserves the registered Ookla service and identity;
+- install VPS-1 as a native member and verify its Controller-signed membership record;
+- provision the shared Cloudflare Guest Worker using the API token stored locally on VPS-1 only;
+- verify persistent KV, trust pin, node-signed announcements, shared retrieval and Controller-outage behavior;
+- verify official client operation and no UAEG regression.
+
+Do not replace the existing Ookla daemon or alter Server ID 75239, properties, DNS or production ports without explicit authorization. VPS-1 project membership is NOT PROVEN by its directory registration alone.
+
+---
+
 > **BINDING OPERATOR CORRECTION — 2026-12-09:** Follow docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md. Any conflicting historical procedure is superseded. Install + accept automatically makes the host a Swarm member without per-node approval; decline aborts. Controller has full root-equivalent administration authority over accepted members. VPS-0 is Controller + node; VPS-1 is official F-Node + node + initial Guest provisioner; VPS-2 and later installations auto-join. Guest is a shared signed metadata bridge, never a payload proxy or root administrator. Final data-plane acceptance is direct multi-physical-node DL and UL contribution to one official-client session using VPS-1's registered endpoint, with no single-node mandatory payload transit. This banner does not convert historical test evidence into a PASS; verify exact implementation and evidence separately.
 
 ---
