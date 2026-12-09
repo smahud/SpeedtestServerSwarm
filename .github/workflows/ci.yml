@@ -9,6 +9,13 @@ on:
   pull_request:
 
 jobs:
+  docs-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Validate active documentation contract, links, ToS and locked architecture hashes
+        run: python3 .github/scripts/check_docs_contract.py
+
   build-test:
     runs-on: ubuntu-latest
     steps:
