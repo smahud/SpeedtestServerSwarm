@@ -1,282 +1,77 @@
-> **BINDING OPERATOR CORRECTION — 2026-12-09:** This document is subordinate to the operator-approved architecture amendment at docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md. Any older description of VPS-1 as external/static/read-only, Controller typed-maintenance-only, per-node manual approval, optional Guest, or permanent standalone membership is superseded. Install + explicit acceptance automatically joins every project installation; Controller has full root-equivalent remote administration authority over accepted members; VPS-0 and VPS-1 are both native members; VPS-1 provisions shared Guest Discovery; VPS-2 and later installs auto-join. The data-plane acceptance target is one unmodified official client session to VPS-1's registered endpoint with direct actual DL and UL contribution from multiple physical nodes and no mandatory single-node transit relay. Do not confuse historical V8 ingress relay or namespace labs with final physical acceptance. See the amendment for complete binding semantics.
+# Distributed Data-Plane Research — Direct Physical Payload Distribution
 
----
+**Status:** INVESTIGATION; final physical acceptance OPEN  
+**Binding objective:** CONTRACT §6 and Operator Architecture Amendment 2026-12-09.
 
-# Distributed data-plane research — V9 target (INVESTIGATION)
+## 1. Problem statement
 
-Status: **INVESTIGATION — no candidate is validated as FINAL.** This is
-the research framework for CONTRACT §0.7 (V9 owner decision, 2026-12-07):
-distribute ONE pinned official-client session's real DL/UL payload across
-physical nodes WITHOUT a single node carrying all remote payload transit.
-Candidate C-1 now has a reproducible LAB (netns ECMP emulation + the
-unmodified official client) running in CI — see the C-1 status note below;
-it produces LAB-label evidence only and no architecture claim is made
-until its acceptance runs pass and a real-VPS pilot is operator-authorized.
-This document changes no authority model: the Master Controller, signed
-discovery, membership and Guest boundaries of CONTRACT §0.1–§0.6 are
-untouched.
+Distribute one unmodified official Ookla client session to the registered VPS-1 endpoint across multiple independent physical Swarm nodes. At least two nodes must contribute actual DL payload and at least two nodes actual UL payload in the same session. No single VPS may transit all remote payload. The client result must remain genuine.
 
-## 1. The problem, precisely
+The registered entry endpoint is speedtest.lumajangnetworks.my.id:8080 / Ookla Server ID 75239 on VPS-1.
 
-Verified client behavior (parent-repo diversion lab, official Ookla CLI
-1.2.0.84, 3/3 reproductions; preserved in
-[feasibility.md](feasibility.md) and
-[single-session-distribution.md](single-session-distribution.md)):
+## 2. Fixed constraints
 
-1. The client pins ONE endpoint (host:port) for the whole session and
-   never re-resolves. DNS round-robin cannot split one session.
-2. Every measurement connection is independent and performs its own
-   handshake; connections may be served by different backends behind the
-   pinned endpoint while the client still computes a legitimate result
-   (connection-level distribution is legitimate — V8 proved it live).
-3. The loss channel (TCP INITPLOSS/PLOSS + UDP LOSS datagrams) must
-   terminate coherently; splitting it corrupts the reported packet loss
-   (diversion-lab F8a/F8b).
+- Official client remains unmodified.
+- One client session and one registered endpoint; no aggregation of independent sessions.
+- Each serving node terminates its own assigned measurement connection and directly exchanges payload with the client.
+- No mandatory single-VPS bulk-payload relay.
+- Guest Worker and Controller control plane never carry measurement payload.
+- Preserve server identity, TLS/ALPN, HTTP/WebSocket, UDP loss/control behavior and client result integrity.
+- Capacity and health determine eligibility; failed nodes withdraw safely.
+- A matched VPS-1-only baseline and rollback are mandatory.
+- New paid infrastructure or dependencies require an explicit operator decision.
 
-V8 (current, live on VPS-0) distributes at the CONNECTION level but
-RELAYS: the ingress terminates every client TCP connection and splices
-client↔backend (`proxyMeasure` in internal/native/distributor.go), so
-every remote byte transits the ingress NIC in BOTH directions. Measured
-live (2026-12-07, commit `2dc9d05`): UL 156→226 Mbps (+45%) but DL
-486→151 Mbps — the ingress egress to the client is the smaller pipe and
-caps the aggregate. V8 is therefore INTERMEDIATE per CONTRACT §0.7.
+## 3. Candidate matrix
 
-The V9 target: the client's DL payload AND UL payload must be carried
-by ≥2 physical nodes each, with no single node as the mandatory transit
-for all remote measurement payload.
+| Candidate | Mechanism | Current evidence | Decision |
+|---|---|---|---|
+| C1 Anycast/ECMP | One logical VIP, per-flow ECMP hashing to physical nodes, direct symmetric return | V9 CI/netns lab A1–A7 PASS_LAB in historical report; no independent production VPS proof | Continue physical validation; not production-approved |
+| C2 Provider L4 + DSR | Provider distributes connections while preserving client source/return path | Not validated on the actual provider network | Investigate only if provider capability and cost are confirmed |
+| C3 LVS-DR/IPIP/eBPF | Kernel-level per-flow steering with direct server return | Not validated across actual provider network | Investigate as alternative/fallback |
+| C4 Minimal application-aware edge | Handles only control/loss-channel affinity; must not relay bulk measurement payload | Protocol feasibility remains to be tested | Complement to C1–C3 only if no bulk transit |
+| C5 DNS round-robin | Multiple endpoint resolution | Client pins one endpoint and DNS does not prove one-session physical distribution | Reject as final solution |
+| C6 Multiple sessions/users | Aggregate separate test sessions | Not one official-client session | Reject as final solution |
 
-## 2. Constraint set (fixed, non-negotiable)
+## 4. V8 is an intermediate relay, not the end state
 
-- Unmodified official clients only; no custom/modified client, no
-  client patches, no synthetic results, no result manipulation.
-- The pinned-endpoint behavior of the client is a given; work WITHIN it.
-- No new mandatory paid external service (any candidate implying one
-  must be surfaced as an operator decision, not adopted silently).
-- The single-controller authority model, signed membership/discovery and
-  the Guest discovery-only boundary remain unchanged.
-- Swarm's mandatory inbound port remains 8080; installation stays
-  simple and configuration-first.
-- Reject as FINAL any design under which all remote payload still
-  transits one node (the V8 ingress-relay is the named intermediate,
-  not the final).
-- Loss-channel coherence must hold on every candidate.
+The current V8 distributor lives in internal/native/distributor.go and cmd/speedtestserver/distribution.go. It accepts a client connection at an ingress and proxies eligible measurement streams to remote backends. Its counters explicitly track relayed client-to-backend and backend-to-client bytes. Therefore all remote backend payload transits the ingress.
 
-## 3. Candidate directions (each: mechanism, why it might work,
-   hard blockers, what must be tested)
+Historical official-client PASS_REAL evidence proves V8's intermediate connection distribution works. It does not prove the required no-transit architecture. Keep V8 as a rollback/intermediate path only until a tested direct-distribution replacement is available.
 
-### C-1 Anycast/ECMP VIP — per-flow connection spread, no transit node
+## 5. V9 C1 lab result scope
 
-Mechanism: all Swarm nodes announce the SAME VIP (a /32 or /24) via BGP
-(anycast). Routers hash each connection (5-tuple) to one node via ECMP.
-The client's 8–32 parallel connections to the pinned host:port each
-land on a DIFFERENT physical node (different source ports). Each node
-terminates and serves its connections DIRECTLY — both directions
-egress the serving node's own NIC. No relay, no transit node: the only
-shared resource is the IP itself. Aggregate throughput = sum of node
-capacities (bounded by the client's own access line).
+The repository CI contains tests/v9/ecmp-lab.sh and a v9-lab job. The historical V10/V10b reports record A1–A7 PASS_LAB for the ECMP/netns lab. The lab tests official-client behavior and multiple logical serving namespaces on a CI runner. It is not an independent multi-provider physical VPS campaign and does not establish production routing, anti-spoofing, TLS identity, UDP loss-channel or symmetric-return behavior across the real VPS fleet.
 
-Why it might work: it is the only topology in which BOTH DL and UL
-payload are carried by multiple nodes with no mandatory transit.
+Never upgrade PASS_LAB to PASS_REAL without new physical evidence.
 
-Hard blockers / open questions:
-- Requires a shared anycast IP: a provider-independent prefix + BGP
-  (ASN) or a provider that offers anycast VIPs to VPS fleets. This is
-  potentially a NEW PAID external dependency — operator decision
-  required BEFORE adoption; document cost/ownership. If anycast is not
-  obtainable under current constraints, record the limitation and ask
-  the operator (CONTRACT discipline), never force it.
-- ECMP rehash (route flap) mid-connection breaks TCP flows; need
-  graceful/consistent hashing where available, and acceptance runs must
-  check session completion under stable routing.
-- Loss-channel coherence: the TCP INITPLOSS/PLOSS connections and the
-  UDP LOSS datagrams are SEPARATE 5-tuples and may hash to DIFFERENT
-  nodes — the exact F8a/F8b corruption class. Must be tested with the
-  official client; mitigations to evaluate: per-source-IP affinity for
-  loss-class ports is impossible at plain ECMP (no L7 visibility);
-  possible operator-side mitigation: dedicate the loss channel by
-  making INITPLOSS/PLOSS/UDP land consistently (e.g., a hash policy
-  anchored on client IP for those flows — requires router control, or
-  an L4 proxy for loss-class only, which is low-volume and acceptable
-  transit since it is not large payload). All options unvalidated.
-- Per-node session visibility: each node sees only its connections;
-  per-node attribution already exists natively (metrics/byte counters).
-  The controller-side aggregation of per-node contributions is a
-  reporting task, not a data-plane change.
+## 6. Protocol and network questions before choosing a candidate
 
-Tests required: lab anycast emulation (e.g., namespace/VXRANGE ECMP
-lab or a lab router), official-CLI non-publishing runs, per-node byte
-counters, loss-figure validity check (compare against single-node
-baseline), then real-VPS pilot under operator authorization.
+1. Which client TCP connections carry independent measurement streams, and which are session/control channels?
+2. Does each backend need a shared daemon protocol UUID or another common identity?
+3. How does the official client validate TLS certificate, SNI, ALPN and host identity on every connection?
+4. Which connections must remain pinned to one physical node?
+5. How is UDP loss/control traffic associated with the correct measurement session and backend?
+6. Can UL packets return directly from the serving node without asymmetric-path filtering?
+7. Do provider anti-spoofing, source-address validation, security groups or upstream routing prevent direct server return?
+8. Can health/capacity steering withdraw a backend without corrupting in-flight client protocol state?
+9. How do per-node daemon counters compare with physical NIC counters and client-reported totals?
+10. Can the system revert to ordinary VPS-1-only service without changing official client configuration?
 
-**Lab status (V10 session, 2026-12-07): IMPLEMENTED, wired into CI, and —
-as of the 2026-12-07 continuation session — GREEN END-TO-END: CI run
-47855170573 at main `253eefc` (job `v9-lab`) recorded ALL CHECKS PASS
-with the unmodified official client: A0 baseline EXIT=0 (node1 81.6 GB
-DL / 139.9 GB UL single-path), distributed attempt 1 EXIT=0 at
-113.7 Gbps DL / 90.6 Gbps UL aggregate with node1 contributing 38.6 GB
-DL + 96.7 GB UL and node2 38.3 GB DL + 35.1 GB UL in the SAME session
-(client totals equal the node sums — no inflation), per-node NIC
-counters bounded by each node's own payload (no transit), rollback to
-single-path verified. V9-A1..A7 are PASS_LAB; see
-report/REQUIREMENT_TRACEABILITY.md. Remaining for §0.7: the REAL pilot
-(anycast VIP or provider L4 — operator paid-dependency decision) and
-V9-A8 (≥3 nodes).**
-`tests/v9/ecmp-lab.sh` (CI job `v9-lab`, root/CAP_NET_ADMIN on the
-GitHub runner) builds the exact topology above in network namespaces:
-client ns + ECMP router ns (fib_multipath_hash_policy=1 — per-flow L4
-hash; the L3 default would send every flow to one nexthop) + two node
-namespaces both announcing the TEST-NET VIP on lo, each running the
-real daemon with per-node metrics JSONL and per-node NIC counters. The
-official Ookla CLI 1.2.0.84 (sha256-pinned download from the parent
-repository, non-publishing: results.speedtest.net refused at loopback)
-runs inside the client namespace through a mount-namespace hosts
-override. It executes the §5 protocol: A0 single-node baseline session,
-up to three distributed ECMP sessions (EVERY attempt recorded — per-flow
-hashing is probabilistic and a session can legitimately land one-sided;
-the aggregate is the evidence, not a cherry-picked attempt), A1/A2
-(two nodes, both directions, one session), A3 (independent per-node
-counters), A4 (EXIT=0 + persisted=false + loss within the honest band
-of the baseline), A5 (per-node NIC bytes bounded by each node's own
-serving share — the router ns is NETWORK FABRIC, the role an ISP router
-plays under real anycast, not a Swarm node), and RB (steering removed →
-single-node path works). A no-root SELFTEST mode
-(V9_LAB_SELFTEST=1) validates the CLI invocation + analysis plumbing
-anywhere (PASS in the V10 sandbox: EXIT=0, persisted=false, 69.9 GB DL
-+ 52.1 GB UL served). The first full netns CI evidence is recorded in
-report/2026-12-07-v10-execution.md; per-node connection-level
-contribution across two physical endpoints (sandbox ingress + live
-VPS-1) was additionally re-proven with a fresh official session in the
-same report. REMAINING for C-1: sustained CI evidence, ≥3-node scale,
-and the real-anycast/IP pilot (provider BGP or L4 VIP — the operator
-paid-dependency decision flagged above).
+These questions must be answered with packet captures, protocol logs and official-client runs. Do not infer behavior from a namespace-only test.
 
-### C-2 Provider L4 load balancer with direct-server-return / client-IP
-preservation
+## 7. Physical acceptance protocol
 
-Mechanism: if a provider's L4 LB terminates only the handshake path
-and distributes PER CONNECTION with client-IP preservation (the
-backend sees the client's IP and replies directly), each connection is
-served by its node directly — same end state as C-1 without owning BGP.
+Use the procedure in [single-session-distribution.md](single-session-distribution.md). Minimum proof:
+- one official client session to VPS-1's registered hostname/ID;
+- two or more independent physical nodes contribute actual DL;
+- two or more independent physical nodes contribute actual UL;
+- native per-node byte counters and physical NIC counters agree within explained protocol overhead;
+- no node transits all remote payload;
+- client EXIT=0 and genuine result;
+- TLS/session/UDP loss semantics remain correct;
+- health withdrawal and fallback work;
+- baseline and rollback recorded.
 
-Blockers: availability depends on the providers of the current fleet
-(p0-feasibility recorded: no L4 VIP product for these providers at the
-2026-11-27 audit — REVERIFY; providers change). Possibly a paid
-feature — operator decision. Loss-channel hashing is the provider's,
-not ours — coherence testing is mandatory, and a per-source-IP hash
-policy would collapse the whole session onto one node (worse than V8
-for distribution but still single-node like today's default).
+## 8. Current verdict
 
-### C-3 LVS-DR / LVS-IPIP / eBPF steering with direct server return
-(half-duplex distribution)
-
-Mechanism (LVS-DR, same-L2): director owns the VIP MAC; rewrites the
-destination MAC per connection to the chosen real server; ALL
-client→VIP packets cross the director NIC (upload direction transits),
-but real servers reply DIRECTLY to the client with VIP source (download
-direction does not transit). LVS-IPIP / eBPF XDP-redirect variants work
-across providers via tunnels with the same asymmetry.
-
-Why it matters: NetGauge DOWNLOAD is the heavy direction of a download
-test; DL payload would egress MULTIPLE nodes directly, so aggregate DL
-scales with the fleet. UL still transits the ingress.
-
-Honest limitation: the UL direction remains single-node transit —
-this is a HALF-DUPLEX improvement over V8 (DL direct, UL relayed), NOT
-the §0.7 final target (which requires ≥2 nodes contributing actual UL
-payload without a single mandatory transit). Treat as an intermediate
-stepping stone only if C-1/C-2 prove unavailable — and label it as
-such; it must never be presented as final.
-
-Blockers: DR needs one L2 network across nodes (not the current
-two-provider reality); IPIP/VXLAN variants need each node to emit
-packets with a source IP not assigned to it — provider uRPF/egress
-filtering commonly blocks that; must be tested per provider. VIP
-ownership + ARP/gARP handling per node; keepalived/IPVS or eBPF
-(XDP/TC) on the ingress; kernel-level routing changes on production
-VPS — operator authorization, rollback and 8080-only invariant all
-apply.
-
-### C-4 Application-aware edge with loss-channel pinning (complements
-C-1/C-3)
-
-Mechanism: keep a V8-style application gate ONLY for classification of
-the small control/loss surface (INITPLOSS/PLOSS/UDP handled locally at
-the ingress, as today — tiny bytes), while MEASURE connections are
-distributed WITHOUT relay via C-1/C-2/C-3 mechanics. The gate's role
-shrinks from "relay everything" to "terminate only loss/control".
-
-Blockers: under C-1/C-3 the measure connections are NOT terminated at
-the ingress, so an application gate cannot intercept them — instead the
-complement is: pin the loss channel by steering policy rather than by
-relay. Evaluate whether the official client tolerates loss-channel
-split across nodes at all (F8a/F8b says no) — so any candidate MUST
-arrange loss-channel coherence before acceptance. This is a design
-constraint on C-1..C-3, not a standalone candidate.
-
-### C-5 Native endpoint distribution / DNS round-robin
-
-Rejected by verified client behavior (pins one endpoint; resolves once;
-0 HTTP redirect surface) and by CONTRACT §0.2 (no DNS-trick pooling).
-Recorded to close the loop; not a candidate.
-
-### C-6 Multi-session / multi-user aggregation
-
-Real and already supported (independent sessions to different nodes).
-NOT the V9 objective (explicitly out of scope per CONTRACT §0.7 — it
-does not serve ONE session from multiple nodes).
-
-## 4. DL/UL asymmetry and measured motivation
-
-V8 live evidence (2026-12-07, VPS-0 ingress + VPS-1 backend,
-hosts-override, non-publishing official CLI 1.2.0.84): UL 156→226 Mbps
-(+45%, ingress splitting UPLOAD streams across local+remote), DL
-486→151 Mbps (all DL bytes transit VPS-0's smaller client-side pipe).
-This is the ingress-egress bound in practice: the heaviest direction
-(DL in a download phase; UL in an upload phase) is capped by the
-ingress NIC, and the bound is the measured motivation for §0.7. Any
-candidate must be evaluated on BOTH directions per the §0.7 acceptance
-protocol (≥2 nodes each), with CPU and interface utilization recorded.
-
-## 5. Evaluation protocol (maps to CONTRACT §0.7 acceptance)
-
-For each candidate, in order — lab first, then real VPS under operator
-authorization; LAB and REAL labeled separately; NO-GO recorded if not
-met:
-
-1. Unmodified official CLI completes (EXIT=0, persisted=false,
-   non-publishing hosts-override procedure per the parent runbook).
-2. ≥2 physical nodes contribute actual DL payload bytes (per-node
-   counters measured INDEPENDENTLY on each node, e.g., metrics JSONL
-   + interface counters, not only the distributor's view).
-3. ≥2 physical nodes contribute actual UL payload bytes, same
-   independence rule.
-4. No single node forwards all remote payload: packet/byte counters at
-   each NIC show the transit node carries at most its own serving
-   share + control/loss surface.
-5. Measurement semantics + loss coherence intact (loss figure within
-   the honest band of the single-node baseline under the same
-   conditions).
-6. No result inflation; the client's own aggregation preserved.
-7. CPU + NIC utilization recorded per node; aggregate throughput and
-   per-node contribution reported; scale runs add physical nodes where
-   possible.
-8. Rollback procedure documented and tested (remove steering config →
-   classic single-node path byte-identical).
-
-## 6. Standing rules for this investigation
-
-- Preserve working V8 (the ingress-relay path) until a tested
-  replacement passes §5; V8 stays the fallback.
-- No Kubernetes/microservices/message brokers/new databases — steering
-  candidates must ride the existing Go binary, systemd, properties and
-  state model wherever possible (kernel IPVS/eBPF pieces are
-  operator-authorized host configuration, documented in the runbook,
-  not new product services).
-- eBPF/kernel routing work on production VPS is operator-authorized
-  and reversible only.
-- Every test artifact goes into report/ with environment labels
-  (sandbox lab vs real VPS) and exact SHAs.
-- If all candidates fail under current provider/cost constraints,
-  record the NO-GO with the precise blocker list and present the
-  operator the options (including the paid-service decision for C-1/
-  C-2) — never redefine the target to fit a relay.
+V8 is IMPLEMENTED / PASS_REAL historically / INTERMEDIATE. V9 C1 is PASS_LAB only. C2/C3/C4 remain INVESTIGATION. The final physical one-session direct multi-node DL+UL objective remains OPEN / NOT PROVEN. Do not select a final mechanism until the exact physical acceptance protocol passes.
