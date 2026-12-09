@@ -61,7 +61,8 @@ These are current repository source observations, not claims of target complianc
 | V8 single-session ingress relay | IMPLEMENTED intermediate only |
 | V9 ECMP candidate | PASS_LAB only |
 | Direct physical multi-node DL+UL in one official-client session | OPEN / NOT PROVEN |
-| Documentation CI guard | PARTIAL; docs-contract job checks active links, ToS/source match, START_HERE references, CODEOWNERS and locked-file hashes |\n| Technical architecture lock | NOT ENFORCED; CODEOWNERS and hash guard exist but no branch ruleset/protection is active |
+| Documentation CI guard | PARTIAL; docs-contract job checks active links, ToS/source match, START_HERE references, CODEOWNERS and locked-file hashes |
+| Technical architecture lock | NOT ENFORCED; CODEOWNERS and hash guard exist but no branch ruleset/protection is active |
 | CI on final reconciliation SHA | Must be checked after final docs commit |
 
 ## 6. Next safe sequence
@@ -69,7 +70,7 @@ These are current repository source observations, not claims of target complianc
 1. Finish the one-by-one documentation audit and remove active contradictions.
 2. Review the new draft ToS; do not activate it until source/installer consent migration is implemented and tested.
 3. Complete the current requirement traceability and gap register.
-4. Add documentation consistency checks to CI in a separate code change.
+4. Extend the docs-contract CI guard with active-document stale-policy phrase detection; link, ToS/source and architecture-hash checks are now present.
 5. Configure GitHub ruleset/branch protection with CODEOWNERS review; repository permissions/API currently do not expose the required write operation.
 6. Implement ToS/consent and automatic role migration.
 7. Implement secure root-equivalent Controller management.
