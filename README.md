@@ -69,7 +69,7 @@ Use authentic, unmodified official Ookla clients for end-to-end acceptance. Unit
 - [SECURITY.md](SECURITY.md) — current and target threat model.
 - [Architecture documents](docs/architecture/) — detailed subsystem design.
 - [Operations runbook](docs/operations/runbook.md) — safe operational procedures and explicit no-deploy boundaries.
-- [Requirement traceability](report/REQUIREMENT_TRACEABILITY.md) — requirement/test/evidence mapping.
+- [Requirement traceability](report/REQUIREMENT_TRACEABILITY_2026-12-10.md) — requirement/test/evidence mapping.
 - [Historical reports](report/) — dated evidence, not current architecture authority.
 
 ## Current state — 2026-12-10
