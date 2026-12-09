@@ -1,3 +1,7 @@
+> **BINDING OPERATOR CORRECTION — 2026-12-09:** Follow docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md. Any conflicting historical procedure is superseded. Install + accept automatically makes the host a Swarm member without per-node approval; decline aborts. Controller has full root-equivalent administration authority over accepted members. VPS-0 is Controller + node; VPS-1 is official F-Node + node + initial Guest provisioner; VPS-2 and later installations auto-join. Guest is a shared signed metadata bridge, never a payload proxy or root administrator. Final data-plane acceptance is direct multi-physical-node DL and UL contribution to one official-client session using VPS-1's registered endpoint, with no single-node mandatory payload transit. This banner does not convert historical test evidence into a PASS; verify exact implementation and evidence separately.
+
+---
+
 > **Historical planning record — not the current deployment gate.** This 28 Nov 2026 checklist predates the V6 installer, V7 controller-locator requirements and the canonical Guest architecture. Do not execute its legacy `role=master`, `tools/trust.py` or deployment steps. Current VPS-0 status, safe prerequisites and authority boundaries are in [CURRENT_STATE.md](../context/CURRENT_STATE.md), [CONTRACT.md](../../CONTRACT.md) and [roles-and-authority.md](../architecture/roles-and-authority.md). VPS-0 must be revalidated read-only before any authorized change.
 
 # VPS-0 Deployment Gate — Master Controller Rollout Criteria
