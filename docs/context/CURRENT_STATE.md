@@ -28,10 +28,10 @@ The 2026-12-09 operator-approved architecture is binding. The Constitution and A
 
 These are current repository source observations, not claims of target compliance:
 - internal/swarm.ToSVersion remains tos-2026-11-29.
-- internal/consent stores explicit, identity-bound, versioned consent and an AdminAuthorized flag.
+- internal/consent stores explicit, identity-bound, versioned consent and a legacy AdminAuthorized flag; it does not bind NetworkID, exact ToS digest or authority scope. `cmd/speedtestserver/main.go` hard-codes DedicatedHost=true instead of obtaining a real owner attestation.
 - ordinary role=node enrollment is automatically admitted after valid consent/version, proof-of-possession, endpoint policy and durable Controller registry write. Current Enrollment.Binder does not bind every consent/policy field (including NetworkID and dedicated-host declaration); the new protocol must close this gap.
 - cmd/speedtestserver/main.go still requires NodeActive=1 to make the Controller a native node; absent/0 is Controller-only.
-- installer/install-core.sh still documents manual NodeActive=1 and optional --admin-authorized.
+- installer/install-core.sh still documents manual NodeActive=1 and optional --admin-authorized; it creates workspace/state/templates before consent and only points to the ToS instead of displaying the full document.
 - internal/swarm/maintenance.go and Controller admin ops implement typed drain/resume/restart/repair and diagnostic, not full root-equivalent administration.
 - guest/src/worker.ts currently validates Controller-signed discovery records; it does not implement node-signed shared metadata exchange or queued registration.
 - installer/guest-provision.sh is manually invoked and the current workflow includes a separate Controller Guest registration step.
@@ -52,7 +52,7 @@ These are current repository source observations, not claims of target complianc
 | Area | Status |
 |---|---|
 | Automatic ordinary-node enrollment after existing consent | PARTIAL |
-| New ToS version for root-equivalent authority | NOT IMPLEMENTED |
+| New ToS version for root-equivalent authority | NOT IMPLEMENTED; technical review complete, exact wording/host policy awaiting operator sign-off |
 | VPS-0 Controller + native node default | NOT MET; source still uses NodeActive=1 |
 | VPS-1 native Swarm membership | NOT PROVEN |
 | Full root-equivalent Controller management | NOT IMPLEMENTED |
@@ -68,11 +68,11 @@ These are current repository source observations, not claims of target complianc
 ## 6. Next safe sequence
 
 1. Finish the one-by-one documentation audit and remove active contradictions.
-2. Review docs/policy/CONSENT_AND_TOS_REVIEW_2026-12-10.md and decide dedicated-host/no-mixed-workload policy; approve and freeze the exact ToS before source activation.
+2. Review the revised ToS draft and docs/policy/CONSENT_AND_TOS_REVIEW_2026-12-10.md; explicitly confirm the dedicated-host/no-mixed-workload condition, then approve and freeze the exact ToS before source activation.
 3. Complete the current requirement traceability and gap register.
 4. Verify the docs-contract job passes on the final exact SHA; targeted stale-policy phrase checks are now included.
 5. Configure GitHub ruleset/branch protection with CODEOWNERS review; repository permissions/API currently do not expose the required write operation.
-6. Implement ToS/consent and automatic role migration.
+6. After ToS sign-off, implement consent schema, installer pre-consent UX/decline cleanup, signed enrollment binder and automatic role/membership migration.
 7. Implement secure root-equivalent Controller management.
 8. Implement VPS-1 Guest provisioning and the shared node-signed metadata bridge.
 9. Prove physical direct DL+UL distribution across multiple nodes.
