@@ -1,3 +1,7 @@
+> **HISTORICAL BASELINE — 2026-12-09:** Preserve this document as historical context/evidence. It is not the current architecture authority. Read docs/context/START_HERE.md and docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md. Any conflict with automatic install+accept membership, full root-equivalent Controller authority, VPS-1 native membership and Guest provisioning, shared Guest metadata exchange, or direct multi-physical-node DL/UL distribution through the VPS-1 registered endpoint is superseded. Historical PASS claims remain limited to the exact scope/environment/SHA originally tested and do not prove the newly approved requirements.
+
+---
+
 # FINAL SWARM READINESS — V3 execution session (29 November 2026)
 
 **Executor:** coding agent session per `MASTER_PROMPT V3` (user-supplied).
