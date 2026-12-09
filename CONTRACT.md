@@ -246,7 +246,7 @@ The Architecture Constitution and Operator Architecture Amendment are read-only 
 
 If implementation conflicts with approved design, fix implementation. If a genuine design change appears necessary, stop and submit a proposal; do not silently alter the locked documents or implement a weaker interpretation. Historical prompts/reports remain evidence only and must be clearly labelled superseded where they conflict.
 
-A textual read-only instruction is not technical immutability. CODEOWNERS has been added, but the repository currently has no active branch protection/ruleset verified. Do not claim technical locking until GitHub rules are actually enabled and inspected.
+A textual read-only instruction is not technical immutability. CODEOWNERS and a CI blob-hash guard have been added; they detect ownership gaps and accidental file changes. The repository still has no active branch protection/ruleset verified, so mandatory owner review is not technically enforced. Do not claim technical locking until GitHub rules are enabled and inspected.
 
 ## 11. Current source baseline — truth, not target
 
