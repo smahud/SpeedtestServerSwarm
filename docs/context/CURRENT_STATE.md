@@ -68,7 +68,7 @@ These are current repository source observations, not claims of target complianc
 ## 6. Next safe sequence
 
 1. Finish the one-by-one documentation audit and remove active contradictions.
-2. Review the new draft ToS; do not activate it until source/installer consent migration is implemented and tested.
+2. Review docs/policy/CONSENT_AND_TOS_REVIEW_2026-12-10.md and decide dedicated-host/no-mixed-workload policy; approve and freeze the exact ToS before source activation.
 3. Complete the current requirement traceability and gap register.
 4. Verify the docs-contract job passes on the final exact SHA; targeted stale-policy phrase checks are now included.
 5. Configure GitHub ruleset/branch protection with CODEOWNERS review; repository permissions/API currently do not expose the required write operation.
