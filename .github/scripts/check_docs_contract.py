@@ -2,6 +2,7 @@
 """Fail-closed documentation contract guard. Uses only the Python standard library."""
 from pathlib import Path
 import re
+import hashlib
 import subprocess
 import sys
 
@@ -10,6 +11,7 @@ ACTIVE_DOCS = [
     "CONTRACT.md", "README.md", "SECURITY.md", "TERMS_OF_SERVICE.md",
     "docs/policy/TERMS_OF_SERVICE_DRAFT_tos-2026-12-09.md",
     "docs/policy/CONSENT_AND_TOS_REVIEW_2026-12-10.md",
+    "docs/policy/TERMS_OF_SERVICE_APPROVAL_2026-12-10.md",
     "docs/architecture/ARCHITECTURE_CONSTITUTION.md",
     "docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md",
     "docs/architecture/architecture.md",
@@ -94,8 +96,30 @@ elif src_version.group(1) != doc_version.group(1):
 
 # 3. The new broad-authority ToS must remain visibly inactive until source migration.
 draft = read("docs/policy/TERMS_OF_SERVICE_DRAFT_tos-2026-12-09.md")
-if "DRAFT — NOT ACTIVE" not in draft:
-    errors.append("new ToS draft must remain explicitly NOT ACTIVE until source migration")
+if "APPROVED & FROZEN FOR P0 IMPLEMENTATION — NOT ACTIVE" not in draft:
+    errors.append("new ToS must remain explicitly approved/frozen but NOT ACTIVE until source migration")
+
+# 3b. Verify the exact approved ToS bytes against the immutable SHA-256 lock.
+tos_path = "docs/policy/TERMS_OF_SERVICE_DRAFT_tos-2026-12-09.md"
+tos_lock = ROOT / "docs/policy/TERMS_OF_SERVICE_LOCK_2026-12-10.sha256"
+if not tos_lock.is_file():
+    errors.append("frozen ToS SHA-256 lock file missing")
+else:
+    lock_lines = [line.strip() for line in tos_lock.read_text(encoding="utf-8").splitlines()
+                  if line.strip() and not line.lstrip().startswith("#")]
+    if len(lock_lines) != 1:
+        errors.append("frozen ToS lock must contain exactly one digest entry")
+    else:
+        parts = lock_lines[0].split()
+        if len(parts) != 2 or parts[1] != tos_path:
+            errors.append("frozen ToS lock entry must name the canonical ToS path")
+        else:
+            expected_digest = parts[0].lower()
+            actual_digest = hashlib.sha256((ROOT / tos_path).read_bytes()).hexdigest()
+            if not re.fullmatch(r"[0-9a-f]{64}", expected_digest):
+                errors.append("frozen ToS lock contains an invalid SHA-256 digest")
+            elif actual_digest != expected_digest:
+                errors.append(f"frozen ToS digest mismatch: expected={expected_digest} actual={actual_digest}")
 
 # 4. Agent entrypoint must direct future work to the locked architecture and V11.
 start = read("docs/context/START_HERE.md")
@@ -105,6 +129,7 @@ for phrase in [
     "IMPLEMENTATION_GAP_REGISTER_2026-12-10.md",
     "REQUIREMENT_TRACEABILITY_2026-12-10.md",
     "CONSENT_AND_TOS_REVIEW_2026-12-10.md",
+    "TERMS_OF_SERVICE_APPROVAL_2026-12-10.md",
 ]:
     if phrase not in start:
         errors.append(f"START_HERE.md missing mandatory reference: {phrase}")
@@ -115,6 +140,9 @@ for path in [
     "/docs/architecture/ARCHITECTURE_CONSTITUTION.md",
     "/docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md",
     "/docs/architecture/LOCKED_ARCHITECTURE.sha1",
+    "/docs/policy/TERMS_OF_SERVICE_DRAFT_tos-2026-12-09.md",
+    "/docs/policy/TERMS_OF_SERVICE_APPROVAL_2026-12-10.md",
+    "/docs/policy/TERMS_OF_SERVICE_LOCK_2026-12-10.sha256",
 ]:
     if path not in owners or "@smahud" not in owners:
         errors.append(f"CODEOWNERS missing operator ownership for {path}")
@@ -161,4 +189,4 @@ if errors:
         print(f" - {error}")
     sys.exit(1)
 
-print(f"DOCUMENTATION CONTRACT: PASS ({len(ACTIVE_DOCS)} active docs, ToS/source match, links, CODEOWNERS and architecture hashes)")
+print(f"DOCUMENTATION CONTRACT: PASS ({len(ACTIVE_DOCS)} active docs, ToS/source match+SHA-256 lock, links, CODEOWNERS and architecture hashes)")
