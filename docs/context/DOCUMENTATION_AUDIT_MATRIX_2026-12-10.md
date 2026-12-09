@@ -2,7 +2,7 @@
 
 **Repository:** smahud/SpeedtestServerSwarm  
 **Branch:** docs/operator-architecture-reconciliation-2026-12-09  
-**Scope:** Every Markdown file present in the branch tree at audit time (63 files). Each file was individually opened, classified and checked against the operator-approved architecture. Active canonical documents were rewritten or explicitly reconciled; historical evidence was preserved and labelled; locked architecture files were not edited during this continuation.
+**Scope:** The original one-by-one audit covered 63 Markdown files present before the audit matrix was created. The matrix itself and the subsequent consent/ToS review bring the current classified inventory to 65 Markdown files. The original 63 were individually opened, classified and checked against the operator-approved architecture; the two later files are separately recorded below. Active canonical documents were rewritten or explicitly reconciled; historical evidence was preserved and labelled; locked architecture files were not edited during this continuation.
 
 ## 1. Audit results
 
@@ -48,7 +48,7 @@
 | 38 | docs/operations/migration.md | Active migration guide | Rewritten for automatic membership, VPS-0/VPS-1 roles, ToS migration and rollback |
 | 39 | docs/operations/runbook.md | Active operations runbook | Rewritten for consent, membership, root management, Guest, outages, data plane and no-deploy limits |
 | 40 | docs/operations/vps0-gate.md | Active VPS-0 acceptance gate | Rewritten; Controller + native node default and full root management gates explicit |
-| 41 | docs/policy/TERMS_OF_SERVICE_DRAFT_tos-2026-12-09.md | Draft policy | Created; NOT ACTIVE until source/installer migration and fresh consent |
+| 41 | docs/policy/TERMS_OF_SERVICE_DRAFT_tos-2026-12-09.md | Draft policy | Revised with explicit host declaration, bandwidth/provider-egress disclosure, metadata/Guest processing, root-authority risk, digest-bound consent and activation gates; still NOT ACTIVE pending operator sign-off and implementation |
 | 42 | docs/research/2026-11-27-execution.md | Historical research record | Historical scope notice; no current authority |
 | 43 | docs/research/adr001-bench.md | Historical benchmark evidence | Historical scope notice; Go benchmark decision remains referenced through ADR |
 | 44 | docs/research/p0-feasibility.md | Historical feasibility research | Historical scope notice; superseded verdict is not current |
