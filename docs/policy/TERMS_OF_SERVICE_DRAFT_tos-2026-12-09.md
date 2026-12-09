@@ -1,6 +1,6 @@
 # Draft Terms of Service — proposed tos-2026-12-09
 
-<badge> DRAFT — NOT ACTIVE </badge>
+**DRAFT — NOT ACTIVE**
 
 **Proposed version:** tos-2026-12-09  
 **Status:** Operator-approved target scope; not yet bound by source or installer.  
