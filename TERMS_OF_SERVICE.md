@@ -22,7 +22,7 @@ A material change to the authority or data-sharing scope requires a new ToS vers
 
 This source-bound version permits only the optional, separately declared typed project-maintenance capability represented by the source's admin_authorized field. It does not grant general host-root access. This reflects the old source contract only.
 
-The operator approved a materially expanded root-equivalent Controller authority on 2026-12-09. This current version does not cover that new scope. Before the next release activates it, the owner must review and explicitly accept the new draft version.
+The operator approved a materially expanded root-equivalent Controller authority on 2026-12-09. This current version does not cover that new scope. Before the next release activates it, the owner must review and explicitly accept the [draft tos-2026-12-09](docs/policy/TERMS_OF_SERVICE_DRAFT_tos-2026-12-09.md).
 
 ## 4. Measurement and metadata
 
