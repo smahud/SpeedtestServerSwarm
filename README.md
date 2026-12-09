@@ -458,3 +458,10 @@ cd guest && npm ci && npx tsc --noEmit && npx vitest run   # CF guest typecheck 
   matrix) and
   [REQUIREMENT_TRACEABILITY.md](report/REQUIREMENT_TRACEABILITY.md)
   (current requirement/evidence matrix; see its update date and exact baseline)
+
+
+## Current binding architecture correction (2026-12-09)
+
+The binding operator-approved design is in [Architecture Constitution](docs/architecture/ARCHITECTURE_CONSTITUTION.md) and [Operator Architecture Amendment](docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md). The short rule is: install + explicit acceptance automatically makes every project VPS/server a Swarm member; decline means do not install. There is no per-node manual approval or permanent standalone/external-backend mode. The Master Controller on VPS-0 has full root-equivalent remote administrative authority over every accepted member, disclosed at installation. VPS-0 is Controller + native node. VPS-1 is the registered official F-Node (Server ID 75239) + native node + initial Guest provisioner. VPS-2 and every later project installation automatically join. Cloudflare Guest is a shared signed metadata/discovery bridge, never a measurement payload proxy or root administrator.
+
+The final data-plane objective is one unmodified official client session to VPS-1's registered endpoint, with actual direct DL and UL payload from multiple physical nodes and no mandatory single-node transit relay. Historical V8 ingress-relay results are intermediate only. Current implementation status and remaining documentation reconciliation are tracked in [DOCUMENTATION_RECONCILIATION_2026-12-09.md](docs/context/DOCUMENTATION_RECONCILIATION_2026-12-09.md); do not infer implementation completion from this design statement.
