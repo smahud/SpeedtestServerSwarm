@@ -1,3 +1,7 @@
+> **HISTORICAL / SUPERSEDED BY OPERATOR-APPROVED P0 POLICY (2026-12-10).** Preserve this file as dated context only. Current binding sources are START_HERE.md, Architecture Constitution v1.1, CONTRACT.md, TERMS_OF_SERVICE.md (`tos-2026-12-10`), OPERATOR_DECISION_BASELINE_2026-12-10.md and MASTER_PROMPT_V11_P0_HOST_AUTHORITY.md. Older statements about withdrawn F32/T21, typed-only Controller maintenance, optional `--admin-authorized`, old ToS consent or config-first installation are not current requirements. Do not execute this historical document.
+
+---
+
 # Operator milestone — cross-repo context (verified 1 December 2026)
 
 Status note for any agent session in this repo. It records an
