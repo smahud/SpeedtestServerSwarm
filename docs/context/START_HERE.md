@@ -4,7 +4,7 @@ This is the mandatory entry point for every new coding-agent session, regardless
 
 ## 1. Mandatory reading order
 
-1. [Architecture Constitution v1.1](../architecture/ARCHITECTURE_CONSTITUTION.md) — operator-approved, locked architecture baseline.
+1. [Architecture Constitution v1.2](../architecture/ARCHITECTURE_CONSTITUTION.md) — operator-authorized correction to the fleet-wide ToS and Controller authority scope; locked again.
 2. [Operator Decision Baseline 2026-12-10](OPERATOR_DECISION_BASELINE_2026-12-10.md) — explicit P0 decisions, ToS acceptance, automatic membership and full Controller root authority.
 3. [CONTRACT.md](../../CONTRACT.md) — binding implementation/product contract.
 4. [TERMS_OF_SERVICE.md](../../TERMS_OF_SERVICE.md) — approved ToS `tos-2026-12-10`.
@@ -23,13 +23,13 @@ All V10 and earlier master prompts/reports are historical evidence only. They ar
 
 ## 2. Canonical topology
 
-**One NetworkID. One Master Controller on VPS-0. VPS-0 is also a native measurement node. VPS-1, VPS-2 and every future project-installed VPS/server are native Swarm Nodes. Zero or more optional Cloudflare Guest Discovery Workers provide shared discovery metadata.**
+**Exactly one project NetworkID and one fleet. One Master Controller on VPS-0, which is also a native measurement node. VPS-0 and VPS-1 are the only existing development hosts and both are deemed to have accepted `tos-2026-12-10` by the operator's explicit 2026-12-10 decision. VPS-1 remains the official Ookla F-Node and must join as a native Swarm Node. VPS-2 and every future project install are native Swarm Nodes. There is no installed non-member, standalone, optional-enrollment or independent-NetworkID mode. Zero or more optional Cloudflare Guest Discovery Workers provide shared discovery metadata.**
 
 - Master Controller: sole membership, policy, revocation and host-administration authority.
 - Master Discovery: signed API served by the Controller, not another VPS or Worker.
 - Swarm Node: dedicated VPS/server running native Ookla-compatible measurement service, Swarm Agent and isolated privileged executor.
 - Guest Worker: external Cloudflare discovery cache/courier only; never a node, administrator, measurement server or payload relay.
-- Every production install automatically becomes a member of this NetworkID in the same install invocation after explicit ToS acceptance and verified trust.
+- VPS-0 and VPS-1 have operator-approved current-ToS acceptance; persist it against their existing NodeIDs without a second prompt. VPS-2 and all future installs explicitly accept the ToS in the same invocation before project mutation. Every project install automatically joins the single NetworkID after verified trust.
 - No production controller-only, standalone or optional-enrollment installation exists.
 
 ## 3. Dedicated host, ToS and install-time membership
@@ -38,13 +38,13 @@ The approved ToS is `tos-2026-12-10`. The installer must show the complete ToS a
 
 Every member host is dedicated to OoklaServer/SpeedtestServerSwarm. Unrelated application, tenant, customer and benchmark workloads are prohibited. The OS and necessary management/security/monitoring/backup/recovery agents are permitted as infrastructure.
 
-Old `tos-2026-11-29` consent did not authorize the new host-root capability. Existing hosts must explicitly accept the new ToS through migration before the privileged executor is enabled.
+The operator explicitly approved `tos-2026-12-10` for existing VPS-0 and VPS-1. The old consent record is not the source of approval; persist the operator-approved current version against both existing NodeIDs without another prompt. No other pre-existing project VPS/user exists.
 
 ## 4. Controller host-administration authority
 
-By accepting the current ToS during install, the owner delegates full root-level remote OS administration to the Master Controller for as long as the host remains a member of this NetworkID. The Controller may update/upgrade OS and packages, repair dependencies, install/update/configure OoklaServer and the project, manage systemd and project-required firewall/network settings, diagnose, repair, recover, reboot, roll back and execute arbitrary root-level commands/scripts required for those tasks.
+The operator-approved ToS applies to VPS-0 and VPS-1; every future project installation accepts it in the same invocation. The Master Controller has full root-level administration authority over every project VPS, including VPS-0 itself. OS/package updates, dependencies, OoklaServer/project changes, systemd, firewall/network changes, diagnostics, repair, recovery, reboot and rollback are examples, not an exhaustive allowlist; arbitrary root-level commands/scripts are within scope.
 
-This is not authority over non-member hosts or unrelated networks. Only the Master Controller may originate administrative tasks. Peers and Guest Workers cannot issue or execute them. No separate `--admin-authorized` flag or per-command owner prompt exists.
+The project has no installed non-member VPS or separate NetworkID mode. NetworkID/NodeID bindings verify task identity and target; they do not exclude any project host. Only the Master Controller may originate administrative tasks. Peers and Guest Workers cannot issue or execute them. No separate `--admin-authorized` flag or per-command owner prompt exists.
 
 Security requirements are mandatory: authenticated/encrypted transport, Controller-signed task envelope, NetworkID + target NodeID binding, bounded expiry, sequence/nonce replay protection, durable audit, protected/redacted output and a root-owned executor separated from the least-privilege network-facing daemon. No shared root password or unauthenticated public shell.
 
