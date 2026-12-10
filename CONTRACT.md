@@ -9,15 +9,7 @@ implementation descriptions are evidence-qualified; the mandatory target
 in §0 is distinct from implemented/lab-tested behavior. Untested or incomplete
 items remain open.
 
-Document hierarchy (V9, 2026-12-07): CONTRACT is the single binding
-authority; README must agree with it; docs/context/START_HERE.md is the
-mandatory new-agent entry point; docs/context/CURRENT_STATE.md records the
-actual current repository and operational state (dated; revalidate live);
-architecture/operations/research/validation documents are
-implementation-neutral technical contracts and dated evidence; historical
-prompts and reports are history only and never override CONTRACT. Status
-labels used across all documents: TARGET, IMPLEMENTED, PASS_LAB,
-PASS_REAL, INTERMEDIATE, INVESTIGATION, NOT_RUN, BLOCKED, WITHDRAWN.
+Document hierarchy (P0 policy baseline, 2026-12-10): explicit operator-approved decisions are embodied in the locked Architecture Constitution v1.1 and the dated decision baseline; this CONTRACT is the binding implementation contract and must agree with them; README and all operational/architecture documents must agree with CONTRACT; START_HERE is the mandatory new-agent entry point; CURRENT_STATE records the actual repository and operational state (dated; revalidate live); historical prompts/reports are evidence only and never override current policy. Status labels: TARGET, IMPLEMENTED, PASS_LAB, PASS_REAL, INTERMEDIATE, INVESTIGATION, NOT_RUN, BLOCKED, WITHDRAWN.
 Target statements are always distinct from implemented claims; evidence
 recorded only in a commit message is NOT recorded — it must reach report/
 before it counts.
@@ -192,70 +184,24 @@ lab-tested on the `v7b/production-beta-closure` workstream. See the V7B
 execution record for the exact evidence; real-host VPS-0 deployment and
 operator acceptance remain the live gates.
 
-### 0.2.2 Owner authorization, typed maintenance and host boundary
+### 0.2.2 Dedicated host, install-time membership and full Controller host authority (operator decision, 2026-12-10)
 
-Every managed Swarm Node must be a dedicated OoklaServer/Swarm host, not a
-mixed-use/shared workload. The host owner retains ownership and general
-administrative control. Enrollment requires explicit, durable,
-identity-bound and versioned consent to the current ToS; consent is
-revocable by leaving/revocation. The current version is
-`tos-2026-11-29`, matching `internal/swarm.ToSVersion`.
+Every managed Swarm host is dedicated to OoklaServer and SpeedtestServerSwarm. No unrelated application, tenant, customer workload, public service or benchmark workload may share the host or compete with the measurement service. The OS and strictly necessary management/security/monitoring/backup/recovery agents are permitted as infrastructure, not as mixed application workloads.
 
-The Controller is the sole Swarm policy and maintenance authority, but
-this does NOT grant it unrestricted operating-system root access. The
-current product contract is:
+The owner retains legal ownership but explicitly delegates full remote OS administrative authority, including root-level capability, to the Master Controller for the duration of membership in this NetworkID. This is a binding product requirement, not an optional feature:
 
-- Controller-originated project maintenance is limited to the authenticated,
-  controller-signed, expiry/replay-protected and audited typed operation
-  set implemented by the product: `drain|resume|restart|repair|diagnostic`.
-- The typed administration capability requires the separate explicit
-  `--admin-authorized` consent recorded on the node. Ordinary enrollment
-  consent and dedicated-host declaration do not silently imply this
-  optional typed administration permission.
-- The typed executor is limited to project-owned service operations and
-  its local privilege boundary. It is not a general remote shell or
-  arbitrary command runner.
-- General OS/root administration, if required for host maintenance, stays
-  on a separate legitimate owner-provisioned authenticated channel outside
-  the public Swarm protocol. Existing UAEG may be used only where already
-  authorized; it is protected infrastructure and is not a runtime
-  dependency for a new node.
-- Ordinary nodes, peers and Guest Workers cannot originate, alter, relay
-  as authority, delegate or execute controller maintenance. No shared
-  root password, hidden persistence or unauthenticated shell is allowed.
+- Controller authority includes OS/package updates and upgrades, dependency management, project/OoklaServer installation and updates, configuration, systemd/service lifecycle, project-required firewall/network changes, diagnostics, filesystem repair, recovery, reboot and rollback.
+- The Controller may execute the administrative commands or scripts required to perform those tasks with root privileges. The old closed action set `drain|resume|restart|repair|diagnostic` is not the final authority boundary.
+- The authority is granted once through explicit acceptance of the current ToS during the same installer invocation. There is no separate `--admin-authorized` flag and no per-command owner approval prompt.
+- Scope is limited to hosts enrolled in this same NetworkID. Non-member hosts, other networks and the owner's unrelated infrastructure are outside the grant.
+- Only the Master Controller may originate administrative tasks. Ordinary nodes, P2P peers and Guest Workers cannot originate, modify, delegate or execute host-administration authority.
+- Full root authority MUST use an authenticated and encrypted Controller-to-node channel, cryptographically authorized task envelopes, target NodeID/NetworkID binding, expiry, replay protection, durable audit and a root-owned local privileged executor separated from the least-privilege network-facing daemon.
+- No shared root password, credential broadcast, unauthenticated public shell or peer/Guest command authority is permitted. These controls secure the full authority; they must not be used to reduce it back to typed-only project maintenance.
+- Existing UAEG may remain as an owner-approved management facility, but it is not a runtime dependency and is not the only channel through which Controller maintenance may occur.
 
-A cryptographic root-of-trust key and the operating-system root account
-are different concepts. Do not infer host-root authority from a signing
-key, controller role, dedicated-host declaration or typed-maintenance
-consent. Do not add mandatory root-equivalent access, a privileged executor
-for arbitrary commands, or a new ToS version without a separate explicit,
-dated operator decision and matching source/test migration. The V7
-root-equivalent requirement F32/T21 is WITHDRAWN and is not an implementation
-gate.
+The current approved ToS version is `tos-2026-12-10`. The prior `tos-2026-11-29` consent did not grant this expanded host authority. Existing installations must explicitly accept the new version through a migration/upgrade flow before the privileged executor is enabled. The current source/installer have not yet completed this migration; see §7 and §9. This section is TARGET policy, not an assertion of implementation.
 
-**Serving clients together** means eligible native endpoints participate
-in one cooperative infrastructure, with automatic topology/capacity
-awareness and safe admission/availability behavior; multiple genuine
-independent official-client sessions can use different eligible nodes.
-Validate any selection or distribution mechanism against actual official
-client behavior and legitimate advertised endpoints. The controller,
-peers and Guest do not relay measurement payload as an authority; do not
-invent an unsupported cross-endpoint mechanism that pools several VPS
-into a single official client measurement via DNS tricks. No synthetic
-capacity, inflated results, identity
-spoofing, or bypass of Ookla selection/monitoring. If a desired
-distribution property cannot be achieved under official protocol and
-policy, document the evidence and exact limitation, mark it unresolved
-and obtain operator decision rather than silently change the target.
-Parallel official-CLI runs against VPS-1 measure VPS-1, not VPS-2 hosting
-capacity or end-user single-session aggregation. Pilot separately,
-authorized, bounded and non-disruptive. Campaign execution is not a
-replacement for actual cooperative server operation.
-
-(V9 note, 2026-12-07: the pre-V8 prohibition of per-session multi-VPS
-pooling in this section is superseded for WITHIN-pinned-endpoint
-per-session distribution by §0.6 and the §0.7 target; the prohibitions on
-cross-endpoint and DNS-trick schemes remain fully in force.)
+The earlier F32/T21 withdrawal described the operator's correction of an unapproved V7 draft. That historical withdrawal is superseded by the explicit operator-approved P0 decision dated 2026-12-10; full Controller root-level administration is now REQUIRED.
 
 ### 0.3 Guest Discovery — Cloudflare Worker, optional deployment, shared use
 
@@ -350,34 +296,11 @@ Distinguish three gates:
 
 ### 0.5 Commit, CI and evidence discipline
 
-Every pushed source or documentation commit MUST trigger the required
-GitHub Actions workflow and reach GREEN on that exact commit SHA before
-the next logical milestone/commit is treated as complete. All development
-branches must be covered by push triggers; no skipped jobs, disabled
-checks, `continue-on-error`, branch-filter holes, red merges or manual
-claims of success. Run focused and full local checks before committing,
-push promptly, wait for CI, diagnose and fix failures deterministically.
-A flaky test is a defect to fix, not a reason to rerun until lucky.
-The final main HEAD and exact signed release tag both require green CI.
-Traceability and reports must record exact SHA, workflow run and result.
+Every pushed source or documentation commit MUST trigger the required GitHub Actions workflow and reach GREEN on that exact commit SHA before the next logical milestone/commit is treated as complete. All development branches must be covered by push triggers; no skipped jobs, disabled checks, `continue-on-error`, branch-filter holes, red merges or manual claims of success. Run focused and full local checks before committing, push promptly, wait for CI, diagnose and fix failures deterministically. A flaky test is a defect to fix, not a reason to rerun until lucky. The final main HEAD and exact signed release tag both require green CI. Traceability and reports must record exact SHA, workflow run and result.
 
-Keep Go, one binary, systemd, existing file-backed state, two installer
-entrypoints with one common core, one signed updater, bounded gossip and
-one controller authority. Dedicated hosts and explicit versioned revocable
-owner consent are mandatory. Preserve the Controller's exclusive Swarm policy authority and the
-bounded typed-maintenance boundary in §0.2.2; node/peer/Guest must never
-gain it. Preserve UAEG without making it a runtime dependency.
-No new architecture, dependency or infrastructure unless a measured
-necessity is documented and approved. Enterprise grade = evidence-based
-correctness, security, performance, reliability and maintainability,
-not more frameworks. Preserve T01–T20 and T22–T23, F01–F31 and
-subsequent verified findings. F32/T21 are withdrawn by the operator
-clarification and must not be implemented. Close all feasible gates,
-mark operator-only checks honestly.
-The V5 execution target and previous audit remain binding unless expressly
-clarified here. Update README, CONTRACT, traceability and CURRENT_STATE
-with each verified milestone; source/tests and checkpoint must be pushed,
-not left solely in an ephemeral agent session.
+Keep Go, one binary, systemd, existing file-backed state, two installer entrypoints with one common core, one signed updater, bounded gossip and one controller authority. Mandatory dedicated-host/no-mixed-workload, install-time explicit consent, automatic membership and full Controller root-level host authority are defined in §0.2.2. Preserve UAEG without making it a runtime dependency. No new architecture, dependency or infrastructure unless a measured necessity is documented and approved. Enterprise grade means evidence-based correctness, security, performance, reliability and maintainability, not more frameworks.
+
+Historical F32/T21 text that called full root-equivalent Controller authority withdrawn is superseded by the operator-approved 2026-12-10 decision in §0.2.2. Do not use the old withdrawal as a reason to omit the P0 implementation. Preserve all unrelated prior gates and status evidence; mark operator-only checks honestly. Update README, CONTRACT, traceability and CURRENT_STATE with each verified milestone; source/tests and checkpoint must be pushed, not left solely in an ephemeral agent session.
 
 ### 0.6 Single-session multi-node distribution (owner decision, 2026-12-07)
 
@@ -460,24 +383,18 @@ replacement passes the acceptance protocol above.
 
 ## 1. Product and roles
 
-One Go product (`speedtestserver`), one binary, all roles by configuration:
+One Go product (`speedtestserver`), one binary, production membership is mandatory:
 
-| Role | What runs | How selected |
+| Production role | What runs | Binding selection |
 |---|---|---|
-| controller (controller-only) | control plane ONLY on 8080 (no native measurement service, no native candidate advertised) | `STS_ROLE=controller`, NodeActive absent or 0 |
-| controller+node | control plane + native node on the same 8080 (single member record `controller+node`, counted once) | `STS_ROLE=controller` + operator-added `NodeActive=1` |
-| node | native measurement daemon + Swarm Agent (gossip/health surface on 8080) | `STS_ROLE=node` |
+| controller+node | Master Controller control plane + native Ookla measurement service + Swarm Agent; one member record | Mandatory role on VPS-0; `NodeActive=1` is not an optional production opt-in |
+| node | Native Ookla measurement service + Swarm Agent, P2P surface and privileged administration executor | Every VPS-1/VPS-2/future member host |
 
-A Cloudflare Guest Worker is an external service, not an additional
-runtime role or member VPS. The presence of legacy `node+guest` strings
-in internal membership code does not change this architecture.
+A controller-only process may exist inside isolated unit/integration test harnesses, but it is not an installable production role and must not be presented as a member installation. Every successful production installer invocation results in one member of the same NetworkID. There is no standalone, non-enrolled, controller-only or static-backend installation mode.
 
-**NodeActive (binding rule):** a case-sensitive OPTIONAL controller-only
-setting. It does NOT appear in `.env.example` or in any auto-downloaded
-default template — not even as a commented placeholder. The operator adds
-`NodeActive=1` by hand; `NodeActive=0` or absent means controller-only; a
-malformed value is CONFIG_INVALID (exit 78) and never silently activates
-the node role. Documentation lives in this file and README only.
+A Cloudflare Guest Worker is an external service, not a runtime role or member VPS. The presence of legacy `node+guest` strings in internal membership code does not change this architecture.
+
+**NodeActive (migration rule):** production Controller configuration must activate the native node role. The previous absent/0 = controller-only behavior is legacy and must be removed from production templates/installers. A production install that would leave VPS-0 controller-only is CONFIG_INVALID. Test-only controller fixtures must be explicitly isolated from production configuration.
 
 ## 2. Ports and properties (single authority)
 
@@ -491,45 +408,15 @@ inbound requirement.
 
 ## 3. Identity, trust, consent
 
-- Node identity: Ed25519 key generated locally; canonical NodeID
-  `n-` + sha256(pub)[:16] hex (128-bit fingerprint), full key binding
-  checked at enroll/rejoin; private key stays local (0600, mode-checked).
-- Enrollment binds the FULL metadata (endpoint, role, display name,
-  coarse location, exact address) into the challenge proof; nonce is
-  single-use; role forgery needs an operator grant; revoked members
-  cannot re-enroll.
-- Consent: durable, identity-bound, version-pinned ToS acceptance
-  (`consent.json`); no enrollment without it; malformed/stale records fail
-  closed (see TERMS_OF_SERVICE.md, version `tos-2026-11-29`).
-- Trust anchors: the controller signer is a persistent Ed25519 key
-  (state dir, 0600). All membership data travels ONLY inside
-  controller-SIGNED snapshot envelopes (members + revision + MasterAPI +
-  network id). Nodes pin the controller signer (STS_TRUST_PUB hex,
-  out-of-band) — with the anchor, peers exchange verified snapshots P2P;
-  without it, nodes sync directly with the configured controller only.
-  A separate release signer key exists for the update channel.
-  KNOWN GAP (documented honestly): the offline root-of-trust hierarchy and
-  client-certificate validation are NOT implemented; the controller signer
-  is the online anchor today. Lab plaintext control via
-  STS_TLS_SKIP_VERIFY=1 is a loud, lab-only escape hatch.
-
-  V10 trust bootstrap (operator instruction 2026-12-07, master prompt
-  §6.4): the public discovery envelope now carries `signer_pub` (the
-  controller signer PUBLIC KEY, 64 hex) next to the signature, and the
-  node installer RESOLVES the anchor when STS_TRUST_PUB is unset:
-  operator-provided key > verified fetch from the configured
-  STS_MASTER_API/discovery (Ed25519 signature verified with the served
-  key over the exact payload bytes; the advertised master_api must equal
-  the configured locator; expiry checked; TLS-verified on https, loud
-  warning + printed DER-SHA256 fingerprint on plain http) > CONFIG_INVALID
-  fail-closed (nothing installed). A managed Swarm Node therefore always
-  ends up with the controller identity anchor pinned, and P2P gossip is
-  ON by default for managed installs. The controller signer key and the
-  release signing key (templates/release.pub) remain DIFFERENT keys in
-  DIFFERENT trust domains and are never mixed. The bootstrap controller
-  must run a binary that serves `signer_pub` (the live VPS-0 controller
-  predates it until the operator updates it; until then the documented
-  manual pin path applies).
+- Node identity: Ed25519 key generated locally; canonical NodeID `n-` + sha256(pub)[:16] hex (128-bit fingerprint), full key binding checked at enroll/rejoin; private key stays local (0600, mode-checked).
+- Enrollment binds the full metadata (endpoint, role, display name, coarse location, exact address) into the challenge proof; nonce is single-use; revoked members cannot re-enroll.
+- **Consent target:** durable, identity-bound, version-pinned acceptance of `tos-2026-12-10` during the same installer invocation. The installer displays the complete ToS before project mutation. Decline/cancel means no project installation. Consent is mandatory and inseparable from automatic enrollment; no second `--admin-authorized` step exists.
+- Existing `tos-2026-11-29` records do not authorize root-level Controller administration. Existing hosts must explicitly accept `tos-2026-12-10` during migration before the privileged executor is enabled; no silent consent upgrade is allowed.
+- **Current source mismatch:** the source constant `internal/swarm.ToSVersion` is still `tos-2026-11-29` at the audited baseline. P0 must update the constant, installer, migration logic and tests together. This contract does not claim the new policy is already implemented.
+- Trust anchors: the controller signer is a persistent Ed25519 key (state dir, 0600). All membership data travels only inside controller-signed snapshot envelopes (members + revision + MasterAPI + network id). Nodes pin the controller signer (`STS_TRUST_PUB` hex); peers exchange verified snapshots P2P only after pinning. A separate release signer key exists for the update channel.
+- V10 trust bootstrap: the public discovery envelope carries `signer_pub`; the node installer resolves the anchor by operator-provided key or verified fetch from the configured discovery endpoint (signature, locator binding and expiry checked), otherwise fails closed. The controller signer and release signer remain distinct. The live VPS-0 controller's signer-bootstrap compatibility must be revalidated before a new release is deployed.
+- **Privileged administration trust:** root-level tasks must be authenticated and encrypted in transit, signed by the Controller administration authority, bound to NetworkID + target NodeID, expiry-bounded and replay-resistant. The node's root-owned executor validates the task before execution and writes a durable audit/result record. The release-signing key and Cloudflare API token are never accepted as administration authority.
+- Known cryptographic gaps (offline root hierarchy, mTLS or equivalent authenticated encrypted control transport) must remain honestly recorded until closed. A privileged command channel must not be enabled in production over unauthenticated plaintext transport.
 
 ## 4. Membership, P2P, self-healing
 
@@ -579,28 +466,15 @@ inbound requirement.
 
 ## 5. Administration and UAEG continuity
 
-- Controller is the ONLY Swarm policy and maintenance authority. The V6
-  typed maintenance implementation is a bounded project-service capability,
-  not general host-root authority. Controller-only `POST /swarm/v1/admin/ops`
-  uses the operator bearer token (fail-closed) and the closed typed action
-  set `drain|resume|restart|repair|diagnostic`; command-like actions are
-  rejected. Directives are controller-SIGNED, expiry-bounded and verified
-  node-side (pinned signer, target match, closed action set, monotonic OpID
-  replay guard and explicit optional `--admin-authorized` consent).
-  F28 reliability: a directive remains pending until the node ACKS durable
-  application in a SIGNED heartbeat (`applied_op`); application persists
-  before ack, with idempotent retry across response loss and restart.
-  The audit trail records queued → delivered → applied (or expired/
-  superseded). `restart` uses the normal signal/systemd supervisor path;
-  `repair` runs bounded checks and writes `maintenance_report.json`.
-  Real-host authorization evidence is operator-gated; MANAGED_READY is
-  NOT claimed. General host-root administration, if needed, stays on a
-  separate owner-provisioned channel outside the Swarm protocol.
-- Existing UAEG on VPS-0/VPS-1 is a development asset: unchanged,
-  untouched, no credential rotation, no port/config change. Nodes never
-  require UAEG or another public port to enroll.
-- Native network-facing daemon runs least-privilege (system user, hardened
-  systemd unit).
+The Master Controller is the sole Swarm administrative authority and has full root-level administrative capability over every enrolled member host in this NetworkID. The owner grants this authority once through install-time acceptance of `tos-2026-12-10`; there is no optional `--admin-authorized` flag or per-command owner prompt.
+
+The target administration channel supports the OS and project maintenance required for autonomous operations: system/package updates and upgrades, dependency repair, project/OoklaServer updates, configuration, systemd/service operations, project-required firewall/network changes, diagnostics, filesystem repair, reboot, rollback and recovery. The Controller may issue arbitrary root-level commands/scripts when necessary; the old typed-only action set is not the final capability boundary.
+
+Required safeguards: authenticated/encrypted Controller-to-node transport; cryptographically signed task envelope; target NodeID and NetworkID binding; short bounded expiry; monotonic sequence/nonce and replay protection; durable audit of issuer, target, task metadata, timestamps, execution result and failure; protected output with secret redaction; and a root-owned privileged executor separated from the least-privilege network daemon.
+
+The existing `POST /swarm/v1/admin/ops` typed-operation surface is legacy/intermediate. It may be retained temporarily during migration but cannot be treated as satisfying full root authority. P0 must replace or extend it without opening an unauthenticated shell. No shared root password or peer/Guest authority is allowed. Local leave disables the executor immediately even offline; Controller revocation blocks new tasks and expires queued work.
+
+UAEG on VPS-0/VPS-1 remains protected owner-approved management infrastructure. Do not modify or expose its credentials as part of Swarm enrollment. UAEG is not a runtime dependency for new nodes and is not a substitute for the Controller's native administration channel. The ordinary OoklaServer/Swarm network-facing daemon remains least-privilege; only the isolated privileged executor runs root.
 
 ## 6. Guest Discovery (Cloudflare Worker) — optional external cache
 
@@ -633,69 +507,30 @@ key, admin authority or measurement payload may enter the Worker.
 
 ## 7. Installer and lifecycle
 
-Two stable entrypoints, `install-controller.sh` and `install-node.sh`
-(pinned release tag), sharing installer/install-core.sh. F26 chain of
-trust: the REVIEWED LAUNCHERS pin the installer core's sha256 for the
-tag; the core embeds the release trust anchor and the updater's pinned
-sha256; the binary must match an Ed25519-SIGNED per-arch manifest
-(version bound to the tag, arch bound to the host, digest bound to the
-bytes); reruns revalidate the installed binary against the ROOT-OWNED
-trusted manifest in the workspace trust dir (never daemon-writable
-state); a tampered binary with a matching same-channel sidecar is
-refused; missing/tampered trusted metadata is repaired from the
-verified channel or the install fails CLOSED. First run
-prepares ONLY the two config templates (.env + OoklaServer.properties) in
-a deterministic role workspace and stops in CONFIG_REQUIRED (exit 10) —
-no service, no enrollment, no user, no firewall change before both files
-are valid. Rerun validates as DATA (dotenv parsed, never sourced),
-requires explicit durable consent, installs the sha256-verified binary,
-writes a hardened systemd unit (Restart=always, RestartPreventExitStatus=78,
-non-root, EnvironmentFile), enables+starts, verifies health and
-enrollment status (STATUS= line + exit codes; documented in README).
-Reruns are idempotent (no restart without change, no env truncation, no
-new identity); failure rolls back without touching state/config;
-`--uninstall` preserves state unless `--purge`.
+Two stable production entrypoints, `install-controller.sh` and `install-node.sh`, share one reviewed installer core and signed release chain. Every root-executed byte is independently verified: launcher pin, signed per-architecture release manifest, version/architecture/digest binding, and transactional rollback on failure.
 
-V10 additions (operator instruction 2026-12-07): (1) the node installer
-pins the controller signer anchor between consent and any service
-mutation — see the trust-bootstrap note in §3 (manual key > verified
-fetch > fail-closed CONFIG_INVALID; the loud lab-only hatch is
-STS_TRUST_BOOTSTRAP=off); (2) the default controller endpoint in the
-templates is `http://speedtest.yapsidarussalam.or.id:8080` — matching
-the LIVE controller (verified 2026-12-07: the control plane serves HTTP
-and its own signed discovery advertises the http:// locator); switch to
-https:// only after enabling the TLS pair in OoklaServer.properties.
+**Mandatory one-invocation installation flow (P0 target):**
+1. The installer presents the complete current ToS (`tos-2026-12-10`) and dedicated-host/no-mixed-workload commitment before changing the host.
+2. The owner explicitly accepts in that same invocation. Decline/cancel exits before project mutation and leaves no project service, Agent, privileged executor, systemd unit or membership.
+3. The installer performs host preflight: supported OS/architecture, dedicated-host suitability, required network, port ownership and no conflicting workload.
+4. It gathers only essential metadata/configuration interactively and generates validated `.env` and `OoklaServer.properties`; normal installation must not require a config-first stop-and-rerun workflow or manual file editing.
+5. It creates/restores the durable node identity, verifies/pins the Controller trust anchor and validates the signed release.
+6. It installs the native service, Swarm Agent and root-owned privileged executor with separated privilege boundaries.
+7. It starts the minimum required services, performs challenge/proof enrollment and automatically obtains the Controller-signed membership snapshot.
+8. It verifies native health, member identity, Controller locator, peer/gossip readiness and privileged-channel trust; only then reports `ENROLLED` / `CONTROLLER_PLUS_NODE`.
+9. If trust, install, enrollment or mandatory health verification fails, it rolls back the incomplete installation and reports a clear failure. A successful standalone/pending-unenrolled production install is forbidden.
 
-Systemd lifecycle evidence: unit contract + installer lab with a REAL
-daemon-spawning systemctl shim (L1–L10 + updater U0–U8 + the V10
-trust-bootstrap B-series; 107 checks at the V10 session);
-REAL reboot/crash-loop evidence on a real host is PENDING (operator
-deploys VPS-2).
+There is no install-without-membership mode, no optional enrollment, no separate `--admin-authorized` consent, and no production Controller-only mode. An explicit `--accept-terms` flag may be supported only as an affirmative response to this exact ToS in the same invocation; it must never be inferred or applied to a later second run.
 
-Privilege model (V4 Phase B, F21): the executable and config are
-ROOT-OWNED (`.env` mode 0600 root, properties 0644 daemon-readable,
-bin 0755 root); the service user writes ONLY its state directory
-(`ReadWritePaths=${STATE}` — no WORKDIR write); an existing binary is
-sha256-revalidated on rerun; the unit update is transactional (prior
-unit snapshotted + restored on failure); an unreadable TLS pair is
-CONFIG_INVALID before any mutation; post-install verification is
-role-specific (node: native HI probe). Uninstall removes the release
-channel and timers.
+**Existing-host migration:** old `tos-2026-11-29` consent does not grant full root administration. A one-time migration flow must display `tos-2026-12-10`, capture a new explicit owner acceptance, update the identity-bound consent record atomically and enable the privileged executor only after the secure channel is verified. If declined, the host remains without the new privileged capability and follows the documented drain/leave path.
 
-Signed update channel (V4 Phase B, F19/F20 substrate — OPT-IN): the
-installer places `auto-update.sh` and the release trust anchor
-(`templates/release.pub` → `$WORKDIR/trust/release.pub`, root-owned)
-into the workspace. The updater is role-aware, verifies an
-openssl-ed25519 SIGNED manifest `{version, arch, sha256, url,
-signature}` against that anchor, binds the manifest arch to the host,
-enforces monotonic anti-rollback (explicit operator recovery override
-`STS_ALLOW_ROLLBACK=1`), single-flights via flock, swaps the binary
-transactionally with a crash-recovery journal, probes the new binary
-functionally per role BEFORE committing, and restores the
-last-known-good on any failure. It never runs unless the role `.env`
-sets `STS_MANIFEST_URL` — no URL, no update. The release signer key is
-distinct from the controller identity key; only its PUBLIC half lives
-in this repository.
+V10 trust bootstrap remains a prerequisite: manual pinned key or verified fetch of the Controller signer from signed discovery; invalid/unavailable trust fails closed. The bootstrap locator is `http://speedtest.yapsidarussalam.or.id:8080` at the last recorded audit and must be revalidated before deployment; switch to HTTPS only when the live TLS endpoint is actually configured and verified.
+
+**Privilege separation:** the ordinary measurement/control daemon runs least-privilege. The privileged executor is a distinct root-owned, signature-verified component with a minimal IPC boundary, protected state, secure task validation and durable audit. Its systemd unit and files must be root-owned; it must not grant the unprivileged daemon arbitrary local root access.
+
+**Updates:** signed update and maintenance are mandatory managed capabilities, not an opt-in hidden behind an unset `STS_MANIFEST_URL`. The Controller can stage/authorize OS and project updates, verify signatures/digests, drain when appropriate, apply, health-check and rollback. No unverified package, binary or script may execute as root.
+
+The previous installer behavior (`CONFIG_REQUIRED` first run, manual edit of two files, second run with `--accept-terms`, optional `--admin-authorized`, or `NATIVE_READY_PENDING_ENROLLMENT` as a successful install) is legacy and must be removed from the production path. Current source still has that behavior at the audited baseline; P0 implementation and installer tests remain OPEN.
 
 ## 8. Compatibility and claims
 
