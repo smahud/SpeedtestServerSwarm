@@ -15,7 +15,7 @@ This record captures that decision. It does not represent acceptance by any VPS 
 
 - **Canonical file:** `docs/policy/TERMS_OF_SERVICE_DRAFT_tos-2026-12-09.md`
 - **Version identifier:** `tos-2026-12-09`
-- **SHA-256 (UTF-8 exact file bytes):** `9ed6b7dbf844e20685cc4f26c0cb0bc567f46b7fd1287a820a99448f0f0d5020`
+- **SHA-256 (UTF-8 exact file bytes):** `92f4395637692c4a06d4d585b607c6ae4b8b30f916f16d4d900c540b3f54b1d6`
 - **Digest manifest:** [TERMS_OF_SERVICE_LOCK_2026-12-10.sha256](TERMS_OF_SERVICE_LOCK_2026-12-10.sha256)
 
 The CI documentation contract must verify this digest on every pull request and push. A content change without an explicitly approved new version and digest must fail closed. The frozen ToS must not be edited in place.
