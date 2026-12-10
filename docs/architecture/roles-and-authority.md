@@ -27,23 +27,19 @@ Use these names consistently. In particular, do not call a Guest Worker a “gue
 
 ## 3. Runtime roles versus external services
 
-The current daemon is one Go binary. Its runtime role selection is:
+The current daemon is one Go binary. The production runtime roles are:
 
-| Runtime role | Configuration | Behavior |
+| Production role | Configuration | Behavior |
 |---|---|---|
-| Controller-only | `STS_ROLE=controller`; `NodeActive` absent or `0` | Runs the control plane and Master Discovery on 8080; does not advertise a native measurement candidate |
-| Controller + native node | `STS_ROLE=controller` and operator explicitly adds `NodeActive=1` | Runs controller and native measurement service on the same host/8080; one controller+node member record, counted once |
-| Native Swarm Node | `STS_ROLE=node` | Runs native Ookla-compatible service plus Swarm Agent; control/gossip surface shares the native 8080 listener |
+| Controller + native node | `STS_ROLE=controller`, `NodeActive=1` mandatory | Master Controller and native measurement service share VPS-0/8080; exactly one controller+node member record |
+| Native Swarm Node | `STS_ROLE=node` | Native Ookla-compatible service, Swarm Agent, P2P and privileged executor |
+| Guest Worker | Cloudflare deployment | External shared discovery-only service; not a daemon role or VPS member |
 
-`NodeActive` is absent from all default/downloaded templates and is never enabled implicitly. Malformed values fail closed.
+Controller-only is test-harness-only. It is not a production install or membership role. The previous absent/0 = controller-only behavior is legacy and must be removed from production templates/installers. A production configuration with `NodeActive` absent or 0 is invalid; VPS-0 must always be controller+node.
 
 The CLI accepts the legacy `master` alias for `controller`; canonical configuration and documentation use `controller`.
 
-**A Guest Worker is not a daemon runtime role.** It is deployed to Cloudflare, where it runs independently of the VPS that provisioned it. One Worker may serve every authorized node in the same NetworkID. A node that provisions a Worker does not own it exclusively and does not gain controller authority.
-
-### Legacy membership strings that must not redefine the architecture
-
-The current source contains historical/internal membership strings such as `master` and `node+guest` in enrollment/member authorization code. Their presence does not create a Cloudflare runtime role and does not mean a Guest Worker is a VPS member. Do not use `node+guest` to describe, deploy or configure a Cloudflare Worker. Treat any use of these legacy membership labels as a source-level compatibility item to audit separately; do not silently change enrollment behavior as part of a documentation-only correction.
+A Guest Worker runs independently on Cloudflare and may serve every authorized node in the same NetworkID. A node that provisions a Worker does not own it exclusively and does not gain controller authority.
 
 ## 4. Authority and trust boundaries
 
