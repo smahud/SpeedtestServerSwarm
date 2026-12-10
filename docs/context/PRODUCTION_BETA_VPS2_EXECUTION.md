@@ -1,4 +1,7 @@
-> **Historical execution target — superseded as the active prompt by corrected V7.** Preserve all non-conflicting V4 requirements, but use [START_HERE.md](START_HERE.md), [CONTRACT.md](../../CONTRACT.md), [canonical roles and authority](../architecture/roles-and-authority.md), [CURRENT_STATE.md](CURRENT_STATE.md) and the corrected V7 prompt for current decisions. Guest Discovery is an external shared Cloudflare Worker, not a VPS/node role. The current ToS/source version is `tos-2026-11-29`; F32/T21 root-equivalent Controller authority is withdrawn.
+> **HISTORICAL / SUPERSEDED BY OPERATOR-APPROVED P0 POLICY (2026-12-10).** Preserve this file as dated context only. Current binding sources are START_HERE.md, Architecture Constitution v1.1, CONTRACT.md, TERMS_OF_SERVICE.md (`tos-2026-12-10`), OPERATOR_DECISION_BASELINE_2026-12-10.md and MASTER_PROMPT_V11_P0_HOST_AUTHORITY.md. Older statements about withdrawn F32/T21, typed-only Controller maintenance, optional `--admin-authorized`, old ToS consent or config-first installation are not current requirements. Do not execute this historical document.
+
+---
+
 # V4 continuation — Production Beta closure / VPS-2 acceptance
 Operator decision: 29 November 2026 WIB. This is the latest binding delivery target, not a readiness claim. Read START_HERE.md, CURRENT_STATE.md, ENTERPRISE_PRODUCTION_READINESS_TARGET_V4.md, V4/V3/V2 prompt archives, F01–F25 traceability, Phase A report, README, CONTRACT, ToS, relevant source/reference evidence. Preserve every requirement unless the operator explicitly changes it. Use actual HEAD, not stale checkpoint.
 
