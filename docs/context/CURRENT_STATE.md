@@ -2,7 +2,7 @@
 
 Updated: 2026-12-10 WIB. This checkpoint records a read-only audit of repository `main` at `172d9a75f788dc6c7d191a1b0d7ae13a9174fec2` and the operator-approved P0 policy. Documentation changes are prepared on branch `docs/p0-approved-host-authority-2026-12-10`; this is not a source-code or live-host deployment claim.
 
-Read [START_HERE.md](START_HERE.md), the locked [Architecture Constitution v1.1](../architecture/ARCHITECTURE_CONSTITUTION.md), [Operator Decision Baseline](OPERATOR_DECISION_BASELINE_2026-12-10.md), [CONTRACT](../../CONTRACT.md), [ToS](../../TERMS_OF_SERVICE.md), [V11 master prompt](MASTER_PROMPT_V11_P0_HOST_AUTHORITY.md) and [P0 reconciliation report](../../report/2026-12-10-p0-policy-reconciliation.md).
+Read [START_HERE.md](START_HERE.md), the locked [Architecture Constitution v1.1](../architecture/ARCHITECTURE_CONSTITUTION.md), [Operator Decision Baseline](OPERATOR_DECISION_BASELINE_2026-12-10.md), [CONTRACT](../../CONTRACT.md), [ToS](../../TERMS_OF_SERVICE.md), [V11 master prompt](MASTER_PROMPT_V11_P0_HOST_AUTHORITY.md) and [P0 reconciliation report](../../report/2026-12-10-p0-policy-reconciliation.md) and [P0 source-gap inventory](../../report/2026-12-10-p0-source-gap-inventory.md).
 
 ## Current verdict
 
