@@ -13,7 +13,7 @@
 
 This report closes the documentation/policy reconciliation requested by the operator. It corrects the mistaken statement that Controller authority does not automatically apply to a VPS that is not yet a member or to another NetworkID. That statement was incompatible with the approved single-fleet design and has been removed from all active policy and implementation documents.
 
-The audit covered all 60 Markdown files present in the repository tree on the documentation branch. The 16 canonical documents listed in §5 were also checked for relative Markdown links; no broken relative links were found. Dated prompts and execution reports that retain historical instructions have explicit historical/superseded banners and point to Constitution v1.2.
+The audit covered all 60 Markdown files present in the repository tree on the documentation branch. The 17 canonical documents listed in §5 plus this final report were checked for relative Markdown links; no broken relative links were found. Dated prompts and execution reports that retain historical instructions have explicit historical/superseded banners and point to Constitution v1.2.
 
 This was a documentation-only task. It did not modify application source, installer behavior, release artifacts or live infrastructure.
 
@@ -100,7 +100,7 @@ The final V9 objective is unchanged: one unmodified official Ookla-client sessio
 15. `report/2026-12-10-p0-policy-reconciliation.md`
 16. `report/2026-12-10-p0-source-gap-inventory.md`
 
-All relative Markdown links in these 16 canonical documents and this final report (17 documents checked in total) resolve to an existing repository path.
+All relative Markdown links in these 17 canonical documents and this final report (18 documents checked in total) resolve to an existing repository path.
 
 ## 6. Source implementation gaps — explicitly not complete
 
