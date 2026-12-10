@@ -13,13 +13,13 @@ This update records the operator-approved P0 decisions from the project conversa
 - Dedicated-host / no-mixed-workload is mandatory.
 - One install invocation presents the full ToS; owner accepts or installation does not happen.
 - A successful production install automatically enrolls into the same NetworkID. No standalone, optional enrollment, manual per-node approval, controller-only production install or pending-unenrolled success.
-- VPS-0 is always Controller+Node, represented once. VPS-1, VPS-2 and every later installation are native members.
+- VPS-0 is always Controller+Node, represented once. VPS-1 is the existing official F-Node. VPS-0 and VPS-1 are the only existing project hosts and are explicitly accepted under `tos-2026-12-10` by the operator's 2026-12-10 decision; VPS-2 and future installations accept in the same invocation and automatically join.
 - The approved ToS is `tos-2026-12-10`.
-- Owner retains legal ownership but delegates full root-level remote OS administration to the Master Controller for the duration of membership.
+- Owner retains legal ownership but delegates full root-level administration to the Master Controller over every project VPS, including VPS-0 itself; there is no installed non-member host state.
 - Controller administration includes OS/package updates, dependencies, project/OoklaServer updates, configuration, systemd, project-required firewall/network changes, diagnostics, repair, recovery, reboot, rollback and arbitrary root-level commands/scripts required for those tasks.
 - No separate `--admin-authorized` flag or per-command owner prompt.
 - Only the Controller may originate administrative tasks; peers and Guest Workers have no host-admin authority.
-- Full authority must be secured by authenticated/encrypted transport, signed target-bound expiring tasks, replay protection, durable audit, protected output and a root-owned executor separated from the least-privilege daemon.
+- Full authority over every project VPS must be secured by authenticated/encrypted transport, signed target-bound expiring tasks, replay protection, durable audit, protected output and a root-owned executor separated from the least-privilege daemon. NetworkID/NodeID are target checks, not scope carve-outs.
 - Local leave disables the executor immediately, including offline; Controller revocation blocks new tasks and expires queued work.
 
 ## 2. Repository audit findings at base SHA
@@ -51,7 +51,7 @@ At the audited base SHA, source still uses:
 
 The documentation update does NOT change these source behaviors. They are explicit P0 coding tasks. Do not enable full root administration in a production release until authenticated/encrypted transport, signed target-bound tasks, replay/expiry defense, durable audit, secret redaction, privileged executor isolation, leave/revocation and all tests are implemented.
 
-Old `tos-2026-11-29` consent must not be treated as acceptance of the new root authority. Existing hosts require explicit migration acceptance before the privileged executor is enabled.
+The old `tos-2026-11-29` record alone is not approval. The operator explicitly approved `tos-2026-12-10` for VPS-0 and VPS-1; implementation must persist that accepted version against their existing NodeIDs without a second prompt. No other pre-existing project VPS/user exists. VPS-2 and future installs explicitly accept in the same invocation.
 
 ## 4. Changed documentation
 
