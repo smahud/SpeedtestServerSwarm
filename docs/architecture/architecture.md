@@ -138,10 +138,7 @@ See [feasibility.md](feasibility.md) and
 
 ## 7. Initial deployment shape
 
-- **VPS-0:** intended Master Controller and Master Discovery host. The
-  bootstrap locator is `speedtest.yapsidarussalam.or.id:8080`. Controller
-  is controller-only unless the operator explicitly adds
-  `NodeActive=1`.
+- **VPS-0:** Master Controller AND native measurement node. The bootstrap locator is `speedtest.yapsidarussalam.or.id:8080`. Production role is always controller+node (`NodeActive=1` mandatory); controller-only is test-harness-only.
 - **VPS-1:** existing official Ookla F-Node reference; protect production
   service and UAEG. Read-only qualification first.
 - **VPS-2:** STC Functional per operator; not deployed with this project.
