@@ -1,8 +1,8 @@
 # ARCHITECTURE CONSTITUTION — SpeedtestServerSwarm
 
 **Document ID:** SSC-ARCH-001  
-**Version:** 1.0  
-**Effective date:** 2026-12-08 (WIB)  
+**Version:** 1.1  
+**Effective date:** 2026-12-10 (WIB)  
 **Status:** OPERATOR-APPROVED ARCHITECTURE BASELINE — LOCKED / READ-ONLY  
 **Scope:** Product purpose, topology, authority, membership, discovery, data plane, security, operations and acceptance  
 **Repository:** `smahud/SpeedtestServerSwarm`
@@ -25,8 +25,11 @@
 > preserve evidence and report the conflict to the operator. Do not change
 > this document to make the implementation appear compliant.
 >
-> This file defines the approved target architecture. It does not claim that
-> every capability described here has already been implemented or proven.
+> Version 1.1 is an operator-authorized amendment dated 2026-12-10. It
+> supersedes version 1.0 only where explicitly stated; all unaffected
+> architecture and acceptance requirements remain in force. Version 1.1 is
+> now locked/read-only again. It defines the approved target architecture
+> and does not claim every capability is already implemented or proven.
 
 ---
 
@@ -130,47 +133,30 @@ enforcement must be verified/configured by the repository owner.
 ## 1. Product invariants — never violate
 
 1. One SpeedtestServerSwarm NetworkID and one coherent cooperative fleet.
-2. Every SpeedtestServerSwarm installation intended for this project is a
-   native Swarm Node. There is no permanent external/static-backend exception.
-3. VPS-0 is the one Master Controller and also a native measurement node.
-4. VPS-1 remains the official Ookla F-Node and is also a native Swarm Node.
-5. VPS-1 is the initial designated Guest Worker provisioner.
-6. VPS-2 and every subsequent eligible project installation automatically
-   enroll as native Swarm Nodes after durable owner consent and trust
-   verification.
-7. Controller is the sole authority for membership, revocation, policy,
-   Guest approval, controller locator announcements and administrative
-   decisions.
-8. P2P and Guest Discovery provide decentralized information availability;
-   neither creates a second Controller.
-9. Cloudflare Guest is shared metadata infrastructure, not a VPS node, not a
-   measurement server and never a measurement-payload proxy.
-10. The official client remains authentic and unmodified. The server adapts
-    to the official client; the client is never modified to fit the Swarm.
-11. The client sees one registered logical Ookla endpoint for the target
-    session. Do not ask it to combine multiple server IDs, hostnames or
-    independent test results.
-12. The same official-client session must receive real DL and UL service from
-    at least two physical Swarm nodes.
-13. Each serving node terminates and handles its assigned measurement flow
-    directly. No Swarm VPS may forward all remote measurement payload for
-    other nodes.
-14. The official client's own measurement and aggregation semantics remain
-    intact. No synthetic traffic, duplicated byte accounting, fabricated
-    throughput, result manipulation or ranking manipulation.
-15. Control, membership, discovery and health traffic are separate from
-    large measurement payload.
-16. A failure of Controller, Guest or a peer must not stop the independent
-    native measurement service of healthy nodes.
-17. No new mandatory paid service, network provider, database or framework
-    may be adopted without an explicit operator decision.
-18. Installation must remain simple, repeatable, auditable and reversible.
-19. Keep the Go native daemon, systemd, signed release model, bounded P2P and
-    the smallest practical architecture. Do not over-engineer.
-20. A final production claim requires physical evidence, not only code, tests,
-    documentation, a release or green CI.
-
----
+2. Every production installation of this project is a native Swarm member; no standalone, unenrolled or static-backend exception exists.
+3. VPS-0 is the one Master Controller and also a native measurement node, represented exactly once in membership.
+4. VPS-1 remains the official Ookla F-Node and is a native Swarm Node; onboarding must preserve its registered identity and production service.
+5. VPS-1 is the initial designated Guest Worker provisioner; Guest remains external discovery infrastructure.
+6. VPS-2 and every subsequent project installation automatically enroll after install-time ToS acceptance, dedicated-host validation and verified Controller trust. No manual per-node approval is required.
+7. Every member host is dedicated to OoklaServer/Swarm with no unrelated mixed application workload. Only the OS and necessary management/security/monitoring/backup/recovery infrastructure may coexist.
+8. By accepting the current ToS during installation, the owner delegates full root-level OS administration of that enrolled host to the Master Controller for the duration of membership.
+9. Controller authority includes OS/package updates, dependency management, project installation/update/configuration, systemd, project-required firewall/network changes, diagnostics, repair, recovery, reboot, rollback and arbitrary root-level maintenance commands/scripts when required.
+10. Controller host administration is strictly scoped to enrolled hosts in this NetworkID. It does not extend to non-members, unrelated infrastructure, other networks or Cloudflare accounts.
+11. Only the Master Controller may originate host-administration tasks. Ordinary nodes, P2P peers and Guest Workers have no host-admin authority.
+12. Full root administration must use authenticated/encrypted transport, signed target-bound expiring tasks, replay protection, durable audit and a root-owned privileged executor separated from the least-privilege network-facing daemon. No shared root password or unauthenticated public shell.
+13. P2P and Guest Discovery provide decentralized information availability; neither creates a second Controller or admin authority.
+14. Cloudflare Guest is shared metadata infrastructure, not a VPS node, measurement server or measurement-payload proxy.
+15. The official client remains authentic and unmodified. The server adapts to the official client; the client is never modified to fit the Swarm.
+16. The client sees one registered logical Ookla endpoint for the target session. Do not ask it to combine multiple server IDs, hostnames or independent test results.
+17. The same official-client session must receive real DL and UL service from at least two physical Swarm nodes.
+18. Each serving node terminates and handles its assigned measurement flow directly. No Swarm VPS may forward all remote measurement payload for other nodes.
+19. The official client's own measurement and aggregation semantics remain intact. No synthetic traffic, duplicated byte accounting, fabricated throughput, result manipulation or ranking manipulation.
+20. Control, membership, discovery and health traffic are separate from large measurement payload.
+21. A failure of Controller, Guest or a peer must not stop the independent native measurement service of healthy nodes.
+22. No new mandatory paid service, network provider, database or framework may be adopted without an explicit operator decision.
+23. Installation must remain simple, repeatable, auditable, transactional and reversible. ToS acceptance, installation and automatic membership are one flow.
+24. Keep the Go native daemon, systemd, signed release model, bounded P2P and the smallest practical architecture. Do not over-engineer.
+25. A final production claim requires physical evidence, not only code, tests, documentation, a release or green CI.
 
 ## 2. Canonical topology and identities
 
@@ -260,63 +246,29 @@ test it without violating Ookla rules or changing the client.
 
 ### 3.1 Master Controller
 
-The Master Controller on VPS-0 is the sole authority for this NetworkID.
-It owns or controls:
+The Master Controller on VPS-0 is the sole authority for this NetworkID. It owns or controls the persistent NetworkID and Controller signing identity, enrollment policy and membership registry, signed membership snapshots and revocation records, approved node roles/capabilities, controller locator/fallbacks, approved Guest locator list, signed network policy and release/update announcements, authenticated operator administration, and **full root-level remote OS administration of every enrolled member host in this NetworkID**.
 
-- persistent NetworkID and Controller signing identity;
-- enrollment policy and membership registry;
-- signed membership snapshots and revocation records;
-- approved node roles/capabilities within the closed role model;
-- controller locator and bounded fallback locator announcements;
-- approved Guest locator list;
-- signed network policy and release/update announcements;
-- authenticated operator administration;
-- bounded, typed project-maintenance directives where separately
-  consented to by the host owner.
+Full host authority includes OS/package updates, dependency management, project/OoklaServer installation/update/configuration, systemd/service lifecycle, project-required firewall/network changes, diagnostics, repair, recovery, reboot and rollback. The Controller may authorize arbitrary root-level commands/scripts when required to perform those tasks. This authority is granted once by install-time acceptance of `tos-2026-12-10`; there is no separate `--admin-authorized` flag or per-command owner prompt.
 
-The Controller is not a mandatory payload router. It must not be in the
-measurement data path merely because it owns the control plane.
+The Controller is not a mandatory payload router. It must not be in the measurement data path merely because it owns the control plane.
 
 ### 3.2 Operator and host-owner boundaries
 
-The operator retains final decisions over infrastructure, credentials,
-release signing, provider purchases, production cutovers and Ookla
-registration.
+The operator retains final decisions over infrastructure, credentials, release signing, provider purchases, production cutovers and Ookla registration. The host owner retains legal ownership of each host but delegates full root-level operational administration to the Master Controller while that host remains an enrolled member of this NetworkID.
 
-Each host owner retains ownership and general OS administration. Swarm
-membership consent does not grant unrestricted root access to the
-Controller. The existing bounded typed maintenance actions remain bounded
-and require their own explicit consent. No generic remote shell, arbitrary
-command execution, shared root password or hidden persistence is part of
-this architecture.
+This is a scoped delegation, not access to unrelated infrastructure. The Controller may administer only member hosts in this NetworkID. The owner may leave/revoke; local leave immediately disables the privileged executor, including when offline.
 
-UAEG remains an independently protected administration facility. It is
-not a runtime dependency for Swarm membership, peer communication or
-measurement.
+The privileged channel must be authenticated and encrypted. Each task is Controller-authorized, cryptographically signed, bound to NetworkID + target NodeID, expiry-bounded, replay-protected and durably audited. A root-owned local executor runs separately from the least-privilege network-facing daemon. No shared root password, unauthenticated public shell or per-peer command authority is allowed. These controls secure full root authority; they do not reduce it to the old typed-only action set.
+
+UAEG remains an independently protected owner-approved management facility. It is not a runtime dependency for Swarm membership, peer communication or measurement and is not the only permitted maintenance channel.
 
 ### 3.3 Controller unavailable
 
-When VPS-0 is unreachable:
+When VPS-0 is unreachable, healthy native services continue serving clients; already-enrolled nodes retain verified membership/trust state within the configured lease; P2P and Guest Discovery continue bounded verified information exchange; nodes do not self-promote; peers and Guest cannot create policy, membership, revocation or administrative authority; new membership grants and new Controller-issued admin tasks wait for a trusted Controller path. Already-issued admin tasks are accepted only within their short signed validity window; expired, revoked, replayed or target-mismatched tasks are rejected.
 
-- healthy native services continue serving clients;
-- already-enrolled nodes retain their last verified membership and trust
-  state within the configured lease/freshness policy;
-- direct P2P continues using verified peer information;
-- Guest Discovery continues to serve and exchange bounded signed records;
-- existing nodes may publish their own signed endpoint, health and
-  capacity announcements;
-- nodes do not self-promote to Controller;
-- peers and Guest cannot create policy, membership, revocation or
-  administrative authority;
-- new membership grants wait for the legitimate Controller.
+A new installation may discover the Controller through Guest or a peer, but it must complete verified Controller-authorized enrollment before installation is considered successful. If no trusted path exists, the installer rolls back instead of leaving a standalone or pending-unenrolled production installation. Guest is not an offline enrollment or administration authority.
 
-A new installation may discover the Controller through a Guest or peer,
-but it remains in automatic enrollment retry until it completes the
-Controller-authorized enrollment. Guest is not an offline enrollment
-authority.
-
-If all trusted paths are unreachable, convergence is impossible until a
-trusted path returns. Never promise otherwise.
+If all trusted paths are unreachable, convergence is impossible until a trusted path returns. Never promise otherwise.
 
 ### 3.4 Controller recovery
 
@@ -353,54 +305,27 @@ current node eligibility.
 
 ### 4.2 Automatic enrollment conditions
 
-Automatic membership means no manual per-node approval or manual peer-list
-editing after the following conditions are met:
+Automatic membership means no manual per-node approval, manual peer-list editing or optional enrollment after these mandatory conditions are met: the owner explicitly accepts `tos-2026-12-10` during the same installer invocation; the host passes dedicated-host/no-mixed-workload preflight; the node has a stable durable identity and valid pinned Controller trust anchor; it can reach the Controller directly or via a trusted Guest/peer path; and it passes endpoint/policy validation.
 
-- the owner has accepted the current versioned ToS through the durable
-  consent flow;
-- the node has a stable durable identity;
-- the node has a valid pinned Controller trust anchor;
-- the node can reach the Controller directly or discover its locator via a
-  trusted Guest/peer path;
-- the node passes endpoint and policy validation;
-- the Controller has capacity under the signed policy.
-
-The Controller automatically admits an eligible node. It must not require
-the operator to hand-edit the full registry for every new installation.
-
-Consent and trust are mandatory. “Automatic” does not mean silent
-enrollment without the host owner's consent or accepting an untrusted
-Controller key.
+The Controller automatically admits every valid installation in this NetworkID. Membership must not be refused merely because a node is not yet eligible for measurement distribution; capacity and health affect measurement eligibility, not the right of a valid installation to join. “Automatic” does not mean silent consent or trust in an unverified Controller key. If consent, trust or enrollment cannot be completed, the installer must not leave a successful standalone installation.
 
 ### 4.3 Enrollment lifecycle
 
-1. Operator runs the simple project installer on the host.
-2. Installer prepares the deterministic workspace and minimum configuration.
-3. The node creates or restores its durable Ed25519 identity.
-4. The node pins/verifies the Controller trust anchor using the signed
-   release/out-of-band trust process; a Guest URL is never itself a trust
-   anchor.
-5. Owner accepts the current ToS; consent is stored durably and bound to
-   the node identity/version.
-6. Native measurement service and Swarm Agent start.
-7. Agent discovers Controller through ordered trusted paths:
-   last-known-good locator, configured bootstrap seed, verified signed
-   fallbacks, known peers and approved Guest locators.
-8. Agent requests a single-use challenge and signs the complete enrollment
-   binder, including NodeID, endpoint, role and metadata.
-9. Controller validates key fingerprint, challenge, consent, endpoint,
-   role, policy, revocation and capacity.
-10. Eligible node is automatically admitted; Controller returns a signed
-    membership snapshot.
-11. Node verifies and persists the snapshot, membership and locator state.
-12. Node begins heartbeat, bounded P2P gossip and Guest announcement
-    exchange.
-13. Node becomes eligible for measurement distribution only after its
-    identity, membership, health and endpoint are verified.
+1. Operator runs the single verified project installer on the dedicated host.
+2. Installer presents the complete current ToS and dedicated-host/no-mixed-workload terms before any project mutation.
+3. Owner explicitly accepts `tos-2026-12-10` in that same invocation. Decline/cancel means no project installation.
+4. Installer preflights OS/architecture, dedicated-host suitability, network, ports and conflicting workloads.
+5. Installer creates/restores durable Ed25519 identity and verifies/pins the Controller trust anchor; Guest URL is never itself a trust anchor.
+6. Installer generates minimum validated role configuration, installs signed native measurement service, Swarm Agent and root-owned privileged executor.
+7. Agent discovers Controller through last-known-good locator, bootstrap seed, signed fallbacks, known peers and approved Guest locators.
+8. Agent requests a single-use challenge and signs the complete enrollment binder, including NodeID, endpoint, role and metadata.
+9. Controller validates key fingerprint, challenge, current consent, endpoint, role, policy, revocation and NetworkID.
+10. Every valid project installation is automatically admitted; Controller returns a signed membership snapshot. No per-node manual approval or capacity-based membership denial.
+11. Node verifies and persists snapshot, membership and locator state; starts heartbeat, bounded P2P and Guest exchange.
+12. Privileged executor becomes active only after secure admin-channel verification.
+13. Installer verifies native health, membership, discovery and admin trust, then reports success.
 
-If Controller cannot be reached, the installer/service must expose a clear
-pending state and retry automatically. It must not create an untrusted
-standalone identity that later conflicts with the real NetworkID.
+If Controller cannot be reached, installer retries only within the bounded install transaction and then rolls back all incomplete project services/files/units. It must not report a successful pending or standalone installation.
 
 ### 4.4 Membership and measurement eligibility are distinct
 
@@ -771,39 +696,15 @@ the full physical acceptance protocol and rollback has been tested.
 
 ### 8.1 Installation simplicity is a product requirement
 
-The normal node path must remain a simple, repeatable, configuration-first
-installation:
+The normal production path is one simple, repeatable, one-invocation install: one documented verified command; full ToS and dedicated-host declaration displayed before changes; explicit owner acceptance during that same invocation; dedicated-host/network preflight; minimal interactive metadata/configuration generated automatically; signed binary and Controller trust verification; automatic enrollment into the same NetworkID; installation of the Controller-authorized privileged executor; automatic peer/Guest locator learning; clear success/failure status, transactional rollback and idempotent rerun.
 
-- one documented command;
-- deterministic workspace and systemd unit;
-- one native binary;
-- clear first-run configuration instructions;
-- explicit consent;
-- automatic trust/bootstrap validation;
-- automatic enrollment and retry;
-- automatic peer and Guest locator learning;
-- no manual full peer list;
-- no per-node Guest URL editing;
-- no manual static backend list;
-- clear status and actionable errors;
-- idempotent rerun and documented rollback.
-
-The installer must not silently install a node that cannot verify the
-network trust anchor. It must not silently skip membership and call the
-host a healthy Swarm member.
+Declining ToS means no installation. Successful standalone, unenrolled or pending-unenrolled production installs are forbidden. The old config-first/two-invocation workflow and separate `--admin-authorized` flag are legacy and must be removed from production installers.
 
 ### 8.2 VPS-0 installation
 
-VPS-0 uses the Controller configuration and explicitly enables its native
-measurement role. It must:
+VPS-0 is always the Master Controller plus a native measurement node. A production Controller-only install is forbidden. It retains its persistent Controller signer and NetworkID, exposes the control/discovery API, runs native Ookla service and Swarm Agent, represents its node identity exactly once, publishes signed membership/policy/locator state, hosts the Controller admin authority and secure task dispatcher, contributes real DL/UL capacity when eligible, and never relays other nodes' payload.
 
-- retain its persistent Controller signer and NetworkID;
-- expose the Controller control/discovery API;
-- run the native Ookla measurement service;
-- enroll/represent its native node identity exactly once;
-- publish signed membership, policy and locator state;
-- contribute real DL/UL capacity when eligible;
-- never be required to relay other nodes' payload.
+Legacy `NodeActive=0/absent` controller-only production configurations must fail validation and be migrated to controller+node.
 
 ### 8.3 VPS-1 onboarding and protection
 
@@ -827,10 +728,7 @@ operator authorization and tested rollback exist.
 
 ### 8.4 VPS-2 and future nodes
 
-VPS-2 and future eligible hosts use the same node installer and enrollment
-path. Their STC/F/H/E classification does not change the membership
-protocol. Once consent, trust and policy validation succeed, membership,
-peer knowledge and Guest locators propagate automatically.
+VPS-2 and every future project installation use the same one-invocation node installer. Acceptance, install and membership are one flow. Every valid installation joins the same NetworkID automatically and receives the full Controller-authorized administration capability. Their STC/F/H/E classification does not change membership or authority. Measurement eligibility is assessed separately from membership.
 
 ### 8.5 Ports and network changes
 
@@ -878,13 +776,11 @@ raw client payload and sensitive logs remain private.
 
 ### 9.4 Updates and maintenance
 
-Updates are signed, digest-verified, version-bound and rollback-capable.
-Nodes verify the release independently. Controller can announce an
-authorized release but does not gain arbitrary root shell access. Typed
-maintenance remains limited to the existing closed action set and requires
-the separate owner consent already defined by the product contract.
+Updates are signed, digest-verified, version-bound and rollback-capable. Nodes verify the release independently. The Master Controller may administer every enrolled member host with root-level authority under the secure privileged task channel: OS/package updates, dependencies, project/OoklaServer updates, configuration, systemd, project-required firewall/network changes, diagnostics, repair, reboot and rollback.
 
----
+Administrative tasks must be authenticated/encrypted, Controller-signed, target-bound, expiry-bounded, replay-protected and durably audited. A root-owned local executor runs separately from the least-privilege network-facing daemon. No shared root password or unauthenticated public shell is allowed. The authority is full root-level capability on enrolled hosts, not the former closed typed action set.
+
+Ordinary nodes, peers and Guest Workers cannot originate or execute Controller administration. Local leave/revocation disables the executor immediately; Controller revocation blocks new tasks and expires queued work.
 
 ## 10. Observability and truthful accounting
 
@@ -959,7 +855,7 @@ Before distribution:
 
 - VPS-0 appears once as Controller + native node.
 - VPS-1 appears as a normal signed native Swarm member, not a static backend.
-- VPS-2 and subsequent installations automatically enroll.
+- VPS-2 and every subsequent installation automatically enroll during the same one-invocation install flow after explicit ToS acceptance and dedicated-host validation.
 - NodeID survives restart/reboot.
 - no manual peer registry injection is needed.
 - all nodes learn Controller and Guest locators.
@@ -1226,4 +1122,4 @@ VPS infrastructure with independent per-node payload and NIC counters,
 valid official-client semantics, coherent loss measurement and a tested
 rollback.**
 
-**End of locked Architecture Constitution.**
+**Version 1.1 approved 2026-12-10. End of locked Architecture Constitution.**
