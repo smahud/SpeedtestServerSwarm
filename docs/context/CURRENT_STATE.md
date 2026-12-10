@@ -2,7 +2,7 @@
 
 Updated: 2026-12-10 WIB. This checkpoint records a read-only audit of repository `main` at `172d9a75f788dc6c7d191a1b0d7ae13a9174fec2` and the operator-approved P0 policy. Documentation changes are prepared on branch `docs/p0-approved-host-authority-2026-12-10`; this is not a source-code or live-host deployment claim.
 
-Read [START_HERE.md](START_HERE.md), the locked [Architecture Constitution v1.1](../architecture/ARCHITECTURE_CONSTITUTION.md), [Operator Decision Baseline](OPERATOR_DECISION_BASELINE_2026-12-10.md), [CONTRACT](../../CONTRACT.md), [ToS](../../TERMS_OF_SERVICE.md), [V11 master prompt](MASTER_PROMPT_V11_P0_HOST_AUTHORITY.md) and [P0 reconciliation report](../../report/2026-12-10-p0-policy-reconciliation.md) and [P0 source-gap inventory](../../report/2026-12-10-p0-source-gap-inventory.md).
+Read [START_HERE.md](START_HERE.md), the locked [Architecture Constitution v1.2](../architecture/ARCHITECTURE_CONSTITUTION.md), [Operator Decision Baseline](OPERATOR_DECISION_BASELINE_2026-12-10.md), [CONTRACT](../../CONTRACT.md), [ToS](../../TERMS_OF_SERVICE.md), [V11 master prompt](MASTER_PROMPT_V11_P0_HOST_AUTHORITY.md) and [P0 reconciliation report](../../report/2026-12-10-p0-policy-reconciliation.md) and [P0 source-gap inventory](../../report/2026-12-10-p0-source-gap-inventory.md).
 
 ## Current verdict
 
@@ -14,24 +14,24 @@ Read [START_HERE.md](START_HERE.md), the locked [Architecture Constitution v1.1]
 
 ## Binding P0 decisions
 
-1. Every production installation of SpeedtestServerSwarm is a member of the same NetworkID. No standalone install, optional enrollment, controller-only production install or static-backend exception.
+1. Exactly one NetworkID and one fleet exist. Every project VPS is a native member; there is no standalone, optional-enrollment, installed non-member or independent-NetworkID mode.
 2. Installer shows the complete ToS `tos-2026-12-10` and dedicated-host/no-mixed-workload commitment before project changes. Owner explicitly accepts in the same invocation. Decline/cancel means no project installation remains.
 3. Successful install automatically creates/restores identity, verifies Controller trust, installs the project and enrolls. If trust or enrollment cannot complete, fail closed and roll back; do not leave a successful pending-unenrolled host.
 4. Every member host is dedicated to OoklaServer/SpeedtestServerSwarm; unrelated application, tenant, customer and benchmark workloads are prohibited. Necessary OS and management/security/monitoring/backup/recovery infrastructure are allowed.
 5. VPS-0 is always Controller+Node, counted once. VPS-1, VPS-2 and every future project installation are native members.
-6. Owner retains legal ownership but delegates full root-level remote OS administration to the Master Controller while the host remains a member of this NetworkID.
+6. Owner retains legal ownership but delegates full root-level remote OS administration to the Master Controller over every project VPS, including VPS-0 itself; the project has no installed non-member host state.
 7. Controller administration includes OS/package update/upgrade, dependency management, project/OoklaServer install/update/configuration, systemd, project-required firewall/network changes, diagnostics, repair, recovery, reboot, rollback and arbitrary root-level commands/scripts required for those tasks.
 8. No separate `--admin-authorized` flag or per-command owner prompt. No shared root password or unauthenticated public shell.
 9. Privileged execution requires authenticated/encrypted transport, Controller-signed target-bound tasks, NetworkID/NodeID binding, expiry, replay protection, durable audit, protected output and a root-owned executor separated from the least-privilege daemon.
 10. Peers and Guest Workers cannot issue or execute host-admin tasks. Guest remains discovery-only.
-11. Existing `tos-2026-11-29` consent does not authorize the new root capability. Explicit ToS migration is required before enabling the privileged executor.
+11. VPS-0 and VPS-1 are the only existing project hosts and are explicitly deemed to have accepted `tos-2026-12-10` by the operator's 2026-12-10 decision; persist acceptance against their existing NodeIDs without another prompt. VPS-2 and future installs explicitly accept during the same invocation. The old consent record alone is not the source of approval.
 12. F32/T21's earlier withdrawal is historical and superseded by the explicit operator-approved decision dated 2026-12-10.
 
 ## P0 implementation work still required
 
 | Workstream | Audited source state | Required closure |
 |---|---|---|
-| ToS/version | Source still uses `tos-2026-11-29` | Set `ToSVersion=tos-2026-12-10`; migrate old consent safely; test decline/accept/reaccept |
+| ToS/version | Source still uses `tos-2026-11-29` | Set `ToSVersion=tos-2026-12-10`; persist operator-approved consent for existing VPS-0/VPS-1 without prompting; future installs require same-invocation accept/decline tests |
 | Installer | Config-first, two invocations, separate flags | One-invocation ToS + host preflight + config generation + signed install + auto-enrollment + rollback |
 | Membership | Agent enrolls with durable consent, but installer permits pending states | No production success without membership; no opt-out or controller-only production |
 | VPS-0 role | Legacy `NodeActive` can make Controller controller-only | Force controller+node and one member record |
@@ -57,7 +57,7 @@ Read [START_HERE.md](START_HERE.md), the locked [Architecture Constitution v1.1]
 3. Implement P0 source/installer/security changes strictly against the V11 master prompt.
 4. Add positive and negative tests for every P0 requirement; verify exact-SHA CI green.
 5. Produce a new signed release using the operator-controlled release signing process.
-6. Obtain explicit operator authorization before migrating VPS-0/VPS-1 or deploying VPS-2.
+6. Obtain explicit deployment authorization before making live changes to VPS-0/VPS-1 or deploying VPS-2. This is separate from their already-approved ToS acceptance.
 7. Run physical-host and official-client acceptance gates; do not claim production final before they pass.
 
 ## Historical V6 record — archival only
@@ -66,9 +66,7 @@ Everything below this note is a dated V6 release/session record. Preserve it
 as historical evidence, not as the current decision or active implementation
 instruction. Any old statement below that treats F32/T21 as a mandatory
 root-equivalent Controller authority, uses ToS `tos-2026-12-06`, or calls
-VPS-2 BETA_READY is superseded by the canonical correction above. F32/T21
-are withdrawn; the current ToS remains `tos-2026-11-29`. Use the current
-CONTRACT, START_HERE, corrected V7 prompt and traceability for present work.
+VPS-2 BETA_READY, the F32/T21 withdrawal and the old ToS references below are historical only and are superseded by the operator-approved P0 decisions and Architecture Constitution v1.2 dated 2026-12-10. The current ToS is `tos-2026-12-10`; VPS-0 and VPS-1 are already approved under it. Do not use the archived V6 text as current instructions.
 
 ## V6 session summary (what was implemented, tested and evidenced)
 
