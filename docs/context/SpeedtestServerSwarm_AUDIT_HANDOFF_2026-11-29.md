@@ -1,3 +1,7 @@
+> **HISTORICAL / SUPERSEDED BY OPERATOR-APPROVED P0 POLICY (2026-12-10).** Preserve this file as dated context only. Current binding sources are START_HERE.md, Architecture Constitution v1.1, CONTRACT.md, TERMS_OF_SERVICE.md (`tos-2026-12-10`), OPERATOR_DECISION_BASELINE_2026-12-10.md and MASTER_PROMPT_V11_P0_HOST_AUTHORITY.md. Older statements about withdrawn F32/T21, typed-only Controller maintenance, optional `--admin-authorized`, old ToS consent or config-first installation are not current requirements. Do not execute this historical document.
+
+---
+
 # SpeedtestServerSwarm — Audit handoff, 29 November 2026
 
 **Jenis dokumen:** catatan audit dan kesinambungan konteks, BUKAN master prompt baru. Tidak ada instruksi eksekusi otomatis atau perubahan VPS dalam audit ini. Gunakan bersama `MASTER_PROMPT_SPEEDTESTSERVERSWARM_P2P_SELF_HEALING_V2.md` jika operator kelak meminta master prompt. Kredensial disediakan operator secara terpisah; tidak termasuk di sini.
