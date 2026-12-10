@@ -100,7 +100,7 @@ The final V9 objective is unchanged: one unmodified official Ookla-client sessio
 15. `report/2026-12-10-p0-policy-reconciliation.md`
 16. `report/2026-12-10-p0-source-gap-inventory.md`
 
-All relative Markdown links in these 16 canonical documents resolve to an existing repository path.
+All relative Markdown links in these 16 canonical documents and this final report (17 documents checked in total) resolve to an existing repository path.
 
 ## 6. Source implementation gaps — explicitly not complete
 
