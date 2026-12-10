@@ -1,6 +1,10 @@
+> **HISTORICAL / SUPERSEDED (2026-12-10):** This was the previous P0 execution mandate. Use [MASTER_PROMPT_V12_VPS0_VPS1_P0_IMPLEMENTATION.md](MASTER_PROMPT_V12_VPS0_VPS1_P0_IMPLEMENTATION.md) as the current implementation prompt. V11 is retained as historical context and must not override V12 or the locked Architecture Constitution v1.2.
+
+---
+
 # MASTER PROMPT V11 — P0 implementation: automatic membership + full Controller host authority
 
-**Status:** CURRENT EXECUTION MANDATE  
+**Status:** HISTORICAL / SUPERSEDED BY MASTER PROMPT V12  
 **Date:** 2026-12-10 WIB  
 **Repository:** `smahud/SpeedtestServerSwarm`  
 **Policy:** operator-approved; do not ask for reconfirmation  
