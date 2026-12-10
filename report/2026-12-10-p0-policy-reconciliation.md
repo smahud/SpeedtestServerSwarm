@@ -71,6 +71,7 @@ This policy reconciliation updates:
 - new `docs/context/OPERATOR_DECISION_BASELINE_2026-12-10.md`
 - new `docs/context/MASTER_PROMPT_V11_P0_HOST_AUTHORITY.md`
 - new `report/2026-12-10-p0-source-gap-inventory.md` with exact source paths and line-level findings
+- new `report/2026-12-10-p0-final-documentation-reconciliation.md` with the final end-to-end policy, document audit, implementation gaps and handoff boundary
 
 ## 5. Validation and remaining gates
 
