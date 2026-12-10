@@ -377,7 +377,7 @@ A Cloudflare Guest Worker is an external service, not a runtime role or member V
 mandatory everywhere (fail-closed). Additional ports are OPTIONAL,
 configured only in properties, advertised/inventoried with verified
 reachability and usable only as genuine fallback. 5060, 8443, 22, and UAEG
-ports are never required by the swarm. The controller-only control service
+ports are never required by the swarm. The Controller control service
 rides 8080. Outbound DNS/HTTPS for bootstrap/updates is not a public
 inbound requirement.
 
@@ -399,8 +399,8 @@ inbound requirement.
   writes are fail-visible (an enrollment that cannot persist is not
   acknowledged), health sweeper (suspect/offline transitions), heartbeats
   (signed, clock-skew-bounded, LastSeen durable), reachability probes
-  (bounded, known members only, role-aware — controller-only members are
-  not native-probed).
+  (bounded, known members only, role-aware — isolated test-only controller fixtures are
+  not native-probed; production Controller members are controller+node).
 - Heartbeat acceptance is REPLAY-SAFE (V4, F18): the controller keeps a
   durable per-member sequence high-water (members.json `hb_high`);
   a heartbeat at or below the accepted high-water is rejected —
