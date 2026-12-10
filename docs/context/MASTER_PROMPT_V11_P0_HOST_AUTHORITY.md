@@ -28,8 +28,8 @@ Historical V10 and earlier prompts/reports are history only. Do not follow stale
 ## 1. Non-negotiable product decisions
 
 1. Exactly one NetworkID and one project fleet exist. Every project VPS is a native member; there is no installed non-member, standalone or independent-NetworkID mode.
-2. The installer displays the full ToS `tos-2026-12-10` and dedicated-host/no-mixed-workload commitment before project mutation.
-3. Owner explicitly accepts in the same installer invocation. Decline/cancel leaves no project daemon, Agent, privileged executor, systemd unit, project state or membership.
+2. For VPS-0/VPS-1, persist the operator-approved `tos-2026-12-10` acceptance against their existing NodeIDs without another prompt. For VPS-2 and future installs, display the full ToS and dedicated-host/no-mixed-workload commitment before project mutation.
+3. VPS-2/future owner explicitly accepts in the same installer invocation. Decline/cancel leaves no project daemon, Agent, privileged executor, systemd unit, project state or membership.
 4. Successful future install performs identity/trust bootstrap, signed installation, service setup and automatic Controller enrollment. VPS-0 and VPS-1 are the only existing project hosts and are already deemed to have accepted `tos-2026-12-10` by the operator's explicit decision; persist that acceptance against their existing identities without another prompt. No standalone mode, optional enrollment, manual per-node approval, pending-unenrolled success or second consent invocation.
 5. Every member host is dedicated to OoklaServer/SpeedtestServerSwarm. Unrelated app/tenant/customer/public-service/benchmark workloads are prohibited; necessary OS and management/security/monitoring/backup/recovery infrastructure is permitted.
 6. VPS-0 is always Controller+Node, one membership record. Remove production controller-only/NodeActive opt-out behavior.
@@ -62,7 +62,7 @@ Write a source-vs-contract matrix before implementation. Do not assume docs mean
 
 - Set the source ToS version to `tos-2026-12-10`.
 - Consent must bind NodeID, NetworkID, exact ToS version and acceptance time.
-- Installer shows the complete ToS and obtains explicit acceptance in the same invocation before project mutation.
+- For existing VPS-0/VPS-1, preserve identity and persist the operator-approved ToS acceptance without prompting. For VPS-2/future installs, show the complete ToS and obtain explicit acceptance in the same invocation before project mutation.
 - Decline/cancel: no project files/services/units/executor/membership remain.
 - The operator explicitly approved `tos-2026-12-10` for existing VPS-0 and VPS-1. Persist accepted current-version consent against their existing NodeIDs without another prompt; the old `tos-2026-11-29` record alone is not the source of approval. No other pre-existing project VPS/user exists.
 - Remove optional `--admin-authorized` consent from production behavior. Do not silently convert old consent.
