@@ -1,3 +1,7 @@
+> **HISTORICAL / SUPERSEDED — NOT CURRENT EXECUTION INSTRUCTIONS (2026-12-10).** This file is preserved as a dated milestone record. It is subordinate to [START_HERE](START_HERE.md), [Architecture Constitution v1.1](../architecture/ARCHITECTURE_CONSTITUTION.md), [CONTRACT](../../CONTRACT.md), [Operator Decision Baseline](OPERATOR_DECISION_BASELINE_2026-12-10.md) and [V11 P0 master prompt](MASTER_PROMPT_V11_P0_HOST_AUTHORITY.md). Any older ToS, installer, enrollment or host-administration instruction that conflicts with those current sources is superseded. Do not execute this historical prompt as a current task.
+
+---
+
 # MASTER PROMPT V5 — SPEEDTESTSERVERSWARM
 ## Final blocker closure, feature-complete production beta, VPS-2 operator acceptance
 Repository: https://github.com/smahud/SpeedtestServerSwarm
