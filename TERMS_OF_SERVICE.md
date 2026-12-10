@@ -32,7 +32,7 @@ The acceptance for VPS-0 and VPS-1 is based on the operator's explicit 2026-12-1
 
 ## 3. Full Controller root-level authority over every project VPS
 
-The owner retains legal ownership but delegates full remote operating-system administrative authority, including root-level capability, to the Master Controller over **every VPS/server in the SpeedtestServerSwarm fleet**: VPS-0 itself, VPS-1, VPS-2 when deployed, and every future project node. This authority attaches to the project host as part of the inseparable install-and-membership model; there is no state in which the project remains installed as a non-member host.
+The owner retains legal ownership but delegates **full root-level operating-system administrative authority** to the Master Controller over **every VPS/server in the SpeedtestServerSwarm fleet**: VPS-0 itself, VPS-1, VPS-2 when deployed, and every future project node. This authority attaches to the project host as part of the inseparable install-and-membership model; there is no state in which the project remains installed as a non-member host.
 
 The Controller has full host-root capability, not merely a fixed list of typed maintenance actions. Its authority includes, without limitation:
 - OS updates/upgrades, package and dependency installation, repair and removal;
