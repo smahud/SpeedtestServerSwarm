@@ -969,9 +969,7 @@ Important source observations to preserve during implementation:
   bridge.
 - `installer/guest-provision.sh` currently documents optional/manual
   provisioning.
-- `cmd/speedtestserver/main.go` permits a controller-only mode when
-  `NodeActive` is absent/zero; VPS-0's final configuration must explicitly
-  activate its native role.
+- `cmd/speedtestserver/main.go` still permits a legacy controller-only mode when `NodeActive` is absent/zero. This is a source-code mismatch to remove in P0; production VPS-0 configuration and installer must force controller+node, and the P0 tests must reject absent/zero.
 - `internal/native/server.go` generates a per-process protocol UUID.
 - `internal/native/distributor.go` implements the V8 application-level
   relay path. Its remote payload traverses the ingress and therefore cannot
