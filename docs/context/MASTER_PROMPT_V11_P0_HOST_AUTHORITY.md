@@ -27,17 +27,17 @@ Historical V10 and earlier prompts/reports are history only. Do not follow stale
 
 ## 1. Non-negotiable product decisions
 
-1. Every production installation becomes a member of the same NetworkID.
+1. Exactly one NetworkID and one project fleet exist. Every project VPS is a native member; there is no installed non-member, standalone or independent-NetworkID mode.
 2. The installer displays the full ToS `tos-2026-12-10` and dedicated-host/no-mixed-workload commitment before project mutation.
 3. Owner explicitly accepts in the same installer invocation. Decline/cancel leaves no project daemon, Agent, privileged executor, systemd unit, project state or membership.
-4. Successful install performs identity/trust bootstrap, signed installation, service setup and automatic Controller enrollment. No standalone mode, optional enrollment, manual per-node approval, pending-unenrolled success, or second consent invocation.
+4. Successful future install performs identity/trust bootstrap, signed installation, service setup and automatic Controller enrollment. VPS-0 and VPS-1 are the only existing project hosts and are already deemed to have accepted `tos-2026-12-10` by the operator's explicit decision; persist that acceptance against their existing identities without another prompt. No standalone mode, optional enrollment, manual per-node approval, pending-unenrolled success or second consent invocation.
 5. Every member host is dedicated to OoklaServer/SpeedtestServerSwarm. Unrelated app/tenant/customer/public-service/benchmark workloads are prohibited; necessary OS and management/security/monitoring/backup/recovery infrastructure is permitted.
 6. VPS-0 is always Controller+Node, one membership record. Remove production controller-only/NodeActive opt-out behavior.
 7. VPS-1, VPS-2 and every future production install are native Swarm Nodes.
-8. By accepting the ToS, the owner delegates full root-level OS administration of that member host to the Master Controller for the duration of membership.
-9. Controller authority includes OS/package update/upgrade, dependencies, project/OoklaServer install/update/configuration, systemd, project-required firewall/network changes, diagnostics, repair, recovery, reboot, rollback and arbitrary root-level commands/scripts required for those tasks.
+8. The operator-approved ToS delegates full root-level OS administration over every project VPS to the Master Controller, including VPS-0 itself. This is not conditional on a separate membership opt-in; every project VPS is automatically a member.
+9. Controller authority includes OS/package update/upgrade, dependencies, project/OoklaServer install/update/configuration, systemd, firewall/network changes, diagnostics, repair, recovery, reboot, rollback and arbitrary root-level commands/scripts. These are examples, not a closed allowlist.
 10. No separate `--admin-authorized` flag or per-command owner prompt.
-11. Authority is limited to enrolled hosts in this NetworkID. Only the Controller may originate tasks; peers and Guest Workers cannot.
+11. The project has exactly one NetworkID and no installed non-member VPS or independent-NetworkID mode. NetworkID/NodeID are cryptographic target checks, not authority-scope carve-outs. Only the Controller may originate tasks; peers and Guest Workers cannot.
 12. Secure the full authority with authenticated/encrypted transport, Controller-signed task envelopes, NetworkID/target NodeID binding, expiry, monotonic sequence/nonce replay protection, durable audit, protected/redacted output and a root-owned executor separated from the least-privilege daemon.
 13. No shared root password and no unauthenticated public shell.
 14. Local leave disables the executor immediately even offline; Controller revocation blocks new tasks and queued tasks expire.
@@ -64,9 +64,9 @@ Write a source-vs-contract matrix before implementation. Do not assume docs mean
 - Consent must bind NodeID, NetworkID, exact ToS version and acceptance time.
 - Installer shows the complete ToS and obtains explicit acceptance in the same invocation before project mutation.
 - Decline/cancel: no project files/services/units/executor/membership remain.
-- Existing `tos-2026-11-29` consent must NOT silently authorize root administration. Implement explicit migration acceptance; old consent remains legacy until owner accepts new ToS.
+- The operator explicitly approved `tos-2026-12-10` for existing VPS-0 and VPS-1. Persist accepted current-version consent against their existing NodeIDs without another prompt; the old `tos-2026-11-29` record alone is not the source of approval. No other pre-existing project VPS/user exists.
 - Remove optional `--admin-authorized` consent from production behavior. Do not silently convert old consent.
-- Test accept, decline, EOF/cancel, corrupted consent, stale version, migration, idempotent rerun and rollback.
+- Test seeded operator-approved VPS-0/VPS-1 consent migration without identity reset or prompt; test future install accept, decline, EOF/cancel, corrupted consent, stale version, idempotent rerun and rollback.
 
 ## 4. P0-B — one-invocation installer and mandatory automatic membership
 
