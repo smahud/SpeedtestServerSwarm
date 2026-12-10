@@ -1,7 +1,7 @@
 # ARCHITECTURE CONSTITUTION — SpeedtestServerSwarm
 
 **Document ID:** SSC-ARCH-001  
-**Version:** 1.1  
+**Version:** 1.2  
 **Effective date:** 2026-12-10 (WIB)  
 **Status:** OPERATOR-APPROVED ARCHITECTURE BASELINE — LOCKED / READ-ONLY  
 **Scope:** Product purpose, topology, authority, membership, discovery, data plane, security, operations and acceptance  
@@ -25,13 +25,47 @@
 > preserve evidence and report the conflict to the operator. Do not change
 > this document to make the implementation appear compliant.
 >
-> Version 1.1 is an operator-authorized amendment dated 2026-12-10. It
-> supersedes version 1.0 only where explicitly stated; all unaffected
-> architecture and acceptance requirements remain in force. Version 1.1 is
-> now locked/read-only again. It defines the approved target architecture
-> and does not claim every capability is already implemented or proven.
+> Version 1.2 is an operator-authorized amendment dated 2026-12-10, issued
+> after the operator explicitly corrected the ToS and Controller-authority
+> scope. It supersedes version 1.1 only where the v1.2 amendment record
+> states; all unaffected architecture and acceptance requirements remain
+> in force. Version 1.2 is locked/read-only again and does not claim every
+> capability is already implemented or proven.
 
 ---
+
+## Amendment record — v1.2 (operator-authorized, 2026-12-10)
+
+This explicit operator-authorized amendment corrects project-fleet and
+Controller-authority scope without changing the approved V9 measurement
+target:
+
+1. VPS-0 and VPS-1 are the only pre-existing project development hosts and
+   are explicitly deemed to have accepted ToS `tos-2026-12-10` by the
+   operator's 2026-12-10 decision. Preserve their existing NodeIDs; no
+   second interactive ToS acceptance is required for either host.
+2. VPS-2 is not yet deployed. VPS-2 and every future project VPS must
+   explicitly accept the current ToS in the same installer invocation
+   before project mutation; acceptance, installation and automatic
+   membership remain inseparable.
+3. Exactly one project NetworkID and one cooperative fleet exist. Every
+   project VPS is a native member; no installed non-member, standalone,
+   optional-enrollment, multi-tenant or independent-NetworkID mode exists.
+4. The Master Controller has full root-level host-administration authority
+   over every project VPS, including VPS-0 itself, VPS-1, VPS-2 and all
+   future project nodes. NetworkID/NodeID are cryptographic identity and
+   task-target checks, not opt-in or authority-scope carve-outs.
+5. The old `tos-2026-11-29` record alone is not the source of approval for
+   VPS-0/VPS-1; the explicit operator decision is. Implementation must
+   persist the approved current-version consent for those existing
+   identities without prompting again. No other pre-existing project VPS
+   or user exists at this baseline.
+
+The amendment is limited to the clarifications above. Full Controller
+authority remains secured by signed, authenticated, encrypted and audited
+privileged execution. The V9 target, Guest discovery-only role,
+dedicated-host rule and all unaffected invariants remain unchanged.
+Version 1.2 is locked/read-only after this amendment.
 
 ## 0. Authority, scope and interpretation
 
@@ -139,9 +173,9 @@ enforcement must be verified/configured by the repository owner.
 5. VPS-1 is the initial designated Guest Worker provisioner; Guest remains external discovery infrastructure.
 6. VPS-2 and every subsequent project installation automatically enroll after install-time ToS acceptance, dedicated-host validation and verified Controller trust. No manual per-node approval is required.
 7. Every member host is dedicated to OoklaServer/Swarm with no unrelated mixed application workload. Only the OS and necessary management/security/monitoring/backup/recovery infrastructure may coexist.
-8. By accepting the current ToS during installation, the owner delegates full root-level OS administration of that enrolled host to the Master Controller for the duration of membership.
-9. Controller authority includes OS/package updates, dependency management, project installation/update/configuration, systemd, project-required firewall/network changes, diagnostics, repair, recovery, reboot, rollback and arbitrary root-level maintenance commands/scripts when required.
-10. Controller host administration is strictly scoped to enrolled hosts in this NetworkID. It does not extend to non-members, unrelated infrastructure, other networks or Cloudflare accounts.
+8. The operator's explicit 2026-12-10 approval accepts the current ToS for existing VPS-0 and VPS-1; VPS-2 and every future project install explicitly accepts during the same installer invocation. The owner delegates full root-level OS administration over every project VPS to the Master Controller, including VPS-0 itself.
+9. Controller authority includes OS/package updates, dependency management, project installation/update/configuration, systemd, firewall/network changes, diagnostics, repair, recovery, reboot, rollback and arbitrary root-level commands/scripts. Examples are not a closed allowlist.
+10. Every project VPS is a member of the single project NetworkID; there is no installed non-member host or independent-NetworkID mode. NetworkID/NodeID are cryptographic identity and target-binding checks, not authority-scope carve-outs. Cloudflare Guest remains discovery-only and does not grant Cloudflare account access.
 11. Only the Master Controller may originate host-administration tasks. Ordinary nodes, P2P peers and Guest Workers have no host-admin authority.
 12. Full root administration must use authenticated/encrypted transport, signed target-bound expiring tasks, replay protection, durable audit and a root-owned privileged executor separated from the least-privilege network-facing daemon. No shared root password or unauthenticated public shell.
 13. P2P and Guest Discovery provide decentralized information availability; neither creates a second Controller or admin authority.
@@ -238,17 +272,17 @@ test it without violating Ookla rules or changing the client.
 
 ### 3.1 Master Controller
 
-The Master Controller on VPS-0 is the sole authority for this NetworkID. It owns or controls the persistent NetworkID and Controller signing identity, enrollment policy and membership registry, signed membership snapshots and revocation records, approved node roles/capabilities, controller locator/fallbacks, approved Guest locator list, signed network policy and release/update announcements, authenticated operator administration, and **full root-level remote OS administration of every enrolled member host in this NetworkID**.
+The Master Controller on VPS-0 is the sole authority for the one project NetworkID. It owns or controls the persistent NetworkID and Controller signing identity, enrollment policy and membership registry, signed membership snapshots and revocation records, approved node roles/capabilities, controller locator/fallbacks, approved Guest locator list, signed network policy and release/update announcements, authenticated operator administration, and **full root-level OS administration of every project VPS**: VPS-0 itself, VPS-1, VPS-2 when deployed and every future project node.
 
-Full host authority includes OS/package updates, dependency management, project/OoklaServer installation/update/configuration, systemd/service lifecycle, project-required firewall/network changes, diagnostics, repair, recovery, reboot and rollback. The Controller may authorize arbitrary root-level commands/scripts when required to perform those tasks. This authority is granted once by install-time acceptance of `tos-2026-12-10`; there is no separate `--admin-authorized` flag or per-command owner prompt.
+Full host authority includes OS/package updates, dependency management, project/OoklaServer installation/update/configuration, systemd/service lifecycle, firewall/network changes, diagnostics, repair, recovery, reboot and rollback. The Controller may authorize arbitrary root-level commands/scripts; the examples are not a closed allowlist. The operator's explicit 2026-12-10 decision accepts `tos-2026-12-10` for existing VPS-0 and VPS-1. VPS-2 and all future installs accept during the same installer invocation. There is no separate `--admin-authorized` flag or per-command owner prompt.
 
 The Controller is not a mandatory payload router. It must not be in the measurement data path merely because it owns the control plane.
 
 ### 3.2 Operator and host-owner boundaries
 
-The operator retains final decisions over infrastructure, credentials, release signing, provider purchases, production cutovers and Ookla registration. The host owner retains legal ownership of each host but delegates full root-level operational administration to the Master Controller while that host remains an enrolled member of this NetworkID.
+The operator retains final decisions over infrastructure, credentials, release signing, provider purchases, production cutovers and Ookla registration. The host owner retains legal ownership of each project VPS but delegates full root-level operational administration to the Master Controller over the entire project fleet. This includes VPS-0's own host; the Controller must support safe self-administration and self-update through the same signed/audited executor model.
 
-This is a scoped delegation, not access to unrelated infrastructure. The Controller may administer only member hosts in this NetworkID. The owner may leave/revoke; local leave immediately disables the privileged executor, including when offline.
+There is no project-installed non-member VPS or second independent NetworkID. NetworkID + NodeID binding verifies task identity and destination; it does not exclude any project VPS. This host delegation does not grant Cloudflare account credentials or authority over unrelated external infrastructure. The owner may leave/uninstall through the defined revocation path; local leave immediately disables the executor, including when offline.
 
 The privileged channel must be authenticated and encrypted. Each task is Controller-authorized, cryptographically signed, bound to NetworkID + target NodeID, expiry-bounded, replay-protected and durably audited. A root-owned local executor runs separately from the least-privilege network-facing daemon. No shared root password, unauthenticated public shell or per-peer command authority is allowed. These controls secure full root authority; they do not reduce it to the old typed-only action set.
 
@@ -297,15 +331,15 @@ current node eligibility.
 
 ### 4.2 Automatic enrollment conditions
 
-Automatic membership means no manual per-node approval, manual peer-list editing or optional enrollment after these mandatory conditions are met: the owner explicitly accepts `tos-2026-12-10` during the same installer invocation; the host passes dedicated-host/no-mixed-workload preflight; the node has a stable durable identity and valid pinned Controller trust anchor; it can reach the Controller directly or via a trusted Guest/peer path; and it passes endpoint/policy validation.
+Automatic membership means no manual per-node approval, manual peer-list editing, optional enrollment or installed non-member state. VPS-0 and VPS-1 use the operator-approved `tos-2026-12-10` acceptance recorded for their existing durable identities. VPS-2 and every future project install explicitly accepts `tos-2026-12-10` during the same installer invocation. All project VPS must pass dedicated-host/no-mixed-workload preflight, have a stable durable identity and valid pinned Controller trust anchor, reach the Controller directly or via a trusted Guest/peer path, and pass endpoint/policy validation.
 
-The Controller automatically admits every valid installation in this NetworkID. Membership must not be refused merely because a node is not yet eligible for measurement distribution; capacity and health affect measurement eligibility, not the right of a valid installation to join. “Automatic” does not mean silent consent or trust in an unverified Controller key. If consent, trust or enrollment cannot be completed, the installer must not leave a successful standalone installation.
+The Controller automatically admits every valid project installation into the single NetworkID. Membership must not be refused merely because a node is not yet eligible for measurement distribution; capacity and health affect measurement eligibility, not project membership. For future installations, “automatic” does not mean silent consent or trust in an unverified Controller key: explicit same-invocation ToS acceptance and verified Controller trust are required. The existing VPS-0/VPS-1 acceptance is an explicit operator-approved decision, not inferred consent. If required trust or enrollment cannot be completed, the installer must not leave a successful standalone installation.
 
 ### 4.3 Enrollment lifecycle
 
 1. Operator runs the single verified project installer on the dedicated host.
 2. Installer presents the complete current ToS and dedicated-host/no-mixed-workload terms before any project mutation.
-3. Owner explicitly accepts `tos-2026-12-10` in that same invocation. Decline/cancel means no project installation.
+3. For VPS-0 and VPS-1, apply the operator-approved current-ToS acceptance to their existing NodeIDs without another prompt. For VPS-2 and every future install, the owner explicitly accepts `tos-2026-12-10` in that same invocation; decline/cancel means no project installation.
 4. Installer preflights OS/architecture, dedicated-host suitability, network, ports and conflicting workloads.
 5. Installer creates/restores durable Ed25519 identity and verifies/pins the Controller trust anchor; Guest URL is never itself a trust anchor.
 6. Installer generates minimum validated role configuration, installs signed native measurement service, Swarm Agent and root-owned privileged executor.
@@ -688,7 +722,7 @@ the full physical acceptance protocol and rollback has been tested.
 
 ### 8.1 Installation simplicity is a product requirement
 
-The normal production path is one simple, repeatable, one-invocation install: one documented verified command; full ToS and dedicated-host declaration displayed before changes; explicit owner acceptance during that same invocation; dedicated-host/network preflight; minimal interactive metadata/configuration generated automatically; signed binary and Controller trust verification; automatic enrollment into the same NetworkID; installation of the Controller-authorized privileged executor; automatic peer/Guest locator learning; clear success/failure status, transactional rollback and idempotent rerun.
+The normal production path for VPS-2 and all future nodes is one simple, repeatable, one-invocation install: one documented verified command; full ToS and dedicated-host declaration displayed before changes; explicit owner acceptance during that same invocation; dedicated-host/network preflight; minimal interactive metadata/configuration generated automatically; signed binary and Controller trust verification; automatic enrollment into the single NetworkID; installation of the Controller-authorized privileged executor; automatic peer/Guest locator learning; clear success/failure status, transactional rollback and idempotent rerun. VPS-0 and VPS-1 are the only existing hosts and already have operator-approved ToS acceptance; their migration preserves identity and does not prompt again.
 
 Declining ToS means no installation. Successful standalone, unenrolled or pending-unenrolled production installs are forbidden. The old config-first/two-invocation workflow and separate `--admin-authorized` flag are legacy and must be removed from production installers.
 
@@ -720,7 +754,7 @@ operator authorization and tested rollback exist.
 
 ### 8.4 VPS-2 and future nodes
 
-VPS-2 and every future project installation use the same one-invocation node installer. Acceptance, install and membership are one flow. Every valid installation joins the same NetworkID automatically and receives the full Controller-authorized administration capability. Their STC/F/H/E classification does not change membership or authority. Measurement eligibility is assessed separately from membership.
+VPS-2 and every future project installation use the same one-invocation node installer. Acceptance, install and membership are one flow. Every valid installation joins the single NetworkID automatically and receives full Controller-authorized root administration. VPS-0 and VPS-1 already have operator-approved acceptance and must not be prompted again. STC/F/H/E classification does not change membership or authority. Measurement eligibility is assessed separately from membership.
 
 ### 8.5 Ports and network changes
 
@@ -768,7 +802,7 @@ raw client payload and sensitive logs remain private.
 
 ### 9.4 Updates and maintenance
 
-Updates are signed, digest-verified, version-bound and rollback-capable. Nodes verify the release independently. The Master Controller may administer every enrolled member host with root-level authority under the secure privileged task channel: OS/package updates, dependencies, project/OoklaServer updates, configuration, systemd, project-required firewall/network changes, diagnostics, repair, reboot and rollback.
+Updates are signed, digest-verified, version-bound and rollback-capable. Nodes verify the release independently. The Master Controller may administer every project VPS, including VPS-0 itself, with full root-level authority under the secure privileged task channel: OS/package updates, dependencies, project/OoklaServer updates, configuration, systemd, project-required firewall/network changes, diagnostics, repair, reboot and rollback.
 
 Administrative tasks must be authenticated/encrypted, Controller-signed, target-bound, expiry-bounded, replay-protected and durably audited. A root-owned local executor runs separately from the least-privilege network-facing daemon. No shared root password or unauthenticated public shell is allowed. The authority is full root-level capability on enrolled hosts, not the former closed typed action set.
 
