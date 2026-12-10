@@ -159,8 +159,8 @@ The last documented release `v1.4.0-beta.3` predates the approved P0 policy and 
 
 The required install experience is one invocation:
 1. Run the verified role entrypoint from the new signed P0 release.
-2. The installer displays the complete `tos-2026-12-10` terms and dedicated-host/no-mixed-workload declaration before making changes.
-3. The owner explicitly accepts in that same invocation. If declined/cancelled, no project installation is left behind.
+2. For VPS-0/VPS-1, the operator-approved `tos-2026-12-10` acceptance is persisted against their existing identities without another prompt. For VPS-2 and future installs, the installer displays the complete ToS and dedicated-host/no-mixed-workload declaration before making changes.
+3. VPS-2/future owners explicitly accept in that same invocation. If declined/cancelled, no project installation is left behind.
 4. The installer validates the dedicated host, gathers minimum metadata, generates configuration, verifies release and Controller trust, installs the native service/Agent/root executor and automatically enrolls the host.
 5. Success is reported only after signed membership, native health and secure administration-channel verification. Failure rolls back; no standalone or pending-unenrolled success state is permitted.
 
@@ -226,8 +226,8 @@ reference sections. Never commit `.env`; parse as data; mode 600.
 
 ## Trust, consent, and how nodes join
 
-1. Installer presents `TERMS_OF_SERVICE.md` version `tos-2026-12-10` and the dedicated-host/no-mixed-workload commitment before project changes.
-2. Owner explicitly accepts during that same install invocation; decline means no project installation.
+1. For VPS-0/VPS-1, persist the operator-approved `tos-2026-12-10` acceptance against their existing NodeIDs without another prompt. For VPS-2/future installs, present `TERMS_OF_SERVICE.md` version `tos-2026-12-10` and the dedicated-host/no-mixed-workload commitment before project changes.
+2. VPS-2/future owner explicitly accepts during that same install invocation; decline means no project installation.
 3. Installer creates/restores the durable node identity and verifies/pins the Controller trust anchor.
 4. The node automatically enrolls into the same NetworkID through the Controller challenge → full-metadata signed proof → Controller-signed membership snapshot flow. There is no manual per-node approval or opt-out enrollment.
 5. VPS-0 always enrolls its native measurement role as controller+node; VPS-1, VPS-2 and all future project installations are normal Swarm members.
