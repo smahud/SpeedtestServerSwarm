@@ -6,7 +6,7 @@
 **Scope:** read-only source inspection; no source files or live hosts changed  
 **Verdict:** P0 policy approved; current source is NOT P0-COMPLIANT
 
-This report maps the approved P0 policy to the actual source locations. It supplements, but does not replace, the binding [CONTRACT](../CONTRACT.md), [ToS](../TERMS_OF_SERVICE.md), [Architecture Constitution v1.1](../docs/architecture/ARCHITECTURE_CONSTITUTION.md) and [V11 master prompt](../docs/context/MASTER_PROMPT_V11_P0_HOST_AUTHORITY.md).
+This report maps the approved P0 policy to the actual source locations. It supplements, but does not replace, the binding [CONTRACT](../CONTRACT.md), [ToS](../TERMS_OF_SERVICE.md), [Architecture Constitution v1.2](../docs/architecture/ARCHITECTURE_CONSTITUTION.md) and [V11 master prompt](../docs/context/MASTER_PROMPT_V11_P0_HOST_AUTHORITY.md).
 
 ## 1. Consent and ToS version
 
