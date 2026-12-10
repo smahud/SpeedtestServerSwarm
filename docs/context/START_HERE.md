@@ -34,7 +34,7 @@ All V10 and earlier master prompts/reports are historical evidence only. They ar
 
 ## 3. Dedicated host, ToS and install-time membership
 
-The approved ToS is `tos-2026-12-10`. The installer must show the complete ToS and no-mixed-workload requirement before making project changes. The owner accepts in the same invocation. Decline/cancel means no project installation remains. A successful install automatically enrolls; if trusted enrollment cannot complete, rollback rather than leave an unmanaged installation.
+The approved ToS is `tos-2026-12-10`. VPS-0 and VPS-1 are the only existing project hosts and are explicitly deemed to have accepted all terms of this version by the operator's 2026-12-10 decision; preserve their identities and persist that acceptance without another prompt. For VPS-2 and every future install, the installer must show the complete ToS and no-mixed-workload requirement before project changes and obtain explicit acceptance in that same invocation. Decline/cancel means no project installation remains. A successful install automatically enrolls; if trusted enrollment cannot complete, rollback rather than leave an unmanaged installation.
 
 Every member host is dedicated to OoklaServer/SpeedtestServerSwarm. Unrelated application, tenant, customer and benchmark workloads are prohibited. The OS and necessary management/security/monitoring/backup/recovery agents are permitted as infrastructure.
 
