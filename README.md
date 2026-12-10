@@ -216,8 +216,8 @@ reference sections. Never commit `.env`; parse as data; mode 600.
 | `STS_HEARTBEAT_INTERVAL` / `STS_GOSSIP_INTERVAL` / `STS_ENROLL_INTERVAL` | node | seconds |
 | `STS_BIND_HOST` | both | bind one address (multi-homed hosts; lab aliases) |
 | `NodeName`/`NodeAddress`/`NodeCity`/`NodeProvince`/`NodeCountry` | node | inventory (T16); exact address is protected |
-| `NodeActive` | controller only | opt-in dual role (see above) |
-| `STS_MANIFEST_URL` | both (opt-in) | per-arch SIGNED update manifest URL — the ONLY trigger for `auto-update.sh`; absent = updater stays idle |
+| `NodeActive` | controller only | mandatory `1` on VPS-0 production install; absent/0 is invalid (test-only controller fixtures are separate) |
+| `STS_MANIFEST_URL` | both | signed per-arch update manifest configured by the installer/Controller; managed updates are mandatory, health-checked and rollback-capable — no opt-in idle production updater |
 | `STS_ALLOW_ROLLBACK` | both (recovery) | `1` = explicit operator-approved recovery downgrade (anti-rollback is otherwise monotonic) |
 | `STS_GUEST_URLS` | controller (bootstrap seed) | Initial comma-separated Guest URLs; the durable approved list lives in locator.json and is managed by the authenticated registration route `POST /swarm/v1/admin/guests` (persist + force re-announce) |
 | `STS_GUEST_BOOTSTRAP` | node (last-resort seed) | Static comma-separated last-resort Guest URLs; the controller-ANNOUNCED signed Guest list is learned automatically from snapshots (durable, no .env edits) and takes precedence |
