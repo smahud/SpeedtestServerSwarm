@@ -22,8 +22,8 @@ These requirements are binding TARGETS. The audited source baseline does not yet
 | P0-INSTALL-02 | P0 | Same-invocation ToS acceptance; decline means no installation | TARGET / DOCS APPROVED | Installer displays `tos-2026-12-10` before mutation; accept/decline tests; no residual service/Agent/executor/unit on decline |
 | P0-INSTALL-03 | P0 | Install automatically enrolls; no standalone, optional enrollment or pending-unenrolled success | TARGET / DOCS APPROVED | One-invocation transactional install; verified trust + challenge enrollment; failure rolls back; no CONFIG_REQUIRED second run |
 | P0-INSTALL-04 | P0 | VPS-0 is always Controller+Node; all project installations join one NetworkID | TARGET / DOCS APPROVED | Remove production controller-only/NodeActive opt-out; exactly one member record for VPS-0; no static-backend membership exception |
-| P0-TOS-05 | P0 | Versioned migration from `tos-2026-11-29` to `tos-2026-12-10` | TARGET / DOCS APPROVED | Existing hosts explicitly accept new terms; old consent never silently grants root authority; migration atomic and fail-closed |
-| P0-ADMIN-06 | P0 | Controller has full root-level OS administration over enrolled member hosts | TARGET / DOCS APPROVED | Root-owned local executor; OS/package updates, dependencies, project update/config, systemd, project-required firewall/network, diagnostics, repair, recovery, reboot, rollback and necessary arbitrary root commands/scripts |
+| P0-TOS-05 | P0 | Apply `tos-2026-12-10` to the entire single project fleet | TARGET / DOCS APPROVED | VPS-0/VPS-1 are explicitly accepted by the operator's 2026-12-10 decision; persist current-version consent against existing NodeIDs without prompting; VPS-2/future installs explicitly accept in the same invocation; legacy old records alone are not approval |
+| P0-ADMIN-06 | P0 | Controller has full root-level OS administration over every project VPS, including VPS-0 itself | TARGET / DOCS APPROVED | Root-owned local executor; OS/package updates, dependencies, project update/config, systemd, project-required firewall/network, diagnostics, repair, recovery, reboot, rollback and necessary arbitrary root commands/scripts |
 | P0-ADMIN-07 | P0 | Secure full-root task channel | TARGET / DOCS APPROVED | Authenticated/encrypted transport; Controller-signed tasks; NetworkID/NodeID target binding; expiry; sequence/nonce replay protection; durable audit; protected/redacted output; no shared root password or unauthenticated public shell |
 | P0-ADMIN-08 | P0 | Only Controller may originate host-admin tasks; peer/Guest cannot | TARGET / DOCS APPROVED | Negative tests for peer, Guest, anonymous, foreign network, wrong target, expired, replayed and revoked tasks |
 | P0-ADMIN-09 | P0 | Leave/revocation disables local and remote administration | TARGET / DOCS APPROVED | Local leave disables executor immediately offline; Controller revocation blocks new tasks; queued work expires; uninstall removes executor credentials |
@@ -33,14 +33,12 @@ These requirements are binding TARGETS. The audited source baseline does not yet
 **Supersession note:** historical T21 and F32 rows below correctly record the earlier withdrawal at their date. That withdrawal is superseded by the explicit operator-approved 2026-12-10 P0 decision; do not use those old rows as current policy.
 
 
-Canonical topology: one Master Controller on VPS-0; zero or more native
-Swarm Nodes on VPS hosts; zero or more shared Cloudflare Guest Discovery
-Workers. Master Discovery is the signed API served by the Controller.
+Canonical topology: exactly one NetworkID and one project fleet; one Master Controller on VPS-0; VPS-0/VPS-1 are the only existing hosts and are operator-approved under ToS `tos-2026-12-10`; VPS-2 and future installs join automatically after same-invocation acceptance; zero or more shared Cloudflare Guest Discovery Workers. Master Discovery is the signed API served by the Controller.
 Guest is not a VPS/node/daemon role, controller replica, administrator or
 measurement proxy. See [roles-and-authority.md](../docs/architecture/roles-and-authority.md)
 and [CONTRACT.md](../CONTRACT.md).
 
-The approved P0 ToS target is `tos-2026-12-10`. The audited source still uses `tos-2026-11-29`, optional `--admin-authorized` and typed-only maintenance; those are implementation mismatches. The operator-approved 2026-12-10 decision supersedes the earlier F32/T21 withdrawal. Full Controller root-level administration on enrolled dedicated hosts is now a mandatory P0 implementation gate.
+The approved P0 ToS target is `tos-2026-12-10`. The audited source still uses `tos-2026-11-29`, optional `--admin-authorized` and typed-only maintenance; those are implementation mismatches. The operator-approved 2026-12-10 decision supersedes the earlier F32/T21 withdrawal. Full Controller root-level administration over every project VPS, including VPS-0 itself, is now a mandatory P0 implementation gate. The project has no installed non-member host or independent-NetworkID mode.
 
 **Current baseline (V9, 2026-12-07):** main reached the operator's
 audited HEAD `2dc9d05` — but that commit's tree did NOT compile (partial
