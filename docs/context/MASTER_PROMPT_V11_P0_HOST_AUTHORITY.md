@@ -21,7 +21,7 @@ Mandatory read order:
 8. `docs/operations/runbook.md`
 9. `docs/context/START_HERE.md` and `CURRENT_STATE.md`
 10. `report/REQUIREMENT_TRACEABILITY.md`
-11. This prompt and the latest P0 reconciliation report.
+11. This prompt, the latest P0 reconciliation report and the [P0 source-gap inventory](../../report/2026-12-10-p0-source-gap-inventory.md).
 
 Historical V10 and earlier prompts/reports are history only. Do not follow stale instructions that withdraw F32/T21, retain `tos-2026-11-29`, use optional `--admin-authorized`, limit Controller to typed operations, or require a config-first two-run installer.
 
