@@ -12,9 +12,10 @@ current signed release.
 - VPS-0: one Master Controller and one native measurement Swarm Node, represented exactly once.
 - VPS-1/VPS-2/later VPS: native Swarm Nodes running Ookla-compatible measurement service, Swarm Agent and isolated privileged executor.
 - Cloudflare Guest Discovery: zero or more optional external Workers, shared by all nodes. A Guest Worker is not a VPS, member role, controller replica, administrator or measurement proxy.
-- Every successful production installation becomes a member of the same NetworkID during the same installer invocation.
-- Every member host is dedicated to OoklaServer/SpeedtestServerSwarm; unrelated application workloads are prohibited.
-- The owner delegates full root-level host administration to the Master Controller by accepting `tos-2026-12-10`. Scope is limited to enrolled hosts in this NetworkID. Secure task channel, audit, revocation and executor boundaries are mandatory.
+- Exactly one NetworkID and one project fleet exist. Every project VPS is a native member; no installed non-member, standalone or independent-NetworkID mode exists.
+- VPS-0 and VPS-1 are the only existing project hosts and are explicitly deemed to have accepted `tos-2026-12-10` by the operator's 2026-12-10 decision. Preserve their existing NodeIDs and persist that acceptance without another prompt. VPS-2 and all future project installs explicitly accept in the same invocation.
+- Every project VPS is dedicated to OoklaServer/SpeedtestServerSwarm; unrelated application workloads are prohibited.
+- The Master Controller has full root-level host administration authority over every project VPS, including VPS-0 itself. NetworkID/NodeID are cryptographic target bindings, not scope carve-outs. Secure task channel, audit, revocation and executor boundaries are mandatory.
 - UAEG may remain as protected management infrastructure but is not a runtime dependency or the sole route for Controller maintenance.
 
 ## 2. Install (P0 target — do not deploy legacy tags)
@@ -23,8 +24,8 @@ The previously published `v1.4.0-beta.3` and current config-first/two-invocation
 
 The approved production installer flow is one invocation:
 1. Run the verified Controller or Node entrypoint from the new P0 signed release.
-2. The installer displays the complete `tos-2026-12-10` terms and dedicated-host/no-mixed-workload declaration before changing the host.
-3. The owner explicitly accepts in that same invocation. Decline/cancel means no project installation and no residual Agent, daemon, privileged executor, systemd unit or membership.
+2. For VPS-0/VPS-1 migration, apply the operator-approved `tos-2026-12-10` acceptance to the existing identities without another prompt. For VPS-2 and every future install, display the complete ToS and dedicated-host/no-mixed-workload declaration before changing the host.
+3. VPS-2/future owner explicitly accepts in that same invocation. Decline/cancel means no project installation and no residual Agent, daemon, privileged executor, systemd unit or membership.
 4. The installer checks host suitability and gathers essential metadata, generates validated configuration, verifies the release and Controller trust anchor, installs the native service/Agent/root executor, then automatically enrolls.
 5. Success is reported only after signed membership, native health and secure admin-channel verification. If any mandatory step fails, rollback the incomplete install; do not leave a standalone or pending-unenrolled production install.
 
