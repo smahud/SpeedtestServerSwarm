@@ -11,7 +11,7 @@
 Implement the approved P0 policy end to end. The task is not to debate or redesign the policy. Read the complete current canonical documentation first and treat it as binding.
 
 Mandatory read order:
-1. `docs/architecture/ARCHITECTURE_CONSTITUTION.md` (entire file; v1.1 locked)
+1. `docs/architecture/ARCHITECTURE_CONSTITUTION.md` (entire file; v1.2 locked)
 2. `docs/context/OPERATOR_DECISION_BASELINE_2026-12-10.md`
 3. `CONTRACT.md` (entire file)
 4. `TERMS_OF_SERVICE.md`
@@ -77,7 +77,7 @@ Write a source-vs-contract matrix before implementation. Do not assume docs mean
 - Create/restore stable identity, install native service + Agent + privileged executor, enroll automatically, verify signed membership and native health.
 - If Controller trust/enrollment cannot complete, bounded retry then transactional rollback. No `NATIVE_READY_PENDING_ENROLLMENT` success for production installs.
 - Remove production opt-out/standalone enrollment flags and manual per-node approval.
-- VPS-0 must always be Controller+Node. Ensure exactly one member record.
+- VPS-0 must always be Controller+Node and one member record; test that it can receive and execute authenticated Controller-signed self-target root tasks safely, including self-update/health-check/rollback.
 - Test fresh install, repeat install, upgrade, interruption, network outage, bad signature, wrong NetworkID, decline, enrollment failure and rollback.
 
 ## 5. P0-C — full Controller root administration
