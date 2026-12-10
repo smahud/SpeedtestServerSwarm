@@ -29,10 +29,10 @@ This update records the operator-approved P0 decisions from the project conversa
 | `TERMS_OF_SERVICE.md` | `tos-2026-11-29`, optional typed administration, no general root access | New approved `tos-2026-12-10`, full scoped Controller root authority, same-invocation consent |
 | `CONTRACT.md §0.2.2` | Controller restricted to typed operations; root authority withdrawn | Full Controller host administration is mandatory P0 |
 | `CONTRACT.md §1` | Controller-only production role allowed; NodeActive optional | VPS-0 always Controller+Node |
-| `CONTRACT.md §3/§5` | Old consent and typed-only maintenance | Explicit new ToS migration and secure full-root task channel |
+| `CONTRACT.md §3/§5` | Legacy consent schema and typed-only maintenance | Persist operator-approved current ToS for existing VPS-0/VPS-1 without prompting; future installs accept in one invocation; secure full-root task channel |
 | `CONTRACT.md §7` | Config-first, two-invocation install; optional admin flag | One-invocation consent, dedicated-host preflight, auto-enrollment and rollback |
 | `README.md` | Old install and optional `--admin-authorized` instructions | P0 install flow and release HOLD |
-| `ARCHITECTURE_CONSTITUTION.md` v1.0 | Read-only baseline prohibited root authority | Operator-authorized v1.1 amendment includes approved full-root policy and is locked again |
+| `ARCHITECTURE_CONSTITUTION.md` v1.1 | Read-only baseline prohibited root authority and over-restricted scope | Operator-authorized v1.2 amendment applies ToS to VPS-0/VPS-1 and full root authority to the entire project fleet; locked again |
 | Roles/architecture docs | Typed-only maintenance and old ToS | Controller root authority, dedicated host and automatic install membership |
 | Runbook/security | General OS admin outside Swarm; no arbitrary commands | Secure Controller root task channel, executor isolation, audit and revocation |
 | START_HERE/CURRENT_STATE | V10 instructions and old F32/T21 withdrawal treated as current | V11 P0 baseline is current; V10 and earlier are historical |
@@ -60,7 +60,7 @@ This policy reconciliation updates:
 - `CONTRACT.md`
 - `README.md`
 - `SECURITY.md`
-- `docs/architecture/ARCHITECTURE_CONSTITUTION.md` (authorized v1.1 amendment)
+- `docs/architecture/ARCHITECTURE_CONSTITUTION.md` (authorized v1.2 amendment)
 - `docs/architecture/roles-and-authority.md`
 - `docs/architecture/architecture.md`
 - `docs/operations/runbook.md`
