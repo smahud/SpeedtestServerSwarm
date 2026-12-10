@@ -11,7 +11,7 @@
 This update records the operator-approved P0 decisions from the project conversation history. No new confirmation was requested.
 
 - Dedicated-host / no-mixed-workload is mandatory.
-- One install invocation presents the full ToS; owner accepts or installation does not happen.
+- VPS-0/VPS-1 are explicitly approved under the full current ToS by the operator; VPS-2 and future installs present the full ToS and require same-invocation acceptance or no installation.
 - A successful production install automatically enrolls into the same NetworkID. No standalone, optional enrollment, manual per-node approval, controller-only production install or pending-unenrolled success.
 - VPS-0 is always Controller+Node, represented once. VPS-1 is the existing official F-Node. VPS-0 and VPS-1 are the only existing project hosts and are explicitly accepted under `tos-2026-12-10` by the operator's 2026-12-10 decision; VPS-2 and future installations accept in the same invocation and automatically join.
 - The approved ToS is `tos-2026-12-10`.
@@ -26,7 +26,7 @@ This update records the operator-approved P0 decisions from the project conversa
 
 | File/area | Previous statement/behavior | P0 correction |
 |---|---|---|
-| `TERMS_OF_SERVICE.md` | `tos-2026-11-29`, optional typed administration, no general root access | New approved `tos-2026-12-10`, full scoped Controller root authority, same-invocation consent |
+| `TERMS_OF_SERVICE.md` | `tos-2026-11-29`, optional typed administration, no general root access | Approved `tos-2026-12-10` for all project hosts; VPS-0/VPS-1 operator-approved without another prompt, future installs same-invocation consent; full fleet-wide Controller root authority |
 | `CONTRACT.md §0.2.2` | Controller restricted to typed operations; root authority withdrawn | Full Controller host administration is mandatory P0 |
 | `CONTRACT.md §1` | Controller-only production role allowed; NodeActive optional | VPS-0 always Controller+Node |
 | `CONTRACT.md §3/§5` | Legacy consent schema and typed-only maintenance | Persist operator-approved current ToS for existing VPS-0/VPS-1 without prompting; future installs accept in one invocation; secure full-root task channel |
