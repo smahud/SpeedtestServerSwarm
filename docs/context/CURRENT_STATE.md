@@ -7,7 +7,7 @@ Read [START_HERE.md](START_HERE.md), the locked [Architecture Constitution v1.2]
 ## Current verdict
 
 - **Policy:** OPERATOR-APPROVED P0 baseline, effective 2026-12-10.
-- **Documentation:** end-to-end policy reconciliation and V12 implementation handoff are prepared on the dedicated branch; PR #14 is open. The previously checked head `84230bfc050e948345d4faa1f9174902e6145681` passed `build-test`, `scale-lab` and `v9-lab`; V12 and its entrypoint updates have since advanced the head, so final-head CI must be rechecked. PR #14 has not been merged.
+- **Documentation:** end-to-end policy reconciliation and V12 implementation handoff are prepared on the dedicated branch; PR #14 is open. The pre-V12 head `84230bfc050e948345d4faa1f9174902e6145681` passed `build-test`, `scale-lab` and `v9-lab`. V12 and its entrypoint updates advanced the branch to `d9f6057d47f1b2b96d3ce7bde42fcb9df23f8619`; at the last check its `build-test`, `scale-lab` and `v9-lab` runs were queued/in progress. Recheck the exact final head. PR #14 has not been merged.
 - **Source implementation:** NOT YET P0-COMPLIANT. The audited source still uses `tos-2026-11-29`, typed-only `POST /swarm/v1/admin/ops`, optional `--admin-authorized`, a config-first/two-invocation installer and legacy optional `NodeActive` controller-only behavior.
 - **Deployment:** no VPS-0/VPS-1/VPS-2/UAEG mutation was performed in this documentation task. The old `v1.4.0-beta.3` release is not a P0-compliant deployment artifact.
 - **Data plane:** preserve the independent V9 target: same unmodified official-client session, multiple physical nodes directly serving real DL and UL payload, no single-node transit bottleneck. V8 remains INTERMEDIATE; V9 physical acceptance remains a separate gate.
@@ -54,7 +54,7 @@ Read [START_HERE.md](START_HERE.md), the locked [Architecture Constitution v1.2]
 
 1. Finish/review the documentation-only P0 reconciliation branch; verify exact commit and GitHub Actions.
 2. Merge the approved policy documents only after branch checks are green.
-3. Implement P0 source/installer/security changes strictly against the V11 master prompt.
+3. Implement P0 source/installer/security changes strictly against the V12 master prompt; V11 is historical.
 4. Add positive and negative tests for every P0 requirement; verify exact-SHA CI green.
 5. Produce a new signed release using the operator-controlled release signing process.
 6. Obtain explicit deployment authorization before making live changes to VPS-0/VPS-1 or deploying VPS-2. This is separate from their already-approved ToS acceptance.
