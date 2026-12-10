@@ -13,11 +13,11 @@ This report maps the approved P0 policy to the actual source locations. It suppl
 | Source | Observed behavior at audited SHA | Required P0 change |
 |---|---|---|
 | [internal/swarm/swarm.go](../internal/swarm/swarm.go#L16-L18) | `ToSVersion = "tos-2026-11-29"` | Set exact current version `tos-2026-12-10`; test version mismatch and explicit re-acceptance |
-| [internal/consent/consent.go](../internal/consent/consent.go#L27-L35) | Consent record contains Version, NodeID, AcceptedAt, DedicatedHost and optional `AdminAuthorized`; no NetworkID binding | Remove optional admin-consent model; bind consent to NodeID + NetworkID + ToS version + acceptance time + dedicated-host declaration |
+| [internal/consent/consent.go](../internal/consent/consent.go#L27-L35) | Consent record contains Version, NodeID, AcceptedAt, DedicatedHost and optional `AdminAuthorized`; no NetworkID binding | Remove optional admin-consent model; bind consent to NodeID + the single canonical NetworkID + ToS version + acceptance time + dedicated-host declaration. Seed operator-approved `tos-2026-12-10` acceptance for existing VPS-0/VPS-1 identities without a second prompt |
 | [internal/consent/consent.go](../internal/consent/consent.go#L39-L79) | `Accept(..., dedicatedHost, adminAuthorized, ...)` persists both booleans | Replace with one explicit acceptance record for current ToS and mandatory dedicated-host policy; atomic migration, permissions and rollback |
 | [internal/consent/consent.go](../internal/consent/consent.go#L82-L119) | `Check` validates record, version, optional NodeID and dedicated-host declaration | Also validate NetworkID and exact current policy; ensure old consent cannot enable the new privileged executor |
 
-**Important:** `AdminAuthorized` is a legacy separate permission. P0 acceptance of the current ToS grants the Controller full root-level administration for the duration of membership; there is no second optional flag. Do not silently reinterpret old `tos-2026-11-29` records as having granted this authority.
+**Important:** `AdminAuthorized` is a legacy separate permission. The operator explicitly approved `tos-2026-12-10` for the only two existing project hosts, VPS-0 and VPS-1; the implementation must persist those accepted consent records against their existing NodeIDs and the single canonical NetworkID without prompting again. This approval comes from the operator's explicit decision, not from silently reinterpreting old `tos-2026-11-29` records. VPS-2 and future installs explicitly accept during the same invocation. No other pre-existing project VPS/user exists.
 
 ## 2. Installer and installation transaction
 
@@ -38,7 +38,7 @@ This report maps the approved P0 policy to the actual source locations. It suppl
 
 [installer/install-core.sh](../installer/install-core.sh#L975-L997) reports controller-only or pending-unenrolled states as successful statuses.
 
-**Required P0 transaction:** display the full current ToS and dedicated-host commitment before project mutation; obtain explicit acceptance in that same invocation; perform dedicated-host/no-mixed-workload preflight; generate minimum config automatically; verify signed release and Controller trust; install; automatically enroll; verify signed membership, native health and secure admin channel; then report success. Decline/cancel or failed trust/enrollment must roll back all project artifacts/services/units/executor. No successful standalone or pending-unenrolled install.
+**Required P0 transaction:** for existing VPS-0/VPS-1, preserve identity and persist the operator-approved current-ToS consent without another prompt; for VPS-2/future installs, display the full current ToS and dedicated-host commitment before project mutation and obtain explicit acceptance in that same invocation. Then perform dedicated-host/no-mixed-workload preflight; generate minimum config automatically; verify signed release and Controller trust; install; automatically enroll; verify signed membership, native health and secure admin channel; then report success. Decline/cancel or failed trust/enrollment must roll back all project artifacts/services/units/executor. No successful standalone or pending-unenrolled install.
 
 The current source stores `DedicatedHost=true` in consent but the installer path inspected here does not perform a comprehensive host workload isolation check before accepting that declaration. P0 needs a clear, bounded and testable dedicated-host preflight; it must not mistake required OS/security/management agents for unrelated application workloads.
 
@@ -62,7 +62,7 @@ The current source stores `DedicatedHost=true` in consent but the installer path
 
 [internal/control/api.go](../internal/control/api.go#L1537-L1735) implements the bounded typed-operation queue, signed maintenance directive, expiry and bounded audit. This is useful legacy maintenance evidence but is not the approved full root-level administration capability.
 
-**Required P0 change:** implement a dedicated Controller-to-node privileged task channel and isolated root-owned executor. The Controller must be able to perform full OS/project maintenance and necessary arbitrary root-level commands/scripts on enrolled member hosts. Retain least privilege for the network-facing measurement/control daemon. The new executor must validate Controller authorization, NetworkID, target NodeID, expiry, sequence/nonce and revocation before execution; audit the full lifecycle and redact secrets.
+**Required P0 change:** implement a dedicated Controller-to-node privileged task channel and isolated root-owned executor. The Controller must be able to perform full root-level administration and arbitrary commands/scripts on every project VPS, including VPS-0 itself; this is not limited to a fixed maintenance allowlist. Retain least privilege for the network-facing measurement/control daemon. The new executor must validate Controller authorization, NetworkID, target NodeID, expiry, sequence/nonce and revocation before execution; audit the full lifecycle and redact secrets.
 
 ## 5. Transport and security prerequisites
 
@@ -80,7 +80,7 @@ The current code has Controller-signed snapshots/directives and operator bearer-
 
 [internal/swarm/agent.go](../internal/swarm/agent.go#L263-L264) documents `NATIVE_READY_PENDING_ENROLLMENT`.
 
-The Agent's retry behavior remains useful for an already-installed member that temporarily loses Controller reachability. The installer acceptance gate is different: a fresh production install must not be declared successful until enrollment is verified. If initial trust/enrollment cannot complete within the bounded install transaction, roll back.
+The Agent's retry behavior remains useful for a project node that temporarily loses Controller reachability. Every project VPS is a member by design; there is no installed standalone/non-member state. The installer acceptance gate is different: a fresh production install must not be declared successful until enrollment is verified. If initial trust/enrollment cannot complete within the bounded install transaction, roll back.
 
 ## 7. Recommended implementation order
 
