@@ -129,9 +129,10 @@ No credentials are stored in the repository. The operator will provide any requi
 
 - Pull Request: [#14](https://github.com/smahud/SpeedtestServerSwarm/pull/14)
 - Branch: `docs/p0-approved-host-authority-2026-12-10`
-- PR state at report creation: OPEN; mergeable, but required CI checks on the latest head were still queued.
-- The final merge gate is every required check green on the final PR HEAD. Earlier intermediate commits had failures in an E2E daemon test and V9 C-1 lab; those failures were on earlier SHAs and must not be confused with a completed final-head result.
-- Do not merge or claim CI-green until the final head's checks have completed successfully.
+- PR #14 remains OPEN and mergeable. The pre-V12 documentation head `84230bfc050e948345d4faa1f9174902e6145681` completed `build-test`, `scale-lab` and `v9-lab` successfully.
+- Adding V12 and updating the mandatory entrypoints advanced the branch to `d9f6057d47f1b2b96d3ce7bde42fcb9df23f8619`; at the latest check, `build-test`, `scale-lab` and `v9-lab` were queued/in progress on that newer head. Recheck the final head after all documentation commits.
+- Earlier intermediate commits had failures in an E2E daemon test and V9 C-1 lab; those were on earlier SHAs and are not the final-head verdict.
+- Do not merge or claim CI-green until every required check on the final PR HEAD has completed successfully.
 
 ## 8. Deployment and production status
 
@@ -141,7 +142,7 @@ Documentation/policy reconciliation is complete on the branch. Source implementa
 
 ## 9. Handoff boundary
 
-This report closes the policy/documentation reconciliation stage. It does not yet generate the next execution master prompt. The V12 handoff is now prepared in `docs/context/MASTER_PROMPT_V12_VPS0_VPS1_P0_IMPLEMENTATION.md`. The next agent must recheck PR #14 and exact-head CI, then follow V12. This does not authorize merging PR #14 or making live-host changes.
+This report closes the policy/documentation reconciliation stage. The V12 handoff is now prepared in `docs/context/MASTER_PROMPT_V12_VPS0_VPS1_P0_IMPLEMENTATION.md`. The next agent must recheck PR #14 and exact-head CI, then follow V12. This does not authorize merging PR #14 or making live-host changes.
 
 The next agent's implementation mandate is [MASTER_PROMPT_V12_VPS0_VPS1_P0_IMPLEMENTATION.md](../docs/context/MASTER_PROMPT_V12_VPS0_VPS1_P0_IMPLEMENTATION.md), based on Constitution v1.2, this report, Operator Decision Baseline, CONTRACT, ToS, START_HERE and the source-gap inventory. It must implement the approved requirements comprehensively on VPS-0 and VPS-1, preserve VPS-1's official Ookla identity/service, support VPS-0 self-administration, keep all project hosts in the single fleet, and prove every requirement with tests and exact-SHA CI before any production release or cutover.
 
