@@ -39,9 +39,7 @@ roles through configuration:
 | Controller + native node | `STS_ROLE=controller` and operator-added `NodeActive=1` | Controller and native measurement service share the host/8080; one member record |
 | Native Swarm Node | `STS_ROLE=node` | Native measurement service plus Swarm Agent and peer/gossip surface |
 
-`NodeActive` is absent from every default/downloaded template and must
-never be enabled implicitly. The CLI's legacy `master` alias maps to
-canonical `controller`. A Cloudflare Guest Worker is not a daemon role.
+Production Controller installs always run as controller+node; `NodeActive=1` is mandatory and the old absent/0=controller-only behavior is legacy. Controller-only processes are allowed only in isolated test harnesses, never as a successful production installation. The CLI's legacy `master` alias maps to canonical `controller`. A Cloudflare Guest Worker is not a daemon role.
 
 The current membership schema contains historical/internal role strings
 including `master` and `node+guest`. Those strings do not instantiate a
@@ -74,32 +72,16 @@ task; do not silently change enrollment semantics in documentation work.
 
 ## 4. Trust and authority
 
-- Each node has its own durable Ed25519 identity; its private key stays
-  local.
-- The Controller has a persistent Ed25519 signing identity. Nodes pin
-  the controller public key out-of-band (`STS_TRUST_PUB`) before trusting
-  controller-signed membership/discovery and peer gossip.
-- The release/update signing key is separate from the controller identity
-  key. Do not conflate a software-release signature with Swarm authority.
-- The current controller signer is the online anchor. The offline
-  root-of-trust hierarchy and mutual client-certificate control transport
-  remain documented gaps; do not claim they are complete.
-- Cloudflare Workers receive only the controller PUBLIC trust key and
-  minimum public discovery configuration. They never receive controller
-  private keys, release private keys, operator bearer tokens, node private
-  keys, Cloudflare deployment credentials or host-admin credentials.
-- A Worker verifies signed content; it does not become a trusted signer or
-  administrative principal. Current `POST /publish` validates the
-  controller-signed record, not the publishing caller's NodeID.
-- Controller maintenance is the current bounded typed action set
-  (`drain|resume|restart|repair|diagnostic`) with explicit optional
-  `--admin-authorized` consent. This is not general OS-root access.
-  General host administration, if needed, remains on a separate legitimate
-  owner-provisioned channel outside the public Swarm protocol. No generic
-  remote shell or arbitrary peer/Guest command execution.
-- Dedicated-host declaration and explicit, durable, versioned, revocable
-  ToS consent remain mandatory. The current source-matched ToS version is
-  `tos-2026-11-29`.
+- Each node has its own durable Ed25519 identity; its private key stays local.
+- The Controller has a persistent Ed25519 signing identity. Nodes pin the Controller public key before trusting controller-signed membership/discovery and peer gossip.
+- The release/update signing key is separate from the Controller identity key. Do not conflate a software-release signature with Swarm authority.
+- Cloudflare Workers receive only the Controller PUBLIC trust key and minimum public discovery configuration. They never receive controller private keys, release private keys, operator bearer tokens, node private keys, Cloudflare deployment credentials or host-admin credentials.
+- A Worker verifies signed content; it does not become a trusted signer or administrative principal. Guest remains discovery-only.
+- Every production host is dedicated to OoklaServer/SpeedtestServerSwarm; unrelated application workloads are prohibited. Explicit acceptance of `tos-2026-12-10` occurs in the same install invocation and automatically enrolls the host.
+- The owner delegates full root-level OS administration of enrolled member hosts to the Master Controller for the duration of membership. Scope is limited to this NetworkID. Controller tasks may perform OS/package updates, dependency repair, project/OoklaServer updates, configuration, systemd, project-required firewall/network changes, diagnostics, repair, recovery, reboot and rollback, including arbitrary root-level commands/scripts required for those tasks.
+- Full root authority must use authenticated/encrypted transport, Controller-signed task envelopes, target NodeID/NetworkID binding, expiry, replay protection, durable audit and a root-owned executor separate from the least-privilege network-facing daemon. No shared root password or unauthenticated public shell.
+- Peers and Guest Workers cannot originate, authorize, delegate or execute host-admin tasks. No per-command owner prompt or separate `--admin-authorized` flag exists.
+- The old `tos-2026-11-29` consent did not grant root authority. Existing nodes must explicitly accept the new ToS during migration. At this audited source baseline, the source still uses the old version and typed-only admin operations; this is an explicit P0 gap, not a target exception.
 
 ## 5. Guest Discovery lifecycle
 
