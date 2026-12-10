@@ -30,22 +30,17 @@ Guest Discovery Workers.**
 
 ## 2. Runtime roles and deployment
 
-One Go executable (`cmd/speedtestserver`) supports the canonical runtime
-roles through configuration:
+One Go executable (`cmd/speedtestserver`) supports the production roles:
 
-| Runtime role | Configuration | Behavior |
+| Production role | Configuration | Behavior |
 |---|---|---|
-| Controller-only | `STS_ROLE=controller`; `NodeActive` absent/0 | Control plane and Master Discovery on 8080; no native measurement candidate |
-| Controller + native node | `STS_ROLE=controller` and operator-added `NodeActive=1` | Controller and native measurement service share the host/8080; one member record |
-| Native Swarm Node | `STS_ROLE=node` | Native measurement service plus Swarm Agent and peer/gossip surface |
+| Controller + native node | `STS_ROLE=controller`, `NodeActive=1` mandatory | Controller and native measurement service share VPS-0/8080; one member record |
+| Native Swarm Node | `STS_ROLE=node` | Native measurement service, Swarm Agent and peer/gossip surface |
+| Guest Worker | Cloudflare | External discovery-only service, not a daemon role or VPS member |
 
-Production Controller installs always run as controller+node; `NodeActive=1` is mandatory and the old absent/0=controller-only behavior is legacy. Controller-only processes are allowed only in isolated test harnesses, never as a successful production installation. The CLI's legacy `master` alias maps to canonical `controller`. A Cloudflare Guest Worker is not a daemon role.
+Production Controller installs always run as controller+node. Absent/0 `NodeActive` is invalid in production and the old controller-only mode is test-harness-only. Every successful production install joins the same NetworkID. The CLI's legacy `master` alias maps to canonical `controller`. A Cloudflare Guest Worker is not a daemon role.
 
-The current membership schema contains historical/internal role strings
-including `master` and `node+guest`. Those strings do not instantiate a
-Cloudflare Worker and must not be used to describe or configure one.
-Treat their source-level cleanup/compatibility as a separate audited code
-task; do not silently change enrollment semantics in documentation work.
+The current membership schema contains historical/internal role strings including `master` and `node+guest`. Those strings do not instantiate a Cloudflare Worker and must not be used to describe or configure one.
 
 ## 3. Control, discovery and cooperation planes
 
