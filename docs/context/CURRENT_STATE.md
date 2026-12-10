@@ -1,13 +1,13 @@
-# Current state — P0 policy approved; documentation reconciliation
+# Current state — P0 policy approved; documentation reconciliation complete on PR branch
 
-Updated: 2026-12-10 WIB. This checkpoint records a read-only audit of repository `main` at `172d9a75f788dc6c7d191a1b0d7ae13a9174fec2` and the operator-approved P0 policy. Documentation changes are prepared on branch `docs/p0-approved-host-authority-2026-12-10`; this is not a source-code or live-host deployment claim.
+Updated: 2026-12-10 WIB. This checkpoint records a read-only audit of repository `main` at `172d9a75f788dc6c7d191a1b0d7ae13a9174fec2` and the operator-approved P0 policy. The end-to-end documentation reconciliation is complete on branch `docs/p0-approved-host-authority-2026-12-10`, PR #14; final-head CI/merge status must be rechecked. This is not a source-code or live-host deployment claim.
 
-Read [START_HERE.md](START_HERE.md), the locked [Architecture Constitution v1.2](../architecture/ARCHITECTURE_CONSTITUTION.md), [Operator Decision Baseline](OPERATOR_DECISION_BASELINE_2026-12-10.md), [CONTRACT](../../CONTRACT.md), [ToS](../../TERMS_OF_SERVICE.md), [V11 master prompt](MASTER_PROMPT_V11_P0_HOST_AUTHORITY.md) and [P0 reconciliation report](../../report/2026-12-10-p0-policy-reconciliation.md) and [P0 source-gap inventory](../../report/2026-12-10-p0-source-gap-inventory.md).
+Read [START_HERE.md](START_HERE.md), the locked [Architecture Constitution v1.2](../architecture/ARCHITECTURE_CONSTITUTION.md), [Operator Decision Baseline](OPERATOR_DECISION_BASELINE_2026-12-10.md), [CONTRACT](../../CONTRACT.md), [ToS](../../TERMS_OF_SERVICE.md), [V11 master prompt](MASTER_PROMPT_V11_P0_HOST_AUTHORITY.md) and [P0 reconciliation report](../../report/2026-12-10-p0-policy-reconciliation.md) and [P0 source-gap inventory](../../report/2026-12-10-p0-source-gap-inventory.md) and [final documentation reconciliation report](../../report/2026-12-10-p0-final-documentation-reconciliation.md).
 
 ## Current verdict
 
 - **Policy:** OPERATOR-APPROVED P0 baseline, effective 2026-12-10.
-- **Documentation:** reconciliation changes are authored on the dedicated documentation branch; merge/CI status must be rechecked from GitHub before claiming completion.
+- **Documentation:** end-to-end policy reconciliation is complete on the dedicated branch; PR #14 is open. Final-head CI and merge remain pending; no merge or CI-green claim is made.
 - **Source implementation:** NOT YET P0-COMPLIANT. The audited source still uses `tos-2026-11-29`, typed-only `POST /swarm/v1/admin/ops`, optional `--admin-authorized`, a config-first/two-invocation installer and legacy optional `NodeActive` controller-only behavior.
 - **Deployment:** no VPS-0/VPS-1/VPS-2/UAEG mutation was performed in this documentation task. The old `v1.4.0-beta.3` release is not a P0-compliant deployment artifact.
 - **Data plane:** preserve the independent V9 target: same unmodified official-client session, multiple physical nodes directly serving real DL and UL payload, no single-node transit bottleneck. V8 remains INTERMEDIATE; V9 physical acceptance remains a separate gate.
