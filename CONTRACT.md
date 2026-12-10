@@ -87,40 +87,15 @@ not a custom-client workaround.
 
 ### 0.2 Cooperation and topology
 
-VPS-0 is the persistent Master Controller, bootstrap
-speedtest.yapsidarussalam.or.id:8080; AI sessions and UAEG are development
-and authorized administration tools, not runtime dependencies. Controller
-is the only administrative/policy authority. NodeActive is absent from
-ALL default templates; only operator-added NodeActive=1 activates the
-controller's native node role. Other nodes have no controller privileges.
-VPS-1 is an existing reference and reported official Ookla F-Node
-(ID 75239, 1 Dec 2026; verify before authorized pilot). Protect its current
-production and UAEG services. VPS-2 is STC Functional per operator,
-not yet deployed with this project; operator performs its clean beta
-installation. Additional eligible nodes join through the same installer.
-F/STC/H/E classifications from the parent SWARM_NODE_MODEL are inventory/
-capability distinctions, not new administrative roles or proof of
-official approval. A registered F-Node and its capacity must meet the
-current external hosting requirements independently. 8080 is the only
-mandatory inbound port for Swarm; official hosting requirements are
-separate (do not silently change properties or open other ports).
+VPS-0 is the persistent Master Controller AND native measurement node. A production Controller installation always runs as controller+node and is represented by exactly one member record. `NodeActive=1` is mandatory in the production Controller configuration; absent or 0 is invalid for production and cannot create a controller-only member.
 
-Every enrolled authorized member must automatically learn, retain, exchange
-and reconcile verified swarm information: controller locator, peer
-identities, usable advertised endpoints, capabilities/roles, freshness,
-membership changes and revocations. Knowledge propagates transitively over
-bounded peers, not only via controller polling. Test sparse chain
-node81 -> node98 -> node76 -> node54 -> node198 -> controller, long-offline
-rejoin, cold restart, changed node/controller IP, stale DNS, partition
-and recovery, with no manual full-registry injection. All reachable
-authorized participants converge on valid current information. During
-controller outage, existing native services and authorized peer discovery
-continue; peer/guest cannot issue policy or promote themselves. Node-owned
-endpoint changes may be learned through authenticated records within
-controller-authorized scope; authority, revocation, freshness and
-conflicts must remain verifiable. If every trusted path is unreachable,
-recovery is impossible until one returns; never promise otherwise.
-Persist trusted discovery state and verify actual network interactions.
+VPS-1 is the existing official Ookla F-Node and is a native Swarm member; preserve its registered service/identity during migration. VPS-2 and every future VPS/server installed with this project automatically joins the same NetworkID as a native Swarm Node. There is no standalone, optional-enrollment, manual-per-node-approval or static-backend exception.
+
+AI sessions and UAEG are development/authorized administration tools, not runtime dependencies. The Master Controller is the only policy and host-administration authority. Other nodes have no Controller privileges.
+
+F/STC/H/E classifications from the parent SWARM_NODE_MODEL are inventory/capability distinctions, not new administrative roles or proof of official approval. A registered F-Node and its capacity must meet current external hosting requirements independently. 8080 is the only mandatory inbound port for Swarm; official hosting requirements are separate (do not silently change properties or open other ports).
+
+Every valid enrolled member automatically learns, retains, exchanges and reconciles verified swarm information: controller locator, peer identities, usable advertised endpoints, capabilities/roles, freshness, membership changes and revocations. Knowledge propagates transitively over bounded peers, not only via controller polling. Test sparse chains, long-offline rejoin, cold restart, changed node/controller IP, stale DNS, partition and recovery, with no manual full-registry injection. All reachable authorized participants converge on valid current information. During Controller outage, existing native services and authorized peer discovery continue; peer/Guest cannot issue policy or promote themselves. Persist trusted discovery state and verify actual network interactions.
 
 ### 0.2.1 Stable controller identity, mutable locator and manual re-announcement
 
