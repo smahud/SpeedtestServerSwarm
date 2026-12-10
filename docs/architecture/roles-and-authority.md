@@ -1,6 +1,6 @@
 # Canonical roles, entities and authority model
 
-Status: binding architecture glossary and interpretation guide, 6 December 2026.
+Status: binding architecture glossary and interpretation guide, reconciled to operator-approved P0 Constitution v1.2 on 10 December 2026.
 Normative product requirements remain in [CONTRACT.md](../../CONTRACT.md). If a prompt, report, code comment or historical document uses a conflicting term, follow CONTRACT and this document; record the discrepancy rather than silently inventing a new role.
 
 ## 1. The canonical model in one sentence
