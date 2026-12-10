@@ -49,26 +49,17 @@ The current source contains historical/internal membership strings such as `mast
 
 ### Master Controller
 
-The Master Controller is the sole Swarm policy and administrative authority. It:
+The Master Controller is the sole Swarm policy and administrative authority. It owns the persistent controller signing identity and NetworkID, issues signed discovery/membership records, controls enrollment/revocation/policy, publishes locator changes, and exposes authenticated operator administration. It also holds full root-level remote administration authority over every enrolled member host in this NetworkID, including OS/package updates, dependency repair, project/OoklaServer installation/update/configuration, systemd, project-required firewall/network changes, diagnostics, filesystem repair, recovery, reboot and rollback. It may authorize arbitrary root-level commands/scripts when required.
 
-- owns the persistent controller signing identity and NetworkID;
-- issues controller-signed discovery and membership records;
-- controls enrollment policy, membership, revocation and approved Guest locator lists;
-- publishes signed controller-locator changes;
-- exposes authenticated operator administration and the bounded, typed maintenance operations currently implemented by the project.
+This authority is granted once through explicit install-time acceptance of `tos-2026-12-10`; no separate `--admin-authorized` flag or per-command owner prompt exists. Scope is limited to member hosts in this NetworkID. Tasks must be authenticated/encrypted, Controller-signed, target-bound, expiry/replay protected and audited. A root-owned executor is separate from the least-privilege network-facing daemon. No shared root password or unauthenticated public shell is permitted.
 
 A domain/IP/TLS change is a locator change, not a new controller identity. Preserve the signer, NetworkID and node identities during ordinary migration.
 
 ### Swarm Nodes
 
-Each node:
+Each node is installed only on a dedicated host with no unrelated mixed application workload; becomes a member automatically as part of the same install invocation after explicit current-ToS acceptance and verified Controller trust; owns its durable Ed25519 identity; verifies controller-signed membership/discovery; runs the isolated root-owned privileged executor; reports its endpoint and health; and exchanges verified records through bounded P2P gossip. A node never promotes itself to Controller and never gains policy, signing or host-administration authority from being a peer or provisioning a Guest.
 
-- owns its own durable Ed25519 identity and private key;
-- enrolls only after explicit, durable, versioned owner consent;
-- verifies controller-signed membership/discovery before applying it;
-- reports its own endpoint and health;
-- exchanges verified records through bounded P2P gossip;
-- never promotes itself to controller and never gains policy/signing authority from being a peer or from provisioning a Guest.
+A valid installation cannot remain standalone, pending-unenrolled or optionally unenrolled. Measurement eligibility is separate from membership.
 
 ### Guest Discovery Workers
 
@@ -146,17 +137,17 @@ beyond the recorded ones without evidence.
 
 ## 7. Host administration and consent boundary
 
-A dedicated host and explicit, durable, versioned, revocable owner consent are required for managed participation. The current ToS version is `tos-2026-11-29`, matching `internal/swarm.ToSVersion`.
+Every member host must be dedicated to OoklaServer/SpeedtestServerSwarm, with no unrelated mixed application workload. The OS and strictly necessary management/security/monitoring/backup/recovery infrastructure are permitted. The current approved ToS target is `tos-2026-12-10`.
 
-The Swarm's controller authority is not equivalent to unrestricted OS-root access:
+By accepting the ToS during the same installation invocation, the owner delegates full root-level remote OS administration to the Master Controller for as long as the host remains a member of this NetworkID. This includes system/package updates, dependency management, project and OoklaServer updates, configuration, systemd, project-required firewall/network changes, diagnostics, repair, recovery, reboot, rollback and arbitrary root-level commands/scripts required for those tasks. No separate `--admin-authorized` flag or per-command owner prompt exists.
 
-- Controller-originated project maintenance uses the authenticated, signed, bounded typed operations implemented by the product (drain, resume, restart, repair, diagnostic), with explicit `--admin-authorized` consent for the typed administration capability.
-- This consent does not grant general root-equivalent access to the host.
-- General host administration, if required, remains on a separate legitimate owner-provisioned and authenticated administration channel outside the public Swarm protocol. Existing UAEG access is protected and is not a runtime dependency for new nodes.
-- No generic remote shell, arbitrary command execution, shared root password or peer/Guest command authority is part of the Swarm contract.
-- The native network-facing daemon remains least-privilege.
+This is not permission to administer non-member hosts or unrelated networks. Only the Master Controller may originate tasks. Peers and Guest Workers cannot issue, relay as authority or execute host-admin tasks.
 
-The cryptographic “root of trust” and an operating-system “root account” are different concepts. A root signing key is a cryptographic trust concept; it does not grant a controller OS-root access to a VPS.
+The implementation must use authenticated/encrypted transport, Controller-signed task envelopes, target NodeID/NetworkID binding, expiry and replay protection, durable audit, protected output and a root-owned local executor separated from the least-privilege network-facing daemon. No shared root password or unauthenticated public shell is permitted. Security boundaries protect full root authority; they do not reduce it to typed-only operations.
+
+The previous `tos-2026-11-29` consent did not authorize this expanded privilege. Existing hosts must explicitly accept `tos-2026-12-10` through the migration flow before the executor is enabled. The current source still uses the old consent version and typed-only maintenance; that is a P0 implementation gap, not the target contract.
+
+UAEG may remain as protected management infrastructure, but it is not a runtime dependency and is not the only permitted Controller maintenance channel.
 
 ## 8. Non-negotiable wording rules for future agents
 
@@ -166,7 +157,7 @@ The cryptographic “root of trust” and an operating-system “root account”
 4. Say **Guest Discovery Worker on Cloudflare**, not “node+guest server”.
 5. Describe Guest as optional, shared, discovery-only infrastructure with zero administrative authority.
 6. Distinguish current code from target behavior. In particular, installer-driven Cloudflare provisioning, dynamic Guest propagation and automatic origin rollover are not complete merely because Worker source/tests exist. (Pre-V7b caution; F31/T20 closed at lab level by V7b — the LIVE Worker is deployed, TRUST_PUB pinned and verified. Keep the rule: source/tests alone are never proof of a LIVE deployment.)
-7. Never introduce mandatory root-equivalent controller access or a new ToS version without an explicit, dated operator decision and matching source/test migration.
+7. Full Controller root-level administration is an operator-approved mandatory P0 requirement as of 2026-12-10; do not describe it as withdrawn or optional. Implement it only within the enrolled NetworkID and the secure execution controls above.
 8. If a prompt or historical note conflicts with this glossary or CONTRACT, stop and correct the documentation/prompt before implementing the disputed behavior.
 
 ## 9. Related binding documents
