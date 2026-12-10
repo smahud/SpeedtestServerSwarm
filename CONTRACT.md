@@ -9,7 +9,7 @@ implementation descriptions are evidence-qualified; the mandatory target
 in §0 is distinct from implemented/lab-tested behavior. Untested or incomplete
 items remain open.
 
-Document hierarchy (P0 policy baseline, 2026-12-10): explicit operator-approved decisions are embodied in the locked Architecture Constitution v1.1 and the dated decision baseline; this CONTRACT is the binding implementation contract and must agree with them; README and all operational/architecture documents must agree with CONTRACT; START_HERE is the mandatory new-agent entry point; CURRENT_STATE records the actual repository and operational state (dated; revalidate live); historical prompts/reports are evidence only and never override current policy. Status labels: TARGET, IMPLEMENTED, PASS_LAB, PASS_REAL, INTERMEDIATE, INVESTIGATION, NOT_RUN, BLOCKED, WITHDRAWN.
+Document hierarchy (P0 policy baseline, 2026-12-10): explicit operator-approved decisions are embodied in the locked Architecture Constitution v1.2 and the dated decision baseline; this CONTRACT is the binding implementation contract and must agree with them; README and all operational/architecture documents must agree with CONTRACT; START_HERE is the mandatory new-agent entry point; CURRENT_STATE records the actual repository and operational state (dated; revalidate live); historical prompts/reports are evidence only and never override current policy. Status labels: TARGET, IMPLEMENTED, PASS_LAB, PASS_REAL, INTERMEDIATE, INVESTIGATION, NOT_RUN, BLOCKED, WITHDRAWN.
 Target statements are always distinct from implemented claims; evidence
 recorded only in a commit message is NOT recorded — it must reach report/
 before it counts.
