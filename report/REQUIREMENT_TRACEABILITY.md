@@ -1,8 +1,6 @@
-# REQUIREMENT TRACEABILITY — SpeedtestServerSwarm V2→V9 canonicalized
+# REQUIREMENT TRACEABILITY — SpeedtestServerSwarm P0 policy + V2→V9 evidence
 
-Updated: 2026-12-07 WIB (V9 documentation milestone). This matrix tracks
-every active requirement (T01–T23, F01–F34, V9-A1..A8) with evidence
-state, commit and next step. F32/T21 are withdrawn, not open. Statuses:
+Updated: 2026-12-10 WIB. Historical T/F/V9 evidence remains preserved; the new P0 policy requirements below supersede the old F32/T21 withdrawal statements. Statuses:
 `PASS_LAB / PASS_REAL / PARTIAL / FAIL / BLOCKED /
 NOT_RUN / N_A` plus `INTERMEDIATE` (working milestone toward a CONTRACT
 §0.7 target, never presentable as final) and `INVESTIGATION` (proposed,
@@ -14,6 +12,27 @@ is open.
 
 ## Canonical correction and current gate
 
+## P0 operator-approved policy requirements — 10 December 2026
+
+These requirements are binding TARGETS. The audited source baseline does not yet implement them; do not mark them IMPLEMENTED or PASS until code, tests and exact-SHA CI evidence exist.
+
+| ID | Priority | Binding requirement | Status at 2026-12-10 | Required closure |
+|---|---|---|---|---|
+| P0-INSTALL-01 | P0 | Dedicated-host / no-mixed-workload for every member VPS | TARGET / DOCS APPROVED | Host preflight rejects unrelated application, tenant, customer and benchmark workloads; necessary OS/management/security/monitoring/backup agents are infrastructure |
+| P0-INSTALL-02 | P0 | Same-invocation ToS acceptance; decline means no installation | TARGET / DOCS APPROVED | Installer displays `tos-2026-12-10` before mutation; accept/decline tests; no residual service/Agent/executor/unit on decline |
+| P0-INSTALL-03 | P0 | Install automatically enrolls; no standalone, optional enrollment or pending-unenrolled success | TARGET / DOCS APPROVED | One-invocation transactional install; verified trust + challenge enrollment; failure rolls back; no CONFIG_REQUIRED second run |
+| P0-INSTALL-04 | P0 | VPS-0 is always Controller+Node; all project installations join one NetworkID | TARGET / DOCS APPROVED | Remove production controller-only/NodeActive opt-out; exactly one member record for VPS-0; no static-backend membership exception |
+| P0-TOS-05 | P0 | Versioned migration from `tos-2026-11-29` to `tos-2026-12-10` | TARGET / DOCS APPROVED | Existing hosts explicitly accept new terms; old consent never silently grants root authority; migration atomic and fail-closed |
+| P0-ADMIN-06 | P0 | Controller has full root-level OS administration over enrolled member hosts | TARGET / DOCS APPROVED | Root-owned local executor; OS/package updates, dependencies, project update/config, systemd, project-required firewall/network, diagnostics, repair, recovery, reboot, rollback and necessary arbitrary root commands/scripts |
+| P0-ADMIN-07 | P0 | Secure full-root task channel | TARGET / DOCS APPROVED | Authenticated/encrypted transport; Controller-signed tasks; NetworkID/NodeID target binding; expiry; sequence/nonce replay protection; durable audit; protected/redacted output; no shared root password or unauthenticated public shell |
+| P0-ADMIN-08 | P0 | Only Controller may originate host-admin tasks; peer/Guest cannot | TARGET / DOCS APPROVED | Negative tests for peer, Guest, anonymous, foreign network, wrong target, expired, replayed and revoked tasks |
+| P0-ADMIN-09 | P0 | Leave/revocation disables local and remote administration | TARGET / DOCS APPROVED | Local leave disables executor immediately offline; Controller revocation blocks new tasks; queued work expires; uninstall removes executor credentials |
+| P0-UPDATE-10 | P0 | Controller can perform managed OS and project updates with rollback | TARGET / DOCS APPROVED | Signed/digest-verified packages and binaries, staged rollout, health checks, rollback and auditable result |
+| P0-TEST-11 | P0 | Full P0 acceptance and CI discipline | NOT_RUN | Installer matrix, privilege/security tests, migration, root executor, revocation, outage and update/rollback; every pushed SHA green; physical-host gates separately PASS_REAL |
+
+**Supersession note:** historical T21 and F32 rows below correctly record the earlier withdrawal at their date. That withdrawal is superseded by the explicit operator-approved 2026-12-10 P0 decision; do not use those old rows as current policy.
+
+
 Canonical topology: one Master Controller on VPS-0; zero or more native
 Swarm Nodes on VPS hosts; zero or more shared Cloudflare Guest Discovery
 Workers. Master Discovery is the signed API served by the Controller.
@@ -21,12 +40,7 @@ Guest is not a VPS/node/daemon role, controller replica, administrator or
 measurement proxy. See [roles-and-authority.md](../docs/architecture/roles-and-authority.md)
 and [CONTRACT.md](../CONTRACT.md).
 
-The current source ToS version is `tos-2026-11-29`. Optional
-`--admin-authorized` consent covers only the bounded typed project
-maintenance actions. It does not grant general OS-root access. General
-host administration, if needed, stays on a separate owner-provisioned
-channel outside the Swarm protocol. F32/T21 root-equivalent authority was
-withdrawn and is not an implementation gate.
+The approved P0 ToS target is `tos-2026-12-10`. The audited source still uses `tos-2026-11-29`, optional `--admin-authorized` and typed-only maintenance; those are implementation mismatches. The operator-approved 2026-12-10 decision supersedes the earlier F32/T21 withdrawal. Full Controller root-level administration on enrolled dedicated hosts is now a mandatory P0 implementation gate.
 
 **Current baseline (V9, 2026-12-07):** main reached the operator's
 audited HEAD `2dc9d05` — but that commit's tree did NOT compile (partial
@@ -127,7 +141,7 @@ F32/T21 root-equivalent controller authority is withdrawn.
 |---|---|---|---|
 | T19 | Controller domain/IP change and manual force re-announcement: preserve signer/NetworkID; independent monotonic locator_revision; preflight; signed publish; direct bounded push; real daemon transitive gossip; Guest publication; durable node apply/ack; truthful dashboard/API health and coverage | **PASS_LAB (V7b 6 Dec)** | Announce API with mandatory preflight (DNS/public/TLS/same-signer+NetworkID discovery check, no redirects, no skip), durable persist-before-publish, bounded direct push (8-way), Guest publication, audit; locator-only changes advance the revision with NO membership change; signed heartbeat LocatorRev ack with truthful per-member status coverage; 12 real-daemon tests: same NetworkID+signer after relocation, force re-announce same URL, direct push, 4-hop real-daemon sparse-chain transitive propagation (measured), cold restart retains locator, long-offline recovery via peer, fallback failover, forged/foreign/stale/equal-conflict/expired/unsafe refused, no-trusted-path honest offline, 401/400 admin auth; 100-daemon scale-lab phase 100/100 applied + 100/100 acked in 2.2s (<=120s); 1000-identity stress unchanged (p95 3.9ms). Real-host VPS-0 deployment = operator gate (T22). |
 | T20 | Guest URLs automatically learned/shared by every node and approved Worker; Worker origin follows newest verified controller locator; optional installer provisioning from any authorized node; authenticated/auditable registration; cached Guest never claims Controller online | **PASS_LAB (V7b 6 Dec)** | Signed Guest-list propagation through Snapshot/P2P verified by real-daemon tests (announced list learned with NO STS_GUEST_BOOTSTRAP, durable across restart, used for relocation recovery; cross-guest fan-out); Worker origin rollover + bootstrap death + cold isolate on REAL workerd (W12); origin refresh fails closed without anchor (W11) and validates NetworkID/freshness/expiry/monotonic revision (W13-W16); Agent consumer validates NetworkID/freshness/expiry/revision before adopting master_api (GP3); authenticated/auditable registration route POST /swarm/v1/admin/guests (approve/revoke, persist+re-announce, 401/400); optional installer/guest-provision.sh with LOCAL-only credentials + fail-closed validation (dry-run, missing trust/origin/credentials refused); no-CF path unaffected. Live Worker TRUST_PUB pin + live deployment = operator actions (optional). |
-| T21 | Mandatory controller root-equivalent authority on dedicated nodes | WITHDRAWN | Not an implementation requirement. Do not create ToS migration, root executor or root-authority tests without a new explicit dated operator decision. |
+| T21 | Mandatory Controller root-equivalent authority on dedicated nodes | HISTORICALLY WITHDRAWN; SUPERSEDED 2026-12-10 | The earlier withdrawal is historical. The operator has now explicitly approved full Controller root-level administration as mandatory P0 policy; see P0-ADMIN-06..09. |
 | T22 | Pre-VPS2 real-host qualification: validate VPS-0 and VPS-1 using operator-authorized credentials; verify domain/TLS/8080, signer/NetworkID, Guest trust and official Ookla behavior; protect UAEG and VPS-1 production | **COMPLETE (V7b + 6 Dec continuation; PASS_REAL)** | VPS-1 read-only qualification COMPLETE via operator-authorized UAEG (0 modifications): Debian 13 amd64; speedtestserver.service = PARENT repo native daemon (not the Swarm controller, not enrolled, empty registry — untouched); *.lumajangnetworks.my.id TLS valid to 2027-01-08; UAEG 3902 protected; REAL official Ookla CLI 1.2.0.84 (sha256-verified) non-publishing runs through hosts-override: server 66281 EXIT=0 462.3/152.9 Mbps ping 62.8ms loss 0.39% persisted=false; server 48532 EXIT=0 488.1/78.6 Mbps persisted=false. VPS-0: controller DEPLOYED AND LIVE since the 6 Dec continuation session (signed discovery 200, locator_rev 2) and the V8 distribution ingress is LIVE on it (NodeActive=1, static backend VPS-1:8080); UAEG untouched. Fresh sandbox re-verification (V10 session, 2026-12-07): /swarm/v1/health OK over HTTP (HTTPS not active on 8080 — templates corrected accordingly), signed discovery serves network net-cab5e1b2 master_api http://…:8080 locator_rev 2, VPS-1 native surface alive. |
 | T23 | Every pushed development commit has a GitHub Actions run and reaches green before next milestone; no CI bypass or branch-filter holes | **V6a REPAIRED** | Push trigger is all-branches (`["**"]`, PR #8, run 47641633475/47641688933 green). Historical flaky failures 47612205577/47616058141 were test-side TempDir-vs-agent-lifecycle races, root-caused and fixed by the `runAgent` join helper (PR #7, runs 47640278339/47641020036 green). V6a merge chain green on every exact SHA (post-merge main runs 47639722774, 47641497110, 47647405106). Keep CI enforcement intact. |
 
@@ -137,7 +151,7 @@ F32/T21 root-equivalent controller authority is withdrawn.
 |---|---|---|---|
 | F30 | P0 | (closed 6 Dec V7b) WAS: passive MasterAPI in snapshots; no force-announce route; no independent revision; inbound NodeMux did not update the Agent locator. | CLOSED-LAB (V7b): durable independent locator_revision + announce/status operator routes + all-ingress Agent adoption + direct push + Guest publication + signed ack + truthful coverage; 12 real-daemon tests + 100-daemon scale-lab phase. Evidence: v7b_locator_test.go, scalelab [8/8], W-series. |
 | F31 | P1 | (closed 6 Dec V7b) WAS: static Guest lists, fixed SWARM_ORIGIN, unverified origin refresh, incomplete consumer validation, no installer provisioning. | CLOSED-LAB (V7b): guest list in SnapshotDoc + agent adoption + durable persistence; Worker origin rollover + full validation + fail-closed-without-anchor (W1-W16 on real workerd); agent consumer full policy; POST /swarm/v1/admin/guests authenticated registration (persist+re-announce); installer/guest-provision.sh optional provisioning with local-only credentials. Live pin/deployment = operator-optional. |
-| F32 | — | Previous V7 draft incorrectly introduced mandatory root-equivalent Controller authority and a new ToS version. | WITHDRAWN by operator correction. Not an active feature, requirement or release gate. |
+| F32 | — | Previous V7 draft incorrectly introduced unapproved root-equivalent authority. | HISTORICAL WITHDRAWAL SUPERSEDED 2026-12-10: the operator has now approved full Controller root-level authority and ToS `tos-2026-12-10` as mandatory P0 requirements. See P0-ADMIN-06..09. |
 
 ## V8 requirements — single-session multi-node distribution (owner decision 2026-12-07, CONTRACT §0.6)
 
