@@ -1,7 +1,6 @@
 # SpeedtestServerSwarm
 
-Native, cooperative speedtest server infrastructure in Go. One binary,
-every role, 8080 as the only mandatory inbound port.
+Native, cooperative speedtest server infrastructure in Go. Every production install becomes a member of one Swarm; each member host is dedicated, and the Master Controller has full root-level administration authority over enrolled hosts. 8080 is the only mandatory inbound Swarm port.
 
 **Read first:** [CONTRACT.md](CONTRACT.md) is the binding product contract.
 Every contributor/agent MUST read CONTRACT §0, this README,
@@ -38,12 +37,7 @@ bottleneck) is OPEN — see
 [docs/architecture/distributed-data-plane-research.md](docs/architecture/distributed-data-plane-research.md)
 and the V9 audit/execution reports in `report/`.
 
-**What it is:** an OoklaServer-compatible native speedtest server plus a
-cooperative swarm control plane: durable Ed25519 node identities, explicit
-versioned ToS consent, a signed controller plane (members, policy,
-manifest, discovery), heartbeats with health classification, and
-self-healing P2P membership exchange through controller-SIGNED snapshots
-— while every node remains a complete, standalone speedtest endpoint.
+**What it is:** an OoklaServer-compatible native speedtest server plus a cooperative swarm control plane: durable Ed25519 node identities, explicit install-time ToS acceptance, automatic membership, a signed Controller plane (members, policy, manifest, discovery), heartbeats, self-healing P2P membership exchange and a Controller-authorized full root-level maintenance channel for enrolled member hosts — while every node remains a complete native speedtest endpoint.
 
 **What it is not:** not a fork of `smahud/SpeedtestServer` (read-only
 reference). It never relays measurement payload through the controller,
@@ -150,127 +144,33 @@ operator-optional items: any additional live Worker deployments; see
 
 ## Roles
 
-| Runtime role | What runs | Selection |
+| Production role | What runs | Selection |
 |---|---|---|
-| controller-only | Master Controller + Master Discovery control plane on 8080; no native measurement candidate | `STS_ROLE=controller`, NodeActive absent/0 |
-| controller+node | Controller + native measurement service, one member record counted once | `STS_ROLE=controller` + operator-added `NodeActive=1` |
-| node | Native Ookla-compatible service + Swarm Agent and P2P surface | `STS_ROLE=node` |
+| controller+node | Master Controller + native Ookla measurement service + Swarm Agent + privileged executor; one member record | Mandatory on VPS-0 |
+| node | Native Ookla-compatible service + Swarm Agent + privileged executor | VPS-1, VPS-2 and every later member host |
 
-**Guest Discovery Worker is NOT a runtime role.** It runs on Cloudflare,
-outside the VPS fleet, and may be shared by all Swarm Nodes. Do not
-interpret legacy `node+guest` membership strings as a Cloudflare Worker.
+A production Controller-only installation is forbidden. `NodeActive=1` is mandatory for VPS-0; absent/0 is legacy and must fail production validation. Controller-only processes may exist only in isolated test harnesses.
 
-## Install (Linux, amd64/arm64)
+**Guest Discovery Worker is NOT a runtime role.** It runs on Cloudflare, outside the VPS fleet, and may be shared by all Swarm Nodes. It is discovery-only and has no host-administration authority.
 
-Separate one-command installers with the SAME config-first flow: first run
-prepares the two config files in a deterministic workspace and stops with
-`STATUS=CONFIG_REQUIRED` (exit 10); you edit the files, record consent, and
-rerun the SAME command to install, enable, start and verify. Every
-root-executed byte is signature-verified (F26): the launcher pins the
-installer core's sha256, the core embeds the release trust anchor + the
-updater pin, and the binary must match an Ed25519-signed per-arch
-manifest (version/arch/digest bound). A tampered binary with a matching
-checksum sidecar is refused.
+## Install (P0 target — legacy beta tags are on HOLD)
 
-Controller (VPS-0):
+The last documented release `v1.4.0-beta.3` predates the approved P0 policy and must NOT be used as a compliant production installer. A new signed release is required after the ToS, single-invocation installer, automatic enrollment and privileged Controller administration implementation all pass CI and P0 acceptance.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.4.0-beta.3/install-controller.sh | bash
-```
+The required install experience is one invocation:
+1. Run the verified role entrypoint from the new signed P0 release.
+2. The installer displays the complete `tos-2026-12-10` terms and dedicated-host/no-mixed-workload declaration before making changes.
+3. The owner explicitly accepts in that same invocation. If declined/cancelled, no project installation is left behind.
+4. The installer validates the dedicated host, gathers minimum metadata, generates configuration, verifies release and Controller trust, installs the native service/Agent/root executor and automatically enrolls the host.
+5. Success is reported only after signed membership, native health and secure administration-channel verification. Failure rolls back; no standalone or pending-unenrolled success state is permitted.
 
-Node (VPS-2 and beyond):
+There is no optional enrollment, no config-first second run, no separate `--admin-authorized` flag and no per-command owner prompt. Existing hosts with old `tos-2026-11-29` consent must explicitly accept the new version before the privileged executor is enabled.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.4.0-beta.3/install-node.sh | bash
-```
+Use only the exact URL/tag published in a verified P0 signed release. Do not copy historical beta.3 URLs as current deployment commands. The current repository source and installer have not yet completed this migration; VPS-2 and live-host changes remain blocked until the new release is approved.
 
-v1.4.0-beta.3 is the VERIFIED release tag for the V7b BETA_READY gates
-(see report/2026-12-06-v7b-continuation-controller-live.md). Do NOT deploy
-beta.3 or older tags to VPS-2: the V10 decision requires a NEW signed
-release from a green main SHA (beta.3 predates the V8/V9/V10 source —
-CONTRACT §9, report/2026-12-07-v10-execution.md). The URLs above become
-the VPS-2 entrypoints at the tag of that new release.
+## Controller membership role
 
-Workspaces (deterministic):
-
-| Role | Workspace | State | Unit |
-|---|---|---|---|
-| controller | `/opt/speedtestserver` | `/var/lib/speedtestserver` | `speedtestserver.service` |
-| node | `/opt/speedtestserver-node` | `/var/lib/speedtestserver-node` | `speedtestserver-node.service` |
-
-### First-run output and the two files
-
-First run prints, then exits 10 (`STATUS=CONFIG_REQUIRED`):
-
-```
-prepared: /opt/speedtestserver-node/.env
-prepared: /opt/speedtestserver-node/OoklaServer.properties
-== CONFIG_REQUIRED ==
-  1. /opt/speedtestserver-node/.env
-  2. /opt/speedtestserver-node/OoklaServer.properties
-<role-specific edit checklist>
-```
-
-Edit both files. For a node, the mandatory `.env` fields (exact names):
-
-```dotenv
-NodeName=""
-NodeAddress=""      # exact physical location — controller-side protected inventory
-NodeCity=""
-NodeProvince=""
-NodeCountry=""
-STS_ROLE=node
-STS_MASTER_API=http://speedtest.yapsidarussalam.or.id:8080
-STS_ADVERTISE_ENDPOINT=
-```
-
-`STS_TRUST_PUB` may be left unset: the installer AUTO-BOOTSTRAPS the
-controller signer anchor from the controller's signed discovery document
-(V10 §6.4 — Ed25519 signature verified against the served key, locator
-binding, DER-SHA256 fingerprint printed for out-of-band verification;
-CONFIG_INVALID fail-closed when the bootstrap cannot be verified). Set it
-manually only to override. P2P gossip is therefore ON by default for
-managed installs. CAVEAT (2026-12-07, CONTRACT §3): the LIVE VPS-0
-controller still runs a pre-V10 binary that does not serve `signer_pub`;
-until the operator updates VPS-0, a fresh install fails closed at the
-bootstrap and must use the documented MANUAL PIN (VPS-0:
-`sudo cat /var/lib/speedtestserver/controller_signer.json`, public half =
-last 64 hex of `priv`).
-
-`OoklaServer.properties` is the only port authority (keep 8080; extra ports
-optional). Record consent, then rerun the same command:
-
-```bash
-# from the same console (the installer prints the exact resume command):
-curl -fsSL .../install-node.sh | bash -- --accept-terms
-# or after editing, run again with: --accept-terms [--admin-authorized]
-```
-
-### Status output
-
-The installer prints one machine-readable line + exit code:
-`CONFIG_REQUIRED` (10), `CONFIG_INVALID` (11), `INSTALL_FAILED` (12),
-`CONSENT_REQUIRED` (10), `CONTROLLER_READY` / `CONTROLLER_PLUS_NODE` (0),
-`NATIVE_READY_PENDING_ENROLLMENT` (0), `ENROLLED` (0). Health surface:
-`http://127.0.0.1:8080/swarm/v1/health` → `ok`. Runtime status:
-
-```bash
-/opt/speedtestserver-node/bin/speedtestserver -state /var/lib/speedtestserver-node -status
-```
-
-Uninstall (state/identity/consent preserved by default):
-
-```bash
-curl -fsSL .../install-node.sh | bash -- --uninstall   # add --purge to remove state
-```
-
-## NodeActive (controller opt-in, absent by default)
-
-`NodeActive` is a case-sensitive, OPTIONAL controller setting. It is NOT in
-any template (not even commented) — the operator adds `NodeActive=1` by
-hand to `.env` on the controller to run it as controller+native-node on
-the same 8080. Absent/0 = controller-only. Malformed values exit 78
-(CONFIG_INVALID) and never silently activate the node role. See CONTRACT §1.
+VPS-0 is always Controller+Node and is counted once. The old optional `NodeActive` controller-only behavior is a legacy implementation detail to remove from production. Every valid installation of this project automatically joins the same NetworkID.
 
 ## Configuration reference
 
@@ -326,105 +226,18 @@ reference sections. Never commit `.env`; parse as data; mode 600.
 
 ## Trust, consent, and how nodes join
 
-1. Installer records durable, identity-bound ToS consent
-   (`consent.json`, version `tos-2026-11-29`) — only via the explicit
-   `--accept-terms` operator step.
-2. Node enrolls: challenge → full-metadata signed proof → member record
-   with the key bound; the controller answers with the SIGNED membership
-   snapshot.
-3. Nodes heartbeat (signed, skew-bounded, replay-safe: the controller
-   keeps a durable per-member sequence high-water and a restarting node
-   continues above it) and exchange controller-signed snapshots with
-   bounded peers; endpoint/IP changes move under the node's own key.
-   Long-offline nodes keep their durable peer cache and rejoin through
-   any known peer chain — never re-minting identity.
-4. Peer gossip runs on its own independent schedule in EVERY agent state
-   (including during a controller outage, so P2P knowledge flow never
-   freezes), and the controller locator is learned dynamically from
-   verified snapshots (durable last-known-good `master_locator.json`):
-   a controller that moves (old URL dead) is re-learned through peer
-   gossip without operator intervention. V7b (F30/T19): the locator now
-   carries an INDEPENDENT durable `locator_revision` with bounded
-   fallbacks; EVERY ingress path (enroll/heartbeat/sync/inbound+outbound
-   gossip/direct push/Guest) applies it through the Agent's single
-   verified apply; nodes ack the applied revision in signed heartbeats.
-   The operator changes or force re-announces the controller locator
-   through a preflighted, audited, bounded-push admin route:
-
-```bash
-# status: current locator revision, per-member truthful ack coverage
-curl -fsS http://speedtest.yapsidarussalam.or.id:8080/swarm/v1/admin/discovery/status   -H "Authorization: Bearer $STS_CONTROL_TOKEN"
-# change / force re-announce (preflight: DNS, public address, TLS, no
-# redirects, /swarm/v1/discovery signed by the SAME signer + NetworkID)
-curl -fsS -X POST http://speedtest.yapsidarussalam.or.id:8080/swarm/v1/admin/discovery/announce   -H "Authorization: Bearer $STS_CONTROL_TOKEN" -H "Content-Type: application/json"   -d '{"master_api":"http://speedtest.yapsidarussalam.or.id:8080","fallbacks":[]}'
-```
-5. Signed maintenance (F22, complete at lab level): the controller
-   exposes a typed, audited admin-operations route
-   (`POST /swarm/v1/admin/ops`, operator bearer) with the closed action
-   set `drain|resume|restart|repair|diagnostic` ONLY; directives are
-   controller-signed and expiry-bounded, delivered inside heartbeat
-   responses, and verified node-side before applying (pinned anchor +
-   node-target match + closed action set + OpID replay guard + expiry +
-   explicit optional `--admin-authorized` consent for typed service
-   administration. This is NOT general root-equivalent host access.
-   F28 reliability: a directive stays pending until the node ACKS durable
-   application in a SIGNED heartbeat (`applied_op`), so a lost HTTP
-   response can no longer lose a command; the audit trail records queued
-   → delivered → applied (or expired/superseded). `restart` performs a
-   graceful self-restart through the system manager (refused if no
-   supervisor is wired); `repair` runs bounded self-checks and writes
-   `maintenance_report.json`. Real-host authorization evidence is
-   operator-gated — MANAGED_READY is not claimed. General host-root
-   administration, if needed, remains on a separate owner-provisioned
-   channel outside the Swarm protocol.
-6. Signed update channel (F19/F20/F26/F27, opt-in): the installer
-   places the sha256-pinned `auto-update.sh` plus the release trust
-   anchor (embedded in the pinned installer core →
-   `$WORKDIR/trust/release.pub`) in the workspace. Setting
-   `STS_MANIFEST_URL` in the role `.env` enables the role-aware updater:
-   it verifies the openssl-ed25519 signed manifest
-   `{version, arch, sha256, url, signature}` against that anchor, binds
-   arch, enforces STRICT SemVer 2.0.0 precedence (prerelease ordering
-   per spec — `1.4.0-beta.1 < 1.4.0-beta.2 < 1.4.0`; malformed versions
-   are rejected fail-closed; the equal-version no-op re-verifies the
-   installed binary against the signed digest), enforces monotonic
-   anti-rollback (explicit recovery override `STS_ALLOW_ROLLBACK=1`),
-   swaps transactionally with crash recovery, probes the new binary per
-   role before committing, and restores last-known-good on failure. No
-   `STS_MANIFEST_URL` = the updater does nothing.
-
-7. Guest Discovery (F17 substrate + V7b F31/T20 closure; CONTRACT §0.3):
-   the optional Cloudflare Worker provides `GET /discovery`,
-   `POST /publish` and `GET /healthz`. `POST /publish` verifies the
-   controller signature and applies freshness/monotonicity/rate limits;
-   it does NOT authenticate the publishing caller's NodeID (content
-   authenticity only, no privilege). Since V7b the origin refresh FAILS
-   CLOSED without the pinned anchor (an unverified origin document is
-   never cached or served), enforces NetworkID/freshness/expiry/locator-
-   revision on BOTH refresh and publish, and follows the newest VERIFIED
-   controller locator (origin rollover; `SWARM_ORIGIN` is
-   bootstrap/fallback only). The approved Guest list travels inside the
-   controller-SIGNED snapshot: every node learns and persists it without
-   `.env` edits, and the Agent Guest consumer enforces the full policy
-   before adopting `master_api`. The authenticated controller
-   registration route `POST /swarm/v1/admin/guests` (operator bearer)
-   approves/revoes Worker URLs, persists the list durably and force
-   re-announces it to the whole NetworkID. Optional installer
-   provisioning: `installer/guest-provision.sh` (run explicitly by the
-   provisioning node's operator; Cloudflare credentials stay LOCAL,
-   fail-closed validation, `--dry-run` support). Workerd runtime tests
-   W1–W16 + real-daemon Go integration tests verify the matrix; the live
-   Worker TRUST_PUB pin and any live deployment are operator actions.
-   Remaining operator-gated items live under
-   F31/T20. Deployment is optional; the capability and no-CF behavior are
-   mandatory targets.
-
-The controller signer public key (for a manual `STS_TRUST_PUB` override)
-is at `/var/lib/speedtestserver/controller_signer.json` on VPS-0 (the
-public half = last 64 hex of `priv`; the operator reads it and hands it
-to node operators out-of-band). The installer's automatic bootstrap
-(above) obtains the same key from the signed discovery document and
-prints its fingerprint for exactly this out-of-band check.
+1. Installer presents `TERMS_OF_SERVICE.md` version `tos-2026-12-10` and the dedicated-host/no-mixed-workload commitment before project changes.
+2. Owner explicitly accepts during that same install invocation; decline means no project installation.
+3. Installer creates/restores the durable node identity and verifies/pins the Controller trust anchor.
+4. The node automatically enrolls into the same NetworkID through the Controller challenge → full-metadata signed proof → Controller-signed membership snapshot flow. There is no manual per-node approval or opt-out enrollment.
+5. VPS-0 always enrolls its native measurement role as controller+node; VPS-1, VPS-2 and all future project installations are normal Swarm members.
+6. If the Controller/trust path cannot be verified, installation rolls back; no successful standalone or pending-unenrolled state is allowed.
+7. The Controller is the only host-administration authority. By accepting the ToS, each owner delegates full root-level administration of that member host to the Controller while it remains in this NetworkID.
+8. The Controller may update/upgrade OS and packages, manage dependencies, update/configure/restart/repair project and OoklaServer services, manage systemd, project-required firewall/network settings, diagnose, recover, reboot and roll back; arbitrary root-level commands/scripts are allowed when required for those tasks.
+9. Privileged tasks must use authenticated/encrypted transport, Controller-signed target-bound envelopes, expiry/replay protection, durable audit and a root-owned executor separated from the least-privilege daemon. No shared root password or unauthenticated public shell.
+10. Peers and Guest Workers cannot issue host-admin tasks. Guest remains discovery-only.
+11. Existing `tos-2026-11-29` consent does not grant the new root authority; existing hosts must explicitly accept `tos-2026-12-10` through migration before the privileged executor is enabled.
+12. The currently implemented typed `POST /swarm/v1/admin/ops` is a legacy intermediate and does not yet satisfy this P0 target. The source ToS constant and installer are also not yet migrated. Do not claim P0 compliance until tests and CI prove it.
 
 ## Building and testing
 
@@ -442,7 +255,9 @@ cd guest && npm ci && npx tsc --noEmit && npx vitest run   # CF guest typecheck 
 - [CONTRACT.md](CONTRACT.md) — binding product contract
 - [docs/architecture/roles-and-authority.md](docs/architecture/roles-and-authority.md) — canonical role, entity and authority glossary
 - [docs/architecture/controller-discovery.md](docs/architecture/controller-discovery.md) — controller/Guest discovery and relocation
-- [TERMS_OF_SERVICE.md](TERMS_OF_SERVICE.md) — versioned consent text (`tos-2026-11-29`)
+- [TERMS_OF_SERVICE.md](TERMS_OF_SERVICE.md) — approved P0 ToS (`tos-2026-12-10`)
+- [OPERATOR_DECISION_BASELINE_2026-12-10.md](docs/context/OPERATOR_DECISION_BASELINE_2026-12-10.md) — immutable P0 policy decisions
+- [MASTER_PROMPT_V11_P0_HOST_AUTHORITY.md](docs/context/MASTER_PROMPT_V11_P0_HOST_AUTHORITY.md) — mandatory next-agent execution prompt
 - [SECURITY.md](SECURITY.md), [NOTICE](NOTICE)
 - [docs/architecture/](docs/architecture/) — architecture, feasibility,
   protocol parity, ADR-001
