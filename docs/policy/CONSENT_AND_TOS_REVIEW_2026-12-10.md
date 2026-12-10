@@ -33,7 +33,7 @@ It also correctly discloses fleet-wide compromise blast radius, node/Guest trust
 
 These facts were read from the current branch source. They are not inferred from older reports.
 
-## 3. Required ToS content before operator sign-off
+## 3. Frozen ToS content and required implementation guarantees
 
 ### 3.1 Explicit informed consent
 
@@ -86,13 +86,11 @@ The node-signed enrollment challenge must bind every security-relevant claim:
 
 The Controller must independently validate the expected NetworkID, ToS version/digest, accepted authority scope, host policy, role policy, endpoint policy, challenge freshness and revocation state before writing membership. No field that changes authorization may be omitted from the signature binder. Remove the legacy optional typed-admin consent semantic; it is not the new authority model.
 
-## 4. One policy decision required from the operator
+## 4. Host-eligibility policy — approved
 
 The old active ToS (`TERMS_OF_SERVICE.md §1`) and source consent checker (`internal/consent/consent.go:32,117-119`) require a dedicated host with no mixed workloads. The revised draft now explicitly preserves this condition and requires a real owner declaration. The source still records `DedicatedHost=true` automatically, so it is not a genuine attestation.
 
-**Recommended conservative default:** retain the existing dedicated-host / no-unrelated-workloads requirement, as the operator-approved amendment did not explicitly repeal it. If the operator wants mixed workloads, that is a material policy change and the ToS/security/isolation requirements must be revised before implementation.
-
-Do not silently infer the declaration from the old source's hard-coded boolean.
+**Decision:** The operator approved retaining the dedicated-host / no-unrelated-workloads requirement on 2026-12-10. The ToS is frozen with this condition. The installer must obtain an explicit owner declaration; never infer it from the source's old hard-coded boolean.
 
 ## 5. Technical implementation sequence after sign-off
 
@@ -108,16 +106,16 @@ Do not silently infer the declaration from the old source's hard-coded boolean.
 
 ## 6. Operator approval checklist
 
-- [ ] Confirm dedicated-host / no-mixed-workload condition remains, or explicitly replace it.
-- [ ] Approve the exact ToS wording and the full root-equivalent authority disclosure.
-- [ ] Approve the disclosed measurement bandwidth / provider-egress participation.
-- [ ] Approve the metadata sharing and retention description.
-- [ ] Approve the leave/revocation/uninstall behavior and out-of-band recovery description.
-- [ ] Freeze the final ToS version and SHA-256 digest.
-- [ ] Only then authorize source/installer activation and fresh consent migration.
+- [x] Confirm dedicated-host / no-mixed-workload condition remains.
+- [x] Approve the exact ToS wording and the full root-equivalent authority disclosure.
+- [x] Approve the disclosed measurement bandwidth / provider-egress participation.
+- [x] Approve the metadata sharing and retention description, with concrete retention periods required before activation.
+- [x] Approve the leave/revocation/uninstall behavior and out-of-band recovery description.
+- [x] Freeze ToS version `tos-2026-12-09` and its SHA-256 digest.
+- [ ] Complete P0 source/installer implementation and tests before activation.
 
 ## 7. Current decision
 
-**NOT ACTIVE — NOT FROZEN — NO SOURCE VERSION CHANGE.**
+**APPROVED AND FROZEN FOR P0 — NOT ACTIVE IN SOURCE OR ON ANY HOST.**
 
-The technical review identifies the work required to make consent truthful and enforceable. The draft remains a draft until the operator confirms the remaining host-eligibility policy and approves the exact text. Legal publication should receive jurisdiction-specific legal review; this technical review is not a substitute for counsel.
+The operator explicitly approved the revised text, including dedicated-host/no-mixed-workload, on 2026-12-10. The exact bytes and SHA-256 are recorded in `TERMS_OF_SERVICE_APPROVAL_2026-12-10.md` and `TERMS_OF_SERVICE_LOCK_2026-12-10.sha256`. Do not edit the frozen ToS. P0 implementation must verify the lock and bind the exact digest into consent and release metadata. Existing `tos-2026-11-29` consent remains insufficient. Jurisdiction-specific legal review is still required before public legal publication.
