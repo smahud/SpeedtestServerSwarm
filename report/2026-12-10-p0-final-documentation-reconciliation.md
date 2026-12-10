@@ -141,8 +141,8 @@ Documentation/policy reconciliation is complete on the branch. Source implementa
 
 ## 9. Handoff boundary
 
-This report closes the policy/documentation reconciliation stage. It does not yet generate the next execution master prompt. The next handoff should be prepared only after the operator reviews this final report and the documentation PR/CI state is rechecked.
+This report closes the policy/documentation reconciliation stage. It does not yet generate the next execution master prompt. The V12 handoff is now prepared in `docs/context/MASTER_PROMPT_V12_VPS0_VPS1_P0_IMPLEMENTATION.md`. The next agent must recheck PR #14 and exact-head CI, then follow V12. This does not authorize merging PR #14 or making live-host changes.
 
-The next agent's implementation mandate must be based on Constitution v1.2, this report, Operator Decision Baseline, CONTRACT, ToS, START_HERE, V11 mandate and the source-gap inventory. It must implement the approved requirements comprehensively on VPS-0 and VPS-1, preserve VPS-1's official Ookla identity/service, support VPS-0 self-administration, keep all project hosts in the single fleet, and prove every requirement with tests and exact-SHA CI before any production release or cutover.
+The next agent's implementation mandate is [MASTER_PROMPT_V12_VPS0_VPS1_P0_IMPLEMENTATION.md](../docs/context/MASTER_PROMPT_V12_VPS0_VPS1_P0_IMPLEMENTATION.md), based on Constitution v1.2, this report, Operator Decision Baseline, CONTRACT, ToS, START_HERE and the source-gap inventory. It must implement the approved requirements comprehensively on VPS-0 and VPS-1, preserve VPS-1's official Ookla identity/service, support VPS-0 self-administration, keep all project hosts in the single fleet, and prove every requirement with tests and exact-SHA CI before any production release or cutover.
 
-**Final status: documentation and policy aligned; implementation not yet complete; live infrastructure untouched.**
+**Final status: documentation and policy aligned; V12 execution handoff prepared; source implementation not yet complete; live infrastructure untouched.**
