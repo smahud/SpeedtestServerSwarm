@@ -193,23 +193,15 @@ about.
 
 ### 2.3 Runtime roles
 
-The intended native runtime roles are:
+The production runtime roles are:
 
-- `controller+node`: VPS-0 only in the initial deployment. The Controller
-  and native measurement service run on the same host and are represented
-  as one member identity, counted once.
+- `controller+node`: VPS-0 only in the initial deployment. The Controller and native measurement service run on the same host and are represented as one member identity, counted once.
 - `node`: VPS-1, VPS-2 and every subsequent native member.
 - Guest Worker: external Cloudflare deployment, never a daemon role.
 
-VPS-0 must explicitly enable its native node role (`NodeActive=1`) because
-the default must not silently turn a controller-only installation into a
-measurement server. The VPS-0 production configuration must nevertheless
-explicitly select controller-plus-node so it can contribute payload.
-`NodeActive` must remain absent from generic/default templates and be
-enabled only in the VPS-0-specific, operator-approved configuration.
+VPS-0 MUST run as controller+node in production. `NodeActive=1` is mandatory in its production configuration; absent/0 must fail validation. The prior controller-only production option is withdrawn. A controller-only process may exist only in isolated tests and must never be reported as a production installation or member.
 
-No ordinary node may acquire Controller privileges. A Guest provisioner
-does not acquire Controller privileges.
+Every valid production installation automatically joins the same NetworkID after explicit same-invocation ToS acceptance, dedicated-host preflight and verified Controller trust.
 
 ### 2.4 Identity layers must not be conflated
 
