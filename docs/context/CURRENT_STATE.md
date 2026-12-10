@@ -15,12 +15,12 @@ Read [START_HERE.md](START_HERE.md), the locked [Architecture Constitution v1.2]
 ## Binding P0 decisions
 
 1. Exactly one NetworkID and one fleet exist. Every project VPS is a native member; there is no standalone, optional-enrollment, installed non-member or independent-NetworkID mode.
-2. Installer shows the complete ToS `tos-2026-12-10` and dedicated-host/no-mixed-workload commitment before project changes. Owner explicitly accepts in the same invocation. Decline/cancel means no project installation remains.
+2. VPS-0 and VPS-1 are the only existing project hosts and are explicitly deemed to have accepted all terms of `tos-2026-12-10` by the operator's 2026-12-10 decision; persist that acceptance against existing NodeIDs without another prompt. VPS-2 and future installs show the complete ToS and obtain explicit acceptance in the same invocation before project changes. Decline/cancel means no project installation remains.
 3. Successful install automatically creates/restores identity, verifies Controller trust, installs the project and enrolls. If trust or enrollment cannot complete, fail closed and roll back; do not leave a successful pending-unenrolled host.
 4. Every member host is dedicated to OoklaServer/SpeedtestServerSwarm; unrelated application, tenant, customer and benchmark workloads are prohibited. Necessary OS and management/security/monitoring/backup/recovery infrastructure are allowed.
 5. VPS-0 is always Controller+Node, counted once. VPS-1, VPS-2 and every future project installation are native members.
 6. Owner retains legal ownership but delegates full root-level remote OS administration to the Master Controller over every project VPS, including VPS-0 itself; the project has no installed non-member host state.
-7. Controller administration includes OS/package update/upgrade, dependency management, project/OoklaServer install/update/configuration, systemd, project-required firewall/network changes, diagnostics, repair, recovery, reboot, rollback and arbitrary root-level commands/scripts required for those tasks.
+7. Controller administration includes OS/package update/upgrade, dependency management, project/OoklaServer install/update/configuration, systemd, firewall/network changes, diagnostics, repair, recovery, reboot, rollback and arbitrary root-level commands/scripts. These are examples, not a closed allowlist.
 8. No separate `--admin-authorized` flag or per-command owner prompt. No shared root password or unauthenticated public shell.
 9. Privileged execution requires authenticated/encrypted transport, Controller-signed target-bound tasks, NetworkID/NodeID binding, expiry, replay protection, durable audit, protected output and a root-owned executor separated from the least-privilege daemon.
 10. Peers and Guest Workers cannot issue or execute host-admin tasks. Guest remains discovery-only.
