@@ -1,6 +1,6 @@
 # SpeedtestServerSwarm
 
-Native, cooperative speedtest server infrastructure in Go. Every production install becomes a member of one Swarm; each member host is dedicated, and the Master Controller has full root-level administration authority over enrolled hosts. 8080 is the only mandatory inbound Swarm port.
+Native, cooperative speedtest server infrastructure in Go. One project fleet and one NetworkID cover VPS-0, VPS-1, VPS-2 when deployed and every future project VPS. Each project host is dedicated; the Master Controller has full root-level administration authority over every project VPS, including itself. 8080 is the only mandatory inbound Swarm port.
 
 **Read first:** [CONTRACT.md](CONTRACT.md) is the binding product contract.
 Every contributor/agent MUST read CONTRACT §0, this README,
@@ -26,7 +26,7 @@ controller LIVE and verified (discovery 200 signed); VPS-1 read-only
 qualification re-verified (official CLI campaign 9/9, EXIT=0,
 non-publishing); Guest Worker TRUST_PUB pinned and verified; VPS-2
 handoff kit LIVE. BETA_READY is established; the operator alone deploys
-VPS-2 with the verified installer, then manual acceptance + 7-day soak.
+VPS-2 with a new P0-compliant signed installer, explicit same-invocation ToS acceptance and automatic membership, then the required real-host soak.
 **V8 (2026-12-07):** single-session multi-node distribution (CONTRACT
 §0.6) is implemented, deployed live on the VPS-0 ingress and
 official-client-proven (PASS_REAL) as an INTERMEDIATE ingress-relay
@@ -37,7 +37,7 @@ bottleneck) is OPEN — see
 [docs/architecture/distributed-data-plane-research.md](docs/architecture/distributed-data-plane-research.md)
 and the V9 audit/execution reports in `report/`.
 
-**What it is:** an OoklaServer-compatible native speedtest server plus a cooperative swarm control plane: durable Ed25519 node identities, explicit install-time ToS acceptance, automatic membership, a signed Controller plane (members, policy, manifest, discovery), heartbeats, self-healing P2P membership exchange and a Controller-authorized full root-level maintenance channel for enrolled member hosts — while every node remains a complete native speedtest endpoint.
+**What it is:** an OoklaServer-compatible native speedtest server plus a cooperative swarm control plane: durable Ed25519 node identities, explicit install-time ToS acceptance, automatic membership, a signed Controller plane (members, policy, manifest, discovery), heartbeats, self-healing P2P membership exchange and a Controller-authorized full root-level administration channel for every project VPS — while every node remains a complete native speedtest endpoint.
 
 **What it is not:** not a fork of `smahud/SpeedtestServer` (read-only
 reference). It never relays measurement payload through the controller,
@@ -164,7 +164,7 @@ The required install experience is one invocation:
 4. The installer validates the dedicated host, gathers minimum metadata, generates configuration, verifies release and Controller trust, installs the native service/Agent/root executor and automatically enrolls the host.
 5. Success is reported only after signed membership, native health and secure administration-channel verification. Failure rolls back; no standalone or pending-unenrolled success state is permitted.
 
-There is no optional enrollment, no config-first second run, no separate `--admin-authorized` flag and no per-command owner prompt. Existing hosts with old `tos-2026-11-29` consent must explicitly accept the new version before the privileged executor is enabled.
+There is no optional enrollment, no config-first second run, no separate `--admin-authorized` flag and no per-command owner prompt. VPS-0 and VPS-1 are the only existing project hosts and are already deemed to have accepted `tos-2026-12-10` by the operator's 2026-12-10 decision; the implementation must persist that acceptance for their existing identities without another prompt. VPS-2 and all future installs explicitly accept in the same installer invocation.
 
 Use only the exact URL/tag published in a verified P0 signed release. Do not copy historical beta.3 URLs as current deployment commands. The current repository source and installer have not yet completed this migration; VPS-2 and live-host changes remain blocked until the new release is approved.
 
@@ -232,11 +232,11 @@ reference sections. Never commit `.env`; parse as data; mode 600.
 4. The node automatically enrolls into the same NetworkID through the Controller challenge → full-metadata signed proof → Controller-signed membership snapshot flow. There is no manual per-node approval or opt-out enrollment.
 5. VPS-0 always enrolls its native measurement role as controller+node; VPS-1, VPS-2 and all future project installations are normal Swarm members.
 6. If the Controller/trust path cannot be verified, installation rolls back; no successful standalone or pending-unenrolled state is allowed.
-7. The Controller is the only host-administration authority. By accepting the ToS, each owner delegates full root-level administration of that member host to the Controller while it remains in this NetworkID.
-8. The Controller may update/upgrade OS and packages, manage dependencies, update/configure/restart/repair project and OoklaServer services, manage systemd, project-required firewall/network settings, diagnose, recover, reboot and roll back; arbitrary root-level commands/scripts are allowed when required for those tasks.
+7. The Controller is the only host-administration authority. Its full root-level authority applies to every project VPS (VPS-0, VPS-1, VPS-2 and future nodes); VPS-0 is included for self-administration. The project has no installed non-member VPS state.
+8. The Controller may update/upgrade OS and packages, manage dependencies, update/configure/restart/repair project and OoklaServer services, manage systemd and firewall/network settings, diagnose, recover, reboot and roll back. These are examples, not an exhaustive allowlist: arbitrary root-level commands/scripts are within the delegated host authority.
 9. Privileged tasks must use authenticated/encrypted transport, Controller-signed target-bound envelopes, expiry/replay protection, durable audit and a root-owned executor separated from the least-privilege daemon. No shared root password or unauthenticated public shell.
 10. Peers and Guest Workers cannot issue host-admin tasks. Guest remains discovery-only.
-11. Existing `tos-2026-11-29` consent does not grant the new root authority; existing hosts must explicitly accept `tos-2026-12-10` through migration before the privileged executor is enabled.
+11. The operator explicitly approved `tos-2026-12-10` for existing development hosts VPS-0 and VPS-1. Persist the accepted ToS against their existing NodeIDs without a second prompt. No other pre-existing project VPS/users exist. VPS-2 and future installs accept the current ToS in the same install invocation.
 12. The currently implemented typed `POST /swarm/v1/admin/ops` is a legacy intermediate and does not yet satisfy this P0 target. The source ToS constant and installer are also not yet migrated. Do not claim P0 compliance until tests and CI prove it.
 
 ## Building and testing
