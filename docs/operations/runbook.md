@@ -107,7 +107,9 @@ addresses, private registry data, admin credentials or measurement payload.
   environment files, exact private physical addresses or sensitive logs
   in GitHub, reports or this runbook.
 
-## 7. VPS-2 release handoff checklist (V10b state, 2026-12-07 — OPERATOR-executed)
+> **HISTORICAL EXECUTION RECORD — DO NOT RUN AS CURRENT INSTRUCTIONS.** The following V10b release commands and two-invocation installer steps predate P0 ToS `tos-2026-12-10`, automatic install-time membership and full Controller root authority. They are retained only as audit history. Current installation policy is in §2 and CONTRACT §7. A new signed P0 release is required.
+
+## 7. Historical VPS-2 release handoff checklist (V10b state, 2026-12-07)
 
 Everything in this section is operator-only: the agent never holds the
 signer private key or VPS credentials. Recommended version:
