@@ -10,8 +10,8 @@ This document records the final operator-approved P0 decisions. Every future age
 
 ## 1. Authority and document hierarchy
 
-1. Explicit operator-approved decisions recorded here and in the Architecture Constitution v1.1.
-2. [Architecture Constitution v1.1](../architecture/ARCHITECTURE_CONSTITUTION.md), locked/read-only.
+1. Explicit operator-approved decisions recorded here and in the Architecture Constitution v1.2.
+2. [Architecture Constitution v1.2](../architecture/ARCHITECTURE_CONSTITUTION.md), locked/read-only after the operator-authorized 2026-12-10 correction.
 3. [CONTRACT.md](../../CONTRACT.md), binding implementation contract.
 4. [TERMS_OF_SERVICE.md](../../TERMS_OF_SERVICE.md), version `tos-2026-12-10`.
 5. [START_HERE.md](START_HERE.md), mandatory agent entry point.
@@ -95,7 +95,7 @@ The approved version is `tos-2026-12-10`. The old `tos-2026-11-29` record alone 
 | Dedicated host | Preflight rejects unrelated mixed workloads; accepted hosts meet the no-mixed-workload policy |
 | Auto membership | Every successful production install joins the same NetworkID; no manual approval or standalone/pending success |
 | Controller role | VPS-0 always Controller+Node, one member record |
-| Migration | Old consent cannot enable root executor; explicit new ToS acceptance required |
+| Existing-host ToS | VPS-0/VPS-1 operator-approved; persist current consent without prompt; future installs explicitly accept in one invocation |
 | Root administration | Controller can safely execute root-level OS and project maintenance on enrolled nodes, including update, repair, recovery and necessary arbitrary commands/scripts |
 | Security | Signed target-bound expiring tasks, authenticated encryption, replay defense, audit, redaction and executor isolation |
 | Isolation | Peer/Guest/anonymous/foreign-network/wrong-target/expired/replayed/revoked tasks are rejected |
