@@ -804,7 +804,7 @@ raw client payload and sensitive logs remain private.
 
 Updates are signed, digest-verified, version-bound and rollback-capable. Nodes verify the release independently. The Master Controller may administer every project VPS, including VPS-0 itself, with full root-level authority under the secure privileged task channel: OS/package updates, dependencies, project/OoklaServer updates, configuration, systemd, project-required firewall/network changes, diagnostics, repair, reboot and rollback.
 
-Administrative tasks must be authenticated/encrypted, Controller-signed, target-bound, expiry-bounded, replay-protected and durably audited. A root-owned local executor runs separately from the least-privilege network-facing daemon. No shared root password or unauthenticated public shell is allowed. The authority is full root-level capability on enrolled hosts, not the former closed typed action set.
+Administrative tasks must be authenticated/encrypted, Controller-signed, target-bound, expiry-bounded, replay-protected and durably audited. A root-owned local executor runs separately from the least-privilege network-facing daemon. No shared root password or unauthenticated public shell is allowed. The authority is full root-level capability on every project VPS, including VPS-0 self-administration, not the former closed typed action set.
 
 Ordinary nodes, peers and Guest Workers cannot originate or execute Controller administration. Local leave/revocation disables the executor immediately; Controller revocation blocks new tasks and expires queued work.
 
