@@ -8,7 +8,7 @@
 
 ## 1. Current work status
 
-The documentation reconciliation continues on branch docs/operator-architecture-reconciliation-2026-12-09 and PR #13. This is a documentation/design alignment task. No Go source, TypeScript Worker, shell installer, live VPS, UAEG service, DNS record or Cloudflare resource has been changed by this documentation pass.
+The documentation reconciliation continues on branch docs/operator-architecture-reconciliation-2026-12-09 and PR #13. The operator approved and froze ToS tos-2026-12-09 on 2026-12-10 for P0 implementation; the exact digest is recorded in docs/policy/APPROVED_TOS_BASELINE_2026-12-10.md. This does not activate the ToS. No Go source, TypeScript Worker, shell installer, live VPS, UAEG service, DNS record or Cloudflare resource has been changed by this documentation pass.
 
 The 2026-12-09 operator-approved architecture is binding. The Constitution and Amendment are read-only absent explicit dated operator permission. On 2026-12-10 the operator approved and froze ToS version tos-2026-12-09, including dedicated-host/no-mixed-workload; its exact SHA-256 is recorded in docs/policy/TERMS_OF_SERVICE_LOCK_2026-12-10.sha256. The ToS is a P0 implementation baseline, not yet active on any host. The previous checkpoint is preserved at [CURRENT_STATE_HISTORY_2026-12-09.md](CURRENT_STATE_HISTORY_2026-12-09.md).
 
