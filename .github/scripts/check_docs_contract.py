@@ -11,6 +11,7 @@ ACTIVE_DOCS = [
     "CONTRACT.md", "README.md", "SECURITY.md", "TERMS_OF_SERVICE.md",
     "docs/policy/TERMS_OF_SERVICE_DRAFT_tos-2026-12-09.md",
     "docs/policy/CONSENT_AND_TOS_REVIEW_2026-12-10.md",
+    "docs/policy/APPROVED_TOS_BASELINE_2026-12-10.md",
     "docs/policy/TERMS_OF_SERVICE_APPROVAL_2026-12-10.md",
     "docs/architecture/ARCHITECTURE_CONSTITUTION.md",
     "docs/architecture/OPERATOR_ARCHITECTURE_AMENDMENT_2026-12-09.md",
