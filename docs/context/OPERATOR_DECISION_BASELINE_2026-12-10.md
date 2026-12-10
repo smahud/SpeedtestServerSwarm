@@ -22,9 +22,9 @@ This baseline supersedes earlier text that treated F32/T21 root-equivalent Contr
 
 ## 2. Product scope and topology
 
-- One private SpeedtestServerSwarm NetworkID.
+- Exactly one private SpeedtestServerSwarm NetworkID and one project fleet; no independent NetworkID, federation or multi-tenant product mode.
 - VPS-0 is the single Master Controller and also a native measurement node, represented exactly once.
-- VPS-1 is the existing official Ookla F-Node and must become a native Swarm member without losing its registered identity or production service.
+- VPS-1 is the existing official Ookla F-Node and one of only two pre-existing project hosts. It is explicitly deemed to have accepted `tos-2026-12-10` by the operator's 2026-12-10 decision and must become/remain a native Swarm member without losing its registered identity or production service.
 - VPS-2 and every future project-installed VPS/server are native Swarm members.
 - Zero or more Cloudflare Guest Discovery Workers are external shared discovery infrastructure, not VPS members, controllers, measurement servers or administrators.
 - All members exchange verified discovery, membership, health, endpoint and capacity information through Controller, bounded P2P and optional Guest paths.
@@ -32,30 +32,30 @@ This baseline supersedes earlier text that treated F32/T21 root-equivalent Contr
 
 ## 3. Dedicated host / no mixed workload
 
-Every VPS/server enrolled in this NetworkID must be dedicated to OoklaServer and SpeedtestServerSwarm. No unrelated applications, tenant/customer workloads, public services, benchmark jobs or competing workloads may run on the host.
+Every project VPS/server (VPS-0, VPS-1, VPS-2 and all future nodes) is dedicated to OoklaServer and SpeedtestServerSwarm. No unrelated applications, tenant/customer workloads, public services, benchmark jobs or competing workloads may run on the host.
 
 The operating system and components strictly needed to administer, secure, monitor, back up or recover the host are permitted as management infrastructure. UAEG may remain an owner-approved management facility; it is not a Swarm runtime dependency. Dedicated-host is a mandatory acceptance gate, not a recommendation.
 
 ## 4. Installation and membership are inseparable
 
-- Every production installation of this project becomes a member of the same NetworkID.
+- Exactly one NetworkID exists; every project VPS is automatically a member, with no installed non-member, standalone or independent-NetworkID mode.
 - Installer displays the complete current ToS and dedicated-host commitment before making project changes.
-- Owner explicitly accepts `tos-2026-12-10` in the same installation invocation.
-- If the owner declines or cancels, no project installation remains: no daemon, Agent, privileged executor, systemd unit, project state or membership.
+- VPS-0 and VPS-1 are explicitly deemed to have accepted `tos-2026-12-10` by the operator; VPS-2 and every future install explicitly accepts in the same invocation.
+- If the owner of a future install declines or cancels, no project installation remains: no daemon, Agent, privileged executor, systemd unit, project state or membership.
 - After acceptance and successful host/trust preflight, installer generates minimum configuration, installs the signed project and automatically enrolls the node. No manual per-node approval, opt-in enrollment, standalone mode, static-backend exception or second consent step.
 - VPS-0 is always Controller+Node. Production `NodeActive=0/absent` controller-only mode is prohibited.
 - If Controller trust or enrollment cannot be verified, installer fails closed and rolls back the incomplete install. It must not report success while pending or leave an unmanaged standalone node.
-- Existing nodes preserve their stable identities. Existing installations must explicitly accept the new ToS through migration before the new privileged executor is enabled.
+- Existing VPS-0 and VPS-1 preserve their stable identities and receive the operator-approved `tos-2026-12-10` consent record without another prompt. No other pre-existing project VPS/user exists. Future installs explicitly accept in the same invocation.
 
 ## 5. Full Controller root-level administration
 
-The owner retains legal ownership but delegates full remote OS administrative authority, including root-level capability, to the Master Controller for every host enrolled in this NetworkID, for the duration of membership.
+The owner retains legal ownership but delegates full root-level host administration to the Master Controller over every project VPS, including VPS-0 itself. The project has no installed non-member host state.
 
 Controller authority includes OS updates/upgrades, package/dependency installation and repair; project/OoklaServer installation, update, configuration, restart, rollback and repair; systemd/service lifecycle; project-required firewall/network configuration; diagnostics, log collection, incident response and filesystem repair; recovery and reboot; and arbitrary root-level commands/scripts when needed for those administrative tasks.
 
 This authority is granted once by accepting the ToS during installation. There is no separate `--admin-authorized` flag and no per-command owner approval prompt. Controller may perform necessary maintenance automatically.
 
-Scope is limited to enrolled hosts in this NetworkID. It does not grant access to non-member hosts, other networks, unrelated infrastructure or Cloudflare accounts beyond separately granted provisioning credentials. Only the Master Controller may originate administrative tasks. Peers and Guest Workers have no host-admin authority.
+Exactly one project NetworkID exists and every project VPS belongs to it; NetworkID/NodeID are cryptographic target checks, not scope carve-outs. The host-root delegation does not grant Cloudflare account credentials. Only the Master Controller may originate administrative tasks. Peers and Guest Workers have no host-admin authority.
 
 ## 6. Mandatory security implementation
 
@@ -76,7 +76,7 @@ A root task may carry the command/argv or script needed for the approved mainten
 
 ## 7. ToS and migration
 
-The approved version is `tos-2026-12-10`. Old `tos-2026-11-29` consent did not include the new root-level Controller authority and cannot be silently reused. Each existing host must explicitly accept the new ToS in a controlled migration before the privileged executor is enabled. Declined hosts remain without the new privileged capability and follow drain/leave policy.
+The approved version is `tos-2026-12-10`. The old `tos-2026-11-29` record alone is not the source of approval. The operator explicitly approved `tos-2026-12-10` for the only two existing project hosts, VPS-0 and VPS-1; implementation must persist this approval against their existing identities without a second prompt. No other pre-existing project VPS/user exists. VPS-2 and future installs explicitly accept in the same invocation.
 
 ## 8. Explicitly unchanged decisions
 
