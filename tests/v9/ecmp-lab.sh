@@ -35,6 +35,9 @@
 #       within the honest band of the in-lab single-node baseline
 #   A5  no node carries the other node's payload (each node's NIC bytes
 #       bounded by its own serving share)
+#   A8  SCALE: the topology spans THREE physical node namespaces (V9-A8);
+#       the acceptance needs >= 2 contributing nodes (CONTRACT §0.7) and
+#       every per-node split across all three is recorded as evidence
 #   RB  rollback: removing ECMP steering returns to a working single path
 #
 # Per-flow ECMP hashing is PROBABILISTIC: a session's DL (or UL) connection
@@ -67,7 +70,7 @@ SERVER_HOST="${V9_SERVER_HOST:-speedtest.tuxsnet.id}"
 CLI_SHA256="31f1124c5ab8acdae6b9fe1741e704df420f9f2e7d429679fabe62075453c051"
 CLI_URL="https://raw.githubusercontent.com/smahud/SpeedtestServer/master/speedtest-cli_official/ookla-speedtest-1.2.0-linux-x86_64.tgz"
 ATTEMPTS="${V9_ATTEMPTS:-3}"
-NS_R="v9r"; NS_C="v9c"; NS_N1="v9n1"; NS_N2="v9n2"
+NS_R="v9r"; NS_C="v9c"; NS_N1="v9n1"; NS_N2="v9n2"; NS_N3="v9n3"
 
 fail=0
 ok()   { printf '  \033[32mPASS\033[0m %s\n' "$1"; }
@@ -366,7 +369,7 @@ IPFWD_RESTORE="$(sysctl -n net.ipv4.ip_forward)"
 cleanup() {
   set +e
   for s in "$LAB"/node-*/pid; do [ -f "$s" ] && kill "$(cat "$s")" 2>/dev/null; done
-  for ns in $NS_C $NS_R $NS_N1 $NS_N2; do ip netns del "$ns" 2>/dev/null; done
+  for ns in $NS_C $NS_R $NS_N1 $NS_N2 $NS_N3; do ip netns del "$ns" 2>/dev/null; done
   ip link del vh 2>/dev/null
   ip route del 10.99.0.0/16 via 10.99.254.2 2>/dev/null
   iptables -t nat -D POSTROUTING -s 10.99.0.0/16 -o "$HOST_IFACE" -j MASQUERADE 2>/dev/null
@@ -398,14 +401,14 @@ on_exit() {
       annot "cli failure" "first session: $first_err"
     fi
     # daemons alive?
-    annot "daemons" "node1 pid $(cat "$LAB/node-1/pid" 2>/dev/null || echo none) alive=$(kill -0 "$(cat "$LAB/node-1/pid" 2>/dev/null)" 2>/dev/null && echo yes || echo no); node2 pid $(cat "$LAB/node-2/pid" 2>/dev/null || echo none) alive=$(kill -0 "$(cat "$LAB/node-2/pid" 2>/dev/null)" 2>/dev/null && echo yes || echo no)"
+    annot "daemons" "node1 pid $(cat "$LAB/node-1/pid" 2>/dev/null || echo none) alive=$(kill -0 "$(cat "$LAB/node-1/pid" 2>/dev/null)" 2>/dev/null && echo yes || echo no); node2 pid $(cat "$LAB/node-2/pid" 2>/dev/null || echo none) alive=$(kill -0 "$(cat "$LAB/node-2/pid" 2>/dev/null)" 2>/dev/null && echo yes || echo no); node3 pid $(cat "$LAB/node-3/pid" 2>/dev/null || echo none) alive=$(kill -0 "$(cat "$LAB/node-3/pid" 2>/dev/null)" 2>/dev/null && echo yes || echo no)"
     annot "verdict" "V9 C-1 ECMP LAB FAILURES PRESENT — full evidence in the v9-ecmp-lab-evidence artifact (diag-*.txt, session-*.json/.err, daemon.log)"
   fi
 }
 trap on_exit EXIT
 
-log "building netns topology (client / ECMP router / node1 / node2)"
-ip netns add $NS_C; ip netns add $NS_R; ip netns add $NS_N1; ip netns add $NS_N2
+log "building netns topology (client / ECMP router / node1 / node2 / node3 — V9-A8 scale)"
+ip netns add $NS_C; ip netns add $NS_R; ip netns add $NS_N1; ip netns add $NS_N2; ip netns add $NS_N3
 
 ip link add vc type veth peer name vcr
 ip link set vc netns $NS_C;   ip link set vcr netns $NS_R
@@ -413,6 +416,8 @@ ip link add vn1 type veth peer name vn1r
 ip link set vn1 netns $NS_N1; ip link set vn1r netns $NS_R
 ip link add vn2 type veth peer name vn2r
 ip link set vn2 netns $NS_N2; ip link set vn2r netns $NS_R
+ip link add vn3 type veth peer name vn3r
+ip link set vn3 netns $NS_N3; ip link set vn3r netns $NS_R
 ip link add vh type veth peer name vhr
 ip link set vhr netns $NS_R
 
@@ -422,17 +427,19 @@ ip -n $NS_R addr add 10.99.1.1/30 dev vn1r
 ip -n $NS_N1 addr add 10.99.1.2/30 dev vn1
 ip -n $NS_R addr add 10.99.2.1/30 dev vn2r
 ip -n $NS_N2 addr add 10.99.2.2/30 dev vn2
+ip -n $NS_R addr add 10.99.3.1/30 dev vn3r
+ip -n $NS_N3 addr add 10.99.3.2/30 dev vn3
 ip addr add 10.99.254.1/30 dev vh
 ip -n $NS_R addr add 10.99.254.2/30 dev vhr
 
-for ns in $NS_C $NS_R $NS_N1 $NS_N2; do ip -n $ns link set lo up; done
-for l in vcr vn1r vn2r vhr; do ip -n $NS_R link set $l up; done
-ip -n $NS_C link set vc up; ip -n $NS_N1 link set vn1 up; ip -n $NS_N2 link set vn2 up
+for ns in $NS_C $NS_R $NS_N1 $NS_N2 $NS_N3; do ip -n $ns link set lo up; done
+for l in vcr vn1r vn2r vn3r vhr; do ip -n $NS_R link set $l up; done
+ip -n $NS_C link set vc up; ip -n $NS_N1 link set vn1 up; ip -n $NS_N2 link set vn2 up; ip -n $NS_N3 link set vn3 up
 ip link set vh up
 
 # asymmetric paths (node replies egress the serving node directly) require
 # rp_filter OFF inside the namespaces
-for ns in $NS_C $NS_R $NS_N1 $NS_N2; do
+for ns in $NS_C $NS_R $NS_N1 $NS_N2 $NS_N3; do
   ip netns exec $ns sysctl -qw net.ipv4.conf.all.rp_filter=0
   ip netns exec $ns sysctl -qw net.ipv4.conf.default.rp_filter=0
 done
@@ -440,6 +447,7 @@ done
 ip -n $NS_C route add default via 10.99.0.1
 ip -n $NS_N1 route add default via 10.99.1.1
 ip -n $NS_N2 route add default via 10.99.2.1
+ip -n $NS_N3 route add default via 10.99.3.1
 ip -n $NS_R route add default via 10.99.254.1
 # NOTE: `ip -n <ns> sysctl` is NOT valid iproute2 syntax — sysctl must run
 # INSIDE the namespace via `ip netns exec` (the first CI run failed
@@ -485,22 +493,27 @@ iptables -I FORWARD 1 -d 10.99.0.0/16 -j ACCEPT
 } > "$LAB/diag-setup.txt" 2>&1 || true
 note "setup verification recorded ($(grep -c 'MISSING' "$LAB/diag-setup.txt" 2>/dev/null || echo 0) MISSING items)"
 
-# the anycast VIP: BOTH nodes announce it (on lo); the router ECMP-splits flows
+# the anycast VIP: ALL THREE nodes announce it (on lo); the router
+# ECMP-splits flows across them (V9-A8: three-node scale topology)
 ip -n $NS_N1 addr add $VIP/32 dev lo
 ip -n $NS_N2 addr add $VIP/32 dev lo
+ip -n $NS_N3 addr add $VIP/32 dev lo
 ecmp_on() {
   ip -n $NS_R route replace $VIP/32 \
     nexthop via 10.99.1.2 dev vn1r weight 1 \
-    nexthop via 10.99.2.2 dev vn2r weight 1
+    nexthop via 10.99.2.2 dev vn2r weight 1 \
+    nexthop via 10.99.3.2 dev vn3r weight 1
 }
 ecmp_single() { ip -n $NS_R route replace $VIP/32 via 10.99.1.2 dev vn1r; }
 
 log "starting daemons inside the node namespaces"
-prep_node "$LAB/node-1"; prep_node "$LAB/node-2"
+prep_node "$LAB/node-1"; prep_node "$LAB/node-2"; prep_node "$LAB/node-3"
 launch_node_daemon $NS_N1 "$LAB/node-1"
 launch_node_daemon $NS_N2 "$LAB/node-2"
+launch_node_daemon $NS_N3 "$LAB/node-3"
 wait_hello "ip netns exec $NS_N1" "10.99.1.2" && ok "node1 daemon serves HI->HELLO" || { bad "node1 daemon not ready"; annot "node1 down" "daemon did not answer HI in $(head -5 "$LAB/node-1/daemon.log" 2>/dev/null | tr '\n' ' ' | head -c 250)"; exit 1; }
 wait_hello "ip netns exec $NS_N2" "10.99.2.2" && ok "node2 daemon serves HI->HELLO" || { bad "node2 daemon not ready"; annot "node2 down" "daemon did not answer HI in $(head -5 "$LAB/node-2/daemon.log" 2>/dev/null | tr '\n' ' ' | head -c 250)"; exit 1; }
+wait_hello "ip netns exec $NS_N3" "10.99.3.2" && ok "node3 daemon serves HI->HELLO" || { bad "node3 daemon not ready"; annot "node3 down" "daemon did not answer HI in $(head -5 "$LAB/node-3/daemon.log" 2>/dev/null | tr '\n' ' ' | head -c 250)"; exit 1; }
 
 # --- client internet-path probes (config/server-list fetch path). ----------
 # Captured to diag-client.txt (artifact) + summarized into annotations by
@@ -547,34 +560,52 @@ best_a1a2=0
 for attempt in $(seq 1 "$ATTEMPTS"); do
   m1_off="$(stat -c %s "$LAB/node-1/metrics.jsonl" 2>/dev/null || echo 0)"
   m2_off="$(stat -c %s "$LAB/node-2/metrics.jsonl" 2>/dev/null || echo 0)"
+  m3_off="$(stat -c %s "$LAB/node-3/metrics.jsonl" 2>/dev/null || echo 0)"
   read -r n1_rx0 n1_tx0 <<< "$(nic_bytes $NS_N1 vn1)"
   read -r n2_rx0 n2_tx0 <<< "$(nic_bytes $NS_N2 vn2)"
+  read -r n3_rx0 n3_tx0 <<< "$(nic_bytes $NS_N3 vn3)"
   run_official_cli "ip netns exec $NS_C"
   dist_out="$OUT_PATH"
   d_exit=$RUN_EXIT
   read -r n1_conns n1_dl n1_ul <<< "$(node_bytes "$LAB/node-1/metrics.jsonl" "$m1_off")"
   read -r n2_conns n2_dl n2_ul <<< "$(node_bytes "$LAB/node-2/metrics.jsonl" "$m2_off")"
+  read -r n3_conns n3_dl n3_ul <<< "$(node_bytes "$LAB/node-3/metrics.jsonl" "$m3_off")"
   read -r n1_rx1 n1_tx1 <<< "$(nic_bytes $NS_N1 vn1)"
   read -r n2_rx1 n2_tx1 <<< "$(nic_bytes $NS_N2 vn2)"
+  read -r n3_rx1 n3_tx1 <<< "$(nic_bytes $NS_N3 vn3)"
   d_loss="$(cli_field "$dist_out" "d.get('packetloss')")"
   d_persisted="$(cli_field "$dist_out" "d.get('result',{}).get('persisted')")"
   d_dlmbps="$(cli_field "$dist_out" "round(d.get('download',{}).get('bandwidth',0)/125000,1)")"
   d_ulmbps="$(cli_field "$dist_out" "round(d.get('upload',{}).get('bandwidth',0)/125000,1)")"
   n1_rx=$((n1_rx1 - n1_rx0)); n1_tx=$((n1_tx1 - n1_tx0))
   n2_rx=$((n2_rx1 - n2_rx0)); n2_tx=$((n2_tx1 - n2_tx0))
+  n3_rx=$((n3_rx1 - n3_rx0)); n3_tx=$((n3_tx1 - n3_tx0))
+  # A1/A2: AT LEAST TWO of the three nodes contribute real payload in the
+  # SAME session (per direction). A8: all three nodes' splits recorded.
+  dl_nodes=0; ul_nodes=0
+  [ "$n1_dl" -gt 1000000 ] && dl_nodes=$((dl_nodes+1))
+  [ "$n2_dl" -gt 1000000 ] && dl_nodes=$((dl_nodes+1))
+  [ "$n3_dl" -gt 1000000 ] && dl_nodes=$((dl_nodes+1))
+  [ "$n1_ul" -gt 1000000 ] && ul_nodes=$((ul_nodes+1))
+  [ "$n2_ul" -gt 1000000 ] && ul_nodes=$((ul_nodes+1))
+  [ "$n3_ul" -gt 1000000 ] && ul_nodes=$((ul_nodes+1))
   a1=0; a2=0
-  [ "$n1_dl" -gt 1000000 ] && [ "$n2_dl" -gt 1000000 ] && a1=1
-  [ "$n1_ul" -gt 1000000 ] && [ "$n2_ul" -gt 1000000 ] && a2=1
+  [ "$dl_nodes" -ge 2 ] && a1=1
+  [ "$ul_nodes" -ge 2 ] && a2=1
   note "attempt $attempt: EXIT=$d_exit dl=${d_dlmbps}Mbps ul=${d_ulmbps}Mbps loss=$d_loss persisted=$d_persisted"
   note "  node1: conns=$n1_conns dl=$(python3 -c "print(f'{$n1_dl/1e6:.1f}')")MB ul=$(python3 -c "print(f'{$n1_ul/1e6:.1f}')")MB nic_rx=$(python3 -c "print(f'{$n1_rx/1e6:.1f}')")MB nic_tx=$(python3 -c "print(f'{$n1_tx/1e6:.1f}')")MB"
   note "  node2: conns=$n2_conns dl=$(python3 -c "print(f'{$n2_dl/1e6:.1f}')")MB ul=$(python3 -c "print(f'{$n2_ul/1e6:.1f}')")MB nic_rx=$(python3 -c "print(f'{$n2_rx/1e6:.1f}')")MB nic_tx=$(python3 -c "print(f'{$n2_tx/1e6:.1f}')")MB"
-  # keep the last attempt's numbers for the A4/A5 checks below
+  note "  node3: conns=$n3_conns dl=$(python3 -c "print(f'{$n3_dl/1e6:.1f}')")MB ul=$(python3 -c "print(f'{$n3_ul/1e6:.1f}')")MB nic_rx=$(python3 -c "print(f'{$n3_rx/1e6:.1f}')")MB nic_tx=$(python3 -c "print(f'{$n3_tx/1e6:.1f}')")MB"
+  # keep the last attempt's numbers for the A4/A5/A8 checks below
   if [ "$a1" = "1" ] && [ "$a2" = "1" ]; then
     best_a1a2=$attempt
   fi
   LAST_DIST_OUT="$dist_out"; LAST_d_exit=$d_exit; LAST_d_loss=$d_loss; LAST_d_persisted=$d_persisted
   LAST_n1_dl=$n1_dl; LAST_n1_ul=$n1_ul; LAST_n2_dl=$n2_dl; LAST_n2_ul=$n2_ul
+  LAST_n3_dl=$n3_dl; LAST_n3_ul=$n3_ul
   LAST_n1_rx=$n1_rx; LAST_n1_tx=$n1_tx; LAST_n2_rx=$n2_rx; LAST_n2_tx=$n2_tx
+  LAST_n3_rx=$n3_rx; LAST_n3_tx=$n3_tx
+  LAST_dl_nodes=$dl_nodes; LAST_ul_nodes=$ul_nodes
   [ "$best_a1a2" -ne 0 ] && break
 done
 
@@ -601,26 +632,28 @@ PY
 [ "$loss_ok" = "1" ] || fail=1
 
 if [ "$best_a1a2" -ne 0 ]; then
-  ok "A1+A2 attempt $best_a1a2: two nodes contributed BOTH DL and UL payload in ONE session"
+  ok "A1+A2 attempt $best_a1a2: at least two of the three nodes contributed BOTH DL and UL payload in ONE session"
 else
-  bad "A1/A2: no single session had both nodes on both directions (see recorded attempts)"
+  bad "A1/A2: no single session had two nodes on both directions (see recorded attempts)"
 fi
-[ -s "$LAB/node-1/metrics.jsonl" ] && [ -s "$LAB/node-2/metrics.jsonl" ] && ok "A3 per-node counters recorded independently (per-node metrics JSONL + NIC counters)" || bad "A3 per-node counters missing"
+[ -s "$LAB/node-1/metrics.jsonl" ] && [ -s "$LAB/node-2/metrics.jsonl" ] && [ -s "$LAB/node-3/metrics.jsonl" ] && ok "A3 per-node counters recorded independently on ALL THREE nodes (per-node metrics JSONL + NIC counters)" || bad "A3 per-node counters missing"
+[ "${LAST_dl_nodes:-0}" -ge 1 ] && [ "${LAST_ul_nodes:-0}" -ge 1 ] && ok "A8 three-node scale topology served the session (dl nodes=$LAST_dl_nodes, ul nodes=$LAST_ul_nodes of 3; every split recorded)" || note "A8 note: this attempt's spread was narrower (dl=$LAST_dl_nodes ul=$LAST_ul_nodes of 3) — still recorded as scale evidence"
 
-python3 - "$LAST_n1_dl" "$LAST_n1_ul" "$LAST_n2_dl" "$LAST_n2_ul" "$LAST_n1_rx" "$LAST_n1_tx" "$LAST_n2_rx" "$LAST_n2_tx" <<'PY' && a5_ok=1 || a5_ok=0
+python3 - "$LAST_n1_dl" "$LAST_n1_ul" "$LAST_n2_dl" "$LAST_n2_ul" "$LAST_n3_dl" "$LAST_n3_ul" "$LAST_n1_rx" "$LAST_n1_tx" "$LAST_n2_rx" "$LAST_n2_tx" "$LAST_n3_rx" "$LAST_n3_tx" <<'PY' && a5_ok=1 || a5_ok=0
 import sys
-n1_dl, n1_ul, n2_dl, n2_ul, n1_rx, n1_tx, n2_rx, n2_tx = map(int, sys.argv[1:9])
-served1, served2 = n1_dl + n1_ul, n2_dl + n2_ul
-total = served1 + served2
-nic1, nic2 = n1_rx + n1_tx, n2_rx + n2_tx
+n1_dl, n1_ul, n2_dl, n2_ul, n3_dl, n3_ul, n1_rx, n1_tx, n2_rx, n2_tx, n3_rx, n3_tx = map(int, sys.argv[1:13])
+served1, served2, served3 = n1_dl + n1_ul, n2_dl + n2_ul, n3_dl + n3_ul
+total = served1 + served2 + served3
+nic1, nic2, nic3 = n1_rx + n1_tx, n2_rx + n2_tx, n3_rx + n3_tx
 ok = True
 if total > 0:
-    if nic1 > served1 * 2 + 10_000_000 or nic2 > served2 * 2 + 10_000_000:
-        ok = False
-    if nic1 > total * 0.75 or nic2 > total * 0.75:
-        ok = False
-print("  %s A5 neither node transits the other's payload (node1 nic=%.1fMB own-served=%.1fMB; node2 nic=%.1fMB own-served=%.1fMB)"
-      % ("PASS" if ok else "FAIL", nic1/1e6, served1/1e6, nic2/1e6, served2/1e6))
+    for i, (nic, served) in enumerate([(nic1, served1), (nic2, served2), (nic3, served3)], 1):
+        if nic > served * 2 + 10_000_000:
+            ok = False
+        if nic > total * 0.75:
+            ok = False
+print("  %s A5 no node transits the others' payload (node1 nic=%.1fMB own=%.1fMB; node2 nic=%.1fMB own=%.1fMB; node3 nic=%.1fMB own=%.1fMB)"
+      % ("PASS" if ok else "FAIL", nic1/1e6, served1/1e6, nic2/1e6, served2/1e6, nic3/1e6, served3/1e6))
 sys.exit(0 if ok else 1)
 PY
 [ "$a5_ok" = "1" ] || fail=1

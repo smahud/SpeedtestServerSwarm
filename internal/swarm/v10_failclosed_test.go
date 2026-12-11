@@ -73,7 +73,7 @@ func TestV10AnchorlessAgentRefusesPeerSnapshots(t *testing.T) {
 	agent := v7bAgent(t, nodeDir, srvA.URL, nil, "http://placeholder-v10:8080")
 	// exactly cmd/speedtestserver/main.go's anchor-less wiring: mux with a
 	// nil anchor + the agent's ApplyInbound
-	srv := httptest.NewServer(control.NodeMuxApplier(agent.Gossiper(), nil, agent.ApplyInbound))
+	srv := httptest.NewServer(control.NodeMuxApplier(agent.Gossiper(), nil, agent.ApplyInbound, nil))
 	t.Cleanup(srv.Close)
 	agent.SetEndpoint(srv.URL)
 

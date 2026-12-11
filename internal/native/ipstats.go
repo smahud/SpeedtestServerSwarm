@@ -16,11 +16,11 @@ import (
 //	OoklaServer.ipTracking.slidingWindowBucketLengthMinutes = 5
 //	OoklaServer.ipTracking.maxConnPerBucketPerIp = 20000
 type IpTrackingConfig struct {
-	MaxConnPerIp                int64
-	GcIntervalMinutes           int64
-	MaxIdleAgeMinutes           int64
-	SlidingWindowBucketMinutes  int64
-	MaxConnPerBucketPerIp       int64
+	MaxConnPerIp               int64
+	GcIntervalMinutes          int64
+	MaxIdleAgeMinutes          int64
+	SlidingWindowBucketMinutes int64
+	MaxConnPerBucketPerIp      int64
 }
 
 // DefaultIpTracking returns the daemon's documented defaults.

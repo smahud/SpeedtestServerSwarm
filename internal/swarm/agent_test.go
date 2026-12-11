@@ -29,6 +29,9 @@ import (
 	"github.com/smahud/SpeedtestServerSwarm/internal/swarm"
 )
 
+// testNetID mirrors the internal test helper (fleet-bound consent, P0-A).
+const testNetID = "net-lab000000000001"
+
 // newController starts a real control API with a real signer and a
 // DURABLE state dir (tests reload it for restart assertions).
 func newController(t *testing.T, stateDir string) (*httptest.Server, ed25519.PublicKey) {
@@ -70,14 +73,14 @@ func nodeAgent(t *testing.T, stateDir, master string, anchor ed25519.PublicKey, 
 			if err != nil {
 				return err
 			}
-			return consent.NewStore(stateDir).Check(string(id.NodeID()))
+			return consent.NewStore(stateDir).Check(string(id.NodeID()), "")
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// record the durable explicit acceptance bound to this identity
-	if err := consent.NewStore(stateDir).Accept(swarm.ToSVersion, string(agent.NodeID()), true, false, time.Now()); err != nil {
+	if err := consent.NewStore(stateDir).Accept(swarm.ToSVersion, string(agent.NodeID()), testNetID, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	return agent
@@ -158,11 +161,11 @@ func TestAgentRefusesWithoutConsent(t *testing.T) {
 
 	// with a gate that always denies: agent stays pending forever
 	agent, err := swarm.NewAgent(swarm.AgentConfig{
-		MasterAPI:     ctrl.URL,
-		Role:          "node",
-		Endpoint:      "https://node-b.example:8080",
-		StateDir:      nodeDir,
-		EnrollEvery:   150 * time.Millisecond,
+		MasterAPI:      ctrl.URL,
+		Role:           "node",
+		Endpoint:       "https://node-b.example:8080",
+		StateDir:       nodeDir,
+		EnrollEvery:    150 * time.Millisecond,
 		RequireConsent: func() error { return os.ErrPermission }, // no consent recorded
 	})
 	if err != nil {
@@ -185,11 +188,11 @@ func TestAgentRefusesWithoutConsent(t *testing.T) {
 func TestAgentPendingWhenMasterUnreachable(t *testing.T) {
 	nodeDir := t.TempDir()
 	agent, err := swarm.NewAgent(swarm.AgentConfig{
-		MasterAPI:     "http://127.0.0.1:1/", // unroutable port → refused
-		Role:          "node",
-		Endpoint:      "https://node-b.example:8080",
-		StateDir:      nodeDir,
-		EnrollEvery:   100 * time.Millisecond,
+		MasterAPI:      "http://127.0.0.1:1/", // unroutable port → refused
+		Role:           "node",
+		Endpoint:       "https://node-b.example:8080",
+		StateDir:       nodeDir,
+		EnrollEvery:    100 * time.Millisecond,
 		RequireConsent: func() error { return nil },
 	})
 	if err != nil {

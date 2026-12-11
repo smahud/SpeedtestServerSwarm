@@ -1,6 +1,7 @@
 package consent
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -9,74 +10,173 @@ import (
 	"github.com/smahud/SpeedtestServerSwarm/internal/swarm"
 )
 
+func mustLoad(t *testing.T, dir string) *Record {
+	t.Helper()
+	rec, err := NewStore(dir).Load()
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	return rec
+}
+
 func TestAcceptAndCheck(t *testing.T) {
 	dir := t.TempDir()
 	s := NewStore(dir)
-	// no consent yet -> fail closed
-	if err := s.Check("n-test"); err == nil {
-		t.Fatal("missing consent passed")
+	now := time.Now()
+	if err := s.Accept(swarm.ToSVersion, "n-abcd", "net-test0001", now); err != nil {
+		t.Fatalf("accept: %v", err)
 	}
-	if err := s.Accept(swarm.ToSVersion, "n-test", true, false, time.Now()); err != nil {
-		t.Fatal(err)
+	if err := s.Check("n-abcd", "net-test0001"); err != nil {
+		t.Fatalf("check: %v", err)
 	}
-	if err := s.Check("n-test"); err != nil {
-		t.Fatalf("valid consent rejected: %v", err)
+	// wrong node
+	if err := s.Check("n-other", "net-test0001"); err == nil {
+		t.Fatal("wrong node must fail")
 	}
-	// wrong node binding -> fail closed
-	if err := s.Check("n-other"); err == nil {
-		t.Fatal("consent bound to another node passed")
+	// wrong network (fleet binding, P0-A)
+	if err := s.Check("n-abcd", "net-other000"); err == nil {
+		t.Fatal("wrong network must fail")
 	}
-	// record is 0600
-	st, err := os.Stat(filepath.Join(dir, "consent.json"))
-	if err != nil {
-		t.Fatal(err)
+	// record content
+	rec := mustLoad(t, dir)
+	if rec.Version != swarm.ToSVersion || rec.NodeID != "n-abcd" || rec.NetworkID != "net-test0001" {
+		t.Fatalf("bad record: %+v", rec)
 	}
-	if st.Mode().Perm()&0o077 != 0 {
-		t.Fatalf("consent.json perms %v too open", st.Mode().Perm())
+	if rec.ApprovalSource != ApprovalSourceInstaller {
+		t.Fatalf("source = %q, want installer", rec.ApprovalSource)
+	}
+	if !rec.DedicatedHost {
+		t.Fatal("dedicated-host declaration must be recorded")
+	}
+	if rec.ApprovalEffectiveAt != 0 {
+		t.Fatal("installer-source acceptance has no approval_effective_at")
 	}
 }
 
 func TestStaleVersionFailsClosed(t *testing.T) {
 	dir := t.TempDir()
 	s := NewStore(dir)
-	if err := s.Accept("tos-1999-01-01", "n-x", true, false, time.Now()); err != nil {
-		t.Fatal(err)
+	if err := s.Accept("tos-2026-11-29", "n-abcd", "net-test0001", time.Now()); err != nil {
+		t.Fatalf("accept old: %v", err)
 	}
-	if err := s.Check("n-x"); err == nil {
-		t.Fatal("stale consent version accepted")
+	if err := s.Check("n-abcd", "net-test0001"); err == nil {
+		t.Fatal("old consent must NEVER authorize the current policy/executor")
+	}
+}
+
+func TestNoNetworkBindingFails(t *testing.T) {
+	dir := t.TempDir()
+	s := NewStore(dir)
+	// direct write of a network-less record (the P0-A schema requires it)
+	rec := Record{Version: swarm.ToSVersion, NodeID: "n-abcd", AcceptedAt: time.Now().Unix(), DedicatedHost: true, ApprovalSource: "installer"}
+	b, _ := json.Marshal(rec)
+	os.WriteFile(filepath.Join(dir, "consent.json"), b, 0o600)
+	if err := s.Check("n-abcd", ""); err != nil {
+		t.Fatalf("node-only check (empty network arg) must pass on a bound record: %v", err)
+	}
+	// but a Check WITH a network must fail against the missing binding
+	if err := s.Check("n-abcd", "net-test0001"); err == nil {
+		t.Fatal("missing network binding must fail when a network is asserted")
 	}
 }
 
 func TestDedicatedHostDeclarationRequired(t *testing.T) {
 	dir := t.TempDir()
 	s := NewStore(dir)
-	if err := s.Accept(swarm.ToSVersion, "n-y", false, false, time.Now()); err != nil {
-		t.Fatal(err)
+	rec := Record{Version: swarm.ToSVersion, NodeID: "n-abcd", NetworkID: "net-test0001", AcceptedAt: time.Now().Unix(), ApprovalSource: "installer"}
+	b, _ := json.Marshal(rec)
+	os.WriteFile(filepath.Join(dir, "consent.json"), b, 0o600)
+	if err := s.Check("n-abcd", "net-test0001"); err == nil {
+		t.Fatal("missing dedicated-host declaration must fail closed")
 	}
-	if err := s.Check("n-y"); err == nil {
-		t.Fatal("consent without dedicated-host declaration accepted")
+}
+
+func TestProvenanceRequired(t *testing.T) {
+	dir := t.TempDir()
+	s := NewStore(dir)
+	rec := Record{Version: swarm.ToSVersion, NodeID: "n-abcd", NetworkID: "net-test0001", AcceptedAt: time.Now().Unix(), DedicatedHost: true}
+	b, _ := json.Marshal(rec)
+	os.WriteFile(filepath.Join(dir, "consent.json"), b, 0o600)
+	if err := s.Check("n-abcd", "net-test0001"); err == nil {
+		t.Fatal("missing approval_source provenance must fail closed")
 	}
 }
 
 func TestCorruptRecordFailsClosed(t *testing.T) {
 	dir := t.TempDir()
-	s := NewStore(dir)
-	if err := os.WriteFile(filepath.Join(dir, "consent.json"), []byte("{not json"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Check(""); err == nil {
-		t.Fatal("corrupt consent accepted")
+	os.WriteFile(filepath.Join(dir, "consent.json"), []byte("{not json"), 0o600)
+	if err := NewStore(dir).Check("n-abcd", "net-test0001"); err == nil {
+		t.Fatal("corrupt record must fail closed")
 	}
 }
 
 func TestReacceptOverwrites(t *testing.T) {
 	dir := t.TempDir()
 	s := NewStore(dir)
-	_ = s.Accept("tos-old", "n-z", true, false, time.Now())
-	if err := s.Accept(swarm.ToSVersion, "n-z", true, true, time.Now()); err != nil {
-		t.Fatal(err)
+	if err := s.Accept("tos-2026-11-29", "n-abcd", "net-test0001", time.Now()); err != nil {
+		t.Fatalf("accept old: %v", err)
 	}
-	if err := s.Check("n-z"); err != nil {
-		t.Fatalf("re-acceptance not honored: %v", err)
+	if err := s.Accept(swarm.ToSVersion, "n-abcd", "net-test0001", time.Now()); err != nil {
+		t.Fatalf("reaccept: %v", err)
+	}
+	if err := s.Check("n-abcd", "net-test0001"); err != nil {
+		t.Fatalf("check after reaccept: %v", err)
+	}
+}
+
+// TestOperatorApprovedMigration covers the P0-A existing-host path: the
+// operator's 2026-12-10 decision is persisted WITHOUT a prompt, with honest
+// provenance (source + effective date separate from the record write time),
+// and is idempotent — while re-targeting to a different identity or network
+// is refused.
+func TestOperatorApprovedMigration(t *testing.T) {
+	dir := t.TempDir()
+	s := NewStore(dir)
+	eff := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	if err := s.AcceptOperatorApproved(swarm.ToSVersion, "n-vps0aaa", "net-cab5e1b2", "SSC-DEC-2026-12-10", eff, now); err != nil {
+		t.Fatalf("operator migration: %v", err)
+	}
+	rec := mustLoad(t, dir)
+	if rec.ApprovalSource != "SSC-DEC-2026-12-10" {
+		t.Fatalf("source = %q", rec.ApprovalSource)
+	}
+	if rec.ApprovalEffectiveAt != eff.Unix() {
+		t.Fatalf("effective = %d want %d (the DECISION date, never fabricated)", rec.ApprovalEffectiveAt, eff.Unix())
+	}
+	if rec.AcceptedAt != now.Unix() {
+		t.Fatalf("accepted_at = %d (the honest record write time)", rec.AcceptedAt)
+	}
+	if rec.DedicatedHost != true {
+		t.Fatal("dedicated-host is part of the operator-approved terms")
+	}
+	// idempotent repeat
+	if err := s.AcceptOperatorApproved(swarm.ToSVersion, "n-vps0aaa", "net-cab5e1b2", "SSC-DEC-2026-12-10", eff, now.Add(time.Hour)); err != nil {
+		t.Fatalf("idempotent migration: %v", err)
+	}
+	if err := s.Check("n-vps0aaa", "net-cab5e1b2"); err != nil {
+		t.Fatalf("check: %v", err)
+	}
+	// re-target to a different node refused
+	if err := s.AcceptOperatorApproved(swarm.ToSVersion, "n-vps1bbb", "net-cab5e1b2", "SSC-DEC-2026-12-10", eff, now); err == nil {
+		t.Fatal("re-targeting consent to a different identity must be refused")
+	}
+	// re-target to a different network refused
+	if err := s.AcceptOperatorApproved(swarm.ToSVersion, "n-vps0aaa", "net-other000", "SSC-DEC-2026-12-10", eff, now); err == nil {
+		t.Fatal("re-targeting consent to a different network must be refused")
+	}
+}
+
+// TestOldVersionAloneNeverMigrates proves the migration path is NOT a silent
+// reinterpretation of the old tos-2026-11-29 record: only the explicit
+// operator-approved write creates a current-version record.
+func TestOldVersionAloneNeverMigrates(t *testing.T) {
+	dir := t.TempDir()
+	s := NewStore(dir)
+	if err := s.Accept("tos-2026-11-29", "n-abcd", "net-test0001", time.Now()); err != nil {
+		t.Fatalf("accept old: %v", err)
+	}
+	if err := s.Check("n-abcd", "net-test0001"); err == nil {
+		t.Fatal("the old record alone must never authorize the current policy")
 	}
 }

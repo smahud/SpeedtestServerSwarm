@@ -59,6 +59,7 @@ func enrollNodeAt(t *testing.T, mux *http.ServeMux, endpoint string) (string, ed
 	e := Enrollment{
 		NodeID: nodeID, PubKey: pub, Endpoint: endpoint,
 		Role: "node", ConsentVersion: swarm.ToSVersion, TermsAccepted: true,
+		EncPub:         testEncPub,
 		ChallengeNonce: nonce,
 	}
 	e.ChallengeSig = ed25519.Sign(priv, []byte(e.Binder()))

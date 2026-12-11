@@ -19,7 +19,7 @@ import (
 
 // v6TestAgent builds an agent wired for directive/sequence tests (no live
 // controller needed — applyDirectiveOp is invoked directly).
-func v6TestAgent(t *testing.T, dir string, adminConsent bool, extras *AgentConfig) *Agent {
+func v6TestAgent(t *testing.T, dir string, extras *AgentConfig) *Agent {
 	t.Helper()
 	// generate the controller-side keypair whose public half is the anchor
 	_, signer, _ := ed25519.GenerateKey(rand.Reader)
@@ -35,12 +35,6 @@ func v6TestAgent(t *testing.T, dir string, adminConsent bool, extras *AgentConfi
 		TrustPub:       signer.Public().(ed25519.PublicKey),
 		NodeName:       "v6-internal",
 		RequireConsent: func() error { return nil },
-		RequireAdminConsent: func() error {
-			if !adminConsent {
-				return errV6NoAdminConsent
-			}
-			return nil
-		},
 	}
 	if extras != nil {
 		if extras.NativeHealthy != nil {
@@ -61,8 +55,6 @@ func v6TestAgent(t *testing.T, dir string, adminConsent bool, extras *AgentConfi
 	return ag
 }
 
-var errV6NoAdminConsent = &v6err{"admin consent not recorded"}
-
 type v6err struct{ s string }
 
 func (e *v6err) Error() string { return e.s }
@@ -82,7 +74,7 @@ func v6SignDirective(t *testing.T, signer ed25519.PrivateKey, d MaintenanceDirec
 // re-delivers — the retry is the mechanism, verified e2e in p0_v6_test).
 func TestV6DirectiveDurableApplicationRollback(t *testing.T) {
 	dir := t.TempDir()
-	ag := v6TestAgent(t, dir, true, nil)
+	ag := v6TestAgent(t, dir, nil)
 	priv := v6AnchorKey(t, ag)
 
 	if err := os.Chmod(dir, 0o500); err != nil {
@@ -134,7 +126,7 @@ func v6AnchorKey(t *testing.T, ag *Agent) ed25519.PrivateKey {
 // protects against late delivery of stale ops).
 func TestV6ExpiredDirectiveRefused(t *testing.T) {
 	dir := t.TempDir()
-	ag := v6TestAgent(t, dir, true, nil)
+	ag := v6TestAgent(t, dir, nil)
 	priv := v6AnchorKey(t, ag)
 	d := MaintenanceDirective{
 		OpID:      11,
@@ -159,7 +151,7 @@ func TestV6ExpiredDirectiveRefused(t *testing.T) {
 // refused even with a valid signature from the controller key.
 func TestV6WrongNodeDirectiveRefused(t *testing.T) {
 	dir := t.TempDir()
-	ag := v6TestAgent(t, dir, true, nil)
+	ag := v6TestAgent(t, dir, nil)
 	priv := v6AnchorKey(t, ag)
 	d := MaintenanceDirective{
 		OpID:      12,
@@ -183,7 +175,7 @@ func TestV6WrongNodeDirectiveRefused(t *testing.T) {
 // advanced).
 func TestV6NextSeqFailVisible(t *testing.T) {
 	dir := t.TempDir()
-	ag := v6TestAgent(t, dir, true, nil)
+	ag := v6TestAgent(t, dir, nil)
 	if _, err := ag.nextSeq(); err != nil {
 		t.Fatalf("healthy nextSeq must succeed: %v", err)
 	}
@@ -209,7 +201,7 @@ func TestV6NextSeqFailVisible(t *testing.T) {
 // ends at the maximum, and no tmp-path race corrupts it.
 func TestV6NextSeqConcurrentSerialized(t *testing.T) {
 	dir := t.TempDir()
-	ag := v6TestAgent(t, dir, true, nil)
+	ag := v6TestAgent(t, dir, nil)
 	const n = 64
 	var mu sync.Mutex
 	seen := map[int64]bool{}
@@ -255,7 +247,7 @@ func TestV6NextSeqConcurrentSerialized(t *testing.T) {
 func TestV6SelfHealthNativeReadiness(t *testing.T) {
 	dir := t.TempDir()
 	native := true
-	ag := v6TestAgent(t, dir, true, &AgentConfig{NativeHealthy: func() bool { return native }})
+	ag := v6TestAgent(t, dir, &AgentConfig{NativeHealthy: func() bool { return native }})
 	ag.setState("enrolled", nil)
 	if got := ag.selfHealth(); got != "healthy" {
 		t.Fatalf("selfHealth=%q, want healthy (enrolled + native up)", got)

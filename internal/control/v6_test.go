@@ -225,7 +225,7 @@ func TestV6SweeperRefreshesControllerSelf(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := api.RegisterSelf(id.NodeID(), "https://ctrl-v6.example.com:8080", "v6", map[string]string{}); err != nil {
+	if err := api.RegisterSelf(id.NodeID(), "https://ctrl-v6.example.com:8080", "v6", testEncPub, map[string]string{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -260,6 +260,7 @@ func enrollNodeAtExpect(t *testing.T, mux *http.ServeMux, endpoint string, wantA
 	e := Enrollment{
 		NodeID: nodeID, PubKey: pub, Endpoint: endpoint,
 		Role: "node", ConsentVersion: swarm.ToSVersion, TermsAccepted: true,
+		EncPub:         testEncPub,
 		ChallengeNonce: nonce,
 	}
 	e.ChallengeSig = ed25519.Sign(priv, []byte(e.Binder()))

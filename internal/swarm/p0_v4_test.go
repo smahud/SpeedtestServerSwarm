@@ -84,12 +84,13 @@ func enrollHandNode(t *testing.T, ctrlURL, endpoint string) string {
 	nonceB, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
 	en := control.Enrollment{
-		NodeID:        id,
-		PubKey:        pub,
-		Endpoint:      endpoint,
-		Role:          "node",
+		NodeID:         id,
+		PubKey:         pub,
+		Endpoint:       endpoint,
+		Role:           "node",
 		ConsentVersion: swarm.ToSVersion,
-		TermsAccepted: true,
+		TermsAccepted:  true,
+		EncPub:         extTestEncPub,
 		ChallengeNonce: strings.TrimSpace(string(nonceB)),
 	}
 	en.ChallengeSig = ed25519.Sign(priv, []byte(en.Binder()))
@@ -145,13 +146,13 @@ func agentWithHook(t *testing.T, dir, master string, anchor ed25519.PublicKey, e
 			if err != nil {
 				return err
 			}
-			return consent.NewStore(dir).Check(string(id.NodeID()))
+			return consent.NewStore(dir).Check(string(id.NodeID()), "")
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := consent.NewStore(dir).Accept(swarm.ToSVersion, string(agent.NodeID()), true, false, time.Now()); err != nil {
+	if err := consent.NewStore(dir).Accept(swarm.ToSVersion, string(agent.NodeID()), testNetID, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	return agent

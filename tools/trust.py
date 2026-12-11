@@ -26,7 +26,7 @@ except ImportError:
     from nacl.signing import SigningKey, VerifyKey
 
 NETWORK_ID = "swarm-dev-0001"
-CONSENT_VERSION = "tos-2026-11-27"
+CONSENT_VERSION = "tos-2026-12-10"
 
 
 def canon(obj):

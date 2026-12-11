@@ -311,14 +311,13 @@ func f17Agent(t *testing.T, dir, master, endpoint string, anchor ed25519.PublicK
 			if err != nil {
 				return err
 			}
-			return consent.NewStore(dir).Check(string(id.NodeID()))
+			return consent.NewStore(dir).Check(string(id.NodeID()), "")
 		},
-		RequireAdminConsent: func() error { return nil },
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := consent.NewStore(dir).Accept(swarm.ToSVersion, string(agent.NodeID()), true, true, time.Now()); err != nil {
+	if err := consent.NewStore(dir).Accept(swarm.ToSVersion, string(agent.NodeID()), testNetID, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	return agent

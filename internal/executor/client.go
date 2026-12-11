@@ -1,0 +1,118 @@
+package executor
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"os/user"
+	"syscall"
+	"time"
+)
+
+// changeGroup chowns path to root:<group> (production: the daemon group so
+// the least-privilege daemon may CONNECT but never own the socket).
+func changeGroup(path, group string) error {
+	g, err := user.LookupGroup(group)
+	if err != nil {
+		return fmt.Errorf("unknown group %q: %w", group, err)
+	}
+	return os.Chown(path, 0, mustAtoi(g.Gid))
+}
+
+func mustAtoi(s string) int {
+	var n int
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return -1
+		}
+		n = n*10 + int(c-'0')
+	}
+	return n
+}
+
+// Client is the daemon-side (unprivileged) IPC client for the root-owned
+// executor. It holds no secrets; every op is validated independently by
+// the executor. A missing socket is an honest, visible error.
+type Client struct {
+	socket string
+}
+
+// NewClient returns a client bound to the executor unix socket path.
+func NewClient(socketPath string) *Client { return &Client{socket: socketPath} }
+
+// SocketPath reports the configured socket path (diagnostics).
+func (c *Client) SocketPath() string { return c.socket }
+
+func (c *Client) call(req Request, deadline time.Duration) (*Response, error) {
+	if c == nil || c.socket == "" {
+		return nil, errors.New("executor: no socket configured")
+	}
+	conn, err := net.DialTimeout("unix", c.socket, 3*time.Second)
+	if err != nil {
+		return nil, fmt.Errorf("executor unreachable (%s): %w", c.socket, err)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(deadline))
+	b, err := json.Marshal(req)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := conn.Write(append(b, '\n')); err != nil {
+		return nil, err
+	}
+	sc := bufio.NewScanner(conn)
+	sc.Buffer(make([]byte, 64*1024), 256*1024)
+	if !sc.Scan() {
+		return nil, errors.New("executor: no reply")
+	}
+	var resp Response
+	if err := json.Unmarshal(sc.Bytes(), &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
+// Ping reports executor liveness and honest state.
+func (c *Client) Ping() (*Response, error) { return c.call(Request{Op: "ping"}, 10*time.Second) }
+
+// Submit relays a raw sealed envelope (the daemon never parses or trusts
+// its contents; the executor verifies everything from the raw bytes).
+func (c *Client) Submit(sealedJSON []byte) (*Response, error) {
+	return c.call(Request{Op: "submit", Sealed: json.RawMessage(sealedJSON)}, 30*time.Second)
+}
+
+// Status fetches the durable task record (redacted output).
+func (c *Client) Status(taskID string) (*Response, error) {
+	return c.call(Request{Op: "status", TaskID: taskID}, 15*time.Second)
+}
+
+// List fetches the bounded recent-task list.
+func (c *Client) List() (*Response, error) { return c.call(Request{Op: "list"}, 15*time.Second) }
+
+// DisableRequest asks the executor to stop accepting privileged tasks
+// immediately (local leave, or revocation learned from a verified
+// controller-signed snapshot). This only REMOVES authority; it can never
+// grant anything, and the marker is root-owned (only the operator may
+// clear it — never the daemon).
+func (c *Client) DisableRequest(reason string) error {
+	resp, err := c.call(Request{Op: "disable", Reason: reason}, 10*time.Second)
+	if err != nil {
+		return err
+	}
+	if !resp.OK {
+		return errors.New("executor: disable failed")
+	}
+	return nil
+}
+
+// Sign asks a CONTROLLER-role executor to build, sign and seal a task with
+// the root-held administration signer (the daemon supplies only the target
+// parameters from its verified membership registry).
+func (c *Client) Sign(req *SignRequest) (*Response, error) {
+	return c.call(Request{Op: "sign", Sign: req}, 30*time.Second)
+}
+
+var _ = syscall.Getuid

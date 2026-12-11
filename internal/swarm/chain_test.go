@@ -320,13 +320,13 @@ func chainAgent(t *testing.T, cn *chainNode, ctrlURL, endpoint string) (*swarm.A
 			if err != nil {
 				return err
 			}
-			return consent.NewStore(cn.dir).Check(string(id.NodeID()))
+			return consent.NewStore(cn.dir).Check(string(id.NodeID()), "")
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := consent.NewStore(cn.dir).Accept(swarm.ToSVersion, string(agent.NodeID()), true, false, time.Now()); err != nil {
+	if err := consent.NewStore(cn.dir).Accept(swarm.ToSVersion, string(agent.NodeID()), testNetID, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -337,4 +337,9 @@ func chainAgent(t *testing.T, cn *chainNode, ctrlURL, endpoint string) (*swarm.A
 
 var _ = fmt.Sprintf
 
-func min(a, b int) int { if a < b { return a }; return b }
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}

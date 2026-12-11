@@ -79,6 +79,7 @@ func enrollReq(nodeID string, pub ed25519.PublicKey, priv ed25519.PrivateKey, ro
 	e := Enrollment{
 		NodeID: nodeID, PubKey: pub, Endpoint: "https://" + nodeID + ".example:8080",
 		Role: role, ConsentVersion: consent, TermsAccepted: true,
+		EncPub:         testEncPub,
 		ChallengeNonce: nonce,
 	}
 	e.ChallengeSig = ed25519.Sign(priv, []byte(e.Binder()))
@@ -519,10 +520,10 @@ func TestRegisterSelfIdempotent(t *testing.T) {
 	mux := api.Mux(allowAll, "master")
 	id := swarm.NodeID("n-controller01")
 	geo := map[string]string{"NodeName": "VPS0", "NodeCity": "Pasuruan"}
-	if err := api.RegisterSelf(id, "https://ctrl.example:8080", "1.3.0", geo); err != nil {
+	if err := api.RegisterSelf(id, "https://ctrl.example:8080", "1.3.0", testEncPub, geo); err != nil {
 		t.Fatal(err)
 	}
-	if err := api.RegisterSelf(id, "https://ctrl2.example:8080", "1.3.0", geo); err != nil {
+	if err := api.RegisterSelf(id, "https://ctrl2.example:8080", "1.3.0", testEncPub, geo); err != nil {
 		t.Fatal(err)
 	}
 	members, _ := signedMembers(t, mux, "")

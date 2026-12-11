@@ -47,9 +47,8 @@ import (
 
 // directiveAgent builds a consent-gated agent whose admin-consent gate is
 // wired to the durable consent record with the given admin authorization.
-func directiveAgent(t *testing.T, dir, master string, anchor ed25519.PublicKey, adminAuthorized bool, onHB func(swarm.HeartbeatRequest)) *swarm.Agent {
+func directiveAgent(t *testing.T, dir, master string, anchor ed25519.PublicKey, onHB func(swarm.HeartbeatRequest)) *swarm.Agent {
 	t.Helper()
-	store := consent.NewStore(dir)
 	agent, err := swarm.NewAgent(swarm.AgentConfig{
 		MasterAPI:      master,
 		Role:           "node",
@@ -67,26 +66,13 @@ func directiveAgent(t *testing.T, dir, master string, anchor ed25519.PublicKey, 
 			if err != nil {
 				return err
 			}
-			return consent.NewStore(dir).Check(string(id.NodeID()))
-		},
-		RequireAdminConsent: func() error {
-			rec, err := store.Load()
-			if err != nil {
-				return err
-			}
-			if rec == nil {
-				return fmt.Errorf("admin consent: no record")
-			}
-			if !rec.AdminAuthorized {
-				return fmt.Errorf("admin consent: not recorded")
-			}
-			return nil
+			return consent.NewStore(dir).Check(string(id.NodeID()), "")
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := consent.NewStore(dir).Accept(swarm.ToSVersion, string(agent.NodeID()), true, adminAuthorized, time.Now()); err != nil {
+	if err := consent.NewStore(dir).Accept(swarm.ToSVersion, string(agent.NodeID()), testNetID, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	return agent
@@ -97,11 +83,11 @@ func directiveAgent(t *testing.T, dir, master string, anchor ed25519.PublicKey, 
 // The signer key is held by the TEST, so directives can be signed by the
 // real controller key OR by a foreign key (verification negative).
 type fakeOpsController struct {
-	mu      sync.Mutex
-	ops     []json.RawMessage
-	hbSeen  []swarm.HeartbeatRequest
-	signer  ed25519.PrivateKey
-	hbHits  atomic.Int32
+	mu     sync.Mutex
+	ops    []json.RawMessage
+	hbSeen []swarm.HeartbeatRequest
+	signer ed25519.PrivateKey
+	hbHits atomic.Int32
 }
 
 func newFakeOpsController(t *testing.T) (*httptest.Server, *fakeOpsController, ed25519.PrivateKey) {
@@ -283,7 +269,7 @@ func TestMaintenanceDirectiveLifecycle(t *testing.T) {
 
 	dir := t.TempDir()
 	var lastHB atomic.Value // swarm.HeartbeatRequest
-	agent := directiveAgent(t, dir, srv.URL, anchor, true, func(hb swarm.HeartbeatRequest) {
+	agent := directiveAgent(t, dir, srv.URL, anchor, func(hb swarm.HeartbeatRequest) {
 		lastHB.Store(hb)
 	})
 	nodeIDBox.Store(agent.NodeID())
@@ -308,7 +294,7 @@ func TestMaintenanceDirectiveLifecycle(t *testing.T) {
 	// 3. cold restart: the drain state is DURABLE (maintenance.json) and the
 	// honest self-report survives.
 	cancel()
-	agent2 := directiveAgent(t, dir, srv.URL, anchor, true, func(hb swarm.HeartbeatRequest) {
+	agent2 := directiveAgent(t, dir, srv.URL, anchor, func(hb swarm.HeartbeatRequest) {
 		lastHB.Store(hb)
 	})
 	ctx2, cancel2 := context.WithTimeout(context.Background(), 25*time.Second)
@@ -360,42 +346,11 @@ func membersBody(t *testing.T, ctrlURL, token string) string {
 	return string(b)
 }
 
-// ---- F22: refusal without the node's own admin consent ---------------------
-
-func TestDirectiveRefusedWithoutAdminConsent(t *testing.T) {
-	srv, fc, signer := newFakeOpsController(t)
-	anchor := signer.Public().(ed25519.PublicKey)
-	dir := t.TempDir()
-	agent := directiveAgent(t, dir, srv.URL, anchor, false, nil) // NO admin authorization recorded
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	runAgent(t, agent, ctx, cancel)
-	waitFor(t, 3*time.Second, "enrollment", func() bool { return agent.State() == "enrolled" })
-
-	// a correctly controller-signed drain directive arrives...
-	fc.queueDirective(signDirective(t, signer, swarm.MaintenanceDirective{
-		OpID: 1, NodeID: string(agent.NodeID()), Action: "drain", IssuedAt: time.Now().Unix(),
-	}))
-	// ...and is refused: no drain state, self-report stays healthy, the
-	// refusal surfaces as a diagnostic.
-	deadline := time.Now().Add(4 * time.Second)
-	for {
-		if agent.LastErr() != nil && strings.Contains(agent.LastErr().Error(), "admin consent") {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("refusal never surfaced (lastErr=%v), but consent was NOT admin-authorized", agent.LastErr())
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	if agent.State() == "draining" {
-		t.Fatal("directive applied WITHOUT the node's own admin-authorized consent")
-	}
-	if _, err := os.Stat(filepath.Join(dir, "maintenance.json")); err == nil {
-		t.Fatal("maintenance state persisted without admin consent — directive must not apply")
-	}
-	cancel()
-}
+// ---- P0-A (2026-12-10): the separate admin-consent refusal test was REMOVED.
+// Under tos-2026-12-10 there is no second --admin-authorized permission: typed
+// directives are convenience wrappers under the SAME single ToS consent, and
+// the full root authority lives in the P0-C sealed task channel (see
+// internal/admintask + internal/executor negative suites).
 
 // ---- F22: foreign signature never applies ----------------------------------
 
@@ -404,7 +359,7 @@ func TestDirectiveVerificationNegative(t *testing.T) {
 	anchor := signer.Public().(ed25519.PublicKey)
 	_, foreign, _ := ed25519.GenerateKey(rand.Reader)
 	dir := t.TempDir()
-	agent := directiveAgent(t, dir, srv.URL, anchor, true, nil) // consent WITH admin auth
+	agent := directiveAgent(t, dir, srv.URL, anchor, nil) // consent WITH admin auth
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	runAgent(t, agent, ctx, cancel)
@@ -440,7 +395,7 @@ func TestDirectivePolicyNegative(t *testing.T) {
 	srv, fc, signer := newFakeOpsController(t)
 	anchor := signer.Public().(ed25519.PublicKey)
 	dir := t.TempDir()
-	agent := directiveAgent(t, dir, srv.URL, anchor, true, nil)
+	agent := directiveAgent(t, dir, srv.URL, anchor, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	runAgent(t, agent, ctx, cancel)

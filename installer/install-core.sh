@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # ============================================================================
-# SpeedtestServerSwarm — shared installer core (V3 §7 config-first flow)
+# SpeedtestServerSwarm — shared installer core (P0-B one-invocation flow,
+# operator baseline SSC-DEC-2026-12-10 / tos-2026-12-10)
 # ----------------------------------------------------------------------------
 # Invoked by the stable entrypoints install-controller.sh / install-node.sh:
 #   installer/install-core.sh <controller|node> [options] RESUME_CMD=<cmd>
 #
-# CHAIN OF TRUST (V6/F26 — first install and every rerun):
-#   the REVIEWED LAUNCHER (install-controller.sh / install-node.sh) pins the
-#   sha256 of THIS core for the release tag; this core embeds the RELEASE
-#   TRUST ANCHOR (templates/release.pub, Ed25519 public half) and the pinned
-#   sha256 of the updater. Every root-executed byte is verified before
-#   execution:
+# CHAIN OF TRUST (V6/F26 — first install and every rerun, unchanged):
+#   the REVIEWED LAUNCHER pins the sha256 of THIS core for the release tag;
+#   this core embeds the RELEASE TRUST ANCHOR (templates/release.pub, Ed25519
+#   public half) and the pinned sha256 of the updater. Every root-executed
+#   byte is verified before execution:
 #     - the release BINARY must match a SIGNED per-arch manifest
 #       {version,arch,sha256,url,signature} verified against the embedded
 #       anchor — a tampered binary with a matching .sha256 SIDECAR no longer
@@ -22,50 +22,66 @@
 #       dir); a missing/tampered trusted manifest is re-verified against the
 #       release channel and repaired, or the install fails CLOSED;
 #     - the UPDATER (auto-update.sh) is sha256-pinned by this core;
-#     - the trust anchor written to $WORKDIR/trust/release.pub comes from
-#       the EMBEDDED value, not from the download channel.
+#     - the trust anchor written to $WORKDIR/trust/release.pub comes from the
+#       EMBEDDED value, not from the download channel.
 #   Missing/malformed key, manifest or digest anywhere = fail CLOSED.
 #
-# FIRST-RUN ALGORITHM (operator's latest instruction, overrides V2):
-#   1. Resolve the deterministic dedicated workspace for the role and create
-#      it first. All project files live there; configs are never tracked
-#      with secrets.
-#   2. Check for .env AND OoklaServer.properties in that directory. If
-#      either is absent, download/create only the missing official-format
-#      template(s). Existing files are preserved byte-for-byte. Download
-#      failure stops visibly — no partial install.
-#   3. If any file was prepared on this run, stop in CONFIG_REQUIRED: print
-#      both absolute paths, an edit checklist, and the SAME resume command.
-#      No service install/start, enrollment, user creation, privilege grant,
-#      firewall change, or destructive action happens before both files are
-#      valid. Preparing workspace/templates only is allowed.
-#   4. On rerun (or first run with both present), validate both files as
-#      DATA (dotenv is parsed, never sourced): role, required identity /
-#      location / consent, ports (8080 mandatory), conflicts, OS/arch,
-#      artifact authenticity. Invalid config stops without modifying any
-#      live service.
-#   5. Only then: install the verified binary, provision directories /
-#      permissions / unit, enable+start automatically, and verify real
-#      health and enrollment status.
-#   6. Rerun on a valid installed host is idempotent: no environment
-#      truncation, no new identity, no duplicate units, no unnecessary
-#      restart; deliberate user config changes are protected.
+# P0-B ONE-INVOCATION FLOW (CONTRACT §7; supersedes the config-first/two-
+# invocation legacy — CONFIG_REQUIRED, CONSENT_REQUIRED, --admin-authorized
+# and NATIVE_READY_PENDING_ENROLLMENT are REMOVED from the production path):
+#   1. Resolve the deterministic workspace for the role.
+#   2. PRESENT the complete current ToS (tos-2026-12-10) + the mandatory
+#      dedicated-host declaration BEFORE any project mutation. Obtain
+#      explicit acceptance IN THIS INVOCATION: --accept-terms (the
+#      affirmative response) or an interactive "ACCEPT" prompt. Decline,
+#      cancel or EOF → STATUS=DECLINED: NO daemon, Agent, executor, unit,
+#      state, membership or partial success remains.
+#   3. EXISTING-HOST MIGRATION (--migrate-existing): VPS-0/VPS-1 carry the
+#      operator-approved tos-2026-12-10 acceptance (decision SSC-DEC-2026-12-10)
+#      persisted against their EXISTING durable NodeIDs without a prompt.
+#   4. Dedicated-host preflight: classify listeners/services; unrelated
+#      application workloads FAIL the install with a report (never an
+#      automatic kill); OS/management/security/monitoring/backup agents are
+#      infrastructure, not violations.
+#   5. Auto-generate the MINIMUM valid configuration (fresh install); an
+#      existing .env/properties is preserved byte-for-byte and validated
+#      (advanced overrides may be edited AFTER a successful install).
+#      The Controller always installs NodeActive=1 (production controller+
+#      node; controller-only is not an installable production role).
+#   6. Verify the signed release chain; trust-bootstrap the Controller
+#      anchor for nodes (VERIFIED fetch; pins STS_TRUST_PUB + captures
+#      network_id + admin_pub from the SIGNED discovery document).
+#   7. Install: daemon unit (least-privilege) + ROOT-OWNED privileged
+#      executor (unit + root-owned state + pinned administration anchor).
+#   8. Same-invocation consent write (fresh: --accept-terms --network-id;
+#      migration: --migrate-consent with the operator decision provenance).
+#   9. Start; verify native health (HI→HELLO), executor ping, and VERIFIED
+#      enrollment within the bounded wait. Success is only
+#      STATUS=ENROLLED (node) or STATUS=CONTROLLER_PLUS_NODE (controller).
+#      Otherwise ROLL BACK everything this invocation created.
 #
 # STATUS OUTPUT (single machine-readable line) + EXIT CODES:
-#   STATUS=CONFIG_REQUIRED                  exit 10
+#   STATUS=DECLINED                          exit 13 (nothing installed)
 #   STATUS=CONFIG_INVALID                    exit 11
-#   STATUS=INSTALL_FAILED                   exit 12
-#   STATUS=CONSENT_REQUIRED                  exit 10
-#   STATUS=CONTROLLER_READY / _PLUS_NODE     exit 0
-#   STATUS=NATIVE_READY_PENDING_ENROLLMENT   exit 0
-#   STATUS=ENROLLED                         exit 0
-# Uninstall (--uninstall [--purge])           exit 0
+#   STATUS=INSTALL_FAILED                    exit 12 (rolled back)
+#   STATUS=ENROLLED                          exit 0
+#   STATUS=CONTROLLER_PLUS_NODE              exit 0
+#   STATUS=UNINSTALLED                       exit 0
 #
 # TEST HOOKS (documented; used by tests/installer — never needed in prod):
-#   STS_INSTALLER_PREFIX  relocate ALL absolute paths under this prefix
-#   STS_SYSTEMCTL         systemctl binary/shim to use
-#   STS_ASSET_DIR         local release asset dir (binary + .sha256 + templates)
-#   STS_SKIP_USER         skip system user creation (lab)
+#   STS_INSTALLER_PREFIX   relocate ALL absolute paths under this prefix
+#   STS_SYSTEMCTL          systemctl binary/shim to use
+#   STS_ASSET_DIR          local release asset dir (binary + .sha256 + templates)
+#   STS_SKIP_USER          skip system user creation (lab)
+#   STS_TOS_FILE           local complete ToS text (lab; production fetches
+#                         the release-tag TERMS_OF_SERVICE.md)
+#   STS_LAB_NO_ENROLL=1    LOUD LAB hatch: skip the enrollment verification
+#                         gate for the F26/F27 asset-verification cases
+#                         (production NEVER sets it; P0 forbids
+#                         pending-unenrolled success)
+#   STS_LAB_NETWORK_ID     lab network id for consent binding in no-enroll lab
+#   STS_LAB_PREFLIGHT_FIXTURE  lab: a file listing fake "listening services"
+#                         for the dedicated-host classifier test
 # ============================================================================
 set -u
 set -o pipefail
@@ -79,17 +95,56 @@ esac
 RESUME_CMD="${RESUME_CMD:-}"
 
 OPT_ACCEPT_TERMS=0
-OPT_ADMIN_AUTH=0
+OPT_MIGRATE_EXISTING=0
 OPT_UNINSTALL=0
 OPT_PURGE=0
 OPT_AUTO_UPDATE=0
+OPT_MASTER=""
+OPT_ADVERTISE=""
+OPT_BIND=""
+OPT_TOKEN=""
+OPT_NAME=""
+OPT_ADDRESS=""
+OPT_CITY=""
+OPT_PROVINCE=""
+OPT_COUNTRY=""
+OPT_EXTRA_ALLOW=""
+next_value_for=""
 for a in "$@"; do
+  if [ -n "$next_value_for" ]; then
+    case "$next_value_for" in
+      master)    OPT_MASTER="$a" ;;
+      advertise) OPT_ADVERTISE="$a" ;;
+      bind)      OPT_BIND="$a" ;;
+      token)     OPT_TOKEN="$a" ;;
+      name)      OPT_NAME="$a" ;;
+      address)   OPT_ADDRESS="$a" ;;
+      city)      OPT_CITY="$a" ;;
+      province)  OPT_PROVINCE="$a" ;;
+      country)   OPT_COUNTRY="$a" ;;
+      dedicated-allow) OPT_EXTRA_ALLOW="$a" ;;
+    esac
+    next_value_for=""
+    continue
+  fi
   case "$a" in
     --accept-terms)     OPT_ACCEPT_TERMS=1 ;;
-    --admin-authorized) OPT_ADMIN_AUTH=1 ;;
+    --migrate-existing) OPT_MIGRATE_EXISTING=1 ;;
     --uninstall)        OPT_UNINSTALL=1 ;;
     --purge)            OPT_PURGE=1 ;;
-    --auto-update)      OPT_AUTO_UPDATE=1 ;; # explicit opt-in: daily signed-update timer
+    --auto-update)      OPT_AUTO_UPDATE=1 ;;
+    --master|--advertise|--bind|--token|--name|--address|--city|--province|--country|--dedicated-allow)
+                        next_value_for="${a#--}" ;;
+    --master=*)         OPT_MASTER="${a#*=}" ;;
+    --advertise=*)       OPT_ADVERTISE="${a#*=}" ;;
+    --bind=*)           OPT_BIND="${a#*=}" ;;
+    --token=*)          OPT_TOKEN="${a#*=}" ;;
+    --name=*)           OPT_NAME="${a#*=}" ;;
+    --address=*)        OPT_ADDRESS="${a#*=}" ;;
+    --city=*)           OPT_CITY="${a#*=}" ;;
+    --province=*)       OPT_PROVINCE="${a#*=}" ;;
+    --country=*)        OPT_COUNTRY="${a#*=}" ;;
+    --dedicated-allow=*) OPT_EXTRA_ALLOW="${a#*=}" ;;
     *) printf 'unknown option: %s\n' "$a" >&2; exit 11 ;;
   esac
 done
@@ -100,32 +155,48 @@ if [ "$ROLE_ARG" = "controller" ]; then
   WORKDIR_DEF="/opt/speedtestserver"; STATE_DEF="/var/lib/speedtestserver"
   UNIT_NAME="speedtestserver.service"; SYS_USER="speedtestserver"
   TEMPLATE_ENV="env.controller"
+  EXEC_UNIT="speedtestserver-executor.service"
+  EXEC_STATE_DEF="/var/lib/speedtestserver-executor"
+  EXEC_RUN_DEF="/run/speedtestserver-executor"
 else
   ROLE_NAME="node"
   WORKDIR_DEF="/opt/speedtestserver-node"; STATE_DEF="/var/lib/speedtestserver-node"
   UNIT_NAME="speedtestserver-node.service"; SYS_USER="speedtestserver-node"
   TEMPLATE_ENV="env.node"
+  EXEC_UNIT="speedtestserver-executor-node.service"
+  EXEC_STATE_DEF="/var/lib/speedtestserver-node-executor"
+  EXEC_RUN_DEF="/run/speedtestserver-executor-node"
 fi
 
 PREFIX="${STS_INSTALLER_PREFIX:-}"
 WORKDIR="$PREFIX$WORKDIR_DEF"
 STATE="$PREFIX$STATE_DEF"
+EXEC_STATE="$PREFIX$EXEC_STATE_DEF"
+EXEC_RUN="$PREFIX$EXEC_RUN_DEF"
+EXEC_SOCKET="$EXEC_RUN/executor.sock"
+if [ -n "$PREFIX" ]; then
+  # unix sockets are bound by the 107-byte sun_path limit; deep lab prefixes
+  # need a short deterministic path (same value lands in the unit AND .env)
+  socket_len=${#EXEC_SOCKET}
+  if [ "$socket_len" -gt 90 ]; then
+    EXEC_SOCKET="/tmp/sts-exec-$(printf '%s' "$EXEC_SOCKET" | sha256sum | cut -c1-8).sock"
+  fi
+fi
 BINDIR="$WORKDIR/bin"
 UNITFILE="$PREFIX/etc/systemd/system/$UNIT_NAME"
+EXEC_UNITFILE="$PREFIX/etc/systemd/system/$EXEC_UNIT"
 SYSTEMCTL="${STS_SYSTEMCTL:-systemctl}"
 TEMPLATE_BASE="${STS_ASSET_DIR:-}"
-RELEASE_TAG="${STS_RELEASE_TAG:-v1.4.0-beta.3}"
+RELEASE_TAG="${STS_RELEASE_TAG:-v1.5.0-beta.1}"
 ENV_FILE="$WORKDIR/.env"
 PROPS_FILE="$WORKDIR/OoklaServer.properties"
 BIN="$BINDIR/speedtestserver"
 TRUSTDIR="$WORKDIR/trust"
+TOS_VERSION="tos-2026-12-10"
+APPROVAL_SOURCE="SSC-DEC-2026-12-10"
+APPROVAL_EFFECTIVE="2026-12-10"
 
 # ---- F26 chain of trust: embedded release anchor + updater pin -----------
-# The anchor below is templates/release.pub at this release tag (Ed25519,
-# public half only; the private half NEVER lives in a repository, node or
-# chat). The launcher's CORE pin makes these embedded values trusted bytes.
-# Lab hook: STS_ANCHOR_FILE replaces the embedded anchor (tests sign with
-# their own keypair); production NEVER sets it.
 RELEASE_ANCHOR_PEM="-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAj3/pjk6GNaQFj0lREpu9YihaCDDzob74QsBbVfx8jMk=
 -----END PUBLIC KEY-----"
@@ -142,14 +213,8 @@ setup_anchor() { # materialize the trust anchor for this run (idempotent)
   return 0
 }
 
-# expected_version: the SemVer version that must appear in the SIGNED
-# manifest for this release tag ("v1.4.0-beta.2" -> "1.4.0-beta.2").
 expected_version() { printf '%s' "${RELEASE_TAG#v}"; }
 
-# verify_signed_manifest <manifest-file> — the SHARED F26 verifier used by
-# first install AND rerun revalidation: canonical-JSON Ed25519 signature
-# against the anchor, version must equal the release tag, arch must match
-# the host, sha256 exposed in MF_SHA. Fail closed on anything malformed.
 verify_signed_manifest() {
   local mf="$1" canon sig
   canon="$(mktemp)"; sig="$(mktemp)"
@@ -192,25 +257,26 @@ manifest_url() {
 status_line() { printf 'STATUS=%s\n' "$1"; }
 err() { printf 'install-core: %s\n' "$*" >&2; }
 
-# ---- sources ----------------------------------------------------------------
 template_url() {
   if [ -n "$TEMPLATE_BASE" ]; then printf '%s/%s' "$TEMPLATE_BASE" "$1"; return; fi
   printf 'https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/%s/templates/%s' "$RELEASE_TAG" "$1"
+}
+tos_url() {
+  if [ -n "${STS_TOS_FILE:-}" ] && [ -f "${STS_TOS_FILE:-}" ]; then printf '%s' "$STS_TOS_FILE"; return; fi
+  if [ -n "$TEMPLATE_BASE" ] && [ -f "$TEMPLATE_BASE/TERMS_OF_SERVICE.md" ]; then printf '%s/TERMS_OF_SERVICE.md' "$TEMPLATE_BASE"; return; fi
+  printf 'https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/%s/TERMS_OF_SERVICE.md' "$RELEASE_TAG"
 }
 bin_url() {
   if [ -n "$TEMPLATE_BASE" ]; then printf '%s/speedtestserver-linux-%s' "$TEMPLATE_BASE" "$ARCH_TAG"; return; fi
   printf 'https://github.com/smahud/SpeedtestServerSwarm/releases/download/%s/speedtestserver-linux-%s' "$RELEASE_TAG" "$ARCH_TAG"
 }
-# updater_url: the role updater ships as a RELEASE ASSET (never the
-# templates/ path — the live-URL verification of v1.4.0-beta.2 proved the
-# old templates/ URL 404s in production; in the lab STS_ASSET_DIR serves it).
 updater_url() {
   if [ -n "$TEMPLATE_BASE" ]; then printf '%s/auto-update.sh' "$TEMPLATE_BASE"; return; fi
   printf 'https://github.com/smahud/SpeedtestServerSwarm/releases/download/%s/auto-update.sh' "$RELEASE_TAG"
 }
 bin_sha_file() {
   if [ -n "$TEMPLATE_BASE" ]; then printf '%s/speedtestserver-linux-%s.sha256' "$TEMPLATE_BASE" "$ARCH_TAG"; return; fi
-  printf 'speedtestserver-linux-%s.sha256' "$ARCH_TAG" # fetched via curl below
+  printf 'speedtestserver-linux-%s.sha256' "$ARCH_TAG"
 }
 fetch() { # $1=source(file path|URL) $2=dest — fails visibly, never partial
   local src="$1" dest="$2"
@@ -218,9 +284,7 @@ fetch() { # $1=source(file path|URL) $2=dest — fails visibly, never partial
   curl -fsSL --retry 2 -o "$dest" "$src"
 }
 
-# env_kv: print KEY=VALUE pairs (quotes stripped) from an .env file, one per
-# line — DATA parsing only (no sourcing). Used to pass env to child binaries.
-env_kv() { # $1 = .env path
+env_kv() { # $1 = .env path — DATA parsing only (never sourced)
   awk -F= '
     /^[[:space:]]*#/ || /^[[:space:]]*$/ { next }
     {
@@ -234,7 +298,7 @@ env_kv() { # $1 = .env path
     }' "$1"
 }
 
-run_with_env() { # $1=.env path, rest = command — run command with the parsed env
+run_with_env() { # $1=.env path, rest = command
   local envfile="$1"; shift
   local -a arr=()
   while IFS= read -r line; do
@@ -247,128 +311,10 @@ run_with_env() { # $1=.env path, rest = command — run command with the parsed 
   fi
 }
 
-# bootstrap_trust_anchor — V10 trust bootstrap (operator instruction
-# 2026-12-07, master prompt §6.4). A managed Swarm Node must ALWAYS end up
-# with the CONTROLLER SIGNER public key pinned (STS_TRUST_PUB) through a
-# verifiable path — the anchor may not remain a commented-out template line
-# that silently ships disabled. Resolution order:
-#   1. operator-provided STS_TRUST_PUB in .env (64-hex, validated in
-#      preflight) — manual override always wins;
-#   2. VERIFIED bootstrap fetch from STS_MASTER_API/swarm/v1/discovery:
-#      - https:// endpoints verify TLS against the system CA
-#        (STS_TLS_SKIP_VERIFY=1 is the loud LAB-only override, same rule as
-#        the node control client); plain http:// proceeds with a LOUD
-#        warning — verify the printed fingerprint out-of-band;
-#      - the envelope must carry signer_pub (64 hex) and an Ed25519
-#        signature that verifies WITH that key over the exact payload_b64
-#        bytes (self-consistency — binds the key to the document);
-#      - the signed payload's master_api must EQUAL the configured
-#        STS_MASTER_API (binds the anchor to the locator actually dialed;
-#        refuses anchors advertised by a different locator);
-#      - the anchor is pinned into .env as a clearly marked block and the
-#        SHA-256 fingerprint of the key is printed for out-of-band
-#        verification with the controller operator.
-#   3. ANY failure = CONFIG_INVALID (fail closed; nothing is installed).
-# STS_TRUST_BOOTSTRAP=off is the loud LAB escape hatch (installer-lab cases
-# with intentionally unreachable controllers). The CONTROLLER signer key
-# and the RELEASE signing key (templates/release.pub, embedded anchor in
-# this script) are DIFFERENT keys serving DIFFERENT trust domains and are
-# never mixed.
-bootstrap_trust_anchor() {
-  [ "$ROLE_NAME" = "node" ] || return 0
-  if [ -n "${ENVS[STS_TRUST_PUB]:-}" ]; then
-    echo "trust anchor: operator-provided STS_TRUST_PUB (validated)"
-    return 0
-  fi
-  if [ "${STS_TRUST_BOOTSTRAP:-}" = "off" ]; then
-    err "WARNING: STS_TRUST_BOOTSTRAP=off — controller trust anchor NOT pinned (LAB ONLY): P2P gossip stays disabled and the node syncs with the controller only"
-    return 0
-  fi
-  local master="${ENVS[STS_MASTER_API]:-}"
-  case "$master" in
-    https://*) : ;;
-    http://*)  err "WARNING: STS_MASTER_API uses plain HTTP — the anchor fetch transport is NOT encrypted; verify the printed key fingerprint out-of-band with the controller operator" ;;
-    *) fail_invalid "trust bootstrap: STS_MASTER_API must start with http:// or https:// (got: ${master:-<empty>})" ;;
-  esac
-  local doc pem payload sigfile pubhex
-  doc="$(mktemp)"; pem="$(mktemp)"; payload="$(mktemp)"; sigfile="$(mktemp)"; pubhex="$(mktemp)"
-  local -a curl_args=(-fsS -m 20)
-  [ "${STS_TLS_SKIP_VERIFY:-}" = "1" ] && curl_args+=(-k)
-  if ! curl "${curl_args[@]}" -o "$doc" "$master/swarm/v1/discovery"; then
-    rm -f "$doc" "$pem" "$payload" "$sigfile" "$pubhex"
-    fail_invalid "trust bootstrap: cannot reach $master/swarm/v1/discovery — set STS_TRUST_PUB manually (controller operator: sudo cat /var/lib/speedtestserver/controller_signer.json, public half = last 64 hex of \"priv\") and rerun"
-  fi
-  if ! python3 - "$doc" "$pem" "$payload" "$sigfile" "$pubhex" "$master" <<'PY'
-import json, sys, base64, binascii
-doc, pem, payload, sigfile, pubhex, master = sys.argv[1:7]
-env = json.load(open(doc))
-pub = env.get("signer_pub")
-if not isinstance(pub, str) or len(pub) != 64:
-    sys.stderr.write("discovery envelope carries no signer_pub (controller predates the V10 bootstrap surface)\n")
-    sys.exit(1)
-try:
-    raw = binascii.unhexlify(pub)
-except Exception:
-    sys.stderr.write("signer_pub is not valid hex\n")
-    sys.exit(1)
-if len(raw) != 32:
-    sys.exit(1)
-# ed25519 SubjectPublicKeyInfo DER -> PEM (openssl pkeyutl -pubin)
-der = bytes.fromhex("302a300506032b6570032100") + raw
-b = base64.b64encode(der).decode()
-open(pem, "w").write("-----BEGIN PUBLIC KEY-----\n" +
-                     "\n".join(b[i:i+64] for i in range(0, len(b), 64)) +
-                     "\n-----END PUBLIC KEY-----\n")
-pb = env.get("payload_b64", "")
-try:
-    raw_payload = base64.b64decode(pb, validate=True)
-except Exception:
-    sys.exit(1)
-try:
-    inner = json.loads(raw_payload)
-except Exception:
-    sys.exit(1)
-advertised = inner.get("master_api", "")
-if advertised.rstrip("/") != master.rstrip("/"):
-    sys.stderr.write("advertised master_api %r != configured STS_MASTER_API %r\n" % (advertised, master))
-    sys.exit(1)
-import time
-exp = inner.get("expires_at")
-if isinstance(exp, (int, float)) and exp < time.time():
-    sys.stderr.write("discovery document expired\n")
-    sys.exit(1)
-try:
-    open(payload, "wb").write(raw_payload)
-    open(sigfile, "wb").write(base64.b64decode(env["signature"], validate=True))
-except Exception:
-    sys.exit(1)
-open(pubhex, "w").write(pub)
-PY
-  then
-    rm -f "$doc" "$pem" "$payload" "$sigfile" "$pubhex"
-    fail_invalid "trust bootstrap: discovery document invalid (no/invalid signer_pub, bad payload or master_api mismatch) — set STS_TRUST_PUB manually and rerun"
-  fi
-  if ! openssl pkeyutl -verify -pubin -inkey "$pem" -rawin -in "$payload" -sigfile "$sigfile" >/dev/null 2>&1; then
-    rm -f "$doc" "$pem" "$payload" "$sigfile" "$pubhex"
-    fail_invalid "trust bootstrap: discovery SIGNATURE INVALID — refusing to pin (possible tampering; set STS_TRUST_PUB manually after verifying with the controller operator)"
-  fi
-  local key fp
-  key="$(cat "$pubhex")"
-  fp="$(printf '%s' "$key" | python3 -c 'import sys,hashlib;print(hashlib.sha256(bytes.fromhex("302a300506032b6570032100"+sys.stdin.read().strip())).hexdigest())')"
-  rm -f "$doc" "$pem" "$payload" "$sigfile" "$pubhex"
-  {
-    printf '# --- trust anchor bootstrapped by the installer (V10 §6.4) ---\n'
-    printf '# fetched from %s ; Ed25519 signature verified over the signed\n' "$master"
-    printf '# discovery payload; DER-SHA256 fingerprint: %s\n' "$fp"
-    printf '# Verify out-of-band with the controller operator, or replace this\n'
-    printf '# value with the operator-provided key and rerun.\n'
-    printf 'STS_TRUST_PUB=%s\n' "$key"
-  } >> "$ENV_FILE"
-  chmod 600 "$ENV_FILE"
-  echo "trust anchor: bootstrapped (verified) from $master"
-  echo "  STS_TRUST_PUB=$key"
-  echo "  DER SHA-256 fingerprint: $fp  (verify out-of-band with the controller operator)"
-  ENVS[STS_TRUST_PUB]="$key"
+fail_invalid() {
+  err "CONFIG_INVALID: $1"
+  status_line CONFIG_INVALID
+  exit 11
 }
 
 # ============================================================================
@@ -376,32 +322,31 @@ PY
 # ============================================================================
 if [ "$OPT_UNINSTALL" = "1" ]; then
   echo "== Uninstalling $ROLE_NAME (project paths only) =="
-  if [ -f "$UNITFILE" ]; then
-    "$SYSTEMCTL" stop "$UNIT_NAME" 2>/dev/null || true
-    # best-effort signed leave announcement BEFORE removing the binary
-    if [ -x "$BIN" ] && [ -f "$ENV_FILE" ]; then
-      run_with_env "$ENV_FILE" "$BIN" -state "$STATE" --leave >/dev/null 2>&1 || true
+  for u in "$UNIT_NAME" "$EXEC_UNIT"; do
+    if [ -f "$PREFIX/etc/systemd/system/$u" ]; then
+      "$SYSTEMCTL" stop "$u" 2>/dev/null || true
+      "$SYSTEMCTL" disable "$u" 2>/dev/null || true
+      rm -f "$PREFIX/etc/systemd/system/$u"
+      echo "unit removed: $u"
     fi
-    "$SYSTEMCTL" disable "$UNIT_NAME" 2>/dev/null || true
-    rm -f "$UNITFILE"
-    "$SYSTEMCTL" daemon-reload 2>/dev/null || true
-    echo "unit removed: $UNIT_NAME"
-  else
-    echo "no unit installed: nothing to stop"
+  done
+  # best-effort signed leave BEFORE removing the binary; the leave also
+  # disables local privileged acceptance (root-owned marker)
+  if [ -x "$BIN" ] && [ -f "$ENV_FILE" ]; then
+    run_with_env "$ENV_FILE" "$BIN" -state "$STATE" --leave >/dev/null 2>&1 || true
   fi
-  # release channel + update timers are project-owned too (F21)
+  "$SYSTEMCTL" daemon-reload 2>/dev/null || true
   for u in speedtestserver-update.timer speedtestserver-node-update.timer; do
     if [ -f "$PREFIX/etc/systemd/system/$u" ]; then
       "$SYSTEMCTL" disable "$u" 2>/dev/null || true
       rm -f "$PREFIX/etc/systemd/system/$u" "$PREFIX/etc/systemd/system/${u%.timer}.service"
-      echo "update timer removed: $u"
     fi
   done
   rm -rf "$BINDIR"
   echo "binary removed: $BINDIR"
   if [ "$OPT_PURGE" = "1" ]; then
-    echo "--purge: removing state (identity/consent/registry) at $STATE"
-    rm -rf "$STATE" "$WORKDIR"
+    echo "--purge: removing state (identity/consent/registry) + executor state"
+    rm -rf "$STATE" "$EXEC_STATE" "$WORKDIR"
   else
     echo "state preserved: $STATE (identity + consent + registry)"
     echo "config preserved: $ENV_FILE and $PROPS_FILE"
@@ -411,78 +356,252 @@ if [ "$OPT_UNINSTALL" = "1" ]; then
 fi
 
 # ============================================================================
-# STEP 1 — deterministic workspace, created first
+# STEP 1 — workspace + rollback ledger
 # ============================================================================
-echo "== SpeedtestServerSwarm $ROLE_NAME installer (release $RELEASE_TAG) =="
-echo "workspace: $WORKDIR (deterministic for this role)"
-echo "state:     $STATE"
+echo "== SpeedtestServerSwarm $ROLE_NAME installer (release $RELEASE_TAG, $TOS_VERSION) =="
+echo "workspace: $WORKDIR   state: $STATE   executor: $EXEC_STATE"
 if ! mkdir -p "$WORKDIR" "$BINDIR" "$STATE" 2>/dev/null; then
   err "cannot create $WORKDIR (run as root, or set STS_INSTALLER_PREFIX for lab)"
   status_line INSTALL_FAILED
   exit 12
 fi
+WORKDIR_EXISTED=1; [ -d "$WORKDIR" ] || WORKDIR_EXISTED=0
+STATE_EXISTED=1; [ -f "$STATE/identity.json" ] || STATE_EXISTED=0
+EXEC_STATE_EXISTED=1; [ -f "$EXEC_STATE/anchor.json" ] || EXEC_STATE_EXISTED=0
+ENV_EXISTED=1; [ -f "$ENV_FILE" ] || ENV_EXISTED=0
+PROPS_EXISTED=1; [ -f "$PROPS_FILE" ] || PROPS_EXISTED=0
 
-# ============================================================================
-# STEP 2 — two-file check; prepare ONLY missing templates
-# ============================================================================
-prepared=0
-prepare_one() { # $1=dest $2=template name
-  if [ -f "$1" ]; then
-    echo "exists (preserved byte-for-byte): $1"
-    return 0
+CREATED_UNIT=0
+CREATED_EXEC_UNIT=0
+CREATED_BIN=0
+CREATED_ENV=0
+CREATED_PROPS=0
+CREATED_EXEC_STATE=0
+
+rollback_created() {
+  err "INSTALL_FAILED: $1 — rolling back what this run created"
+  "$SYSTEMCTL" stop "$EXEC_UNIT" 2>/dev/null || true
+  "$SYSTEMCTL" stop "$UNIT_NAME" 2>/dev/null || true
+  if [ "$CREATED_EXEC_UNIT" = "1" ]; then rm -f "$EXEC_UNITFILE"; fi
+  if [ "$CREATED_UNIT" = "1" ]; then
+    if [ -f "$STATE/unit.prev" ]; then
+      cp -f "$STATE/unit.prev" "$UNITFILE" 2>/dev/null || true
+    else
+      rm -f "$UNITFILE"
+    fi
   fi
-  local tmp; tmp="$(mktemp)"
-  if ! fetch "$(template_url "$2")" "$tmp"; then
-    rm -f "$tmp"
-    err "template download failed: $(template_url "$2")"
-    err "stopping BEFORE any install — no partial install is performed"
-    status_line INSTALL_FAILED
-    exit 12
-  fi
-  mv "$tmp" "$1"
-  chmod 600 "$1"
-  echo "prepared: $1"
-  prepared=1
+  [ "$CREATED_BIN" = "1" ] && rm -f "$BIN"
+  if [ "$ENV_EXISTED" = "0" ]; then rm -f "$ENV_FILE"; fi
+  if [ "$PROPS_EXISTED" = "0" ]; then rm -f "$PROPS_FILE"; fi
+  if [ "$EXEC_STATE_EXISTED" = "0" ]; then rm -rf "$EXEC_STATE"; fi
+  if [ "$STATE_EXISTED" = "0" ]; then rm -rf "$STATE"; fi
+  "$SYSTEMCTL" daemon-reload 2>/dev/null || true
+  status_line INSTALL_FAILED
+  exit 12
 }
-prepare_one "$ENV_FILE" "$TEMPLATE_ENV"
-prepare_one "$PROPS_FILE" "OoklaServer.properties"
+install_failed() { rollback_created "$1"; }
 
-if [ "$prepared" = "1" ]; then
-  # STEP 3 — explicit CONFIG_REQUIRED stop; NOTHING installed/started
-  echo
-  echo "== CONFIG_REQUIRED =="
-  echo "Both files must be reviewed by the operator before installation:"
-  echo "  1. $ENV_FILE"
-  echo "  2. $PROPS_FILE"
-  echo
-  echo "Edit checklist ($ROLE_NAME):"
-  if [ "$ROLE_NAME" = "controller" ]; then
-    echo "  - STS_CONTROL_TOKEN: long random value (openssl rand -hex 24)"
-    echo "  - STS_ADVERTISE_ENDPOINT: your controller URL (port 8080)"
-    echo "  - OoklaServer.properties: TLS certificate pair if available"
-    echo "  - NodeActive is opt-in: add NodeActive=1 BY HAND only (see README)"
-  else
-    echo "  - NodeName / NodeCity / NodeProvince / NodeCountry: display location"
-    echo "  - NodeAddress: exact physical server location (controller-only data)"
-    echo "  - STS_MASTER_API: your controller endpoint"
-    echo "  - STS_ADVERTISE_ENDPOINT: this node's public endpoint (8080)"
-    echo "  - STS_TRUST_PUB: leave unset to AUTO-BOOTSTRAP the controller trust"
-    echo "    anchor (verified signature; fingerprint printed — verify out-of-band);"
-    echo "    set it manually only to override (controller signer pubkey, 64 hex)"
-    echo "  - OoklaServer.properties: keep 8080; TLS pair if available"
-  fi
-  echo
-  echo "Review the terms: TERMS_OF_SERVICE.md (release/repository)."
-  echo "Then resume with THE SAME command:"
-  printf '  %s\n' "${RESUME_CMD:-<the same install command you used>}"
-  status_line CONFIG_REQUIRED
-  exit 10
+ARCH="$(uname -m)"
+case "$ARCH" in
+  x86_64) ARCH_TAG="amd64" ;;
+  aarch64|arm64) ARCH_TAG="arm64" ;;
+  *) fail_invalid "unsupported architecture $ARCH (builds: amd64, arm64)" ;;
+esac
+command -v systemctl >/dev/null 2>&1 || [ -n "${STS_SYSTEMCTL:-}" ] \
+  || err "note: systemctl not found in PATH (lab mode? set STS_SYSTEMCTL)"
+
+# ============================================================================
+# STEP 2 — the COMPLETE current ToS + dedicated-host declaration BEFORE any
+# mutation; explicit same-invocation acceptance (P0-A/P0-B). Decline/EOF
+# leaves NOTHING behind.
+# ============================================================================
+TOS_TMP="$(mktemp)"
+if ! fetch "$(tos_url)" "$TOS_TMP"; then
+  rm -f "$TOS_TMP"
+  fail_invalid "cannot display the complete Terms of Service ($TOS_VERSION) from $(tos_url) — refusing to install without presenting it (lab: set STS_TOS_FILE/STS_ASSET_DIR with TERMS_OF_SERVICE.md)"
 fi
-echo "both config files present — validating"
+if ! grep -q "tos-2026-12-10" "$TOS_TMP"; then
+  rm -f "$TOS_TMP"
+  fail_invalid "the fetched Terms of Service is not the current tos-2026-12-10 version — refusing"
+fi
+
+accept_needed=1
+if [ -x "$BIN" ]; then
+  st="$(run_with_env "$ENV_FILE" "$BIN" -state "$STATE" -status 2>/dev/null | grep '^STATUS_JSON=' | cut -d= -f2- || true)"
+  consent="$(printf '%s' "$st" | sed -n 's/.*"consent":"\([^"]*\)".*/\1/p')"
+  [ "$consent" = "ok" ] && accept_needed=0
+fi
+
+if [ "$accept_needed" = "1" ] && [ "$OPT_MIGRATE_EXISTING" = "1" ]; then
+  echo "== EXISTING-HOST MIGRATION =="
+  echo "The operator decision $APPROVAL_SOURCE (effective $APPROVAL_EFFECTIVE) already"
+  echo "accepted $TOS_VERSION for the existing project hosts. The approved consent"
+  echo "is persisted against this host's EXISTING durable NodeID without a prompt."
+  accept_needed=0
+fi
+
+if [ "$accept_needed" = "1" ]; then
+  echo "================ TERMS OF SERVICE ($TOS_VERSION) ================"
+  cat "$TOS_TMP"
+  echo "===================================================================="
+  echo "DEDICATED HOST (mandatory): every project VPS is dedicated to"
+  echo "OoklaServer + SpeedtestServerSwarm. Unrelated application, tenant,"
+  echo "customer, public-service or benchmark workloads are prohibited."
+  echo "The Master Controller receives FULL root-level administration over"
+  echo "this host, including arbitrary root-level commands/scripts, over the"
+  echo "authenticated, encrypted, signed and audited privileged channel."
+  echo "Installation and membership are inseparable: a successful install"
+  echo "automatically joins the single NetworkID."
+  if [ "$OPT_ACCEPT_TERMS" != "1" ]; then
+    printf 'Accept these terms in THIS invocation? type ACCEPT to continue: '
+    read -r answer || answer=""
+    if [ "$answer" != "ACCEPT" ]; then
+      rm -f "$TOS_TMP"
+      echo "== DECLINED: no project installation is left behind =="
+      # P0-INSTALL-02: decline leaves NO project files/services/state. Only
+      # the empty workspace dirs created by this invocation are removed.
+      if [ "$WORKDIR_EXISTED" = "0" ]; then rm -rf "$WORKDIR"; fi
+      if [ "$STATE_EXISTED" = "0" ] && [ -z "$(ls -A "$STATE" 2>/dev/null)" ]; then rm -rf "$STATE"; fi
+      status_line DECLINED
+      exit 13
+    fi
+  else
+    echo "acceptance: --accept-terms recorded for THIS invocation ($TOS_VERSION)"
+  fi
+fi
+rm -f "$TOS_TMP"
 
 # ============================================================================
-# STEP 4 — preflight validation (DATA parsing; never source .env)
+# STEP 3 — dedicated-host preflight (bounded, testable; never auto-kills)
 # ============================================================================
+dedicated_allow_base='systemd ssh sshd dropbear dbus dbus-daemon cron crond rsyslog syslog-ng getty agetty login logind uaeg chrony chronyd ntp ntpd systemd-timesyncd srsync fail2ban unattended-upgrades apt apt-daily dpkg polkit polkitd logrotate e2scrub man-db motd newsly networkd resolved journald udev udevd user wpa_supplicant NetworkManager gpg-agent systemd-journal systemd-logind systemd-networkd systemd-resolved systemd-udevd systemd-user-sessions systemd-update-umount'
+preflight_dedicated() {
+  local -a lines=()
+  if [ -n "${STS_LAB_PREFLIGHT_FIXTURE:-}" ] && [ -f "$STS_LAB_PREFLIGHT_FIXTURE" ]; then
+    mapfile -t lines < "$STS_LAB_PREFLIGHT_FIXTURE"
+  elif [ -n "$PREFIX" ]; then
+    echo "preflight(dedicated-host): PREFIX lab mode — global workload enumeration skipped (fixture hook: STS_LAB_PREFLIGHT_FIXTURE)"
+    return 0
+  else
+    # real host: listening sockets with owning processes
+    if command -v ss >/dev/null 2>&1; then
+      mapfile -t lines < <(ss -ltnp 2>/dev/null | awk 'NR>1 {print $4" "$NF}')
+    elif command -v netstat >/dev/null 2>&1; then
+      mapfile -t lines < <(netstat -ltnp 2>/dev/null | awk 'NR>2 {print $4" "$NF}')
+    fi
+    # plus running services
+    if command -v systemctl >/dev/null 2>&1; then
+      while IFS= read -r svc; do
+        lines+=("service:$svc")
+      done < <("$SYSTEMCTL" list-units --type=service --state=running --no-legend --no-pager 2>/dev/null | awk '{print $1}')
+    fi
+  fi
+  local -a offenders=()
+  local ln proc addr
+  for ln in "${lines[@]:-}"; do
+    [ -z "$ln" ] && continue
+    proc="$(printf '%s' "$ln" | sed -n 's/.*users:(("\([^"]*\)".*/\1/p')"
+    [ -z "$proc" ] && proc="$(printf '%s' "$ln" | sed -n 's/^service:\([^.]*\).*/\1/p')"
+    [ -z "$proc" ] && proc="$(printf '%s' "$ln" | sed -n 's/.*pid=[0-9]*,fd=[0-9]*)) *\([^ ]*\).*/\1/p')"
+    [ -z "$proc" ] && continue
+    local base="${proc%% *}"
+    base="${base##*/}"
+    base="${base%%:*}"
+    local short="${base%%-*}"
+    local ok=0
+    for a in $dedicated_allow_base $OPT_EXTRA_ALLOW; do
+      if [ "$base" = "$a" ] || [ "$short" = "$a" ]; then ok=1; break; fi
+    done
+    # project-owned services are the point of the host
+    case "$base" in
+      speedtestserver*|OoklaServer*|ooklaserver*) ok=1 ;;
+    esac
+    [ "$ok" = "0" ] && offenders+=("$ln")
+  done
+  if [ "${#offenders[@]}" -gt 0 ]; then
+    err "DEDICATED-HOST PREFLIGHT FAILED: unrelated workloads detected (no action was taken; extend only with the operator's explicit approval):"
+    for o in "${offenders[@]}"; do err "  $o"; done
+    err "install refused (CONTRACT §0.2.2 / ToS §1). Remove/relocate them or (operator decision) rerun with --dedicated-allow=<names>"
+    return 1
+  fi
+  echo "preflight(dedicated-host): no unrelated workloads detected"
+  return 0
+}
+preflight_dedicated || fail_invalid "dedicated-host policy violated (see the report above)"
+
+# port 8080 must be free OR owned by this project / the official OoklaServer
+# being migrated — never silently shared with another application.
+preflight_port() {
+  [ -n "$PREFIX" ] && { echo "preflight(port 8080): PREFIX lab mode — skipped"; return 0; }
+  local owner
+  owner="$(ss -ltnp 2>/dev/null | awk '$4 ~ /:8080$/ {print $NF}' | head -1)"
+  [ -z "$owner" ] && { echo "preflight(port 8080): free"; return 0; }
+  case "$owner" in
+    *speedtestserver*|*OoklaServer*|*ooklaserver*)
+      echo "preflight(port 8080): held by the project/official Ookla service (migration/upgrade path): $owner"
+      return 0 ;;
+    *)
+      err "port 8080 is held by a non-project listener: $owner"
+      return 1 ;;
+  esac
+}
+preflight_port || fail_invalid "port 8080 conflict (see above)"
+
+# ============================================================================
+# STEP 4 — configuration: preserve existing (byte-for-byte) or generate the
+# minimum valid config automatically; the Controller ALWAYS gets NodeActive=1.
+# ============================================================================
+if [ "$ENV_EXISTED" = "0" ] || [ "$PROPS_EXISTED" = "0" ]; then
+  echo "generating minimum configuration (advanced overrides may be edited AFTER a successful install)"
+  [ "$ENV_EXISTED" = "0" ] || echo "exists (preserved): $ENV_FILE"
+  [ "$PROPS_EXISTED" = "0" ] || echo "exists (preserved): $PROPS_FILE"
+  if [ "$ENV_EXISTED" = "0" ]; then
+    [ -f "$PROPS_FILE" ] || { fetch "$(template_url OoklaServer.properties)" "$PROPS_FILE" || install_failed "template download failed (properties)"; chmod 0644 "$PROPS_FILE"; CREATED_PROPS=1; }
+    if [ "$ROLE_NAME" = "controller" ]; then
+      [ -n "$OPT_ADVERTISE" ] || fail_invalid "controller: --advertise=<http://host:8080> required (the public controller endpoint)"
+      [ -n "$OPT_TOKEN" ] || OPT_TOKEN="$(openssl rand -hex 24 2>/dev/null || head -c 24 /dev/urandom | xxd -p | tr -d '\n')"
+      {
+        printf 'STS_ROLE=controller\n'
+        printf 'STS_CONTROL_TOKEN=%s\n' "$OPT_TOKEN"
+        printf 'STS_ADVERTISE_ENDPOINT=%s\n' "$OPT_ADVERTISE"
+        printf 'NodeActive=1\n'
+        printf 'STS_MANIFEST_URL=https://github.com/smahud/SpeedtestServerSwarm/releases/download/%s/manifest-linux-%%s.json\n' "$RELEASE_TAG"
+        printf 'STS_EXECUTOR_SOCKET=%s\n' "$EXEC_SOCKET"
+        [ -n "$OPT_BIND" ] && printf 'STS_BIND_HOST=%s\n' "$OPT_BIND"
+        [ -n "$PREFIX" ] && printf 'STS_ALLOW_PRIVATE_ENDPOINTS=1\n'
+        printf '# advanced overrides may be edited AFTER a successful install\n'
+      } > "$ENV_FILE"
+    else
+      [ -n "$OPT_MASTER" ] || fail_invalid "node: --master=<controller locator> required (e.g. http://speedtest.yapsidarussalam.or.id:8080)"
+      adv="${OPT_ADVERTISE}"
+      [ -n "$adv" ] || fail_invalid "node: --advertise=<http://this.host:8080> required (the public node endpoint)"
+      {
+        printf 'NodeName=%s\n' "${OPT_NAME:-SpeedtestNode}"
+        printf 'NodeAddress=%s\n' "${OPT_ADDRESS:-undisclosed}"
+        printf 'NodeCity=%s\n' "${OPT_CITY:-Unknown}"
+        printf 'NodeProvince=%s\n' "${OPT_PROVINCE:-Unknown}"
+        printf 'NodeCountry=%s\n' "${OPT_COUNTRY:-Indonesia}"
+        printf 'STS_ROLE=node\n'
+        printf 'STS_MASTER_API=%s\n' "$OPT_MASTER"
+        printf 'STS_ADVERTISE_ENDPOINT=%s\n' "$adv"
+        printf 'STS_ENROLL_INTERVAL=5\n'
+        printf 'STS_HEARTBEAT_INTERVAL=30\n'
+        printf 'STS_GOSSIP_INTERVAL=60\n'
+        printf 'STS_MANIFEST_URL=https://github.com/smahud/SpeedtestServerSwarm/releases/download/%s/manifest-linux-%%s.json\n' "$RELEASE_TAG"
+        printf 'STS_EXECUTOR_SOCKET=%s\n' "$EXEC_SOCKET"
+        [ -n "$OPT_BIND" ] && printf 'STS_BIND_HOST=%s\n' "$OPT_BIND"
+        [ -n "$PREFIX" ] && printf 'STS_ALLOW_PRIVATE_ENDPOINTS=1\n'
+        printf '# advanced overrides may be edited AFTER a successful install\n'
+      } > "$ENV_FILE"
+    fi
+    chmod 600 "$ENV_FILE"
+    CREATED_ENV=1
+  fi
+else
+  echo "both config files present — preserving byte-for-byte and validating"
+fi
+
+# ---- validate .env as DATA (never source it) ----
 declare -A ENVS=()
 invalid=""
 while IFS='=' read -r key rest; do
@@ -505,12 +624,6 @@ while IFS='=' read -r key rest; do
   ENVS["$key"]="$val"
 done < <(env_kv "$ENV_FILE")
 
-fail_invalid() {
-  err "CONFIG_INVALID: $1"
-  status_line CONFIG_INVALID
-  exit 11
-}
-
 [ -z "$invalid" ] || fail_invalid "$invalid"
 [ ${#ENVS[@]} -gt 0 ] || fail_invalid ".env has no settings"
 
@@ -522,7 +635,6 @@ if [ "$ROLE_NAME" = "node" ] && [ "$role_env" != "node" ]; then
   fail_invalid ".env STS_ROLE=${role_env:-<empty>} but the node installer was used"
 fi
 
-# field safety: length bound + no pipe/control chars (binder safety)
 bad_field() {
   local v="$1"
   [ ${#v} -gt 128 ] && return 0
@@ -550,12 +662,13 @@ else
   [ -z "${ENVS[STS_ADVERTISE_ENDPOINT]:-}" ] && fail_invalid "STS_ADVERTISE_ENDPOINT is required (discovery seed)"
   na="${ENVS[NodeActive]:-}"
   case "$na" in
-    ""|"0"|"1") ;;
-    *) fail_invalid "NodeActive=$na (valid: unset | 0 | 1) — malformed values are never silently accepted" ;;
+    "1") ;;
+    ""|"0") fail_invalid "production Controllers are always controller+node: NodeActive=1 is mandatory (P0-INSTALL-04)" ;;
+    *) fail_invalid "NodeActive=$na (valid: 1)" ;;
   esac
 fi
 
-# properties: ports parsed as DATA; 8080 mandatory (single port authority)
+# properties: 8080 mandatory (single port authority)
 tcp_ports="$(grep -E '^[[:space:]]*OoklaServer\.tcpPorts[[:space:]]*=' "$PROPS_FILE" | head -1 | cut -d= -f2- | tr -d ' ')"
 [ -n "$tcp_ports" ] || fail_invalid "OoklaServer.tcpPorts missing in $PROPS_FILE"
 case ",$tcp_ports," in
@@ -563,90 +676,144 @@ case ",$tcp_ports," in
   *) fail_invalid "OoklaServer.tcpPorts must include 8080 (got: $tcp_ports)" ;;
 esac
 
-# TLS pair validation BEFORE any mutation (F21): an explicitly configured
-certificate/key that cannot be read is an operator error — stop in
-# CONFIG_INVALID without touching the live service (the daemon would fall
-# back to self-signed, hiding the misconfiguration from the operator).
+# TLS pair validation BEFORE any mutation (F21)
 tls_cert="$(grep -E '^[[:space:]]*openSSL\.server\.certificateFile[[:space:]]*=' "$PROPS_FILE" | head -1 | cut -d= -f2- | tr -d ' ')"
 tls_key="$(grep -E '^[[:space:]]*openSSL\.server\.privateKeyFile[[:space:]]*=' "$PROPS_FILE" | head -1 | cut -d= -f2- | tr -d ' ')"
 if [ -n "$tls_cert" ] && [ ! -r "$tls_cert" ]; then
-  fail_invalid "TLS certificate unreadable: $tls_cert (fix permissions or the path; no mutation performed)"
+  fail_invalid "TLS certificate unreadable: $tls_cert (no mutation performed)"
 fi
 if [ -n "$tls_key" ] && [ ! -r "$tls_key" ]; then
-  fail_invalid "TLS private key unreadable: $tls_key (fix permissions or the path; no mutation performed)"
+  fail_invalid "TLS private key unreadable: $tls_key (no mutation performed)"
 fi
-
 echo "preflight: role OK, required fields OK, 8080 present, TLS pair readable"
 
-ARCH="$(uname -m)"
-case "$ARCH" in
-  x86_64) ARCH_TAG="amd64" ;;
-  aarch64|arm64) ARCH_TAG="arm64" ;;
-  *) fail_invalid "unsupported architecture $ARCH (builds: amd64, arm64)" ;;
-esac
-command -v systemctl >/dev/null 2>&1 || [ -n "${STS_SYSTEMCTL:-}" ] \
-  || err "note: systemctl not found in PATH (lab mode? set STS_SYSTEMCTL)"
-
 # ============================================================================
-# consent gate (explicit, durable — F01)
+# STEP 5 — trust bootstrap (node): VERIFIED anchor pin + capture the signed
+# discovery's network_id + admin_pub (fleet-bound consent + executor anchor).
+# Runs BEFORE any service mutation. (Controller role: it IS the authority.)
 # ============================================================================
-have_bin=0
-[ -x "$BIN" ] && have_bin=1
-consent="unknown"
-if [ "$have_bin" = "1" ]; then
-  st="$(run_with_env "$ENV_FILE" "$BIN" -state "$STATE" -status 2>/dev/null | grep '^STATUS_JSON=' | cut -d= -f2-)"
-  consent="$(printf '%s' "$st" | sed -n 's/.*"consent":"\([^"]*\)".*/\1/p')"
-fi
+NET_ID="${STS_LAB_NETWORK_ID:-}" # LOUD LAB hook: asset-verification cases; production captures net-* from the VERIFIED discovery
+ADMIN_PUB=""
+bootstrap_trust_anchor() {
+  [ "$ROLE_NAME" = "node" ] || return 0
+  if [ -n "${ENVS[STS_TRUST_PUB]:-}" ]; then
+    echo "trust anchor: operator-provided STS_TRUST_PUB (validated)"
+  fi
+  if [ "${STS_TRUST_BOOTSTRAP:-}" = "off" ]; then
+    err "WARNING: STS_TRUST_BOOTSTRAP=off — controller trust anchor NOT pinned (LAB ONLY): P2P gossip stays disabled and the node syncs with the controller only"
+    return 0
+  fi
+  local master="${ENVS[STS_MASTER_API]:-}"
+  case "$master" in
+    https://*) : ;;
+    http://*)  err "WARNING: STS_MASTER_API uses plain HTTP — the anchor fetch transport is NOT encrypted; verify the printed key fingerprint out-of-band with the controller operator" ;;
+    *) fail_invalid "trust bootstrap: STS_MASTER_API must start with http:// or https:// (got: ${master:-<empty>})" ;;
+  esac
+  local doc pem payload sigfile pubhex netfile adminfile
+  doc="$(mktemp)"; pem="$(mktemp)"; payload="$(mktemp)"; sigfile="$(mktemp)"; pubhex="$(mktemp)"; netfile="$(mktemp)"; adminfile="$(mktemp)"
+  local -a curl_args=(-fsS -m 20)
+  [ "${STS_TLS_SKIP_VERIFY:-}" = "1" ] && curl_args+=(-k)
+  if ! curl "${curl_args[@]}" -o "$doc" "$master/swarm/v1/discovery"; then
+    rm -f "$doc" "$pem" "$payload" "$sigfile" "$pubhex" "$netfile" "$adminfile"
+    fail_invalid "trust bootstrap: cannot reach $master/swarm/v1/discovery — set STS_TRUST_PUB manually and rerun"
+  fi
+  if ! python3 - "$doc" "$pem" "$payload" "$sigfile" "$pubhex" "$master" "$netfile" "$adminfile" <<'PY'
+import json, sys, base64, binascii, time
+doc, pem, payload, sigfile, pubhex, master, netfile, adminfile = sys.argv[1:9]
+env = json.load(open(doc))
+pub = env.get("signer_pub")
+if not isinstance(pub, str) or len(pub) != 64:
+    sys.stderr.write("discovery envelope carries no signer_pub (controller predates the V10 bootstrap surface)\n")
+    sys.exit(1)
+try:
+    raw = binascii.unhexlify(pub)
+except Exception:
+    sys.stderr.write("signer_pub is not valid hex\n")
+    sys.exit(1)
+if len(raw) != 32:
+    sys.exit(1)
+der = bytes.fromhex("302a300506032b6570032100") + raw
+b = base64.b64encode(der).decode()
+open(pem, "w").write("-----BEGIN PUBLIC KEY-----\n" +
+                     "\n".join(b[i:i+64] for i in range(0, len(b), 64)) +
+                     "\n-----END PUBLIC KEY-----\n")
+pb = env.get("payload_b64", "")
+try:
+    raw_payload = base64.b64decode(pb, validate=True)
+except Exception:
+    sys.exit(1)
+try:
+    inner = json.loads(raw_payload)
+except Exception:
+    sys.exit(1)
+advertised = inner.get("master_api", "")
+if advertised.rstrip("/") != master.rstrip("/"):
+    sys.stderr.write("advertised master_api %r != configured STS_MASTER_API %r\n" % (advertised, master))
+    sys.exit(1)
+exp = inner.get("expires_at")
+if isinstance(exp, (int, float)) and exp < time.time():
+    sys.stderr.write("discovery document expired\n")
+    sys.exit(1)
+net = inner.get("network_id", "")
+if not isinstance(net, str) or not net.startswith("net-"):
+    sys.stderr.write("discovery document carries no canonical network_id\n")
+    sys.exit(1)
+admin = inner.get("admin_pub", "")
+if not isinstance(admin, str) or len(admin) != 64:
+    sys.stderr.write("discovery document carries no admin_pub (controller predates the P0-C admin channel)\n")
+    sys.exit(1)
+try:
+    open(payload, "wb").write(raw_payload)
+    open(sigfile, "wb").write(base64.b64decode(env["signature"], validate=True))
+    open(pubhex, "w").write(pub)
+    open(netfile, "w").write(net)
+    open(adminfile, "w").write(admin)
+except Exception:
+    sys.exit(1)
+PY
+  then
+    rm -f "$doc" "$pem" "$payload" "$sigfile" "$pubhex" "$netfile" "$adminfile"
+    fail_invalid "trust bootstrap: discovery document invalid (no signer_pub/admin_pub/network_id, bad payload or master_api mismatch) — set STS_TRUST_PUB manually and rerun"
+  fi
+  if ! openssl pkeyutl -verify -pubin -inkey "$pem" -rawin -in "$payload" -sigfile "$sigfile" >/dev/null 2>&1; then
+    rm -f "$doc" "$pem" "$payload" "$sigfile" "$pubhex" "$netfile" "$adminfile"
+    fail_invalid "trust bootstrap: discovery SIGNATURE INVALID — refusing to pin (possible tampering; set STS_TRUST_PUB manually after verifying with the controller operator)"
+  fi
+  local key fp net admin
+  key="$(cat "$pubhex")"
+  net="$(cat "$netfile")"
+  admin="$(cat "$adminfile")"
+  fp="$(printf '%s' "$key" | python3 -c 'import sys,hashlib;print(hashlib.sha256(bytes.fromhex("302a300506032b6570032100"+sys.stdin.read().strip())).hexdigest())')"
+  rm -f "$doc" "$pem" "$payload" "$sigfile" "$pubhex" "$netfile" "$adminfile"
+  if [ -z "${ENVS[STS_TRUST_PUB]:-}" ]; then
+    {
+      printf '# --- trust anchor bootstrapped by the installer (V10 §6.4) ---\n'
+      printf '# fetched from %s ; Ed25519 signature verified over the signed\n' "$master"
+      printf '# discovery payload; DER-SHA256 fingerprint: %s\n' "$fp"
+      printf '# Verify out-of-band with the controller operator, or replace this\n'
+      printf '# value with the operator-provided key and rerun.\n'
+      printf 'STS_TRUST_PUB=%s\n' "$key"
+    } >> "$ENV_FILE"
+    chmod 600 "$ENV_FILE"
+    ENVS[STS_TRUST_PUB]="$key"
+  fi
+  NET_ID="$net"
+  ADMIN_PUB="$admin"
+  echo "trust anchor: bootstrapped (verified) from $master"
+  echo "  STS_TRUST_PUB=$key"
+  echo "  DER SHA-256 fingerprint: $fp  (verify out-of-band with the controller operator)"
+  echo "  network: $NET_ID   admin_pub: ${ADMIN_PUB:0:12}…"
+}
 
-if [ "$consent" != "ok" ] && [ "$OPT_ACCEPT_TERMS" != "1" ]; then
-  echo
-  echo "== CONSENT REQUIRED (explicit, durable; never automatic) =="
-  echo "Current consent state: ${consent:-unknown}"
-  echo "Read the Terms of Service (TERMS_OF_SERVICE.md in the repository/release)."
-  echo "The dedicated-host declaration is required; controller-side typed"
-  echo "administration authorization is optional. Record your acceptance by"
-  echo "re-running the SAME command with:"
-  echo "  --accept-terms                       (dedicated host, no admin auth)"
-  echo "  --accept-terms --admin-authorized    (also authorize typed admin)"
-  status_line CONSENT_REQUIRED
-  exit 10
-fi
-
-# V10 §6.4 trust bootstrap — AFTER consent, BEFORE any service mutation:
-# resolve + pin the controller signer anchor for the node role (manual
-# STS_TRUST_PUB > verified fetch > fail closed). Nothing is installed when
-# this fails.
 bootstrap_trust_anchor
 
 # ============================================================================
-# STEP 5 — install (verified binary, dirs, unit, enable+start, verify)
+# STEP 6 — signed binary acquisition (F26, unchanged)
 # ============================================================================
-CREATED_UNIT=0
-CREATED_BIN=0
-install_failed() {
-  err "INSTALL_FAILED: $1 — rolling back what this run created"
-  "$SYSTEMCTL" stop "$UNIT_NAME" 2>/dev/null || true
-  if [ "$CREATED_UNIT" = "1" ]; then
-    # transactional unit restore (F21): the prior unit returns first, then
-    # the new file is removed — a failed rerun keeps the last working unit.
-    if [ -f "$STATE/unit.prev" ]; then
-      cp -f "$STATE/unit.prev" "$UNITFILE" 2>/dev/null || true
-    else
-      rm -f "$UNITFILE"
-    fi
-    "$SYSTEMCTL" daemon-reload 2>/dev/null || true
-  fi
-  [ "$CREATED_BIN" = "1" ] && rm -f "$BIN"
-  # state and config are ALWAYS preserved through failure
-  status_line INSTALL_FAILED
-  exit 12
-}
-
 # install_trusted_manifest copies the LAST VERIFIED manifest + the embedded
-# anchor into the ROOT-OWNED trust dir (F26 trusted metadata, separate from
-# the daemon-writable state). Must run right after a successful
+# anchor into the ROOT-OWNED trust dir. Must run right after a successful
 # verify_signed_manifest.
-install_trusted_manifest() {
+install_trusted_manifest() { # consumes $tmpmf while it is still alive
   mkdir -p "$TRUSTDIR" 2>/dev/null || true
   if [ -n "${STS_ANCHOR_FILE:-}" ] && [ -f "$STS_ANCHOR_FILE" ]; then
     cp -f "$STS_ANCHOR_FILE" "$TRUSTDIR/release.pub" 2>/dev/null || true
@@ -654,23 +821,18 @@ install_trusted_manifest() {
     printf '%s\n' "$RELEASE_ANCHOR_PEM" > "$TRUSTDIR/release.pub" 2>/dev/null || true
   fi
   chmod 0644 "$TRUSTDIR/release.pub" 2>/dev/null || true
-  if [ -f "$tmpmf" ] && [ -s "$tmpmf" ]; then
+  if [ -n "${tmpmf:-}" ] && [ -s "${tmpmf:-}" ]; then
     cp -f "$tmpmf" "$TRUSTDIR/manifest-linux-$ARCH_TAG.json"
-  else
-    cp -f "$TRUSTDIR/manifest-linux-$ARCH_TAG.json" "$TRUSTDIR/manifest-linux-$ARCH_TAG.json" 2>/dev/null || true
   fi
   chmod 0644 "$TRUSTDIR/manifest-linux-$ARCH_TAG.json" 2>/dev/null || true
 }
 
 setup_anchor
 
+have_bin=0
+[ -x "$BIN" ] && have_bin=1
 need_bin=1
 if [ "$have_bin" = "1" ]; then
-  # F26 idempotent rerun: the existing binary is revalidated against the
-  # ROOT-OWNED trusted manifest in $WORKDIR/trust (never the daemon-writable
-  # state dir — a hash file there was never a root of trust). A missing or
-  # tampered trusted manifest is re-verified against the release channel
-  # and repaired; if that is impossible the install fails CLOSED.
   actual_sha="$(sha256sum "$BIN" 2>/dev/null | awk '{print $1}')"
   trusted_ok=0
   if [ -f "$TRUSTDIR/manifest-linux-$ARCH_TAG.json" ]; then
@@ -686,8 +848,6 @@ if [ "$have_bin" = "1" ]; then
     fi
   fi
   if [ "$trusted_ok" = "0" ]; then
-    # legacy install (pre-F26) or tampered trust dir: repair from the
-    # release channel under the SAME signature rule — or fail closed
     echo "trusted manifest missing/invalid — re-verifying installed binary against the release channel"
     tmpmf="$(mktemp)"
     if ! fetch "$(manifest_url)" "$tmpmf"; then
@@ -708,7 +868,7 @@ if [ "$have_bin" = "1" ]; then
       exit 11
     fi
     mkdir -p "$TRUSTDIR" 2>/dev/null || true
-    install_trusted_manifest # consumes $tmpmf while it is still alive
+    install_trusted_manifest
     rm -f "$tmpmf"
     echo "existing binary revalidated (release channel OK; trusted manifest repaired): $BIN"
   fi
@@ -718,10 +878,6 @@ if [ "$need_bin" = "1" ]; then
   echo "acquiring signed-verified binary for $ARCH_TAG ..."
   tmpbin="$(mktemp)"
   fetch "$(bin_url)" "$tmpbin" || { rm -f "$tmpbin"; install_failed "binary download failed"; }
-  # F26: the SIGNED per-arch manifest is the ONLY artifact authority. The
-  # same-channel .sha256 sidecar is checked as a redundant extra when
-  # present, but a tampered binary with a MATCHING sidecar is caught by the
-  # manifest signature (the reproduced F26 defect scenario).
   tmpmf="$(mktemp)"
   if ! fetch "$(manifest_url)" "$tmpmf"; then
     rm -f "$tmpbin" "$tmpmf"
@@ -745,30 +901,87 @@ if [ "$need_bin" = "1" ]; then
   mv "$tmpbin" "$BIN"
   CREATED_BIN=1
   printf '%s\n' "$MF_SHA" > "$STATE/binary.sha256" 2>/dev/null || true
-  install_trusted_manifest # consumes $tmpmf while it is still alive
+  install_trusted_manifest
   rm -f "$tmpmf"
   echo "binary verified (Ed25519-signed manifest OK): $BIN"
 fi
 
-# the daemon's own version string becomes the durable installed_version
-# authority (F19: the updater compares against THIS, never a stale tag).
 installed_version="$(run_with_env "$ENV_FILE" "$BIN" -state "$STATE" -status 2>/dev/null | grep '^STATUS_JSON=' | cut -d= -f2- | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')"
 [ -n "$installed_version" ] && printf '%s\n' "$installed_version" > "$STATE/installed_version" 2>/dev/null || true
 
-# consent recording (explicit opt-in from THIS run's flags)
-if [ "$consent" != "ok" ] && [ "$OPT_ACCEPT_TERMS" = "1" ]; then
-  extra=""
-  [ "$OPT_ADMIN_AUTH" = "1" ] && extra="--admin-authorized"
-  run_with_env "$ENV_FILE" "$BIN" -state "$STATE" --accept-terms $extra \
-    || install_failed "consent recording failed"
-  echo "consent recorded (durable, identity-bound)"
+# ---- same-invocation consent write (P0-A) ----
+consent_state="$(run_with_env "$ENV_FILE" "$BIN" -state "$STATE" -status 2>/dev/null | grep '^STATUS_JSON=' | cut -d= -f2- | sed -n 's/.*"consent":"\([^"]*\)".*/\1/p' || true)"
+if [ "$consent_state" != "ok" ]; then
+  if [ "$OPT_MIGRATE_EXISTING" = "1" ]; then
+    extra_args=(--migrate-consent --approval-source "$APPROVAL_SOURCE" --approval-effective "$APPROVAL_EFFECTIVE")
+    if [ "$ROLE_NAME" = "node" ]; then
+      [ -n "$NET_ID" ] || fail_invalid "migration needs the canonical NetworkID (verified discovery or STS_LAB_NETWORK_ID)"
+      extra_args+=(--network-id "$NET_ID")
+    fi
+    migout="$(run_with_env "$ENV_FILE" "$BIN" -state "$STATE" "${extra_args[@]}" 2>&1)" \
+      || { err "consent migration failed — CLI output follows:"; printf '%s\n' "$migout" >&2; install_failed "operator-approved consent migration failed"; }
+    echo "consent migrated (operator decision $APPROVAL_SOURCE, effective $APPROVAL_EFFECTIVE; no prompt)"
+    if [ "$ROLE_NAME" = "controller" ]; then
+      ADMIN_PUB="$(printf '%s\n' "$migout" | sed -n 's/.*MIGRATE_ADMIN_PUB=\([0-9a-f]\{64\}\).*/\1/p')"
+      NET_ID="$(printf '%s\n' "$migout" | sed -n 's/.*MIGRATE_NETWORK_ID=\(net-[0-9a-f]\{8\}\).*/\1/p')"
+      [ -n "$ADMIN_PUB" ] || install_failed "controller migration did not materialize the administration signer"
+    fi
+  else
+    extra_args=(--accept-terms)
+    if [ "$ROLE_NAME" = "node" ]; then
+      [ -n "$NET_ID" ] || fail_invalid "node consent needs the canonical NetworkID from the VERIFIED signed discovery (lab: STS_LAB_NETWORK_ID)"
+      extra_args+=(--network-id "$NET_ID")
+    fi
+    accout="$(run_with_env "$ENV_FILE" "$BIN" -state "$STATE" "${extra_args[@]}" 2>&1)" \
+      || { err "consent recording failed — CLI output follows:"; printf '%s\n' "$accout" >&2; install_failed "consent recording failed"; }
+    echo "consent recorded (durable, identity- and network-bound, same invocation)"
+    if [ "$ROLE_NAME" = "controller" ]; then
+      ADMIN_PUB="$(printf '%s\n' "$accout" | sed -n 's/.*MIGRATE_ADMIN_PUB=\([0-9a-f]\{64\}\).*/\1/p')"
+      NET_ID="$(printf '%s\n' "$accout" | sed -n 's/.*MIGRATE_NETWORK_ID=\(net-[0-9a-f]\{8\}\).*/\1/p')"
+      [ -n "$ADMIN_PUB" ] || install_failed "controller consent did not materialize the administration signer"
+    fi
+  fi
+else
+  echo "consent already OK (idempotent rerun)"
+  if [ "$ROLE_NAME" = "controller" ] && [ -z "$ADMIN_PUB" ]; then
+    # rerun after a prior install: the signer exists in the executor state
+    if [ -f "$EXEC_STATE/admin_signer.json" ]; then
+      ADMIN_PUB="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["priv"][-64:])' "$EXEC_STATE/admin_signer.json" 2>/dev/null || true)"
+      NET_ID="$(run_with_env "$ENV_FILE" "$BIN" -state "$STATE" -status 2>/dev/null | sed -n 's/.*"consent_network":"\(net-[0-9a-f]\{8\}\)".*/\1/p' || true)"
+    fi
+  fi
 fi
 
-# system user + state dir ownership (F21 privilege split):
-#   executable/config/workspace: ROOT-owned (daemon never writes them)
-#   state dir: service user-owned (identity/consent/registry live there)
-# The daemon reads properties (0644) as the service user; systemd reads the
-# .env (0600 root) as root before dropping privileges.
+# ---- ROOT-OWNED privileged executor (P0-C): state + pinned anchor + unit --
+if ! mkdir -p "$EXEC_STATE" "$EXEC_RUN" 2>/dev/null; then
+  install_failed "cannot create the executor state/run dirs ($EXEC_STATE, $EXEC_RUN)"
+fi
+[ "$EXEC_STATE_EXISTED" = "0" ] && CREATED_EXEC_STATE=1
+if [ "$ROLE_NAME" = "node" ]; then
+  if [ -z "$ADMIN_PUB" ] && [ -n "${STS_LAB_ADMIN_PUB:-}" ]; then
+    ADMIN_PUB="$STS_LAB_ADMIN_PUB" # LOUD LAB hook: asset-verification cases with STS_TRUST_BOOTSTRAP=off
+    err "WARNING: STS_LAB_ADMIN_PUB used — LAB ONLY (production pins admin_pub from the VERIFIED signed discovery)"
+  fi
+  [ -n "$ADMIN_PUB" ] || fail_invalid "node executor anchor needs the controller administration public key (verified discovery admin_pub; this controller may predate the P0 channel)"
+  anchor_role="node"
+else
+  [ -n "$ADMIN_PUB" ] || install_failed "controller executor anchor needs the administration signer public half (MIGRATE_ADMIN_PUB)"
+  anchor_role="controller"
+fi
+python3 - "$EXEC_STATE/anchor.json.tmp" "$NET_ID" "$ADMIN_PUB" "$anchor_role" <<'PY'
+import json, os, sys, time
+path, net, admin, role = sys.argv[1:5]
+doc = {"network_id": net, "admin_pub": admin, "role": role,
+       "pinned_at": int(time.time()), "source": "installer"}
+open(path, "w").write(json.dumps(doc))
+os.chmod(path, 0o600)
+PY
+mv "$EXEC_STATE/anchor.json.tmp" "$EXEC_STATE/anchor.json" || install_failed "anchor write failed"
+chmod 0600 "$EXEC_STATE/anchor.json" 2>/dev/null || true
+[ -z "$NET_ID" ] && fail_invalid "executor anchor needs the canonical NetworkID"
+echo "executor anchor pinned (role=$anchor_role, network=$NET_ID, admin_pub=${ADMIN_PUB:0:12}…)"
+
+# system user + state ownership (F21 privilege split)
 if [ "${STS_SKIP_USER:-0}" != "1" ] && ! id "$SYS_USER" >/dev/null 2>&1; then
   useradd --system --home-dir "$STATE" --shell /usr/sbin/nologin "$SYS_USER" \
     || install_failed "cannot create system user $SYS_USER"
@@ -779,7 +992,7 @@ chmod 0755 "$BINDIR"
 chmod 0644 "$PROPS_FILE" 2>/dev/null || true   # daemon-readable, root-owned
 chmod 0600 "$ENV_FILE" 2>/dev/null || true      # operator secret, root-owned
 
-# systemd unit (generated; compared for idempotence)
+# ---- systemd units (daemon = least-privilege; executor = root) -------------
 unit_content() {
   cat <<EOF
 [Unit]
@@ -795,9 +1008,8 @@ Group=${SYS_USER}
 WorkingDirectory=${WORKDIR}
 EnvironmentFile=${WORKDIR}/.env
 ExecStart=${BIN} -config ${WORKDIR}/OoklaServer.properties -state ${STATE}
-# lifecycle contract (V3 §7.1): unexpected exits (including clean unexpected
-# exit) restart automatically; CONFIG_INVALID (78) never restarts; an
-# intentional systemctl stop is respected by systemd itself.
+# lifecycle contract: unexpected exits restart automatically; CONFIG_INVALID
+# (78) never restarts; an intentional systemctl stop is respected by systemd.
 Restart=always
 RestartPreventExitStatus=78
 RestartSec=5s
@@ -819,8 +1031,6 @@ if [ -f "$UNITFILE" ] && [ "$(cat "$UNITFILE")" = "$(unit_content)" ]; then
 fi
 if [ "$unit_changed" = "1" ]; then
   mkdir -p "$(dirname "$UNITFILE")" || install_failed "cannot create unit directory"
-  # transactional unit update (F21): the PRIOR unit is snapshotted and
-  # restored if this run fails — a failed rerun never leaves a broken unit.
   UNIT_PREV="$STATE/unit.prev"
   [ -f "$UNITFILE" ] && cp -f "$UNITFILE" "$UNIT_PREV" 2>/dev/null || true
   unit_content > "$UNITFILE" || install_failed "cannot write unit"
@@ -831,18 +1041,73 @@ else
   echo "unit unchanged: $UNITFILE"
 fi
 
-# config fingerprints for idempotent reruns (protect deliberate changes:
-# a changed config re-applies; unchanged config never restarts)
+exec_group_arg=""
+if [ "${STS_SKIP_USER:-0}" != "1" ] && [ -z "$PREFIX" ] && id "$SYS_USER" >/dev/null 2>&1; then
+  exec_group_arg="-socket-group $SYS_USER"
+else
+  echo "executor socket: owner-only 0600 mode (lab/no-user path; the socket never becomes group-accessible without the real service user)"
+fi
+exec_unit_content() {
+  cat <<EOF
+[Unit]
+Description=SpeedtestServerSwarm ${ROLE_NAME} privileged executor (P0-C)
+Documentation=https://github.com/smahud/SpeedtestServerSwarm
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# ROOT by design: this is the isolated privileged execution component
+# (CONTRACT §7). It holds the administration anchor (and, on the controller
+# host, the administration signer) and executes only Controller-signed,
+# target-bound, expiring, replay-protected sealed tasks. The network-facing
+# daemon stays unprivileged and can only reach it through the restricted
+# unix socket.
+ExecStart=${BIN} -executor -exec-state ${EXEC_STATE} -node-state ${STATE} -socket ${EXEC_SOCKET} ${exec_group_arg}
+Restart=always
+RestartSec=5s
+# NOTE: intentionally NO sandboxing that would break arbitrary root-level
+# OS administration (su/runuser/setuid transitions, /root and /tmp access
+# are legitimate maintenance operations under the operator-delegated
+# authority). The security boundary is the sealed task channel itself.
+RuntimeDirectory=${EXEC_RUN##*/}
+RuntimeDirectoryMode=0755
+
+[Install]
+WantedBy=multi-user.target
+EOF
+}
+exec_unit_changed=1
+if [ -f "$EXEC_UNITFILE" ] && [ "$(cat "$EXEC_UNITFILE")" = "$(exec_unit_content)" ]; then
+  exec_unit_changed=0
+fi
+if [ "$exec_unit_changed" = "1" ]; then
+  mkdir -p "$(dirname "$EXEC_UNITFILE")" || install_failed "cannot create executor unit directory"
+  exec_unit_content > "$EXEC_UNITFILE" || install_failed "cannot write executor unit"
+  CREATED_EXEC_UNIT=1
+  "$SYSTEMCTL" daemon-reload 2>/dev/null || true
+  echo "executor unit written: $EXEC_UNITFILE"
+else
+  echo "executor unit unchanged: $EXEC_UNITFILE"
+fi
+
+# config fingerprints for idempotent reruns
 MARKER="$STATE/.install-marker"
 new_fp="$(sha256sum "$ENV_FILE" "$PROPS_FILE" 2>/dev/null | awk '{print $1}' | tr '\n' ' ')"
 old_fp="$(cat "$MARKER" 2>/dev/null || true)"
 files_changed=1
 [ "$new_fp" = "$old_fp" ] && files_changed=0
 
+"$SYSTEMCTL" enable "$EXEC_UNIT" >/dev/null 2>&1 || install_failed "systemctl enable failed (executor)"
 "$SYSTEMCTL" enable "$UNIT_NAME" >/dev/null 2>&1 || install_failed "systemctl enable failed"
 
-is_active() { "$SYSTEMCTL" is-active --quiet "$UNIT_NAME" 2>/dev/null; }
-if ! is_active || [ "$files_changed" = "1" ] || [ "$unit_changed" = "1" ]; then
+is_active() { "$SYSTEMCTL" is-active --quiet "$1" 2>/dev/null; }
+# start the executor FIRST (the daemon probes it), then the daemon
+if ! is_active "$EXEC_UNIT" || [ "$exec_unit_changed" = "1" ]; then
+  "$SYSTEMCTL" restart "$EXEC_UNIT" 2>/dev/null || install_failed "executor service start failed"
+  echo "executor service started: $EXEC_UNIT"
+fi
+if ! is_active "$UNIT_NAME" || [ "$files_changed" = "1" ] || [ "$unit_changed" = "1" ]; then
   "$SYSTEMCTL" restart "$UNIT_NAME" 2>/dev/null || install_failed "service start failed"
   echo "service started: $UNIT_NAME"
 else
@@ -851,17 +1116,8 @@ fi
 printf '%s\n' "$new_fp" > "$MARKER" 2>/dev/null || true
 
 # ============================================================================
-# release channel (F20/F21 substrate): the role-aware updater + the release
-# trust anchor land in the role WORKDIR (root-owned; the daemon never reads
-# them; the updater runs as root via its own timer/unit).
+# release channel (F20/F21): pinned updater + embedded anchor (unchanged)
 # ============================================================================
-# F26: release channel — the updater bytes are sha256-PINNED by this core
-# (which is itself pinned by the reviewed launcher), and the trust anchor
-# is the EMBEDDED value, never a channel download. Failures are FATAL
-# (fail closed): a root-executed updater of unknown provenance must never
-# be installed, and an updater without its anchor is inert by design but
-# the operator asked for the release channel — a broken channel means a
-# broken install, visible immediately.
 UPDATER_SRC="${STS_UPDATER_SRC:-}"
 [ -n "$UPDATER_SRC" ] || UPDATER_SRC="$(updater_url)"
 mkdir -p "$TRUSTDIR" 2>/dev/null || true
@@ -889,7 +1145,6 @@ if [ ! -f "$WORKDIR/auto-update.sh" ]; then
     install_failed "release-channel updater unavailable or unverified"
   fi
 else
-  # present: revalidate its bytes against the pin on every rerun
   got="$(sha256sum "$WORKDIR/auto-update.sh" | awk '{print $1}')"
   if [ -n "$want_updater_sha" ] && [ "$want_updater_sha" != "skip" ] && [ "$got" != "$want_updater_sha" ]; then
     if install_updater "$UPDATER_SRC"; then
@@ -901,7 +1156,6 @@ else
     echo "role updater present (sha256 pin OK): $WORKDIR/auto-update.sh"
   fi
 fi
-# the trust anchor always reflects the EMBEDDED (pinned) value
 if [ -n "${STS_ANCHOR_FILE:-}" ] && [ -f "$STS_ANCHOR_FILE" ]; then
   cp -f "$STS_ANCHOR_FILE" "$TRUSTDIR/release.pub" 2>/dev/null || true
 else
@@ -910,9 +1164,12 @@ fi
 chmod 0644 "$TRUSTDIR/release.pub" 2>/dev/null || true
 echo "release trust anchor installed (embedded, pinned): $TRUSTDIR/release.pub"
 
-# optional signed-update timer (EXPLICIT opt-in, F21): a daily oneshot that
-# runs the role updater with the .env's STS_MANIFEST_URL. Never installed
-# silently.
+# P0-D: the signed-update timer is a mandatory managed capability, not an
+# opt-in hidden behind an unset manifest URL. The .env generated above
+# always carries STS_MANIFEST_URL; existing .env without it gets repaired
+# on reruns by the operator (documented) — the timer itself stays explicit
+# (--auto-update) because the Controller can also drive updates through the
+# privileged task channel at any time.
 if [ "$OPT_AUTO_UPDATE" = "1" ]; then
   TIMER_UNIT="${UNIT_NAME%.service}-update.timer"
   TIMER_SVC="${UNIT_NAME%.service}-update.service"
@@ -940,7 +1197,9 @@ EOF
 fi
 
 # ============================================================================
-# verification: role-specific functional probes (real checks, no assumptions)
+# VERIFICATION (real probes, no assumptions): native health, executor ping,
+# verified enrollment — the ONLY valid success states are ENROLLED and
+# CONTROLLER_PLUS_NODE (P0-INSTALL-03).
 # ============================================================================
 PROBE_HOST="${ENVS[STS_BIND_HOST]:-127.0.0.1}"
 health_ok=0
@@ -953,49 +1212,72 @@ done
 [ "$health_ok" = "1" ] || install_failed "service did not become healthy on ${PROBE_HOST}:8080/swarm/v1/health"
 echo "health: OK (http://${PROBE_HOST}:8080/swarm/v1/health)"
 
-# node role: the NATIVE measurement plane must really answer the protocol
-# (role-specific verification, F21) — controller-only has no native plane.
-if [ "$ROLE_NAME" = "node" ]; then
-  native_ok=0
-  for i in $(seq 1 30); do
-    if (
-      exec 3<>"/dev/tcp/${PROBE_HOST}/8080" || exit 1
-      printf 'HI\n' >&3
-      IFS= read -r -t 3 line <&3 || exit 1
-      case "$line" in HELLO\ *) exit 0 ;; *) exit 1 ;; esac
-    ) 2>/dev/null; then native_ok=1; break; fi
-    sleep 1
-  done
-  [ "$native_ok" = "1" ] || install_failed "native plane did not answer HI→HELLO on ${PROBE_HOST}:8080"
-  echo "native: OK (HI→HELLO on ${PROBE_HOST}:8080)"
+# BOTH roles run a native measurement plane now (P0-INSTALL-04)
+native_ok=0
+for i in $(seq 1 30); do
+  if (
+    exec 3<>"/dev/tcp/${PROBE_HOST}/8080" || exit 1
+    printf 'HI\n' >&3
+    IFS= read -r -t 3 line <&3 || exit 1
+    case "$line" in HELLO\ *) exit 0 ;; *) exit 1 ;; esac
+  ) 2>/dev/null; then native_ok=1; break; fi
+  sleep 1
+done
+[ "$native_ok" = "1" ] || install_failed "native plane did not answer HI→HELLO on ${PROBE_HOST}:8080"
+echo "native: OK (HI→HELLO on ${PROBE_HOST}:8080)"
+
+# executor ping (privileged channel liveness + honest state)
+ping_ok=0
+ping_dbg=""
+for i in $(seq 1 20); do
+  ping_dbg="$(run_with_env "$ENV_FILE" "$BIN" -state "$STATE" -executor-ping 2>&1 | head -2)"
+  # NOTE: the CLI logs the line (timestamped), so the match is unanchored
+  if printf '%s\n' "$ping_dbg" | grep -q 'EXECUTOR_OK=1'; then
+    ping_ok=1; break
+  fi
+  sleep 1
+done
+[ "$ping_ok" = "1" ] || { err "executor ping failed — CLI output follows:"; printf '%s\n' "$ping_dbg" >&2; install_failed "privileged executor did not answer the ping (unit: $EXEC_UNIT)"; }
+echo "executor: OK (anchor pinned, acceptance enabled)"
+
+# membership verification — the ONLY success states
+enroll_wait="${STS_ENROLL_WAIT:-180}"
+if [ "${STS_LAB_NO_ENROLL:-0}" = "1" ]; then
+  err "WARNING: STS_LAB_NO_ENROLL=1 — LAB ONLY: skipping the enrollment verification gate (production NEVER sets this; P0 forbids pending-unenrolled success)"
+  enroll_wait=0
 fi
 
-st="$(run_with_env "$ENV_FILE" "$BIN" -state "$STATE" -status 2>/dev/null | grep '^STATUS_JSON=' | cut -d= -f2-)"
-agent_state="$(printf '%s' "$st" | sed -n 's/.*"agent_state":"\([^"]*\)".*/\1/p')"
-na="${ENVS[NodeActive]:-}"
+enrolled=0
+if [ "$enroll_wait" -gt 0 ]; then
+  deadline=$((SECONDS + enroll_wait))
+  while [ $SECONDS -lt $deadline ]; do
+    st="$(run_with_env "$ENV_FILE" "$BIN" -state "$STATE" -status 2>/dev/null | grep '^STATUS_JSON=' | cut -d= -f2- || true)"
+    if [ "$ROLE_NAME" = "node" ]; then
+      state="$(printf '%s' "$st" | sed -n 's/.*"agent_state":"\([^"]*\)".*/\1/p')"
+      [ "$state" = "enrolled" ] && { enrolled=1; break; }
+    else
+      # controller+node: one member record (controller+node) + consent ok
+      consent="$(printf '%s' "$st" | sed -n 's/.*"consent":"\([^"]*\)".*/\1/p')"
+      idok="$(printf '%s' "$st" | sed -n 's/.*"identity_ok":\([a-z]*\).*/\1/p')"
+      if [ "$consent" = "ok" ] && [ "$idok" = "true" ]; then
+        if curl -fsS -m 3 "http://${PROBE_HOST}:8080/swarm/v1/discovery" 2>/dev/null | grep -q '"node_count":1\|"node_count":[1-9]'; then
+          enrolled=1; break
+        fi
+      fi
+    fi
+    sleep 2
+  done
+  [ "$enrolled" = "1" ] || install_failed "verified enrollment did not complete within ${enroll_wait}s — rolling back (no NATIVE_READY_PENDING_ENROLLMENT success exists under P0)"
+fi
 
 echo
 echo "== INSTALLATION COMPLETE ($ROLE_NAME) =="
 if [ "$ROLE_NAME" = "controller" ]; then
-  if [ "$na" = "1" ]; then
-    status_line CONTROLLER_PLUS_NODE
-    echo "controller+node mode (NodeActive=1): control plane + native node on 8080"
-  else
-    status_line CONTROLLER_READY
-    echo "controller-only mode (no native measurement candidate advertised)"
-  fi
+  status_line CONTROLLER_PLUS_NODE
+  echo "controller+node verified: control plane + native node on 8080, one member record"
   echo "admin view: curl -H 'Authorization: Bearer <STS_CONTROL_TOKEN>' http://127.0.0.1:8080/swarm/v1/members"
 else
-  case "$agent_state" in
-    enrolled)
-      status_line ENROLLED
-      echo "agent state: enrolled (heartbeats + gossip active)"
-      ;;
-    *)
-      status_line NATIVE_READY_PENDING_ENROLLMENT
-      echo "agent state: ${agent_state:-standby} — native plane independent and up;"
-      echo "verify STS_MASTER_API reachability from this host when enrollment is expected"
-      ;;
-  esac
+  status_line ENROLLED
+  echo "agent state: enrolled (heartbeats + gossip active; verified this invocation)"
 fi
 exit 0

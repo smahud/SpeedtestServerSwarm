@@ -2,12 +2,12 @@ package httpapi
 
 import (
 	"bufio"
-	"os"
-	"path/filepath"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"

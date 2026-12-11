@@ -28,11 +28,11 @@ package swarm_test
 // promptly after ctx cancellation.
 
 import (
-        "context"
-        "testing"
-        "time"
+	"context"
+	"testing"
+	"time"
 
-        "github.com/smahud/SpeedtestServerSwarm/internal/swarm"
+	"github.com/smahud/SpeedtestServerSwarm/internal/swarm"
 )
 
 // runAgent starts agent.Run(ctx) in a background goroutine and guarantees the
@@ -51,28 +51,32 @@ import (
 // `go test -timeout` (10m default; CI keeps it finite), which fails the run
 // loudly instead of silently bypassing the join.
 func runAgent(t *testing.T, agent *swarm.Agent, ctx context.Context, cancel context.CancelFunc) {
-        t.Helper()
-        done := make(chan struct{})
-        go func() {
-                defer close(done)
-                agent.Run(ctx)
-        }()
-        t.Cleanup(func() {
-                cancel() // idempotent with defer cancel() and any mid-test explicit cancel()
-                select {
-                case <-done:
-                        return // clean join: safe to let TempDir cleanup proceed
-                case <-time.After(15 * time.Second):
-                        // Deadline expired: this is a REAL failure, not a warning. The
-                        // agent lifecycle contract is broken (Run must return promptly
-                        // after ctx cancellation — Run joins its four internal loops
-                        // with a WaitGroup and all HTTP requests carry the ctx).
-                        t.Errorf("agent.Run did not exit within 15s after ctx cancel: leaked live Run goroutine would race TempDir state cleanup")
-                }
-                // Keep waiting for the ACTUAL goroutine exit regardless of the
-                // deadline: TempDir removal must never run while agent.Run can
-                // still write state. A truly hung Run blocks here until the finite
-                // overall `go test -timeout` fails the run visibly.
-                <-done
-        })
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		agent.Run(ctx)
+	}()
+	t.Cleanup(func() {
+		cancel() // idempotent with defer cancel() and any mid-test explicit cancel()
+		select {
+		case <-done:
+			return // clean join: safe to let TempDir cleanup proceed
+		case <-time.After(15 * time.Second):
+			// Deadline expired: this is a REAL failure, not a warning. The
+			// agent lifecycle contract is broken (Run must return promptly
+			// after ctx cancellation — Run joins its four internal loops
+			// with a WaitGroup and all HTTP requests carry the ctx).
+			t.Errorf("agent.Run did not exit within 15s after ctx cancel: leaked live Run goroutine would race TempDir state cleanup")
+		}
+		// Keep waiting for the ACTUAL goroutine exit regardless of the
+		// deadline: TempDir removal must never run while agent.Run can
+		// still write state. A truly hung Run blocks here until the finite
+		// overall `go test -timeout` fails the run visibly.
+		<-done
+	})
 }
+
+// extTestEncPub is a well-formed 64-hex X25519 public half used by the
+// external test package's hand-built enrollment requests (P0-C binding).
+const extTestEncPub = "d1a4c8f02b7e91d35f6a8c0b4e2d9f13a7c5b6e8d0f2a4c6b8e0d2f4a6c8e0d1"

@@ -39,12 +39,12 @@ const DirectiveExpirySec = 900 // 15 minutes
 // heartbeat response (Op field), controller-signed like all other
 // controller-authored data.
 type MaintenanceDirective struct {
-	OpID      int64  `json:"op_id"`               // controller-wide monotonic id (replay guard)
-	NodeID    string `json:"node_id"`             // target: exactly one node
-	Action    string `json:"action"`              // drain | resume | restart | repair
-	IssuedAt  int64  `json:"issued_at"`           // unix seconds
-	ExpiresAt int64  `json:"expires_at"`          // unix seconds; node refuses past it (+skew bound)
-	Note      string `json:"note,omitempty"`      // operator-visible reason (bounded)
+	OpID      int64  `json:"op_id"`          // controller-wide monotonic id (replay guard)
+	NodeID    string `json:"node_id"`        // target: exactly one node
+	Action    string `json:"action"`         // drain | resume | restart | repair
+	IssuedAt  int64  `json:"issued_at"`      // unix seconds
+	ExpiresAt int64  `json:"expires_at"`     // unix seconds; node refuses past it (+skew bound)
+	Note      string `json:"note,omitempty"` // operator-visible reason (bounded)
 }
 
 // ValidMaintenanceAction reports whether the action is in the closed set.

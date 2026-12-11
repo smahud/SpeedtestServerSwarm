@@ -179,7 +179,7 @@ func TestTLSh2ALPN(t *testing.T) {
 	// The daemon advertises ONLY http/1.1 (no HTTP/2 implementation — an
 	// h2-preferring client must still land on http/1.1, never a broken h2).
 	tc, err := tls.Dial("tcp", ln.Addr().String(), &tls.Config{
-		ServerName: "speedtest.lumajangnetworks.my.id",
+		ServerName:         "speedtest.lumajangnetworks.my.id",
 		InsecureSkipVerify: true,
 		NextProtos:         []string{"h2", "http/1.1"},
 	})

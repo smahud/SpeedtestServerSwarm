@@ -137,13 +137,16 @@ func TestDaemonControllerNodeE2E(t *testing.T) {
 	nodeDir := t.TempDir()
 	token := "lab-operator-token"
 
-	// controller: 127.0.0.1:8080, controller-only (no NodeActive)
+	// controller: 127.0.0.1:8080. Production controllers are always
+	// controller+node (P0-INSTALL-04); this test exercises the isolated
+	// controller-only TEST FIXTURE through the loud lab hatch.
 	cEnv := map[string]string{
-		"STS_BIND_HOST":     "127.0.0.1",
-		"STS_ROLE":          "controller",
+		"STS_BIND_HOST":               "127.0.0.1",
+		"STS_ROLE":                    "controller",
 		"STS_ALLOW_PRIVATE_ENDPOINTS": "1", // lab: loopback endpoints (F29 policy)
-		"STS_CONTROL_TOKEN": token,
-		"ADDR":              "127.0.0.1:8080",
+		"STS_ALLOW_CONTROLLER_ONLY":   "1", // P0: controller-only exists ONLY in test harnesses
+		"STS_CONTROL_TOKEN":           token,
+		"ADDR":                        "127.0.0.1:8080",
 	}
 	startSwarmDaemon(t, cEnv, ctrlDir, "-config", writeProps(t, ctrlDir, "8080"), "-state", ctrlDir)
 
@@ -175,7 +178,10 @@ func TestDaemonControllerNodeE2E(t *testing.T) {
 		"STS_HEARTBEAT_INTERVAL": "1",
 		"STS_GOSSIP_INTERVAL":    "1",
 	}
-	consentOut, err := runBin(t, nodeEnv, nodeDir, "-state", nodeDir, "--accept-terms")
+	// P0-A: consent is fleet-bound — the node binds the canonical NetworkID
+	// learned from the controller's SIGNED discovery document.
+	netID := discoveryNetworkID(t, "http://127.0.0.1:8080")
+	consentOut, err := runBin(t, nodeEnv, nodeDir, "-state", nodeDir, "--accept-terms", "--network-id", netID)
 	if err != nil {
 		t.Fatalf("consent step failed: %v\n%s", err, consentOut)
 	}
@@ -247,27 +253,48 @@ func TestDaemonControllerNodeE2E(t *testing.T) {
 	}
 }
 
-// T-D5: NodeActive matrix on the controller daemon.
+// T-D5 (P0-INSTALL-04): production controllers are ALWAYS controller+node.
+// NodeActive absent/0 is CONFIG_INVALID in production; the controller-only
+// process survives only as an isolated test fixture (STS_ALLOW_CONTROLLER_ONLY=1).
 func TestDaemonNodeActiveMatrix(t *testing.T) {
-	// absent → controller-only: no self member record
+	// absent NodeActive, PRODUCTION mode → CONFIG_INVALID exit 78, nothing started
 	dir := t.TempDir()
 	env := map[string]string{
-		"STS_BIND_HOST":     "127.0.0.1",
-		"STS_ROLE":          "controller",
+		"STS_BIND_HOST":               "127.0.0.1",
+		"STS_ROLE":                    "controller",
 		"STS_ALLOW_PRIVATE_ENDPOINTS": "1", // lab: loopback endpoints (F29 policy)
-		"STS_CONTROL_TOKEN": "tok",
-		"ADDR":              "127.0.0.1:8080",
+		"STS_CONTROL_TOKEN":           "tok",
+		"ADDR":                        "127.0.0.1:8080",
 	}
+	bin := daemonBin(t)
+	cmd := exec.Command(bin, "-config", writeProps(t, dir, "8080"), "-state", dir)
+	cmd.Env = append([]string{}, os.Environ()...)
+	for k, v := range env {
+		cmd.Env = append(cmd.Env, k+"="+v)
+	}
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("production controller-only started anyway (P0 forbids it): %s", out)
+	}
+	if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 78 {
+		t.Fatalf("controller-only exit code: %v (want 78 CONFIG_INVALID)", err)
+	}
+	if !strings.Contains(string(out), "controller+node") {
+		t.Fatalf("CONFIG_INVALID guidance missing: %s", out)
+	}
+
+	// the loud lab hatch keeps the ISOLATED TEST FIXTURE usable
+	env["STS_ALLOW_CONTROLLER_ONLY"] = "1"
 	startSwarmDaemon(t, env, dir, "-config", writeProps(t, dir, "8080"), "-state", dir)
 	if code, _, err := httpTry("http://127.0.0.1:8080/swarm/v1/health", 10*time.Second, nil); err != nil || code != "200" {
-		t.Fatalf("controller-only health: %v code=%s", err, code)
+		t.Fatalf("controller-only lab fixture health: %v code=%s", err, code)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "members.json")); err == nil {
-		t.Fatal("controller-only mode registered itself as a member")
+		t.Fatal("controller-only fixture registered itself as a member")
 	}
-	// native HI must not answer in controller-only mode
+	// native HI must not answer in the controller-only fixture
 	if hi := rawNetGauge(t, "127.0.0.1:8080"); strings.HasPrefix(hi, "HELLO ") {
-		t.Fatalf("controller-only answered native HI: %q", hi)
+		t.Fatalf("controller-only fixture answered native HI: %q", hi)
 	}
 
 	// release 8080 before the next phase rebinds it
@@ -278,13 +305,14 @@ func TestDaemonNodeActiveMatrix(t *testing.T) {
 	// NodeActive=1 → controller+node after consent: single self member
 	dir2 := t.TempDir()
 	env2 := map[string]string{
-		"STS_BIND_HOST":          "127.0.0.1",
-		"STS_ROLE":               "controller",
+		"STS_BIND_HOST":               "127.0.0.1",
+		"STS_ROLE":                    "controller",
 		"STS_ALLOW_PRIVATE_ENDPOINTS": "1", // lab: loopback endpoints (F29 policy)
-		"STS_CONTROL_TOKEN":      "tok",
-		"NodeActive":             "1",
-		"STS_ADVERTISE_ENDPOINT": "http://127.0.0.1:8080",
-		"ADDR":                   "127.0.0.1:8080",
+		"STS_CONTROL_TOKEN":           "tok",
+		"NodeActive":                  "1",
+		"STS_ADVERTISE_ENDPOINT":      "http://127.0.0.1:8080",
+		"ADDR":                        "127.0.0.1:8080",
+		"STS_EXEC_STATE":              dir2 + "/exec-state", // P0-C: root-owned executor state is lab-relocated in tests
 	}
 	if out, err := runBin(t, env2, dir2, "-state", dir2, "--accept-terms"); err != nil {
 		t.Fatalf("consent: %v\n%s", err, out)
@@ -322,28 +350,28 @@ func TestDaemonNodeActiveMatrix(t *testing.T) {
 	// malformed NodeActive → CONFIG_INVALID exit 78, nothing started
 	dir3 := t.TempDir()
 	env3 := map[string]string{
-		"STS_BIND_HOST":     "127.0.0.1",
-		"STS_ROLE":          "controller",
+		"STS_BIND_HOST":               "127.0.0.1",
+		"STS_ROLE":                    "controller",
 		"STS_ALLOW_PRIVATE_ENDPOINTS": "1", // lab: loopback endpoints (F29 policy)
-		"STS_CONTROL_TOKEN": "tok",
-		"NodeActive":        "maybe",
-		"ADDR":              "127.0.0.1:8080",
+		"STS_CONTROL_TOKEN":           "tok",
+		"NodeActive":                  "maybe",
+		"ADDR":                        "127.0.0.1:8080",
 	}
-	bin := daemonBin(t)
-	cmd := exec.Command(bin, "-config", writeProps(t, dir3, "8080"), "-state", dir3)
-	cmd.Env = append([]string{}, os.Environ()...)
+	bin3 := daemonBin(t)
+	cmd3 := exec.Command(bin3, "-config", writeProps(t, dir3, "8080"), "-state", dir3)
+	cmd3.Env = append([]string{}, os.Environ()...)
 	for k, v := range env3 {
-		cmd.Env = append(cmd.Env, k+"="+v)
+		cmd3.Env = append(cmd3.Env, k+"="+v)
 	}
-	out, err := cmd.CombinedOutput()
+	out3, err := cmd3.CombinedOutput()
 	if err == nil {
-		t.Fatalf("malformed NodeActive started anyway: %s", out)
+		t.Fatalf("malformed NodeActive started anyway: %s", out3)
 	}
 	if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 78 {
 		t.Fatalf("malformed NodeActive exit code: %v (want 78)", err)
 	}
 	if !strings.Contains(string(out), "CONFIG_INVALID") {
-		t.Fatalf("malformed NodeActive message: %s", out)
+		t.Fatalf("malformed NodeActive message: %s", out3)
 	}
 }
 
@@ -366,6 +394,25 @@ func runBin(t *testing.T, env map[string]string, dir string, args ...string) (st
 	}
 	out, err := cmd.CombinedOutput()
 	return string(out), err
+}
+
+// discoveryNetworkID fetches the controller's SIGNED discovery document and
+// returns its canonical network_id (P0-A fleet-bound consent source).
+func discoveryNetworkID(t *testing.T, baseURL string) string {
+	t.Helper()
+	code, body, err := httpTry(baseURL+"/swarm/v1/discovery", 10*time.Second, nil)
+	if err != nil || code != "200" {
+		t.Fatalf("discovery fetch: %v code=%s", err, code)
+	}
+	var env struct {
+		Payload struct {
+			NetworkID string `json:"network_id"`
+		} `json:"payload"`
+	}
+	if err := json.Unmarshal([]byte(body), &env); err != nil || env.Payload.NetworkID == "" {
+		t.Fatalf("discovery parse: %v (%s)", err, body)
+	}
+	return env.Payload.NetworkID
 }
 
 func readSignerHex(t *testing.T, ctrlDir string) string {
@@ -417,12 +464,13 @@ func TestDaemonTwoNodePeerExchange(t *testing.T) {
 	n1Dir := t.TempDir()
 	n2Dir := t.TempDir()
 	cEnv := map[string]string{
-		"STS_BIND_HOST":          "127.0.0.1",
-		"STS_ROLE":               "controller",
+		"STS_BIND_HOST":               "127.0.0.1",
+		"STS_ROLE":                    "controller",
 		"STS_ALLOW_PRIVATE_ENDPOINTS": "1", // lab: loopback endpoints (F29 policy)
-		"STS_CONTROL_TOKEN":      "tok3",
-		"STS_ADVERTISE_ENDPOINT": "http://127.0.0.1:8080",
-		"ADDR":                   "127.0.0.1:8080",
+		"STS_ALLOW_CONTROLLER_ONLY":   "1", // P0: controller-only is a TEST FIXTURE
+		"STS_CONTROL_TOKEN":           "tok3",
+		"STS_ADVERTISE_ENDPOINT":      "http://127.0.0.1:8080",
+		"ADDR":                        "127.0.0.1:8080",
 	}
 	startSwarmDaemon(t, cEnv, ctrlDir, "-config", writeProps(t, ctrlDir, "8080"), "-state", ctrlDir)
 	if code, _, err := httpTry("http://127.0.0.1:8080/swarm/v1/health", 10*time.Second, nil); err != nil || code != "200" {
@@ -447,7 +495,7 @@ func TestDaemonTwoNodePeerExchange(t *testing.T) {
 			"STS_ENROLL_INTERVAL":    "1",
 			"ADDR":                   host + ":8080",
 		}
-		if out, err := runBin(t, env, dir, "-state", dir, "--accept-terms"); err != nil {
+		if out, err := runBin(t, env, dir, "-state", dir, "--accept-terms", "--network-id", discoveryNetworkID(t, "http://127.0.0.1:8080")); err != nil {
 			t.Fatalf("consent: %v\n%s", err, out)
 		}
 		startSwarmDaemon(t, env, dir, "-config", writeProps(t, dir, "8080"), "-state", dir)

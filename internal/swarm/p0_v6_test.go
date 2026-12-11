@@ -13,7 +13,6 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -66,7 +65,6 @@ func v6AdminOp(t *testing.T, ctrlURL, tok, action, nodeID string) (int, string) 
 // supervisor) against a live controller.
 func v6Agent(t *testing.T, dir, master string, anchor ed25519.PublicKey, native func() bool, restart func(), onHB func(swarm.HeartbeatRequest)) *swarm.Agent {
 	t.Helper()
-	store := consent.NewStore(dir)
 	agent, err := swarm.NewAgent(swarm.AgentConfig{
 		MasterAPI:      master,
 		Role:           "node",
@@ -86,23 +84,13 @@ func v6Agent(t *testing.T, dir, master string, anchor ed25519.PublicKey, native 
 			if err != nil {
 				return err
 			}
-			return consent.NewStore(dir).Check(string(id.NodeID()))
-		},
-		RequireAdminConsent: func() error {
-			rec, err := store.Load()
-			if err != nil {
-				return err
-			}
-			if rec == nil || !rec.AdminAuthorized {
-				return fmt.Errorf("admin consent: not recorded")
-			}
-			return nil
+			return consent.NewStore(dir).Check(string(id.NodeID()), "")
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := consent.NewStore(dir).Accept(swarm.ToSVersion, string(agent.NodeID()), true, true, time.Now()); err != nil {
+	if err := consent.NewStore(dir).Accept(swarm.ToSVersion, string(agent.NodeID()), testNetID, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	return agent

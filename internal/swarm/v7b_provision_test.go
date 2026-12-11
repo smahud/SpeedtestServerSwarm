@@ -173,4 +173,3 @@ func TestV7bGuestProvisionScriptFailClosed(t *testing.T) {
 		t.Fatalf("refusal reason not the missing credentials: %s", out)
 	}
 }
-

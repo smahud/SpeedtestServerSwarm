@@ -77,13 +77,13 @@ func TestCapacityWeight(t *testing.T) {
 func TestSwarmBackendSpecs(t *testing.T) {
 	self := "n-self000000000000"
 	members := []swarm.Member{
-		{ID: "n-self000000000000", Endpoint: "http://127.0.0.1:8080", Role: "node", Health: "healthy", Reachable: true},          // self: excluded
-		{ID: "n-ctrl000000000000", Endpoint: "http://127.0.0.2:8080", Role: "controller", Health: "healthy", Reachable: true},     // controller-only: excluded
-		{ID: "n-drain00000000000", Endpoint: "http://127.0.0.3:8080", Role: "node", Health: "draining", Reachable: true},         // draining: excluded
-		{ID: "n-unreach0000000000", Endpoint: "http://127.0.0.4:8080", Role: "node", Health: "healthy", Reachable: false},        // unreachable: excluded
+		{ID: "n-self000000000000", Endpoint: "http://127.0.0.1:8080", Role: "node", Health: "healthy", Reachable: true},                 // self: excluded
+		{ID: "n-ctrl000000000000", Endpoint: "http://127.0.0.2:8080", Role: "controller", Health: "healthy", Reachable: true},           // controller-only: excluded
+		{ID: "n-drain00000000000", Endpoint: "http://127.0.0.3:8080", Role: "node", Health: "draining", Reachable: true},                // draining: excluded
+		{ID: "n-unreach0000000000", Endpoint: "http://127.0.0.4:8080", Role: "node", Health: "healthy", Reachable: false},               // unreachable: excluded
 		{ID: "n-ok00000000000000", Endpoint: "http://10.0.0.1:8080", Role: "node", Health: "healthy", Reachable: true, CapacityDL: 250}, // eligible: weight 2
-		{ID: "n-ok20000000000000", Endpoint: "http://10.0.0.2:8080", Role: "controller+node", Health: "healthy", Reachable: true}, // eligible: weight 1
-		{ID: "n-noep0000000000000", Role: "node", Health: "healthy", Reachable: true},                                            // no endpoint: excluded
+		{ID: "n-ok20000000000000", Endpoint: "http://10.0.0.2:8080", Role: "controller+node", Health: "healthy", Reachable: true},       // eligible: weight 1
+		{ID: "n-noep0000000000000", Role: "node", Health: "healthy", Reachable: true},                                                   // no endpoint: excluded
 	}
 	specs := swarmBackendSpecs(members, self)
 	if len(specs) != 2 {

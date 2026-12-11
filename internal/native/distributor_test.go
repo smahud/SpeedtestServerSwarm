@@ -194,11 +194,11 @@ func TestDistributorMeasurementAcrossNodes(t *testing.T) {
 		Ports:    []int{ingressPort},
 		BindHost: "127.0.0.1",
 		Distributor: &DistributorConfig{
-			Backends:      []BackendSpec{{Name: "remote-a", Addr: fmt.Sprintf("127.0.0.1:%d", backendPort), Weight: 1}},
-			LocalWeight:   1,
-			ClassifyWait:  5 * time.Millisecond,
-			ProbeBytes:    0,
-			ProbeEvery:    time.Hour, // no probe churn during the test
+			Backends:     []BackendSpec{{Name: "remote-a", Addr: fmt.Sprintf("127.0.0.1:%d", backendPort), Weight: 1}},
+			LocalWeight:  1,
+			ClassifyWait: 5 * time.Millisecond,
+			ProbeBytes:   0,
+			ProbeEvery:   time.Hour, // no probe churn during the test
 		},
 	})
 	addr := fmt.Sprintf("127.0.0.1:%d", ingressPort)
@@ -273,11 +273,11 @@ func TestDistributorUploadAcrossNodes(t *testing.T) {
 		Ports:    []int{ingressPort},
 		BindHost: "127.0.0.1",
 		Distributor: &DistributorConfig{
-			Backends:      []BackendSpec{{Name: "remote-a", Addr: fmt.Sprintf("127.0.0.1:%d", backendPort), Weight: 1}},
-			LocalWeight:   1,
-			ClassifyWait:  5 * time.Millisecond,
-			ProbeBytes:    0,
-			ProbeEvery:    time.Hour,
+			Backends:     []BackendSpec{{Name: "remote-a", Addr: fmt.Sprintf("127.0.0.1:%d", backendPort), Weight: 1}},
+			LocalWeight:  1,
+			ClassifyWait: 5 * time.Millisecond,
+			ProbeBytes:   0,
+			ProbeEvery:   time.Hour,
 		},
 	})
 	addr := fmt.Sprintf("127.0.0.1:%d", ingressPort)
@@ -317,11 +317,11 @@ func TestDistributorLossChannelStaysLocal(t *testing.T) {
 		Ports:    []int{ingressPort},
 		BindHost: "127.0.0.1",
 		Distributor: &DistributorConfig{
-			Backends:      []BackendSpec{{Name: "remote-a", Addr: fmt.Sprintf("127.0.0.1:%d", backendPort), Weight: 1}},
-			LocalWeight:   1,
-			ClassifyWait:  5 * time.Millisecond,
-			ProbeBytes:    0,
-			ProbeEvery:    time.Hour,
+			Backends:     []BackendSpec{{Name: "remote-a", Addr: fmt.Sprintf("127.0.0.1:%d", backendPort), Weight: 1}},
+			LocalWeight:  1,
+			ClassifyWait: 5 * time.Millisecond,
+			ProbeBytes:   0,
+			ProbeEvery:   time.Hour,
 		},
 	})
 	addr := fmt.Sprintf("127.0.0.1:%d", ingressPort)
@@ -383,11 +383,11 @@ func TestDistributorDeadBackendFallback(t *testing.T) {
 		Ports:    []int{ingressPort},
 		BindHost: "127.0.0.1",
 		Distributor: &DistributorConfig{
-			Backends:      []BackendSpec{{Name: "dead", Addr: fmt.Sprintf("127.0.0.1:%d", deadPort), Weight: 3}},
-			LocalWeight:   1,
-			ClassifyWait:  5 * time.Millisecond,
-			ProbeBytes:    0,
-			ProbeEvery:    time.Hour,
+			Backends:     []BackendSpec{{Name: "dead", Addr: fmt.Sprintf("127.0.0.1:%d", deadPort), Weight: 3}},
+			LocalWeight:  1,
+			ClassifyWait: 5 * time.Millisecond,
+			ProbeBytes:   0,
+			ProbeEvery:   time.Hour,
 		},
 	})
 	addr := fmt.Sprintf("127.0.0.1:%d", ingressPort)
@@ -427,7 +427,7 @@ func distHealthyBackend(spec BackendSpec) *distBackend {
 func TestDistributorWeightedRR(t *testing.T) {
 	d := &distributor{
 		localWeight: 1,
-		backends: []*distBackend{distHealthyBackend(BackendSpec{Name: "a", Addr: "10.0.0.1:8080", Weight: 2})},
+		backends:    []*distBackend{distHealthyBackend(BackendSpec{Name: "a", Addr: "10.0.0.1:8080", Weight: 2})},
 	}
 	var remote, local int
 	for i := 0; i < 6; i++ {

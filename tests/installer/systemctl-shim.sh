@@ -22,7 +22,11 @@ for a in "$@"; do
     *) if [ -z "$unit" ]; then unit="$a"; fi ;;
   esac
 done
-pidfile="$SHIM_ROOT/${unit:-unknown}.pid"
+# per-prefix keying: several isolated lab prefixes install the SAME unit
+# names concurrently/sequentially; a shared pidfile made one prefix's
+# restart kill another prefix's daemon (L5/L8b/K-series interference).
+PFX_TAG="$(printf '%s' "${STS_INSTALLER_PREFIX:-}" | sha256sum | cut -c1-6)"
+pidfile="$SHIM_ROOT/${PFX_TAG}.${unit:-unknown}.pid"
 
 start_unit() {
   local uf; uf="$(unit_file "$unit")"
@@ -41,7 +45,7 @@ start_unit() {
   # stay held by the long-lived daemon after the updater exits — observed in
   # the U-series lab; real systemd sanitizes fds, the shim must too).
   ( cd "$(dirname "$(unit_file "$unit")")/../.." 2>/dev/null || cd /
-    exec env "${envargs[@]}" $exec_line ) 9>&- >"$SHIM_ROOT/${unit}.log" 2>&1 &
+    exec env "${envargs[@]}" $exec_line ) 9>&- >>"$SHIM_ROOT/${PFX_TAG}.${unit}.log" 2>&1 &
   echo $! > "$pidfile"
   return 0
 }
@@ -55,7 +59,7 @@ case "$cmd" in
       kill -9 "$(cat "$pidfile")" 2>/dev/null || true
     fi
     start_unit
-    echo "started (restarts recorded: $(cat "$SHIM_ROOT/${unit}.restarts" 2>/dev/null || echo 0))"
+    echo "started (prefix-tag ${PFX_TAG}; restarts recorded: $(cat "$SHIM_ROOT/${unit}.restarts" 2>/dev/null || echo 0))"
     ;;
   stop)
     if [ -f "$pidfile" ]; then

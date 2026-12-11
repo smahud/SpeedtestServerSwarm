@@ -24,7 +24,7 @@ func TestControllerSelfCapacityAndMembersList(t *testing.T) {
 	}
 
 	geo := map[string]string{"NodeName": "ctrl+node", "NodeCity": "Lumajang"}
-	if err := a.RegisterSelf("n-abcdef0123456789", "http://127.0.0.1:8080", "test", geo); err != nil {
+	if err := a.RegisterSelf("n-abcdef0123456789", "http://127.0.0.1:8080", "test", testEncPub, geo); err != nil {
 		t.Fatal(err)
 	}
 	if a.SelfID() != "n-abcdef0123456789" {

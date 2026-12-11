@@ -60,9 +60,9 @@ func roundtrip(t *testing.T, opts *Options, raw string) string {
 
 func baseOpts() *Options {
 	return &Options{
-		AllowedHosts: []string{"speedtest.lumajangnetworks.my.id", "localhost"},
+		AllowedHosts:   []string{"speedtest.lumajangnetworks.my.id", "localhost"},
 		AllowedDomains: []string{"*.lumajangnetworks.my.id"},
-		Ports:        []int{5060, 8080},
+		Ports:          []int{5060, 8080},
 	}
 }
 
@@ -130,9 +130,9 @@ func TestHostMismatch307(t *testing.T) {
 func TestHostWildcardMatchServes(t *testing.T) {
 	// wildcard allowedDomains-style host list: foo.lumajangnetworks.my.id allowed
 	opts := &Options{
-		AllowedHosts:  []string{"*.lumajangnetworks.my.id"},
+		AllowedHosts:   []string{"*.lumajangnetworks.my.id"},
 		AllowedDomains: []string{"*.lumajangnetworks.my.id"},
-		Ports:         []int{8080},
+		Ports:          []int{8080},
 	}
 	res := roundtrip(t, opts, "GET /hi HTTP/1.1\r\nHost: speedtest.lumajangnetworks.my.id\r\nUser-Agent: probe\r\n\r\n")
 	if !strings.Contains(res, "200 OK") || !strings.Contains(res, "hello 2.11") {
