@@ -46,6 +46,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"os"
 	"os/exec"
@@ -339,9 +340,18 @@ func (s *Server) journal(event string, fields map[string]any) {
 	path := filepath.Join(s.cfg.StateDir, journalFile)
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
+		// V13 §5.4: an audit write failure must never be silent. The durable
+		// task/sequence state is fail-closed upstream (accept/finish refuse and
+		// roll back on persist failure), but the journal sink itself must
+		// report loss loudly (stderr is captured by the systemd unit) so a
+		// failing audit disk stays observable instead of silently dropping
+		// security events.
+		log.Printf("executor: journal append failed: %v", err)
 		return
 	}
-	f.Write(append(b, '\n'))
+	if _, err := f.Write(append(b, '\n')); err != nil {
+		log.Printf("executor: journal write failed: %v", err)
+	}
 	f.Close()
 	if st, err := os.Stat(path); err == nil && st.Size() > journalMax {
 		os.Rename(path, path+".old")
