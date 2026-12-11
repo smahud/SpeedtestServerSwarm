@@ -291,3 +291,21 @@ Recorded by [report/2026-12-11-v13-phase1-documentation-audit.md](2026-12-11-v13
 | §5.7 VPS-1 official preservation (live) | READ-ONLY VERIFIED: registered ID 75239 intact, TLS renewed 2026-12-10, native plane serving; unmodified official CLI 1.2.0.84 (sha256-pinned) vs 75239 EXIT=0: 438.7/97.9 Mbps, loss 0.38%, persisted=false — PASS_REAL for official-client compatibility (client originated from the audit sandbox; not the V9 multi-node gate) | Phase-5 report §"Official-client acceptance run" |
 | Official-client evidence policy | UPDATED (operator decision 2026-12-11): use OWN registered server ID 75239, real DNS; no third-party hosts overrides — first evidence run recorded in the Phase-5 report | Ookla listing ID 75239 LUMAJANG NETWORKS |
 | VPS2 deployment readiness | RECORDED (report/2026-12-11-v13-phase6-vps2-readiness.md): installer PASS_LAB, command frozen; BLOCKED on the operator cutting+signing v1.5.0-beta.1 on VPS-0 and the deployment authorization | Phase-6 report |
+
+## V14 — final implementation & deployment session (2026-12-12)
+
+Mandate: docs/context/MASTER_PROMPT_V14_FINAL_IMPLEMENTATION_DEPLOYMENT.md. Full evidence: [report/2026-12-12-v14-final-implementation-deployment.md](2026-12-12-v14-final-implementation-deployment.md).
+
+| Requirement | Status | Evidence |
+|---|---|---|
+| Repository cleanup (16 branches audited, unique work ported, PRs #12/#13 closed) | DONE | commit db269f7; only `main` remains |
+| CI green on every pushed SHA (incl. flake fix + launcher re-pin + 4 live-defect fixes) | PASS | runs 48864993844, 48866395389, + cbb3dcb/db269f7/9ad3d1b chain |
+| Signed release v1.5.0-beta.1 cut on VPS-0, published, URL-verified | PASS_REAL | release id 478801281; kit digests re-fetched and matched |
+| P0 rollout VPS-0 (consent tos-2026-12-10 migration, executor, controller+node) | PASS_REAL | STATUS=CONTROLLER_PLUS_NODE; NodeID n-878cd6ff… preserved |
+| P0 rollout VPS-1 (identity continuity by key material, enrollment, official ID 75239 preserved) | PASS_REAL | STATUS=ENROLLED; canonical n-41c463c2… from the verified legacy seed; official CLI EXIT=0 |
+| Controller locator TLS (§5.3 gap) + guest registration + origin rollover | PASS_REAL | locator_rev 3→5; https://controller.lumajangnetworks.my.id:8080; worker serves rev-5 record |
+| Same-session official-client payload distribution, both directions, repeated (Tests A/C/F/G) | PASS_REAL (CONTRACT §0.6 INTERMEDIATE at the official endpoint) | 9 official runs; NIC-verified splits 40.0–44.0% DL / 52.6–75.6% UL from VPS-0 per run |
+| No-relay final target (CONTRACT §0.7 / mandate Test D) | **NO-GO on current infrastructure** (both hosts behind provider NAT; no routing control) — evidenced in the V14 report §5/Test D; ECMP lab (V9-A1..A7 PASS_LAB) is the validated mechanism pending the operator's routing-layer decision | V14 report; live NAT facts; CI run 47855170573 |
+| VPS-2 deployment | NOT RUN (operator-only; readiness recorded 2026-12-11, release now published) | Phase-6 report |
+
+Live-rollout defects found and fixed in-session: updater %s placeholder (U9), installer arch-specific manifest URL, legacy unbound-consent migration refusal (2 regression tests), getty@template preflight misclassification — commit 9ad3d1b; deployed hosts hand-corrected (documented). Stale keypair-#4 trust anchor on VPS-0 refreshed from two verified channels. The V14 final verdict on the mandate's own scale: FAIL (the no-relay final objective is not satisfiable on the current fleet; everything else PASS) — recorded without softening in the V14 report §8.

@@ -1,4 +1,15 @@
-# Current state — V13 Phase 1 complete; P0 source implementation at 22a5ae9
+# Current state — V14 COMPLETE: signed release published; VPS-0 + VPS-1 deployed P0; official-client payload distribution LIVE at the official endpoint (§0.6 INTERMEDIATE); §0.7 final NO-GO on current NAT infrastructure
+
+## 2026-12-12 — V14 final checkpoint
+
+The V14 mandate is EXECUTED end to end. Full evidence: [report/2026-12-12-v14-final-implementation-deployment.md](../../report/2026-12-12-v14-final-implementation-deployment.md); traceability updated with the V14 section.
+
+- **Repository:** only `main` remains (16 stale branches deleted after the audit; unique work ported at `db269f7`). Final session commits: `db269f7` (mandate + ports + reconciliation) → `cbb3dcb` (battery-e2e readiness fix) → `1fcaeec` (launcher re-pin; RELEASE SHA) → `9ad3d1b` (four live-rollout defect fixes) → docs. CI green on each.
+- **Release:** `v1.5.0-beta.1` SIGNED (on VPS-0) and PUBLISHED (release id 478801281); all URLs fetched back and digest-verified. Installed and running on BOTH live hosts.
+- **VPS-0:** v1.5.0-beta.1, controller+node (n-878cd6ff…), consent tos-2026-12-10 (SSC-DEC-2026-12-10), executor live, **TLS locator** `https://controller.lumajangnetworks.my.id:8080` (LE cert to 2027-03-11, locator_rev 5, fallback http), guest worker registered + serving the rev-5 record. Distribution keys removed (role swap: VPS-1 is the ingress).
+- **VPS-1:** v1.5.0-beta.1 node, ENROLLED as `n-41c463c2d06460e7cff251881742b4fa` (key-material continuity from the verified legacy seed; canonical form is mandatory for enrollment), official Ookla ID 75239 intact, TLS/NetGauge/HTTP/UDP surfaces verified, **distribution ingress LIVE** (backend vps0@125.164.211.195:8080, probe-healthy ~80-86 Mbps).
+- **Acceptance (official CLI 1.2.0.84, non-publishing, server 75239 real DNS):** baseline 425-466 Mbps DL / 120-160 Mbps UL / 0.38-0.76% loss; distributed runs 404-439 Mbps DL with per-run NIC-verified splits of 40.0-44.0% DL and 52.6-75.6% UL served by VPS-0 (every run exceeds the ≥20%/node/direction threshold); VPS-0 outage test passed (VPS-1 continues; auto-rejoin verified). Verdict per the mandate's own scale: **FAIL for the no-relay final objective — proven impossible on the current NAT-fronted fleet (both hosts behind provider NAT, no BGP/anycast/L2/DSR possible; live evidence in the V14 report §5 Test D); everything else PASS.** The §0.6 INTERMEDIATE is deployed live with honest labeling; the ECMP lab (V9-A1..A7 PASS_LAB) is the validated mechanism for the operator's routing-layer decision.
+- **VPS-2:** not deployed (operator-only; the frozen install command now resolves to the published release).
 
 ## 2026-12-12 — V14 session start
 

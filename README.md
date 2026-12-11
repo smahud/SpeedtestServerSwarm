@@ -153,9 +153,15 @@ A production Controller-only installation is forbidden. `NodeActive=1` is mandat
 
 **Guest Discovery Worker is NOT a runtime role.** It runs on Cloudflare, outside the VPS fleet, and may be shared by all Swarm Nodes. It is discovery-only and has no host-administration authority.
 
-## Install (P0 target — legacy beta tags are on HOLD)
+## Install (P0 release v1.5.0-beta.1 — LIVE since 2026-12-12)
 
-The last documented release `v1.4.0-beta.3` predates the approved P0 policy and must NOT be used as a compliant production installer. A new signed release is required after the ToS, single-invocation installer, automatic enrollment and privileged Controller administration implementation all pass CI and P0 acceptance.
+The signed P0 release **`v1.5.0-beta.1`** (published 2026-12-12 from green
+`1fcaeec`, CI run 48866395389; kit built and signed on the operator's VPS-0)
+is the current release channel. `v1.4.0-beta.3` and older predates the P0
+policy and must not be used. VPS-0 and VPS-1 were migrated to v1.5.0-beta.1
+on 2026-12-12 (see
+[report/2026-12-12-v14-final-implementation-deployment.md](report/2026-12-12-v14-final-implementation-deployment.md));
+VPS-2 deployment remains operator-only.
 
 The required install experience is one invocation:
 1. Run the verified role entrypoint from the new signed P0 release.
@@ -166,7 +172,7 @@ The required install experience is one invocation:
 
 There is no optional enrollment, no config-first second run, no separate `--admin-authorized` flag and no per-command owner prompt. VPS-0 and VPS-1 are the only existing project hosts and are already deemed to have accepted `tos-2026-12-10` by the operator's 2026-12-10 decision; the implementation must persist that acceptance for their existing identities without another prompt. VPS-2 and all future installs explicitly accept in the same installer invocation.
 
-Use only the exact URL/tag published in a verified P0 signed release. Do not copy historical beta.3 URLs as current deployment commands. The current repository source and installer have not yet completed this migration; VPS-2 and live-host changes remain blocked until the new release is approved.
+Use only the exact URL/tag published in a verified P0 signed release (currently `v1.5.0-beta.1`). Do not copy historical beta.3 URLs as current deployment commands. The four live-rollout defects found during the 2026-12-12 migration are fixed at `9ad3d1b` and ship in the NEXT release; the deployed hosts' configs were corrected in place (see the V14 report §3–§4).
 
 ## Controller membership role
 
