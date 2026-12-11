@@ -200,7 +200,7 @@ APPROVAL_EFFECTIVE="2026-12-10"
 RELEASE_ANCHOR_PEM="-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEASi3bwwUqXBZzKDGFtBYPKcdiQDwGtgPBSindo/a0HFs=
 -----END PUBLIC KEY-----"
-UPDATER_SHA256="534de3d32769121a5686bb4e09cdb0f43d76b2e21399472c124daf709e379093"
+UPDATER_SHA256="1f04d1644155698464d38f3a114bf5f919436895b3e5f5ba2908633e181e0cb4"
 
 ANCHOR_PATH=""
 setup_anchor() { # materialize the trust anchor for this run (idempotent)
@@ -505,7 +505,7 @@ preflight_dedicated() {
   for ln in "${lines[@]:-}"; do
     [ -z "$ln" ] && continue
     proc="$(printf '%s' "$ln" | sed -n 's/.*users:(("\([^"]*\)".*/\1/p')"
-    [ -z "$proc" ] && proc="$(printf '%s' "$ln" | sed -n 's/^service:\([^.]*\).*/\1/p')"
+    [ -z "$proc" ] && proc="$(printf '%s' "$ln" | sed -n 's/^service:\([^.@]*\).*/\1/p')"
     [ -z "$proc" ] && proc="$(printf '%s' "$ln" | sed -n 's/.*pid=[0-9]*,fd=[0-9]*)) *\([^ ]*\).*/\1/p')"
     [ -z "$proc" ] && continue
     local base="${proc%% *}"
@@ -569,7 +569,7 @@ if [ "$ENV_EXISTED" = "0" ] || [ "$PROPS_EXISTED" = "0" ]; then
         printf 'STS_CONTROL_TOKEN=%s\n' "$OPT_TOKEN"
         printf 'STS_ADVERTISE_ENDPOINT=%s\n' "$OPT_ADVERTISE"
         printf 'NodeActive=1\n'
-        printf 'STS_MANIFEST_URL=https://github.com/smahud/SpeedtestServerSwarm/releases/download/%s/manifest-linux-%%s.json\n' "$RELEASE_TAG"
+        printf 'STS_MANIFEST_URL=https://github.com/smahud/SpeedtestServerSwarm/releases/download/%s/manifest-linux-%s.json\n' "$RELEASE_TAG" "$ARCH_TAG"
         printf 'STS_EXECUTOR_SOCKET=%s\n' "$EXEC_SOCKET"
         [ -n "$OPT_BIND" ] && printf 'STS_BIND_HOST=%s\n' "$OPT_BIND"
         [ -n "$PREFIX" ] && printf 'STS_ALLOW_PRIVATE_ENDPOINTS=1\n'
@@ -591,7 +591,7 @@ if [ "$ENV_EXISTED" = "0" ] || [ "$PROPS_EXISTED" = "0" ]; then
         printf 'STS_ENROLL_INTERVAL=5\n'
         printf 'STS_HEARTBEAT_INTERVAL=30\n'
         printf 'STS_GOSSIP_INTERVAL=60\n'
-        printf 'STS_MANIFEST_URL=https://github.com/smahud/SpeedtestServerSwarm/releases/download/%s/manifest-linux-%%s.json\n' "$RELEASE_TAG"
+        printf 'STS_MANIFEST_URL=https://github.com/smahud/SpeedtestServerSwarm/releases/download/%s/manifest-linux-%s.json\n' "$RELEASE_TAG" "$ARCH_TAG"
         printf 'STS_EXECUTOR_SOCKET=%s\n' "$EXEC_SOCKET"
         [ -n "$OPT_BIND" ] && printf 'STS_BIND_HOST=%s\n' "$OPT_BIND"
         [ -n "$PREFIX" ] && printf 'STS_ALLOW_PRIVATE_ENDPOINTS=1\n'
@@ -611,7 +611,7 @@ else
   repaired=0
   if ! env_key_present "$ENV_FILE" STS_MANIFEST_URL; then
     printf '# P0-D repair: signed-update manifest channel (added by the installer rerun)\n' >> "$ENV_FILE"
-    printf 'STS_MANIFEST_URL=https://github.com/smahud/SpeedtestServerSwarm/releases/download/%s/manifest-linux-%%s.json\n' "$RELEASE_TAG" >> "$ENV_FILE"
+    printf 'STS_MANIFEST_URL=https://github.com/smahud/SpeedtestServerSwarm/releases/download/%s/manifest-linux-%s.json\n' "$RELEASE_TAG" "$ARCH_TAG" >> "$ENV_FILE"
     repaired=1
   fi
   if ! env_key_present "$ENV_FILE" STS_EXECUTOR_SOCKET; then

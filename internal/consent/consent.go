@@ -139,7 +139,12 @@ func (s *Store) AcceptOperatorApproved(version, nodeID, networkID, source string
 		return nil // idempotent migration
 	} else if cur != nil && cur.NodeID != nodeID {
 		return fmt.Errorf("consent: existing record is bound to %s; refusing to re-target to %s", cur.NodeID, nodeID)
-	} else if cur != nil && cur.NetworkID != networkID {
+	} else if cur != nil && cur.NetworkID != networkID && cur.NetworkID != "" {
+		// A legacy pre-P0 record (tos-2026-11-29 era) carries NO network
+		// binding; the operator-approved migration is exactly the designed
+		// way to upgrade such a record to the fleet-bound form while the
+		// NodeID binding (checked above) is preserved. Only a record bound
+		// to a DIFFERENT non-empty network is a re-target and is refused.
 		return fmt.Errorf("consent: existing record is bound to network %s; refusing to re-target to %s", cur.NetworkID, networkID)
 	}
 	return s.write(Record{

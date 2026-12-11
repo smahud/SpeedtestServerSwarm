@@ -153,6 +153,12 @@ case "$ARCH" in
   *) echo "auto-update: unsupported architecture $ARCH (builds: amd64, arm64)" >&2; exit 1 ;;
 esac
 
+# Arch placeholder support: STS_MANIFEST_URL may carry a literal %s (the
+# documented .env convention written by the installer); resolve it to this
+# host's ARCH_TAG before any use. A full arch-specific URL passes through
+# unchanged (no %s present).
+MANIFEST_URL="${MANIFEST_URL//%s/$ARCH_TAG}"
+
 command -v openssl >/dev/null 2>&1 || { echo "auto-update: openssl required" >&2; exit 1; }
 command -v python3 >/dev/null 2>&1 || { echo "auto-update: python3 required" >&2; exit 1; }
 

@@ -710,6 +710,24 @@ out="$(run_updater "$WORKCTRL" "file://$LAB/manifest-ctrl.json" 2>&1)"; rc=$?
 curl -fsS -m 2 http://127.0.0.1:8080/swarm/v1/health >/dev/null 2>&1 && ok "U7 controller healthy after update" || bad "U7 controller unhealthy"
 pkill -f "speedtestserver " 2>/dev/null; pkill -f "speedtestserver$" 2>/dev/null; true
 
+# U9 — (V14, live defect) STS_MANIFEST_URL carrying the installer's
+# documented %s arch placeholder must be resolved to the host ARCH_TAG by
+# the updater. Found live on VPS-0 (2026-12-12 rollout): the installer
+# wrote manifest-linux-%s.json and the updater fetched the literal URL
+# (HTTP 400, broken managed-update channel). The fix resolves %s before
+# any use; the plain arch-specific URL path is already proven by U1/U7.
+run_node_installer --uninstall >/dev/null 2>&1 || true
+mkdir -p "$WORKNODE"
+cp "$LAB/sts-v9" "$LAB/sts-u9"
+sign_manifest 9.9.12 "$LAB/sts-u9" "$LAB/manifest-linux-$ARCH_TAG.json"
+# reinstall the node standalone (U0 pattern: lab hatches loud) so the
+# updater has a verified binary to converge
+out="$(STS_TRUST_BOOTSTRAP=off STS_LAB_NO_ENROLL=1 STS_LAB_NETWORK_ID="net-lab000000000001" STS_LAB_ADMIN_PUB="$LAB_ADMIN_PUB" run_node_installer --accept-terms 2>&1)"; rc=$?
+[ "$rc" = "0" ] && ok "U9 node reinstalled (lab hatch path)" || bad "U9 reinstall exit $rc: $(echo "$out" | tail -2)"
+out="$(run_updater "$WORKNODE" "file://$LAB/manifest-linux-%s.json" 2>&1)"; rc=$?
+[ "$rc" = "0" ] && ok "U9 %s placeholder manifest resolved to $ARCH_TAG and updated" || bad "U9 update exit $rc: $(echo "$out" | tail -3)"
+[ "$(cat "$STATEN/installed_version")" = "9.9.12" ] && ok "U9 installed_version=9.9.12 (placeholder resolved)" || bad "U9 version wrong: $(cat "$STATEN/installed_version")"
+
 # ============================================================================
 echo "B-series: V10 §6.4 trust bootstrap — fail-closed verification"
 # The bootstrap runs AFTER consent and BEFORE any service mutation, so a

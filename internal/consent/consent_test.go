@@ -180,3 +180,63 @@ func TestOldVersionAloneNeverMigrates(t *testing.T) {
 		t.Fatal("the old record alone must never authorize the current policy")
 	}
 }
+
+// TestOperatorApprovedMigratesLegacyUnboundRecord reproduces the LIVE VPS-0
+// pre-P0 state (a tos-2026-11-29 record with NO network binding — the
+// 2026-12-12 rollout hit exactly this and was refused). The operator-
+// approved migration is the designed upgrade for such legacy records: the
+// NodeID binding is preserved while the record becomes fleet-bound. A
+// record bound to a DIFFERENT non-empty network must still be refused.
+func TestOperatorApprovedMigratesLegacyUnboundRecord(t *testing.T) {
+	dir := t.TempDir()
+	s := NewStore(dir)
+	now := time.Unix(1797021301, 0)
+	eff := time.Unix(1796860800, 0)
+	// legacy pre-P0 record: old version, same node, EMPTY network binding
+	if err := s.write(Record{
+		Version:       "tos-2026-11-29",
+		NodeID:        "n-vps0live000000",
+		NetworkID:     "",
+		AcceptedAt:    now.Add(-24 * time.Hour).Unix(),
+		DedicatedHost: true,
+	}); err != nil {
+		t.Fatalf("write legacy record: %v", err)
+	}
+	// the old record alone never authorizes
+	if err := s.Check("n-vps0live000000", "net-cab5e1b2"); err == nil {
+		t.Fatal("legacy record alone must not authorize the current policy")
+	}
+	// operator-approved migration upgrades the unbound legacy record
+	if err := s.AcceptOperatorApproved(swarm.ToSVersion, "n-vps0live000000", "net-cab5e1b2", "SSC-DEC-2026-12-10", eff, now); err != nil {
+		t.Fatalf("legacy empty-network record must be migratable by the operator decision: %v", err)
+	}
+	if err := s.Check("n-vps0live000000", "net-cab5e1b2"); err != nil {
+		t.Fatalf("check after migration: %v", err)
+	}
+	rec, err := s.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.Version != swarm.ToSVersion || rec.NetworkID != "net-cab5e1b2" || rec.NodeID != "n-vps0live000000" {
+		t.Fatalf("migrated record = %+v", rec)
+	}
+	if rec.ApprovalSource != "SSC-DEC-2026-12-10" {
+		t.Fatalf("provenance = %q", rec.ApprovalSource)
+	}
+}
+
+// TestOperatorApprovedStillRefusesForeignNetworkRecord: after the
+// empty-network allowance, a record bound to a genuinely DIFFERENT network
+// is still a refused re-target (the allowance only covers the unbound
+// legacy form).
+func TestOperatorApprovedStillRefusesForeignNetworkRecord(t *testing.T) {
+	dir := t.TempDir()
+	s := NewStore(dir)
+	now := time.Now()
+	if err := s.Accept(swarm.ToSVersion, "n-xy0000000000", "net-aaaaaaaa", now); err != nil {
+		t.Fatalf("accept: %v", err)
+	}
+	if err := s.AcceptOperatorApproved(swarm.ToSVersion, "n-xy0000000000", "net-bbbbbbbb", "SSC-DEC-2026-12-10", now, now); err == nil {
+		t.Fatal("re-targeting a differently-bound network must still be refused")
+	}
+}
