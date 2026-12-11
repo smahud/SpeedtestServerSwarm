@@ -80,8 +80,22 @@ func (f *execFixture) serve(t *testing.T) *Server {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	go srv.ListenAndServe(ctx)
+	// Join the executor shutdown before TempDir cleanup: ListenAndServe
+	// returns only after the worker and every serveConn goroutine exited, so
+	// no journal/task write races the TempDir RemoveAll (the PR #7 class).
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = srv.ListenAndServe(ctx)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(10 * time.Second):
+			t.Logf("executor shutdown did not complete within 10s")
+		}
+	})
 	deadline := time.Now().Add(3 * time.Second)
 	client := NewClient(f.socket)
 	for {

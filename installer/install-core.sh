@@ -298,6 +298,10 @@ env_kv() { # $1 = .env path — DATA parsing only (never sourced)
     }' "$1"
 }
 
+env_key_present() { # $1=.env path, $2=key — set -u safe key-existence check
+  env_kv "$1" 2>/dev/null | awk -F= -v want="$2" '$1 == want { found = 1 } END { exit !found }'
+}
+
 run_with_env() { # $1=.env path, rest = command
   local envfile="$1"; shift
   local -a arr=()
@@ -601,13 +605,16 @@ else
   echo "both config files present — preserving byte-for-byte and validating"
   # P0-D/P0-C repair: two MANDATORY keys are appended when a LEGACY .env
   # (pre-P0 install) predates them. Existing values are never overwritten.
+  # set -u safe: presence is checked against the FILE (env_key_present),
+  # not ENVS — the associative array is declared only in the validate step
+  # below, so referencing ${ENVS[...]} here is an unbound-variable error.
   repaired=0
-  if [ -z "${ENVS[STS_MANIFEST_URL]:-}" ]; then
+  if ! env_key_present "$ENV_FILE" STS_MANIFEST_URL; then
     printf '# P0-D repair: signed-update manifest channel (added by the installer rerun)\n' >> "$ENV_FILE"
     printf 'STS_MANIFEST_URL=https://github.com/smahud/SpeedtestServerSwarm/releases/download/%s/manifest-linux-%%s.json\n' "$RELEASE_TAG" >> "$ENV_FILE"
     repaired=1
   fi
-  if [ -z "${ENVS[STS_EXECUTOR_SOCKET]:-}" ]; then
+  if ! env_key_present "$ENV_FILE" STS_EXECUTOR_SOCKET; then
     printf '# P0-C repair: local privileged executor socket (added by the installer rerun)\n' >> "$ENV_FILE"
     printf 'STS_EXECUTOR_SOCKET=%s\n' "$EXEC_SOCKET" >> "$ENV_FILE"
     repaired=1

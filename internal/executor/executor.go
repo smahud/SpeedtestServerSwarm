@@ -183,6 +183,9 @@ type Server struct {
 	order   []string                   // task_id insertion order for bounded pruning
 	pending map[string]*admintask.Task // accepted, unexecuted payloads (in-memory ONLY)
 	queue   chan string
+
+	connMu sync.Mutex
+	conns  map[net.Conn]struct{} // live client connections; closed on shutdown
 }
 
 // New loads all durable executor state (fail closed) and prepares the
@@ -211,6 +214,7 @@ func New(cfg Config) (*Server, error) {
 		tasks:   map[string]*TaskRecord{},
 		pending: map[string]*admintask.Task{},
 		queue:   make(chan string, queueDepth),
+		conns:   map[net.Conn]struct{}{},
 	}
 	if b, err := os.ReadFile(filepath.Join(cfg.StateDir, anchorFile)); err == nil {
 		var a Anchor
@@ -408,9 +412,19 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		"anchor":   s.anchor != nil,
 		"disabled": func() bool { _, d := s.disabledReason(); return d }(),
 	})
-	go s.worker(ctx)
+	// Graceful shutdown: the worker and every per-connection goroutine are
+	// JOINED before ListenAndServe returns, so no journal/task write races a
+	// caller that tears the state dir down right after cancel. Idle client
+	// connections are closed so serveConn scanners cannot block shutdown.
+	workerDone := make(chan struct{})
+	go func() {
+		defer close(workerDone)
+		s.worker(ctx)
+	}()
+	acceptDone := make(chan struct{})
 	connCh := make(chan net.Conn, 8)
 	go func() {
+		defer close(acceptDone)
 		for {
 			c, err := ln.Accept()
 			if err != nil {
@@ -419,21 +433,37 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 				default:
 					s.journal("accept_failed", map[string]any{"error": admintask.Redact(err.Error())})
 				}
-				close(connCh)
 				return
 			}
-			connCh <- c
+			select {
+			case connCh <- c:
+			case <-ctx.Done():
+				c.Close()
+				return
+			}
 		}
 	}()
+	var conns sync.WaitGroup
 	for {
 		select {
 		case <-ctx.Done():
+			ln.Close() // wake the accept loop promptly
+			<-acceptDone
+			s.closeConns()
+			conns.Wait()
+			<-workerDone
 			return ctx.Err()
 		case c, ok := <-connCh:
 			if !ok {
+				conns.Wait()
+				<-workerDone
 				return nil
 			}
-			go s.serveConn(ctx, c)
+			conns.Add(1)
+			go func() {
+				defer conns.Done()
+				s.serveConn(ctx, c)
+			}()
 		}
 	}
 }
@@ -462,6 +492,8 @@ func (s *Server) anchorAdminPub() string {
 
 func (s *Server) serveConn(ctx context.Context, c net.Conn) {
 	defer c.Close()
+	s.trackConn(c)
+	defer s.untrackConn(c)
 	sc := bufio.NewScanner(c)
 	sc.Buffer(make([]byte, 64*1024), admintask.MaxWireBytes+4096)
 	w := bufio.NewWriter(c)
@@ -485,6 +517,29 @@ func writeLine(w *bufio.Writer, r *Response) {
 	b, _ := json.Marshal(r)
 	w.Write(append(b, '\n'))
 	w.Flush()
+}
+
+// trackConn registers a live client connection so shutdown can unblock a
+// serveConn scanner waiting on idle client input.
+func (s *Server) trackConn(c net.Conn) {
+	s.connMu.Lock()
+	s.conns[c] = struct{}{}
+	s.connMu.Unlock()
+}
+
+func (s *Server) untrackConn(c net.Conn) {
+	s.connMu.Lock()
+	delete(s.conns, c)
+	s.connMu.Unlock()
+}
+
+// closeConns closes every live client connection (shutdown path only).
+func (s *Server) closeConns() {
+	s.connMu.Lock()
+	for c := range s.conns {
+		c.Close()
+	}
+	s.connMu.Unlock()
 }
 
 // handle dispatches one request. Every security-relevant op fails closed.
@@ -699,11 +754,16 @@ func (s *Server) opStatus(taskID string) *Response {
 	}
 	s.mu.Lock()
 	rec, ok := s.tasks[taskID]
-	s.mu.Unlock()
 	if !ok {
+		s.mu.Unlock()
 		return &Response{OK: false, Error: "unknown task"}
 	}
-	return &Response{OK: true, TaskID: rec.TaskID, State: rec.State, ExitCode: rec.ExitCode, Output: rec.Output, Reason: rec.Reason}
+	// copy under the lock: the worker mutates record fields concurrently
+	// (same class as the duplicate-path fix — the status path must not read
+	// shared record memory after unlocking).
+	cp := *rec
+	s.mu.Unlock()
+	return &Response{OK: true, TaskID: cp.TaskID, State: cp.State, ExitCode: cp.ExitCode, Output: cp.Output, Reason: cp.Reason}
 }
 
 func (s *Server) opList() *Response {
