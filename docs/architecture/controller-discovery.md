@@ -13,7 +13,9 @@ already implements every item. The canonical entity glossary is
   that Controller. It is not a second VPS or separate authority.
 - **Swarm Node:** a VPS running the native measurement service and Agent.
 - **Guest Discovery Worker:** an optional Cloudflare Worker, running outside
-  the VPS fleet. It is not a node, member VPS, controller replica or
+  the VPS fleet.
+  (Reconciled 2026-12-12: install-time optionality is preserved; the baseline production topology includes at least one approved Guest Discovery Worker per Architecture Constitution §6.1 — the live Worker is deployed and TRUST_PUB-pinned.)
+  It is not a node, member VPS, controller replica or
   administrative role.
 - **Guest locator:** an approved Worker URL shared by all nodes in the
   same NetworkID. The node that provisions it does not own it exclusively.

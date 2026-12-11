@@ -1,5 +1,17 @@
 # Current state — V13 Phase 1 complete; P0 source implementation at 22a5ae9
 
+## 2026-12-12 — V14 session start
+
+The V14 operator mandate ([MASTER_PROMPT_V14_FINAL_IMPLEMENTATION_DEPLOYMENT.md](MASTER_PROMPT_V14_FINAL_IMPLEMENTATION_DEPLOYMENT.md)) supersedes V13 and authorizes the full production rollout. Session-start checkpoint:
+
+- **Repository:** `main` @ `e8a6c32` green (CI run 48819245197).
+- **Branch reconciliation done** (this commit): all 16 non-main remote branches audited and dispositioned in [report/2026-12-12-v14-branch-reconciliation.md](../../report/2026-12-12-v14-branch-reconciliation.md); only `main` remains active.
+- **Release:** `v1.5.0-beta.1` pending cut+sign on VPS-0.
+- **P0 rollout:** deployment on VPS-0/VPS-1 authorized and in progress.
+- **VPS-2:** not deployed (operator-only).
+
+---
+
 Updated: 2026-12-11 WIB. This checkpoint records the V13 Phase-1 documentation-first audit of repository `main` at `22a5ae9c445009383e4c435a78976eabf17b2f87` (identical to the V13 prompt baseline) and the first Phase-2 corrections pushed with it. Full detail: [report/2026-12-11-v13-phase1-documentation-audit.md](../../report/2026-12-11-v13-phase1-documentation-audit.md).
 
 - **Mandate:** the operator's V13 master prompt is recorded in-repo (`docs/context/MASTER_PROMPT_V13_PRODUCTION_BETA_FINALIZATION.md`) and supersedes V12 as the current execution mandate.

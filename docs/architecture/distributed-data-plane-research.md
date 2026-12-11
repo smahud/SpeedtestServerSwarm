@@ -51,7 +51,8 @@ for all remote measurement payload.
 - The single-controller authority model, signed membership/discovery and
   the Guest discovery-only boundary remain unchanged.
 - Swarm's mandatory inbound port remains 8080; installation stays
-  simple and configuration-first.
+  simple and one-invocation (P0 installer).
+<!-- dated correction 2026-12-12 (F-13-03): pre-P0 text said "configuration-first"; CONTRACT §7 now mandates the one-invocation installer -->
 - Reject as FINAL any design under which all remote payload still
   transits one node (the V8 ingress-relay is the named intermediate,
   not the final).

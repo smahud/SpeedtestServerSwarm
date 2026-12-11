@@ -14,14 +14,18 @@ This is the mandatory entry point for every new coding-agent session, regardless
 8. [Operator runbook](../operations/runbook.md) — approved install, migration, maintenance and revocation flow.
 9. [CURRENT_STATE.md](CURRENT_STATE.md) — current repository SHA, implementation gaps and live state.
 10. [Requirement traceability](../../report/REQUIREMENT_TRACEABILITY.md) — P0 acceptance IDs and evidence.
-11. [V13 master prompt](MASTER_PROMPT_V13_PRODUCTION_BETA_FINALIZATION.md) — current execution mandate: production-beta finalization (documentation-first audit, P0 security closure, VPS2 deployment readiness).
-12. [V12 master prompt](MASTER_PROMPT_V12_VPS0_VPS1_P0_IMPLEMENTATION.md) and [V11 master prompt](MASTER_PROMPT_V11_P0_HOST_AUTHORITY.md) — historical predecessors; superseded by V13 (2026-12-11).
+11. [V14 master prompt](MASTER_PROMPT_V14_FINAL_IMPLEMENTATION_DEPLOYMENT.md) — current execution mandate: final implementation & deployment.
+    Deployment of VPS-0/VPS-1 is authorized; the signed release `v1.5.0-beta.1`
+    is to be cut on VPS-0. The primary objective is single-session payload
+    distribution at the official endpoint. Repository cleanup (only `main`
+    remains) is mandatory, followed by the V9 final-target feasibility decision.
+12. [V13 master prompt](MASTER_PROMPT_V13_PRODUCTION_BETA_FINALIZATION.md), [V12 master prompt](MASTER_PROMPT_V12_VPS0_VPS1_P0_IMPLEMENTATION.md) and [V11 master prompt](MASTER_PROMPT_V11_P0_HOST_AUTHORITY.md) — historical predecessors; superseded by V14 (2026-12-12).
 13. [P0 reconciliation report](../../report/2026-12-10-p0-policy-reconciliation.md) — audit scope, document changes and remaining source gaps.
 14. [P0 source-gap inventory](../../report/2026-12-10-p0-source-gap-inventory.md) — exact source files, line-level findings and implementation order.
 15. [Final documentation reconciliation report](../../report/2026-12-10-p0-final-documentation-reconciliation.md) — final policy, document audit, source gaps, CI and deployment status.
 16. [Data-plane research](../architecture/distributed-data-plane-research.md) and [single-session distribution](../architecture/single-session-distribution.md) — preserve the separate V9 final measurement target.
 
-V12, V11, V10 and earlier master prompts/reports are historical evidence only. V13 is the current execution mandate. They are not current implementation instructions. Any old statement that F32/T21 root authority was withdrawn, `tos-2026-11-29` is current, `--admin-authorized` is optional, typed-only operations are the final maintenance boundary, or installation is config-first/two-invocation is superseded by the 2026-12-10 P0 decision.
+V13, V12, V11, V10 and earlier master prompts/reports are historical evidence only. V14 is the current execution mandate. They are not current implementation instructions. Any old statement that F32/T21 root authority was withdrawn, `tos-2026-11-29` is current, `--admin-authorized` is optional, typed-only operations are the final maintenance boundary, or installation is config-first/two-invocation is superseded by the 2026-12-10 P0 decision.
 
 ## 2. Canonical topology
 

@@ -11,6 +11,7 @@ implementation gaps; it is not a readiness claim.
 
 **One Master Controller, many native Swarm Nodes, zero or more Cloudflare
 Guest Discovery Workers.**
+(Reconciled 2026-12-12: install-time optionality is preserved; the baseline production topology includes at least one approved Guest Discovery Worker per Architecture Constitution §6.1 — the live Worker is deployed and TRUST_PUB-pinned.)
 
 - **Master Controller (VPS-0):** the sole Swarm policy/administrative
   authority. It owns the persistent controller signing identity, NetworkID,
