@@ -379,8 +379,18 @@ func TestForeignSignatureRejectedOnSubmit(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx2, cancel2 := context.WithCancel(context.Background())
-	t.Cleanup(cancel2)
-	go srv2.ListenAndServe(ctx2)
+	// Join this executor's shutdown too (same PR #7 class): its worker and
+	// journal writes must finish before the fixture TempDirs disappear.
+	done2 := make(chan struct{})
+	go func() { defer close(done2); _ = srv2.ListenAndServe(ctx2) }()
+	t.Cleanup(func() {
+		cancel2()
+		select {
+		case <-done2:
+		case <-time.After(10 * time.Second):
+			t.Logf("secondary executor shutdown did not complete within 10s")
+		}
+	})
 	c2 := NewClient(f2.socket + "2")
 	waitUp(t, c2)
 	f2Priv := f2.adminPriv
@@ -424,8 +434,18 @@ func TestExecutorRestartMarksInterruptedHonest(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx2, cancel2 := context.WithCancel(context.Background())
-	t.Cleanup(cancel2)
-	go srv2.ListenAndServe(ctx2)
+	// Join this executor's shutdown too (same PR #7 class): its worker and
+	// journal writes must finish before the fixture TempDirs disappear.
+	done2 := make(chan struct{})
+	go func() { defer close(done2); _ = srv2.ListenAndServe(ctx2) }()
+	t.Cleanup(func() {
+		cancel2()
+		select {
+		case <-done2:
+		case <-time.After(10 * time.Second):
+			t.Logf("secondary executor shutdown did not complete within 10s")
+		}
+	})
 	c2 := NewClient(f.socket + "-new")
 	waitUp(t, c2)
 	st, err := c2.Status(resp.Sign.TaskID)

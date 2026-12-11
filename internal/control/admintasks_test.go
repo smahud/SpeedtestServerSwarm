@@ -76,7 +76,15 @@ func newAdminFixture(t *testing.T) *adminFixture {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	go srv.ListenAndServe(ctx)
+	// Join the executor shutdown before TempDir cleanup (the PR #7 class; the
+	// CI-red TempDir race of run 48798520748 on 22a5ae9): ListenAndServe
+	// returns only after the worker and every serveConn goroutine exited, so
+	// no final journal or durable task write may race the RemoveAll.
+	ctrlDone := make(chan struct{})
+	go func() {
+		defer close(ctrlDone)
+		_ = srv.ListenAndServe(ctx)
+	}()
 	waitExecUp(t, ctrlSocket)
 	api.SetAdminChannel(executor.NewClient(ctrlSocket), string(ctrlID.NodeID()))
 	// expose the admin pub in discovery/snapshots (like main.go does)
@@ -106,7 +114,11 @@ func newAdminFixture(t *testing.T) *adminFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	go nSrv.ListenAndServe(ctx)
+	nodeDone := make(chan struct{})
+	go func() {
+		defer close(nodeDone)
+		_ = nSrv.ListenAndServe(ctx)
+	}()
 	waitExecUp(t, f.nodeSocket)
 	f.nodeExec = executor.NewClient(f.nodeSocket)
 	nodeMux := NodeMuxApplier(swarm.NewGossiper(nodeID.NodeID(), swarm.NewRegistry()), nil, nil, f.nodeExec)
@@ -128,8 +140,19 @@ func newAdminFixture(t *testing.T) *adminFixture {
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"accepted":true`) {
 		t.Fatalf("enroll: %d %s", w.Code, w.Body.String())
 	}
-	// LIFO cleanup: cancel the executors BEFORE the TempDirs disappear
-	t.Cleanup(cancel)
+	// LIFO cleanup: cancel the executors and WAIT for both shutdowns to
+	// finish BEFORE the TempDirs disappear — no journal or durable task
+	// write may race the TempDir RemoveAll (run 48798520748).
+	t.Cleanup(func() {
+		cancel()
+		for _, done := range []chan struct{}{ctrlDone, nodeDone} {
+			select {
+			case <-done:
+			case <-time.After(10 * time.Second):
+				t.Logf("executor shutdown did not complete within 10s")
+			}
+		}
+	})
 	return f
 }
 
