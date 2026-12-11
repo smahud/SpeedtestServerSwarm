@@ -474,7 +474,7 @@ rm -f "$TOS_TMP"
 # ============================================================================
 # STEP 3 — dedicated-host preflight (bounded, testable; never auto-kills)
 # ============================================================================
-dedicated_allow_base='systemd ssh sshd dropbear dbus dbus-daemon cron crond rsyslog syslog-ng getty agetty login logind uaeg zerotier-one chrony chronyd ntp ntpd systemd-timesyncd srsync fail2ban unattended-upgrades apt apt-daily dpkg polkit polkitd logrotate e2scrub man-db motd newsly networkd resolved journald udev udevd user wpa_supplicant NetworkManager gpg-agent systemd-journal systemd-logind systemd-networkd systemd-resolved systemd-udevd systemd-user-sessions systemd-update-umount'
+dedicated_allow_base='systemd ssh sshd dropbear dbus dbus-daemon cron crond rsyslog syslog-ng getty agetty login logind uaeg zerotier-one chrony chronyd ntp ntpd systemd-timesyncd srsync fail2ban unattended-upgrades apt apt-daily dpkg polkit polkitd logrotate e2scrub man-db motd newsly networkd resolved journald udev udevd user wpa_supplicant NetworkManager gpg-agent hv-kvp-daemon hv-vss-daemon hv-fcopy-daemon systemd-journal systemd-logind systemd-networkd systemd-resolved systemd-udevd systemd-user-sessions systemd-update-umount'
 preflight_dedicated() {
   local -a lines=()
   if [ -n "${STS_LAB_PREFLIGHT_FIXTURE:-}" ] && [ -f "$STS_LAB_PREFLIGHT_FIXTURE" ]; then
@@ -935,6 +935,7 @@ if [ "$consent_state" != "ok" ]; then
     migout="$(run_with_env "$ENV_FILE" "$BIN" -state "$STATE" "${extra_args[@]}" 2>&1)" \
       || { err "consent migration failed — CLI output follows:"; printf '%s\n' "$migout" >&2; install_failed "operator-approved consent migration failed"; }
     echo "consent migrated (operator decision $APPROVAL_SOURCE, effective $APPROVAL_EFFECTIVE; no prompt)"
+    chown "$SYS_USER" "$STATE/consent.json" 2>/dev/null || err "note: consent chown skipped (root-run CLI on a fresh lab prefix)"
     if [ "$ROLE_NAME" = "controller" ]; then
       ADMIN_PUB="$(printf '%s\n' "$migout" | sed -n 's/.*MIGRATE_ADMIN_PUB=\([0-9a-f]\{64\}\).*/\1/p')"
       NET_ID="$(printf '%s\n' "$migout" | sed -n 's/.*MIGRATE_NETWORK_ID=\(net-[0-9a-f]\{8\}\).*/\1/p')"
@@ -949,6 +950,7 @@ if [ "$consent_state" != "ok" ]; then
     accout="$(run_with_env "$ENV_FILE" "$BIN" -state "$STATE" "${extra_args[@]}" 2>&1)" \
       || { err "consent recording failed — CLI output follows:"; printf '%s\n' "$accout" >&2; install_failed "consent recording failed"; }
     echo "consent recorded (durable, identity- and network-bound, same invocation)"
+    chown "$SYS_USER" "$STATE/consent.json" 2>/dev/null || err "note: consent chown skipped (root-run CLI on a fresh lab prefix)"
     if [ "$ROLE_NAME" = "controller" ]; then
       ADMIN_PUB="$(printf '%s\n' "$accout" | sed -n 's/.*MIGRATE_ADMIN_PUB=\([0-9a-f]\{64\}\).*/\1/p')"
       NET_ID="$(printf '%s\n' "$accout" | sed -n 's/.*MIGRATE_NETWORK_ID=\(net-[0-9a-f]\{8\}\).*/\1/p')"
