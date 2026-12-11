@@ -599,6 +599,20 @@ if [ "$ENV_EXISTED" = "0" ] || [ "$PROPS_EXISTED" = "0" ]; then
   fi
 else
   echo "both config files present — preserving byte-for-byte and validating"
+  # P0-D/P0-C repair: two MANDATORY keys are appended when a LEGACY .env
+  # (pre-P0 install) predates them. Existing values are never overwritten.
+  repaired=0
+  if [ -z "${ENVS[STS_MANIFEST_URL]:-}" ]; then
+    printf '# P0-D repair: signed-update manifest channel (added by the installer rerun)\n' >> "$ENV_FILE"
+    printf 'STS_MANIFEST_URL=https://github.com/smahud/SpeedtestServerSwarm/releases/download/%s/manifest-linux-%%s.json\n' "$RELEASE_TAG" >> "$ENV_FILE"
+    repaired=1
+  fi
+  if [ -z "${ENVS[STS_EXECUTOR_SOCKET]:-}" ]; then
+    printf '# P0-C repair: local privileged executor socket (added by the installer rerun)\n' >> "$ENV_FILE"
+    printf 'STS_EXECUTOR_SOCKET=%s\n' "$EXEC_SOCKET" >> "$ENV_FILE"
+    repaired=1
+  fi
+  [ "$repaired" = "1" ] && echo "legacy .env repaired: STS_MANIFEST_URL / STS_EXECUTOR_SOCKET appended" || true
 fi
 
 # ---- validate .env as DATA (never source it) ----
@@ -1107,9 +1121,9 @@ if ! is_active "$EXEC_UNIT" || [ "$exec_unit_changed" = "1" ]; then
   "$SYSTEMCTL" restart "$EXEC_UNIT" 2>/dev/null || install_failed "executor service start failed"
   echo "executor service started: $EXEC_UNIT"
 fi
-if ! is_active "$UNIT_NAME" || [ "$files_changed" = "1" ] || [ "$unit_changed" = "1" ]; then
+if ! is_active "$UNIT_NAME" || [ "$files_changed" = "1" ] || [ "$unit_changed" = "1" ] || [ "$CREATED_BIN" = "1" ]; then
   "$SYSTEMCTL" restart "$UNIT_NAME" 2>/dev/null || install_failed "service start failed"
-  echo "service started: $UNIT_NAME"
+  [ "$CREATED_BIN" = "1" ] && echo "service restarted: binary upgraded this run ($UNIT_NAME)" || echo "service started: $UNIT_NAME"
 else
   echo "service already active and config unchanged — no restart (idempotent)"
 fi
