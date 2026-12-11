@@ -564,9 +564,10 @@ func (s *Server) opSubmit(req Request) *Response {
 	t := vt.Task
 	s.mu.Lock()
 	if prev, known := s.tasks[t.TaskID]; known {
+		prevCopy := *prev // copy under the lock (the worker mutates the record)
 		s.mu.Unlock()
 		s.journal("duplicate", map[string]any{"task_id": t.TaskID, "seq": t.Seq})
-		return &Response{OK: true, TaskID: t.TaskID, State: prev.State, ExitCode: prev.ExitCode, Reason: "idempotent duplicate (never re-executed)"}
+		return &Response{OK: true, TaskID: t.TaskID, State: prevCopy.State, ExitCode: prevCopy.ExitCode, Reason: "idempotent duplicate (never re-executed)"}
 	}
 	if err := admintask.Validate(t, admintask.ValidateParams{
 		NetworkID:  s.anchor.NetworkID,
