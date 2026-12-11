@@ -270,3 +270,22 @@ VPS-0/VPS-1/Guest observations and produce a new exact-SHA green signed
 release before operator VPS-2 deployment. Preserve V6 lab evidence with
 its environment limits; do not claim real-host acceptance or fabricate
 the soak. The operator alone deploys VPS-2 and performs manual acceptance.
+
+---
+
+## V13 Phase-1 recheck (2026-12-11, main `22a5ae9` + V13 Phase-2 push)
+
+Recorded by [report/2026-12-11-v13-phase1-documentation-audit.md](2026-12-11-v13-phase1-documentation-audit.md). The 2026-12-10 "source not P0-compliant" verdicts below are HISTORICAL (true at `172d9a7`); this section is the current recheck at `22a5ae9`.
+
+| Requirement | Status at 22a5ae9 + V13 Phase-2 push | Evidence |
+|---|---|---|
+| P0-A ToS/consent (`tos-2026-12-10`, identity+network bound, provenance, no AdminAuthorized) | IMPLEMENTED, PASS_LAB | internal/swarm/swarm.go:21; internal/consent; consent_test.go; installer lab L-series |
+| P0-B one-invocation installer (ToS before mutation, rollback, no pending-unenrolled success) | IMPLEMENTED, PASS_LAB | installer/install-core.sh; installer lab ALL PASS (re-run 2026-12-11) |
+| P0-C secure full-root channel (signed+sealed envelopes, root-owned executor, replay/audit) | IMPLEMENTED, PASS_LAB | internal/admintask + internal/executor; negative suites; admintasks_test.go integration |
+| P0-D lifecycle (wrappers, leave/revocation, restart durability) | IMPLEMENTED, PASS_LAB | control/admintasks.go; TestRevokeOnLeaveMarksIssuedTasks |
+| P0-E V9 evidence | V9-A1..A7 PASS_LAB; V9-A8 NOT_RUN | CI run 47855170573 @ 253eefc (2-node netns ECMP); real pilot operator-gated |
+| CI green on exact final SHA | FAIL at 22a5ae9 (Race step, run 48798520748) → fixed by V13 Phase-2 push; record the head run when green | Actions run 48798520748 log: TestRevokeOnLeaveMarksIssuedTasks TempDir cleanup unlinkat (control fixture shutdown race) |
+| Release coherence | INCOHERENT: `v1.5.0-beta.1` pinned but tag/signed release unpublished; cutting requires the VPS-0-held signer (operator-gated) | tags/releases; install-node.sh pins |
+| §5.4 residual (journal sink silently swallowing write failures) | CLOSED by V13 Phase-2 push (journal failures log to stderr) | internal/executor/executor.go journal() |
+| Live production (VPS-0/VPS-1 P0 state; VPS-2 deploy) | NOT_RUN / BLOCKED — Phase 5 read-only verification next; deployment needs the signed release + explicit operator authorization | no live mutation in Phase 1 |
+| Official-client evidence policy | UPDATED (operator decision 2026-12-11): use OWN registered server ID 75239, real DNS; no third-party hosts overrides | Ookla listing ID 75239 LUMAJANG NETWORKS |

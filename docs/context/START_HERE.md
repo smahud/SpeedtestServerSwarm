@@ -14,14 +14,14 @@ This is the mandatory entry point for every new coding-agent session, regardless
 8. [Operator runbook](../operations/runbook.md) — approved install, migration, maintenance and revocation flow.
 9. [CURRENT_STATE.md](CURRENT_STATE.md) — current repository SHA, implementation gaps and live state.
 10. [Requirement traceability](../../report/REQUIREMENT_TRACEABILITY.md) — P0 acceptance IDs and evidence.
-11. [V12 master prompt](MASTER_PROMPT_V12_VPS0_VPS1_P0_IMPLEMENTATION.md) — current comprehensive execution mandate for P0 implementation on VPS-0 and VPS-1.
-12. [V11 master prompt](MASTER_PROMPT_V11_P0_HOST_AUTHORITY.md) — historical predecessor; superseded by V12.
+11. [V13 master prompt](MASTER_PROMPT_V13_PRODUCTION_BETA_FINALIZATION.md) — current execution mandate: production-beta finalization (documentation-first audit, P0 security closure, VPS2 deployment readiness).
+12. [V12 master prompt](MASTER_PROMPT_V12_VPS0_VPS1_P0_IMPLEMENTATION.md) and [V11 master prompt](MASTER_PROMPT_V11_P0_HOST_AUTHORITY.md) — historical predecessors; superseded by V13 (2026-12-11).
 13. [P0 reconciliation report](../../report/2026-12-10-p0-policy-reconciliation.md) — audit scope, document changes and remaining source gaps.
 14. [P0 source-gap inventory](../../report/2026-12-10-p0-source-gap-inventory.md) — exact source files, line-level findings and implementation order.
 15. [Final documentation reconciliation report](../../report/2026-12-10-p0-final-documentation-reconciliation.md) — final policy, document audit, source gaps, CI and deployment status.
 16. [Data-plane research](../architecture/distributed-data-plane-research.md) and [single-session distribution](../architecture/single-session-distribution.md) — preserve the separate V9 final measurement target.
 
-V11, V10 and earlier master prompts/reports are historical evidence only. V12 is the current execution mandate. They are not current implementation instructions. Any old statement that F32/T21 root authority was withdrawn, `tos-2026-11-29` is current, `--admin-authorized` is optional, typed-only operations are the final maintenance boundary, or installation is config-first/two-invocation is superseded by the 2026-12-10 P0 decision.
+V12, V11, V10 and earlier master prompts/reports are historical evidence only. V13 is the current execution mandate. They are not current implementation instructions. Any old statement that F32/T21 root authority was withdrawn, `tos-2026-11-29` is current, `--admin-authorized` is optional, typed-only operations are the final maintenance boundary, or installation is config-first/two-invocation is superseded by the 2026-12-10 P0 decision.
 
 ## 2. Canonical topology
 
@@ -52,7 +52,7 @@ Security requirements are mandatory: authenticated/encrypted transport, Controll
 
 ## 5. Current implementation truth
 
-The audited main baseline is `172d9a75f788dc6c7d191a1b0d7ae13a9174fec2` (2026-12-10 documentation audit). The repository still has the old source ToS constant `tos-2026-11-29`, config-first/two-invocation installer, optional `--admin-authorized`, typed-only maintenance and legacy optional `NodeActive` controller-only behavior. These are P0 implementation gaps, not policy exceptions.
+The audited main baseline is `22a5ae9c445009383e4c435a78976eabf17b2f87` (2026-12-11, V13 Phase-1 audit). The P0 source migration is implemented at that SHA: `ToSVersion = tos-2026-12-10`, the one-invocation installer with transactional rollback, the signed/encrypted full-root admin channel with the root-owned executor, and mandatory controller+node (`NodeActive=1`). CI on that SHA was red at the Race step (control-fixture TempDir shutdown race) and is fixed by the V13 Phase-2 commit; the `v1.5.0-beta.1` release chain is still UNPUBLISHED (pinned everywhere; the operator must cut and sign the release on VPS-0), and the live VPS-0/VPS-1 hosts still run the pre-P0 deployment until the Phase-5 read-only verification and the operator-authorized rollout. See `report/2026-12-11-v13-phase1-documentation-audit.md`.
 
 Do not deploy the old `v1.4.0-beta.3` release as a P0-compliant release. Do not change VPS-0/VPS-1/VPS-2 or UAEG in this documentation milestone. Live deployment requires a new signed release, green CI and explicit operator authorization.
 

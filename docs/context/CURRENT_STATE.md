@@ -1,4 +1,18 @@
-# Current state — P0 policy approved; documentation reconciliation complete on PR branch
+# Current state — V13 Phase 1 complete; P0 source implementation at 22a5ae9
+
+Updated: 2026-12-11 WIB. This checkpoint records the V13 Phase-1 documentation-first audit of repository `main` at `22a5ae9c445009383e4c435a78976eabf17b2f87` (identical to the V13 prompt baseline) and the first Phase-2 corrections pushed with it. Full detail: [report/2026-12-11-v13-phase1-documentation-audit.md](../../report/2026-12-11-v13-phase1-documentation-audit.md).
+
+- **Mandate:** the operator's V13 master prompt is recorded in-repo (`docs/context/MASTER_PROMPT_V13_PRODUCTION_BETA_FINALIZATION.md`) and supersedes V12 as the current execution mandate.
+- **Source truth at 22a5ae9:** the P0 migration is IMPLEMENTED (ToS `tos-2026-12-10`, one-invocation installer with transactional rollback, signed/encrypted full-root admin channel with the root-owned executor, mandatory controller+node `NodeActive=1`). The 2026-12-10 "source is not P0-compliant" verdicts are historical (they were true at `172d9a7`).
+- **CI truth:** build-test was RED on 22a5ae9 (Race step: `TestRevokeOnLeaveMarksIssuedTasks` — control-fixture TempDir shutdown race, run 48798520748). The V13 Phase-2 push fixes it (executor shutdowns joined in the control/admin fixtures; journal write failures no longer silent). Local full suite green; the pushed head's CI run must be recorded as the final proof.
+- **Release truth:** `v1.5.0-beta.1` is pinned everywhere (VERSION, daemonVersion, launchers, installer default) but the tag/signed release is NOT published — the release signer exists only on the operator's VPS-0, so cutting it is operator-gated. Until then the launcher is non-functional (would 404) and `v1.4.0-beta.3` remains the last published release (NOT P0-compliant).
+- **Live truth:** no P0 deployment has occurred; VPS-0/VPS-1 still run the pre-P0 deployment. Phase 5 (read-only production verification) is the next step; any mutation requires explicit operator authorization.
+- **V9 truth:** V9-A1..A7 PASS_LAB (CI run 47855170573); V9-A8 NOT_RUN (operator-gated real-transport pilot); V8 remains PASS_REAL INTERMEDIATE (ingress-relay bound).
+- **Official-client evidence policy (operator decision 2026-12-11):** acceptance runs use the project's OWN registered Ookla server ID 75239 with real DNS; no third-party hosts overrides.
+
+---
+
+# Previous checkpoint (2026-12-10): P0 policy approved; documentation reconciliation complete on PR branch
 
 Updated: 2026-12-10 WIB. This checkpoint records a read-only audit of repository `main` at `172d9a75f788dc6c7d191a1b0d7ae13a9174fec2` and the operator-approved P0 policy. The end-to-end documentation reconciliation is complete on branch `docs/p0-approved-host-authority-2026-12-10`, PR #14; final-head CI/merge status must be rechecked. This is not a source-code or live-host deployment claim.
 
