@@ -60,8 +60,24 @@ func TestBatteryOfficialFlow(t *testing.T) {
 	}
 	stop := func() { cmd.Process.Kill(); cmd.Wait() }
 	defer stop()
-	time.Sleep(400 * time.Millisecond)
 	addr := "127.0.0.1:8080"
+	// Bounded readiness wait (flake fix; CI run 48838245985): with no custom
+	// TLS pair configured the daemon generates a self-signed certificate at
+	// startup — wall-clock unbounded keygen a fixed 400ms sleep cannot cover.
+	// Dial-retry until the listener answers, then let the handshake checks
+	// below verify the protocol surface.
+	readyDeadline := time.Now().Add(20 * time.Second)
+	for {
+		c, err := net.DialTimeout("tcp", addr, time.Second)
+		if err == nil {
+			c.Close()
+			break
+		}
+		if time.Now().After(readyDeadline) {
+			t.Fatalf("daemon not ready on %s within 20s; daemon log:\n%s", addr, logBuf.String())
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 
 	// --- 1) handshake parity ---
 	if r := netGaugeCmd(t, addr, "HI"); !strings.HasPrefix(r, "HELLO 2.11 (2.11.5) 2026-06-04") {
