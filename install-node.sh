@@ -20,7 +20,7 @@
 set -u
 set -o pipefail
 
-RELEASE_TAG="v1.5.0-beta.1"
+RELEASE_TAG="v1.6.0-beta.1"
 CORE_SHA256="eb4cc2c9d8b49c985be1b505ef7d9b24b67ad0e37f4ebb5fbf72aa6dd209a8e6"   # sha256 of installer/install-core.sh at RELEASE_TAG
 CORE_URL_DEFAULT="https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/${RELEASE_TAG}/installer/install-core.sh"
 CORE_URL="${STS_CORE_URL:-$CORE_URL_DEFAULT}"

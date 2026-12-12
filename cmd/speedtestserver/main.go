@@ -1336,4 +1336,4 @@ func propsRaw(p *configfile.Properties, key string) string {
 	return strings.TrimSpace(p.Raw[key])
 }
 
-var daemonVersion = "1.5.0-beta.1"
+var daemonVersion = "1.6.0-beta.1"
