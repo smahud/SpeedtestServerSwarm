@@ -1,4 +1,49 @@
-# Current state — V15 zero-relay control plane IMPLEMENTED (machinery PASS_LAB; physical pilot operator-gated); V14 deployment remains the LIVE fleet baseline
+# Current state — V17 IN PROGRESS: multi-network zero-relay fabric + V16 remediation on branch v17/; V14 deployment (v1.5.0-beta.1) remains the LIVE fleet baseline
+
+## 2026-12-13 — V17 session checkpoint (multi-network zero-relay fabric; V16 remediation; three-node development cluster)
+
+The V17 operator mandate (supplied in-session; decisions recorded in
+[OPERATOR_DECISION_ADDENDUM_2026-12-13.md](OPERATOR_DECISION_ADDENDUM_2026-12-13.md))
+supersedes V15/V16 as the current execution mandate. Work happens on branch
+`v17/multi-network-zero-relay` from `main @ 2515926` (the V16 audit HEAD).
+
+- **Why:** the V16 forensic audit (24 findings) proved the V15 evidence
+  surface had integrity defects (vacuous loss PASS on `packetloss` field
+  misreading, heuristic PLOSS correlation, loose no-transit bounds, manual
+  route programming in the acceptance path, no established-flow testing)
+  and that the production fabric remains a provider capability gap.
+- **Implemented in V17 (source):** exact-session loss correlation (INITPLOSS/
+  PLOSS bind the connection's own `HI <uuid>`), cross-worker loss-metadata
+  aggregation over the signed heartbeat (controller index + node-key-signed
+  `/swarm/v1/loss` merge for PLOSS), UUID+port+actual-byte attribution on
+  every measurement event, actual-byte DOWNLOAD/UPLOAD accounting with
+  interrupted-transfer events, transactional route lifecycle (verified-lease
+  object as restart truth, kernel compensation on persist failure,
+  fail-visible withdrawal retry, del-while-disabled executor cleanup,
+  controller-side full rollback, leave-driven route cleanup), direction-
+  independent conservative capacity weights with signed per-direction
+  evidence, honest capacity telemetry floor.
+- **Fabric (LAB) flow stability:** the fabric agent's ECMP reprogramming is
+  now deterministic and idempotent — a shuffled nexthop order previously
+  rehashed every established TCP flow mid-session (reproduced as an RST
+  storm under the V17 L2 impaired-distributed test; fixed).
+- **Harness:** v15-lab reads `packetLoss`; missing loss = FAIL; L1 is
+  per-flow-affinity + RECV-from-flow-worker + exact-correlation evidence;
+  D1/A0 run on the AUTOMATIC fabric route only (no manual `ip route`);
+  no-transit is per-direction; new L2 (netem 8% deliberate loss vs impaired
+  single-node baseline), M1 (mid-session worker SIGKILL) and M2 (mid-session
+  controller kill) tests; the CLI alias prefers the operator's own 75239
+  registration with honest recorded fallback.
+- **Live fleet (unchanged during V17 development until deployment phase):**
+  V14 `v1.5.0-beta.1` — VPS-0 controller+node, VPS-1 official F-Node
+  (Server ID 75239, V8 relay INTERMEDIATE). VPS-2 (kudus.an-group.my.id)
+  runs a pre-existing OoklaServer + mixed workloads and is NOT yet a Swarm
+  member; V17 authorizes its enrollment as the third development F-Node.
+- **Fabric decision (still operator/commercial):** VPS-0 and VPS-2 are
+  provider-NAT-fronted (V14 Test D); the zero-relay multi-worker payload
+  objective on the public endpoint requires a provider fabric (BYOIP+BGP
+  or provider anycast) — the V16 Part 7 decision package remains current.
+
 
 ## 2026-12-12 — V15 session checkpoint (zero-relay data plane)
 

@@ -6,6 +6,7 @@ This is the mandatory entry point for every new coding-agent session, regardless
 
 1. [Architecture Constitution v1.2](../architecture/ARCHITECTURE_CONSTITUTION.md) — operator-authorized correction to the fleet-wide ToS and Controller authority scope; locked again.
 2. [Operator Decision Baseline 2026-12-10](OPERATOR_DECISION_BASELINE_2026-12-10.md) — explicit P0 decisions, ToS acceptance, automatic membership and full Controller root authority.
+3. [Operator Decision Addendum 2026-12-13](OPERATOR_DECISION_ADDENDUM_2026-12-13.md) — V17 addendum: VPS-2 authorized as the third development F-Node; Production Beta re-targeted to a future operator-selected `VPSxxx` deployed manually; heterogeneous multi-network membership and zero-relay capacity-aware distribution.
 3. [CONTRACT.md](../../CONTRACT.md) — binding implementation/product contract.
 4. [TERMS_OF_SERVICE.md](../../TERMS_OF_SERVICE.md) — approved ToS `tos-2026-12-10`.
 5. [README.md](../../README.md) — current user-facing contract and installation HOLD.
@@ -14,7 +15,8 @@ This is the mandatory entry point for every new coding-agent session, regardless
 8. [Operator runbook](../operations/runbook.md) — approved install, migration, maintenance and revocation flow.
 9. [CURRENT_STATE.md](CURRENT_STATE.md) — current repository SHA, implementation gaps and live state.
 10. [Requirement traceability](../../report/REQUIREMENT_TRACEABILITY.md) — P0 acceptance IDs and evidence.
-11. [V15 master prompt](MASTER_PROMPT_V15_ZERO_RELAY_DATA_PLANE.md) — current execution mandate (2026-12-12): ZERO-RELAY native distributed data
+11. [V17 master prompt (CURRENT EXECUTION MANDATE)](docs/context/) — the V17 mandate is supplied by the operator in-session (MULTI-NETWORK ZERO-RELAY FABRIC, THREE-NODE PHYSICAL DEVELOPMENT & VPSxxx MANUAL PRODUCTION BETA, 2026-12-13): V16 remediation, loss-channel correctness (P0), actual-byte accounting, transactional route lifecycle, multi-network fabric engineering, three-node physical development deployment (VPS-0/VPS-1/VPS-2), VPSxxx manual beta handoff preparation. Its decisions are recorded in the 2026-12-13 addendum above.
+12. [V15 master prompt](MASTER_PROMPT_V15_ZERO_RELAY_DATA_PLANE.md) — prior execution mandate (2026-12-12): ZERO-RELAY native distributed data
     plane (CONTRACT §0.7 final). The signed control surface (controller-signed
     route leases, automatic capacity-weighted scheduler, fail-closed node
     application, fabric announcements, udp_loss attribution) is IMPLEMENTED with
@@ -23,7 +25,7 @@ This is the mandatory entry point for every new coding-agent session, regardless
     The physical VPS-0/VPS-1 pilot is operator-gated (routing-fabric arrangement
     per mandate §59/§60); the live fleet keeps running the V14 `v1.5.0-beta.1`
     P0 deployment with the V8 ingress labeled INTERMEDIATE (rollback baseline).
-12. [V14 master prompt](MASTER_PROMPT_V14_FINAL_IMPLEMENTATION_DEPLOYMENT.md) — EXECUTED end to end (2026-12-12): signed release published,
+13. [V14 master prompt](MASTER_PROMPT_V14_FINAL_IMPLEMENTATION_DEPLOYMENT.md) — EXECUTED end to end (2026-12-12): signed release published,
     VPS-0/VPS-1 P0 rollout, official-endpoint single-session distribution LIVE
     (INTERMEDIATE), final no-relay objective returned NO-GO on the current NAT
     fleet — the finding that opened the V15 mandate. Historical predecessors:

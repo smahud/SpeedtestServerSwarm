@@ -239,28 +239,48 @@ integration tests cover the matrix; live Worker TRUST_PUB pinning and a
 recorded live deployment are the remaining operator actions. F31/T20 is
 closed at lab level; deployment itself remains optional.
 
-### 0.4 Production beta is the VPS-2 deployment and operational acceptance
+### 0.4 Production beta is the VPSxxx deployment and operational acceptance
+
+> **V17 operator decision (2026-12-13, SSC-DEC-2026-12-13-ADDENDUM §4/§6):**
+> the Production Beta target is a future operator-selected host
+> (`VPSxxx` — a placeholder, deliberately NOT a real hostname), deployed
+> MANUALLY by the operator on a fresh VPS potentially from another
+> provider, ISP, ASN or region. The earlier wording that bound BETA_DEPLOYED
+> specifically to a VPS-2 deployment is superseded. VPS-2 is now the third
+> physical DEVELOPMENT F-Node (same NetworkID); VPSxxx is the beta
+> acceptance host. One-invocation generic installation, automatic
+> membership/discovery, automatic serving-eligibility evaluation and a
+> manual deployment runbook are part of BETA_READY.
 
 Distinguish three gates:
 - **BETA_READY / installer handoff:** all mandatory implementation and
   pre-deployment lab/security/compatibility gates evidenced, zero known
-  unresolved critical/high blockers, signed tested release candidate
-  available at real verified URLs, README/CONTRACT accurate. VPS-0 controller
-  is installed and live with signed discovery, stable identity and current
-  locator; deployed Guest (if present) has the verified controller trust
-  key and serves valid signed data. VPS-1 official F-Node is independently
-  validated read-only using operator credentials, without disturbing
-  Ookla/UAEG. VPS-2 not yet deployed. No beta-ready claim based on green CI, kit or tag alone.
-- **BETA_DEPLOYED / acceptance in progress:** operator deploys VPS-2 using
-  the NEW project's verified configuration-first URL script. Controller,
-  native nodes, P2P discovery and configured Guest automatically learn
-  and share verified information, including new-node identity, membership
-  and endpoint changes, without manual registry editing. The network
-  cooperatively serves authentic official-client sessions through eligible
-  native endpoints; prove actual results, not just enrollment. Test
-  8080-only Swarm operation, signed lifecycle/update/rollback, restart/
-  reboot, outage and recovery, accurate health and authorized management.
-  The actual beta acceptance starts here, not at publication.
+  unresolved critical/high blockers, V16 findings resolved or formally
+  dispositioned with evidence, full CI green on the exact release SHA,
+  signed tested release candidate available at real verified URLs,
+  README/CONTRACT accurate. VPS-0 controller installed and live with
+  signed discovery, stable identity and current locator; deployed Guest
+  (if present) has the verified controller trust key and serves valid
+  signed data. VPS-1 official F-Node independently validated read-only
+  using operator credentials, without disturbing Ookla/UAEG. The
+  three-node development cluster (VPS-0/VPS-1/VPS-2) passes the physical
+  development acceptance where network capability permits. The generic
+  one-invocation installer and the manual VPSxxx runbook are complete and
+  verified. No beta-ready claim based on green CI, kit or tag alone.
+- **BETA_DEPLOYED / acceptance in progress:** the OPERATOR manually deploys
+  the release candidate on a FRESH VPSxxx (not the agent; not a
+  development host) using the generic one-invocation installer. The new
+  node automatically joins the same NetworkID — no manual registry
+  editing, no static backend list, no separate manual enrollment — and
+  the Controller, native nodes, P2P discovery and configured Guest
+  automatically learn and share verified information, including the
+  new-node identity, membership, endpoint and capacity. The fabric
+  automatically evaluates its serving eligibility; where its network path
+  permits, it contributes real measurement payload to official-client
+  sessions. Prove actual results, not just enrollment. Test 8080-only
+  Swarm operation, signed lifecycle/update/rollback, restart/reboot,
+  outage and recovery, accurate health and authorized management. The
+  actual beta acceptance starts here, not at publication.
 - **PRODUCTION_FINAL:** the same feature-complete beta passes operator
   manual acceptance and required real-world stability/compatibility gates;
   no unresolved mandatory defects. Promote that functional implementation,
