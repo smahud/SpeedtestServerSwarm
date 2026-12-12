@@ -128,7 +128,17 @@ func TestDownloadActualByteAccounting(t *testing.T) {
 			break
 		}
 	}
-	evs := sink.find(EventDownload)
+	// the event is emitted immediately AFTER the final write returns —
+	// poll briefly (the client can observe the last byte before the emit
+	// lands; a CI-timing race, not a server defect)
+	var evs []map[string]any
+	for i := 0; i < 100; i++ {
+		evs = sink.find(EventDownload)
+		if len(evs) > 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	if len(evs) != 1 {
 		t.Fatalf("exactly one dl_done expected, got %d", len(evs))
 	}
