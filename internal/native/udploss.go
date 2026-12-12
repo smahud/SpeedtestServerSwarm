@@ -62,6 +62,55 @@ func (s *Server) latestLossStats() (int64, int64, int64) {
 	return latest.count, latest.dupes, latest.maxSeq
 }
 
+// armLossSession arms loss accounting for the EXACT session UUID carried
+// by the loss TCP connection (V17/V16-02): official clients announce the
+// same UUID on the loss connection and in every UDP datagram, so the
+// binding is exact — replacing the latest-by-IP heuristic that
+// mis-attributed concurrent same-IP sessions (session collision class).
+// A spoofed arming from a different IP than the session owner is ignored.
+func (s *Server) armLossSession(uuid string, remote net.Addr) {
+	if uuid == "" {
+		s.touchSession(remote)
+		return
+	}
+	ip := stripPort(remote.String())
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if sess, ok := s.sessions[uuid]; ok {
+		if sess.ip != ip {
+			return // spoof guard: only the session owner may arm it
+		}
+		sess.last = time.Now()
+		return
+	}
+	if len(s.sessions) >= maxLossSessions {
+		s.evictOldestLocked()
+	}
+	if s.perIP[ip] >= maxSessionsPerIP {
+		return
+	}
+	s.sessions[uuid] = &lossSession{uuid: uuid, ip: ip, last: time.Now()}
+	s.perIP[ip]++
+	s.ipOrder[ip] = append(s.ipOrder[ip], time.Now())
+}
+
+// lossStatsFor returns (count, dupes, maxSeq) of the EXACT session (V17/
+// V16-02); an empty uuid falls back to the legacy global-latest behavior.
+func (s *Server) lossStatsFor(uuid string) (int64, int64, int64) {
+	if uuid == "" {
+		return s.latestLossStats()
+	}
+	s.mu.Lock()
+	sess, ok := s.sessions[uuid]
+	s.mu.Unlock()
+	if !ok {
+		return 0, 0, 0
+	}
+	sess.mu.Lock()
+	defer sess.mu.Unlock()
+	return sess.count, sess.dupes, sess.maxSeq
+}
+
 func (s *Server) evictOldestLocked() {
 	var oldestKey string
 	var oldest time.Time
@@ -110,27 +159,31 @@ func (s *Server) ServeUDP(conn *net.UDPConn) {
 		}
 		line := strings.TrimRight(string(buf[:n]), "\n")
 		fields := strings.Fields(line)
-		// V15 loss-channel attribution (mandate §12.1/§41/§43): every LOSS
-		// datagram is attributed per node so the acceptance evidence can
-		// prove WHICH worker terminated the client's loss channel (flow
-		// affinity under per-flow ECMP hashing keeps the whole UDP flow on
-		// exactly one worker; the event stream is that proof).
+		// V17 (V16-02): loss events are attributed with the session UUID
+		// and source port — and are emitted ONLY for VALID datagrams (the
+		// old pre-validation emission counted malformed/spoofed traffic as
+		// loss-channel evidence). Malformed datagrams get their own
+		// negative-event so the evidence stream stays honest.
+		if !(len(fields) == 4 || len(fields) == 5) || fields[0] != "LOSS" || !validUUID(fields[3]) {
+			s.emit(EventUdpLossInvalid, map[string]any{"ip": addr.IP.String(), "port": addr.Port, "bytes": n, "fields": len(fields)})
+			continue
+		}
 		s.emit(EventUdpLoss, map[string]any{
-			"ip": addr.IP.String(), "bytes": n, "fields": len(fields),
-			"echo": len(fields) == 5,
+			"ip": addr.IP.String(), "port": addr.Port, "uuid": fields[3],
+			"seq": fields[2], "bytes": n, "echo": len(fields) == 5,
 		})
-		if len(fields) == 4 && fields[0] == "LOSS" {
-			if !validUUID(fields[3]) {
-				continue
-			}
+		if len(fields) == 4 {
 			s.udpCount(fields[2], fields[3], addr.IP.String())
-		} else if len(fields) == 5 && fields[0] == "LOSS" {
-			if !validUUID(fields[3]) {
-				continue
-			}
+		} else {
 			count, dupes, _ := s.udpCount(fields[2], fields[3], addr.IP.String())
 			out := fmt.Sprintf("RECV %s %s [%d %s %d]\n", fields[2], fields[4], count, fields[2], dupes)
-			_, _ = conn.WriteToUDP([]byte(out), addr)
+			// V17 (V16-02): the RECV send outcome is RECORDED — an "echo"
+			// event proves nothing unless the reply actually left the socket.
+			if _, werr := conn.WriteToUDP([]byte(out), addr); werr != nil {
+				s.emit(EventUdpRecv, map[string]any{"ip": addr.IP.String(), "port": addr.Port, "uuid": fields[3], "seq": fields[2], "sent": false, "error": werr.Error()})
+			} else {
+				s.emit(EventUdpRecv, map[string]any{"ip": addr.IP.String(), "port": addr.Port, "uuid": fields[3], "seq": fields[2], "sent": true})
+			}
 		}
 	}
 }
