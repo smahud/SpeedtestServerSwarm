@@ -78,6 +78,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/smahud/SpeedtestServerSwarm/internal/routeplan"
 )
 
 // AgentConfig controls the runtime loop.
@@ -153,6 +155,24 @@ type AgentConfig struct {
 	// empty (wire-compatible with older nodes).
 	NativeStats func() (dlMbps, ulMbps float64)
 
+	// RouteApply (V15 §28) applies or removes the lease-authorized serving
+	// VIP through the local privileged path. Production wires it to the
+	// root-owned executor's typed "routelink" op (internal/executor); the
+	// LAB may wire a direct netlink applier (runs as root; loudly labeled).
+	// nil = the node REFUSES route directives (fail closed — it cannot
+	// honor a lease it is unable to apply).
+	RouteApply func(vip string, prefixLen int, iface string, on bool) error
+
+	// RouteAnnouncer is the OPTIONAL fabric-side announcement endpoint
+	// (V15): production = the operator's routing arrangement (BGP fabric
+	// integration); LAB = the fabric agent that emulates provider anycast
+	// ECMP. Empty = no announcer (the lease still applies locally).
+	RouteAnnouncer string
+
+	// OnRouteEvent observes route-lease lifecycle events (announced/
+	// withdrawn/announcer state); the daemon wires it to the metrics sink.
+	OnRouteEvent func(kind string, fields map[string]any)
+
 	// GuestBootstrap (F17, CONTRACT §0.3) is the LAST-RESORT verified
 	// recovery path: Guest Discovery worker URLs whose signed discovery
 	// document (verified against the same pinned anchor as snapshots) can
@@ -201,6 +221,12 @@ type Agent struct {
 	// revokedSeen (P0-C) ensures OnRevoked fires at most once per process
 	// for a given observed revocation.
 	revokedSeen bool
+	// V15 route-lease state (durable via stateDir/route_lease.json). The
+	// routeMu guards only the lease record; directive ordering stays under
+	// mu (the critical path persists both together — durable-before-ack).
+	routeMu        sync.Mutex
+	routeLease     routeplan.LeaseRecord
+	lastRouteEvent string
 }
 
 // NewAgent provisions the durable identity (state dir) and restores the
@@ -257,6 +283,9 @@ func NewAgent(cfg AgentConfig) (*Agent, error) {
 	if err := ag.loadMaintenance(); err != nil {
 		return nil, err
 	}
+	// V15: restore + RE-VERIFY the durable route lease (an expired or
+	// unverifiable lease is withdrawn BEFORE the node serves with it).
+	ag.loadRouteLeaseSafe()
 	return ag, nil
 }
 
@@ -380,6 +409,13 @@ func (a *Agent) Run(ctx context.Context) {
 	go func() { defer wg.Done(); a.heartbeatLoop(ctx, client) }()
 	go func() { defer wg.Done(); a.syncLoop(ctx, client) }()
 	go func() { defer wg.Done(); a.gossipLoop(ctx, client) }()
+	if a.cfg.RouteApply != nil {
+		// V15: the fail-closed lease expiry watch (an expired lease is
+		// withdrawn automatically; a controller outage never leaves an
+		// un-authorized announcement behind).
+		wg.Add(1)
+		go func() { defer wg.Done(); a.routeLeaseLoop(ctx) }()
+	}
 	wg.Wait()
 }
 
@@ -1149,7 +1185,23 @@ func (a *Agent) applyDirectiveOp(env *Signed) {
 		a.draining = true
 	case ActionResume:
 		a.draining = false
-	default: // restart | repair: drain state unchanged
+	default: // restart | repair | route_*: drain state unchanged
+	}
+	// V15 route actions: the lease state machine runs INSIDE the same
+	// durable-before-ack critical path — a lease that cannot verify,
+	// bind, apply or persist NEVER advances the ack watermark (the
+	// directive stays pending and the controller retries).
+	var prevRoute routeplan.LeaseRecord
+	if RouteAction(d.Action) {
+		prevRoute = a.routeLease
+		rec, err := a.applyRouteDirective(d)
+		if err != nil {
+			a.opHigh, a.appliedOp, a.draining = prevOpHigh, prevApplied, prevDraining
+			a.mu.Unlock()
+			a.setState(a.State(), fmt.Errorf("route directive refused: %v", err))
+			return
+		}
+		a.setRouteLease(rec)
 	}
 	a.mu.Unlock()
 	if err := a.persistMaintenance(); err != nil {
@@ -1157,9 +1209,25 @@ func (a *Agent) applyDirectiveOp(env *Signed) {
 		// controller re-delivers on the next heartbeat)
 		a.mu.Lock()
 		a.draining, a.opHigh, a.appliedOp = prevDraining, prevOpHigh, prevApplied
+		if RouteAction(d.Action) {
+			a.setRouteLease(prevRoute)
+		}
 		a.mu.Unlock()
 		a.setState(a.State(), fmt.Errorf("directive refused: durable application failed (OpID %d): %v", d.OpID, err))
 		return
+	}
+	// V15: the route-lease state persists with the SAME durability
+	// guarantee (failure rolls the whole application back — the directive
+	// is never acked un-durably).
+	if RouteAction(d.Action) {
+		if err := a.persistRouteLease(); err != nil {
+			a.mu.Lock()
+			a.draining, a.opHigh, a.appliedOp = prevDraining, prevOpHigh, prevApplied
+			a.mu.Unlock()
+			a.setRouteLease(prevRoute)
+			a.setState(a.State(), fmt.Errorf("directive refused: durable route-lease write failed (OpID %d): %v", d.OpID, err))
+			return
+		}
 	}
 	// durably applied - the next heartbeat acks it (AppliedOp)
 	switch d.Action {
@@ -1179,6 +1247,9 @@ func (a *Agent) applyDirectiveOp(env *Signed) {
 			time.Sleep(2 * time.Second)
 			a.cfg.SelfRestart()
 		}()
+	}
+	if RouteAction(d.Action) {
+		a.routeEvent("route_"+d.Action+"_applied", map[string]any{"op_id": d.OpID, "note": d.Note})
 	}
 	if a.cfg.OnDirective != nil {
 		a.cfg.OnDirective(d)

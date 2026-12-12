@@ -27,6 +27,7 @@ package main
 
 import (
 	"fmt"
+	"log"
 	"net"
 	"net/url"
 	"os"
@@ -46,13 +47,53 @@ func validPort(p string) bool {
 	return err == nil && n >= 1 && n <= 65535
 }
 
+// STS_DATAPLANE_MODE selects and LOUDLY LABELS the data-plane architecture
+// (V15 §29.2: the V8 ingress distributor and the V15 anycast-ecmp final
+// mode are DISTINCT operating modes; they may never be silently combined):
+//
+//	""                (unset)          classic single-node path
+//	ingress-relay     V8 INTERMEDIATE  the ingress terminates and relays
+//	                                  remote payload (honest labeling;
+//	                                  rollback/compatibility baseline)
+//	anycast-ecmp      V15 FINAL        per-flow fabric distribution; every
+//	                                  worker serves its own connections
+//	                                  DIRECTLY (no relay by construction)
+//
+// Fail-closed rule: configuring the V8 distributor under the final mode is
+// CONFIG_INVALID (exit 78) — a relay can never masquerade as the final
+// architecture, and the final mode refuses to start with relay backends.
+func dataPlaneMode() string {
+	switch strings.TrimSpace(os.Getenv("STS_DATAPLANE_MODE")) {
+	case "":
+		return ""
+	case "ingress-relay":
+		return "ingress-relay"
+	case "anycast-ecmp":
+		return "anycast-ecmp"
+	default:
+		return "invalid"
+	}
+}
+
 // buildDistribution resolves the distributor configuration. (nil, nil)
 // when no distribution key is set (classic path).
 func buildDistribution(role string, nodeActive bool, nodeAgent *swarm.Agent, ctrl *control.APIServer) (*native.DistributorConfig, error) {
 	raw := strings.TrimSpace(os.Getenv("STS_DISTRIBUTOR_BACKENDS"))
 	fromSwarm := strings.TrimSpace(os.Getenv("STS_DISTRIBUTOR_FROM_SWARM")) == "1"
+	mode := dataPlaneMode()
+	if mode == "invalid" {
+		return nil, fmt.Errorf("STS_DATAPLANE_MODE must be ingress-relay or anycast-ecmp (got %q)", strings.TrimSpace(os.Getenv("STS_DATAPLANE_MODE")))
+	}
+	if mode == "anycast-ecmp" && (raw != "" || fromSwarm) {
+		return nil, fmt.Errorf("STS_DATAPLANE_MODE=anycast-ecmp (V15 FINAL, zero-relay) refuses V8 ingress-relay configuration (STS_DISTRIBUTOR_BACKENDS/FROM_SWARM): the relay is prohibited in the final mode")
+	}
 	if raw == "" && !fromSwarm {
 		return nil, nil
+	}
+	// honest labeling: an explicitly configured distributor IS the V8
+	// INTERMEDIATE (ingress-relay) data plane — never the §0.7 final.
+	if mode == "ingress-relay" || mode == "" {
+		log.Printf("DATAPLANE: V8 ingress-relay INTERMEDIATE mode (STS_DATAPLANE_MODE=%q): remote payload TRANSITS this ingress — this is the CONTRACT §0.6 intermediate, NOT the §0.7 final", mode)
 	}
 	if role == "controller" && !nodeActive {
 		return nil, fmt.Errorf("distribution requires the native plane: use STS_ROLE=node or set NodeActive=1 (controller+node)")

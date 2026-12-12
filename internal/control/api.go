@@ -237,6 +237,9 @@ type APIServer struct {
 	adminPub       string           // administration signer pub (64 hex) for discovery/snapshots
 	adminTasks     map[string]*AdminTaskRecord
 	adminTaskOrder []string
+	// ---- V15 route scheduler (routescheduler.go) ----
+	routeCfg RouteSchedulerConfig  // Enabled=false = scheduler off
+	routes   map[string]routeIssue // durable per-node lease records (routes.json)
 }
 
 // EndpointPolicy (F29) restricts advertised node endpoints:
@@ -301,6 +304,7 @@ func NewAPIServerState(trust *swarm.Trust, signer ed25519.PrivateKey, terms, sta
 		hbHigh:       map[string]int64{},
 		roleGrants:   map[string]string{},
 		opsPending:   map[string]pendingOp{},
+		routes:       map[string]routeIssue{},
 		opsNext:      1,                   // OpID 0 is never issued (node high-water starts at 0)
 		epPolicy:     LabEndpointPolicy(), // library default; the daemon installs the strict policy
 		probeSem:     make(chan struct{}, 8),
@@ -328,6 +332,9 @@ func NewAPIServerState(trust *swarm.Trust, signer ed25519.PrivateKey, terms, sta
 			return nil, fmt.Errorf("control: %w", err)
 		}
 		if err := a.loadAdminTasks(); err != nil {
+			return nil, fmt.Errorf("control: %w", err)
+		}
+		if err := a.loadRoutes(); err != nil {
 			return nil, fmt.Errorf("control: %w", err)
 		}
 	}
@@ -923,6 +930,11 @@ func (a *APIServer) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// V15: automatic route-lease scheduling on the member's LIVE state
+	// (healthy + reachable + worker-capable => refreshed capacity-weighted
+	// lease; eligibility lost => withdraw). Still inside the critical
+	// section: the decision reads the just-accepted member record.
+	a.scheduleRouteLocked(hb.NodeID, cur, now)
 	a.mu.Unlock()
 	// async external reachability probe (bounded, known member only) —
 	// role-aware (F18): a controller-only member runs no native

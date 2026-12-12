@@ -99,4 +99,7 @@ const (
 	EventTlsHand    = "tls_handshake"
 	EventWsOpen     = "ws_open"
 	EventWsOversize = "ws_frame_oversize"
+	// V15 loss-channel attribution (mandate §12.1): which worker terminated
+	// the client's UDP loss channel — the per-node proof of loss coherence.
+	EventUdpLoss = "udp_loss"
 )

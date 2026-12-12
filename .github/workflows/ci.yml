@@ -45,7 +45,7 @@ jobs:
       - name: Installer shell syntax
         run: |
           bash -n install-controller.sh install-node.sh installer/install-core.sh auto-update.sh
-          bash -n tests/installer/run.sh tests/installer/semver_test.sh tests/v9/ecmp-lab.sh
+          bash -n tests/installer/run.sh tests/installer/semver_test.sh tests/v9/ecmp-lab.sh tests/v15/anycast-lab.sh
       - name: Installer + updater + F26/F27 lab (L + K + semver + U series)
         run: |
           bash tests/installer/run.sh
@@ -75,6 +75,47 @@ jobs:
           name: scale-lab-report
           path: |
             scale-report.json
+          if-no-files-found: ignore
+
+  v15-lab:
+    # V15 zero-relay data plane (MASTER_PROMPT_V15): enrolled swarm workers
+    # receive controller-signed route leases automatically (capacity-weighted
+    # scheduler), apply the anycast VIP locally, announce ONLY against verified
+    # leases to the provider-emulating fabric agent, which health-probes and
+    # programs per-flow ECMP. The unmodified official Ookla CLI (sha256-pinned)
+    # then runs distributed sessions through the ECMP route. Requires root/
+    # CAP_NET_ADMIN (GitHub runner provides it via sudo); the sandbox/local
+    # fallbacks are V15_LAB_SELFTEST=1 (plumbing, no netns) and the machinery
+    # checks (S1 leases/announcements/ECMP, C1 renewal, F1 withdrawal/recovery,
+    # RB reduction) which degrade honestly when the host denies forwarding.
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: '1.23'
+      - name: V15 zero-relay anycast lab (netns + official client, LAB acceptance protocol)
+        run: |
+          sudo env "PATH=$PATH" V15_LAB_REQUIRE=1 V15_LAB_DIR="$PWD/.v15-lab" bash tests/v15/anycast-lab.sh
+      - name: Archive V15 lab evidence
+        if: always()
+        uses: actions/upload-artifact@694cdabd8bdb0f10b2cea11669e1bf5453eed0a6 # v4.2.0
+        with:
+          name: v15-anycast-lab-evidence
+          path: |
+            .v15-lab/session-*.json
+            .v15-lab/session-*.err
+            .v15-lab/evidence.txt
+            .v15-lab/diag-sessions.txt
+            .v15-lab/fabric.log
+            .v15-lab/hosts.orig
+            .v15-lab/resolv.orig
+            .v15-lab/node-*/metrics.jsonl
+            .v15-lab/node-*/daemon.log
+            .v15-lab/controller/daemon.log
+            .v15-lab/controller/routes.json
+            .v15-lab/controller/ops.json
           if-no-files-found: ignore
 
   v9-lab:

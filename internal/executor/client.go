@@ -108,6 +108,14 @@ func (c *Client) DisableRequest(reason string) error {
 	return nil
 }
 
+// RouteApply adds or removes the lease-authorized serving VIP through the
+// root-owned typed routelink op (V15). The daemon holds a VERIFIED
+// controller-signed route lease before calling this; the executor
+// independently re-validates every field (closed typed surface).
+func (c *Client) RouteApply(r *RouteLink) (*Response, error) {
+	return c.call(Request{Op: "routelink", Route: r}, 20*time.Second)
+}
+
 // Sign asks a CONTROLLER-role executor to build, sign and seal a task with
 // the root-held administration signer (the daemon supplies only the target
 // parameters from its verified membership registry).

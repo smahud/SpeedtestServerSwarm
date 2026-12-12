@@ -212,6 +212,39 @@ Active templates: `templates/env.controller`, `templates/env.node`,
 mapping table (STS_DISCOVERY→STS_MASTER_API, etc.) and both roles'
 reference sections. Never commit `.env`; parse as data; mode 600.
 
+### V15 zero-relay route-lease data plane (control plane; DISABLED by default)
+
+The V15 mandate (2026-12-12,
+[docs/context/MASTER_PROMPT_V15_ZERO_RELAY_DATA_PLANE.md](docs/context/MASTER_PROMPT_V15_ZERO_RELAY_DATA_PLANE.md))
+targets CONTRACT §0.7: the final NO-RELAY data plane — one unmodified
+official-client session, multiple workers each serving their OWN connections
+directly through a per-flow ECMP routing fabric, zero Swarm payload transit.
+Status: **IMPLEMENTED, control-plane machinery PASS_LAB; physical pilot
+operator-gated** — evidence and the architecture in
+[report/2026-12-12-v15-zero-relay-data-plane.md](report/2026-12-12-v15-zero-relay-data-plane.md).
+The V8 ingress above remains the LIVE **INTERMEDIATE** baseline (rollback
+path); it is never evidence for the final objective.
+
+The Swarm side is CONTROL PLANE ONLY: the controller issues controller-SIGNED,
+NetworkID+NodeID-bound, expiring route leases (capacity-weighted, refreshed
+at TTL/2, durable across restarts); a worker applies the shared VIP `/32`
+locally ONLY while holding a verified lease (root-executor `routelink` op;
+fail-closed on expiry/corruption/unverifiable; restart re-verifies,
+re-applies and re-announces) and announces ONLY lease metadata to the
+provider-side routing fabric, which health-probes workers and programs
+per-flow ECMP. No node ever forwards another node's payload.
+
+| Key | Role | Meaning |
+|---|---|---|
+| `STS_ROUTE_ENABLED` | controller | `1` enables the automatic route-lease scheduler (fail-closed default: OFF) |
+| `STS_ROUTE_VIP` | controller | the authorized shared serving VIP the scheduler leases to eligible workers |
+| `STS_ROUTE_IFACE` | controller | interface workers apply the VIP on (default `lo`) |
+| `STS_ROUTE_TTL_SEC` | controller | lease lifetime seconds (refresh at half-life; expiry fail-closed) |
+| `STS_ROUTE_ANNOUNCER` | node | OPTIONAL fabric-side announcement endpoint (metadata-only POST; production = the operator's routing-fabric integration) |
+| `STS_ROUTE_DIRECT` | node | LAB ONLY direct netlink applier (production uses the root-owned executor `routelink` op) |
+| `STS_DATAPLANE_MODE` | both | honest label `zero-relay` vs `intermediate` (§29.2 of the V15 mandate: the V8 path stays labeled INTERMEDIATE) |
+
+
 | Key | Role | Meaning |
 |---|---|---|
 | `STS_ROLE` | both | node / controller |

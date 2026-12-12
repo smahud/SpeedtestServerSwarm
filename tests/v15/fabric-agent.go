@@ -1,0 +1,276 @@
+//go:build ignore
+
+// tests/v15/fabric-agent.go — V15 LAB fabric agent.
+//
+// This program emulates the PROVIDER-SIDE anycast ECMP fabric for the V15
+// zero-relay data-plane lab (the role an ISP's ECMP routers play under
+// real anycast/BGP). It is LAB-ONLY infrastructure, explicitly NOT a Swarm
+// node (mandate §34: "If LAB1 is used as the endpoint, it must not become
+// a relay... the actual payload must be served by the independently
+// selected workers"): it carries NO payload, terminates NO client
+// connection and only programs kernel ECMP nexthops from VERIFIED signed
+// route leases — exactly like a provider programmed from authorized
+// announcements.
+//
+// Behavior (provider model):
+//   - POST /announce  {node_id, endpoint, lease, envelope, announce} — the
+//     announcement is accepted ONLY when the embedded lease signature
+//     verifies against -trust (the controller public key), the VIP matches
+//     -vip, the node binding matches node_id and the lease is unexpired
+//     (skew ±300s, same as the swarm control plane).
+//   - health probing: an announced worker whose data-plane endpoint does
+//     not accept TCP connections for -probe-dead consecutive probes is
+//     removed from the active nexthop set (provider BFD-like behavior —
+//     withdrawal does NOT depend on the Swarm controller, mandate §24).
+//   - ECMP programming: `ip route replace VIP/32` with one weighted
+//     nexthop per ACTIVE announced worker (fib per-flow hashing is set on
+//     the router by the lab script; the agent only manages nexthops).
+//   - GET /state — the evidence view: announcements, health, the exact
+//     route command and its output.
+//
+// Build: go build -o fabric-agent tests/v15/fabric-agent.go  (via
+// 'go build tests/v15' is NOT used — this file uses the ignore tag so the
+// module build ignores it; the lab script builds it explicitly).
+package main
+
+import (
+	"bytes"
+	"crypto/ed25519"
+	"encoding/hex"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/smahud/SpeedtestServerSwarm/internal/routeplan"
+)
+
+type announcement struct {
+	NodeID   string                  `json:"node_id"`
+	Endpoint string                  `json:"endpoint"`
+	Lease    routeplan.RouteLease    `json:"lease"`
+	Envelope routeplan.LeaseEnvelope `json:"envelope"`
+	Announce bool                    `json:"announce"`
+	VIP      string                  `json:"vip"`
+}
+
+type workerState struct {
+	Lease    routeplan.RouteLease `json:"lease"`
+	NodeIP   string               `json:"node_ip"`
+	LastSeen int64                `json:"last_seen"`
+	Fails    int                  `json:"consecutive_probe_fails"`
+	LastOK   int64                `json:"last_probe_ok"`
+}
+
+type agent struct {
+	mu        sync.Mutex
+	trust     ed25519.PublicKey
+	vip       string
+	deadAfter int
+	workers   map[string]*workerState
+	lastCmd   string
+	lastOut   string
+	revis     int
+}
+
+func main() {
+	listen := flag.String("listen", "0.0.0.0:8090", "HTTP listen address")
+	trustHex := flag.String("trust", "", "controller public key (64 hex) — lease verification anchor")
+	vip := flag.String("vip", "198.51.100.100", "the shared serving VIP this fabric routes")
+	probeEvery := flag.Duration("probe-every", 2*time.Second, "health probe cadence")
+	deadAfter := flag.Int("probe-dead", 2, "consecutive failed probes before nexthop removal")
+	flag.Parse()
+
+	tb, err := hex.DecodeString(strings.TrimSpace(*trustHex))
+	if err != nil || len(tb) != ed25519.PublicKeySize {
+		fmt.Fprintf(os.Stderr, "fabric-agent: -trust must be 64 hex ed25519 public key\n")
+		os.Exit(2)
+	}
+	a := &agent{trust: ed25519.PublicKey(tb), vip: *vip, deadAfter: *deadAfter, workers: map[string]*workerState{}}
+	go a.probeLoop(*probeEvery)
+	http.HandleFunc("/announce", a.handleAnnounce)
+	http.HandleFunc("/state", a.handleState)
+	fmt.Printf("fabric-agent: listening on %s (vip %s, trust %s…)\n", *listen, *vip, (*trustHex)[:8])
+	if err := http.ListenAndServe(*listen, nil); err != nil {
+		fmt.Fprintf(os.Stderr, "fabric-agent: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func (a *agent) handleAnnounce(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method", http.StatusMethodNotAllowed)
+		return
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if err != nil {
+		http.Error(w, "read", http.StatusBadRequest)
+		return
+	}
+	var ann announcement
+	if err := json.Unmarshal(body, &ann); err != nil {
+		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	if !ann.Announce {
+		a.mu.Lock()
+		delete(a.workers, ann.NodeID)
+		a.revis++
+		a.mu.Unlock()
+		a.reprogram()
+		w.WriteHeader(200)
+		fmt.Fprintln(w, "withdrawn")
+		return
+	}
+	// verify the signed lease like a provider that trusts the customer's
+	// route authorization credential
+	lease, err := routeplan.VerifyLease(a.trust, ann.Envelope)
+	if err != nil {
+		http.Error(w, "lease verification failed: "+err.Error(), http.StatusForbidden)
+		return
+	}
+	if lease.NodeID != ann.NodeID {
+		http.Error(w, "lease node binding mismatch", http.StatusForbidden)
+		return
+	}
+	if lease.VIP != a.vip {
+		http.Error(w, "lease VIP does not match this fabric", http.StatusForbidden)
+		return
+	}
+	if lease.Expired(time.Now().Unix()) {
+		http.Error(w, "lease expired", http.StatusForbidden)
+		return
+	}
+	nodeIP, err := endpointHost(ann.Endpoint)
+	if err != nil {
+		http.Error(w, "endpoint: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	a.mu.Lock()
+	a.workers[ann.NodeID] = &workerState{Lease: lease, NodeIP: nodeIP, LastSeen: time.Now().Unix()}
+	a.revis++
+	a.mu.Unlock()
+	a.reprogram()
+	w.WriteHeader(200)
+	fmt.Fprintln(w, "announced")
+}
+
+func (a *agent) handleState(w http.ResponseWriter, r *http.Request) {
+	a.mu.Lock()
+	st := map[string]any{
+		"vip":           a.vip,
+		"workers":       a.workers,
+		"route_command": a.lastCmd,
+		"route_output":  a.lastOut,
+	}
+	a.mu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(st)
+}
+
+// probeLoop is the provider-side health watch: a worker whose data plane
+// stops accepting TCP connections is dropped from the active nexthop set
+// regardless of the Swarm controller's state (mandate §24: the controller
+// must not be a mandatory data-plane dependency).
+func (a *agent) probeLoop(every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for range t.C {
+		a.mu.Lock()
+		changed := false
+		for id, w := range a.workers {
+			if probeOK(w.NodeIP) {
+				w.Fails = 0
+				w.LastOK = time.Now().Unix()
+			} else {
+				w.Fails++
+				if w.Fails >= a.deadAfter {
+					delete(a.workers, id)
+					changed = true
+				}
+			}
+		}
+		a.mu.Unlock()
+		if changed {
+			a.reprogram()
+		}
+	}
+}
+
+func probeOK(nodeIP string) bool {
+	c, err := net.DialTimeout("tcp", net.JoinHostPort(nodeIP, "8080"), 2*time.Second)
+	if err != nil {
+		return false
+	}
+	c.Close()
+	return true
+}
+
+// reprogram builds the ECMP route from the ACTIVE announced workers. When
+// no worker is announced, the route is REMOVED (the fabric never guesses a
+// default backend — honest fail-closed).
+func (a *agent) reprogram() {
+	a.mu.Lock()
+	if len(a.workers) == 0 {
+		a.lastCmd = "(no active announcements — VIP route absent)"
+		out, _ := exec.Command("ip", "route", "del", a.vip+"/32").CombinedOutput()
+		a.lastOut = strings.TrimSpace(string(out))
+		a.mu.Unlock()
+		return
+	}
+	args := []string{"route", "replace", a.vip + "/32"}
+	for _, w := range a.workers {
+		dev := routeDev(w.NodeIP)
+		nh := w.NodeIP
+		args = append(args, "nexthop", "via", nh, "dev", dev, "weight", fmt.Sprint(w.Lease.Weight))
+	}
+	a.lastCmd = "ip " + strings.Join(args, " ")
+	out, err := exec.Command("ip", args...).CombinedOutput()
+	if err != nil {
+		a.lastOut = "ERROR: " + err.Error() + ": " + strings.TrimSpace(string(out))
+	} else {
+		a.lastOut = strings.TrimSpace(string(out))
+	}
+	a.mu.Unlock()
+}
+
+// routeDev resolves the router-side egress device for a node IP.
+func routeDev(nodeIP string) string {
+	out, err := exec.Command("ip", "route", "get", nodeIP).CombinedOutput()
+	if err != nil {
+		return "vcr"
+	}
+	if f := strings.Fields(string(out)); len(f) > 0 {
+		for i, w := range f {
+			if w == "dev" && i+1 < len(f) {
+				return f[i+1]
+			}
+		}
+	}
+	return "vcr"
+}
+
+func endpointHost(endpoint string) (string, error) {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return "", err
+	}
+	h := u.Hostname()
+	if h == "" {
+		return "", fmt.Errorf("no host in endpoint")
+	}
+	if net.ParseIP(h) == nil {
+		return "", fmt.Errorf("endpoint host %q is not an IP literal", h)
+	}
+	return h, nil
+}
+
+var _ = bytes.MinRead
