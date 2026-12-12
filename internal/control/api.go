@@ -109,7 +109,11 @@ type HeartbeatRequest struct {
 	LocatorRev int64   `json:"locator_rev,omitempty"` // F30/T19 locator ack (signed in Binder)
 	CapacityDL float64 `json:"capacity_dl,omitempty"`
 	CapacityUL float64 `json:"capacity_ul,omitempty"`
-	Sig        []byte  `json:"sig"`
+	// V17 §5: per-session loss accounting metadata (advisory; digest
+	// signed via Binder — integrity verified, membership unaffected).
+	LossSessions []swarm.LossSessionReport `json:"loss_sessions,omitempty"`
+	LossDigest   string                    `json:"loss_digest,omitempty"`
+	Sig          []byte                    `json:"sig"`
 }
 
 func (h HeartbeatRequest) Binder() string {
@@ -118,6 +122,7 @@ func (h HeartbeatRequest) Binder() string {
 		strconv.FormatInt(h.At, 10), strconv.FormatInt(h.Seq, 10),
 		strconv.FormatInt(h.AppliedOp, 10), strconv.FormatInt(h.LocatorRev, 10),
 		fmt.Sprintf("%.3f", h.CapacityDL), fmt.Sprintf("%.3f", h.CapacityUL),
+		h.LossDigest,
 	}, "|")
 }
 
@@ -231,6 +236,14 @@ type APIServer struct {
 	// health sweeper refreshes it instead of aging it out — the controller
 	// is the authority over its own liveness while it is running.
 	selfID string
+	// V17 §5 loss-metadata aggregation: per-UUID per-node loss accounting
+	// snapshots reported in signed heartbeats (advisory, read-only,
+	// TTL-bounded; bounded total entries). Never persisted — a controller
+	// restart simply rebuilds it from the next heartbeats. Metadata only:
+	// no measurement payload ever flows through this index.
+	lossIdx  map[string]map[string]swarm.LossSessionReport // uuid -> nodeID -> report
+	lossAt   map[string]int64                              // uuid -> last update (unix)
+	lossQSeq map[string]int64                              // in-process loss-query seq guard (V17 §5)
 	// ---- P0-C administration channel (admintasks.go) ----
 	adminExec      *executor.Client // local root-executor IPC (sign/self-submit/self-status)
 	selfNodeID     string           // the controller's own node id (self-target binding)
@@ -312,6 +325,8 @@ func NewAPIServerState(trust *swarm.Trust, signer ed25519.PrivateKey, terms, sta
 		termsVersion: terms,
 		locAck:       map[string]int64{},
 		adminTasks:   map[string]*AdminTaskRecord{},
+		lossIdx:      map[string]map[string]swarm.LossSessionReport{},
+		lossAt:       map[string]int64{},
 		sweep: SweeperConfig{
 			Interval:     30 * time.Second,
 			SuspectAfter: 90 * time.Second,
@@ -470,6 +485,7 @@ func (a *APIServer) Mux(auth func(*http.Request) bool, role string) *http.ServeM
 		m.HandleFunc("GET /swarm/v1/challenge", a.handleChallenge)
 		m.HandleFunc("POST /swarm/v1/enroll", a.handleEnroll)
 		m.HandleFunc("POST /swarm/v1/heartbeat", a.handleHeartbeat)
+		m.HandleFunc("POST /swarm/v1/loss", a.handleLossQuery)
 		m.HandleFunc("POST /swarm/v1/sync", a.handleSync)
 		m.HandleFunc("POST /swarm/v1/leave", a.handleLeave)
 		m.HandleFunc("GET /swarm/v1/members", wrap(a.handleMembers))
@@ -890,6 +906,12 @@ func (a *APIServer) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 		jsonResp(w, swarm.HeartbeatResult{OK: false, Reason: reason})
 		return
 	}
+	// V17 §5: loss-metadata aggregation (advisory, read-only, bounded,
+	// in-memory). Integrity: the digest is signed in the Binder and is
+	// recomputed here; a mismatch drops ONLY the metadata (event-recorded)
+	// — membership acceptance is unaffected.
+	a.storeLossSessionsLocked(hb.NodeID, hb.LossSessions, hb.LossDigest)
+
 	// F28: reliable directive delivery. The directive is NOT deleted when
 	// sent — it stays PENDING until the node ACKS durable application
 	// (AppliedOp in a SIGNED heartbeat; a forged or lost ack cannot drop

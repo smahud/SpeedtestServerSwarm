@@ -61,6 +61,7 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 	}
 	s.emit(EventWsOpen, map[string]any{"ip": remoteIP})
 	defer s.ipStats.RecordClose(remoteIP)
+	cs := &connState{} // per-connection session identity (V17 exact correlation)
 
 	for {
 		if err := c.SetDeadline(time.Now().Add(time.Duration(s.cfg.MaxConnectionSeconds) * time.Second)); err != nil {
@@ -95,7 +96,7 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 			writeWSFrame(c, []byte("ERROR\n"))
 			continue
 		}
-		reply, mute, _ := s.dispatchCommand(c, br, cmd)
+		reply, mute, _ := s.dispatchCommand(c, br, cmd, cs)
 		if mute {
 			return
 		}

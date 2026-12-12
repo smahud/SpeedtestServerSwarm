@@ -39,6 +39,17 @@ func makeDownloadPool() []byte {
 	return pool
 }
 
+// connState tracks the per-connection session identity (the UUID this
+// connection announced via `HI <uuid>`). Every post-selection measurement
+// connection announces the session UUID first (parent evidence
+// NETGAUGE_SESSION_MAP §2.1) — carrying it into the accounting events and
+// the INITPLOSS/PLOSS correlation is the V17 §5 exact-session fix
+// (V16-02/V16-16: no more latest-by-IP / global-latest heuristics when the
+// exact identity is known).
+type connState struct {
+	uuid string
+}
+
 // serveNetGauge runs the plaintext line protocol on one connection.
 // Upstream parity notes implemented here:
 //   - one trailing \r is stripped before dispatch (except GETIP strictness);
@@ -55,6 +66,7 @@ func (s *Server) serveNetGauge(c net.Conn) {
 
 	br := bufio.NewReaderSize(c, 64<<10)
 	var strikes int
+	cs := connState{}
 	for {
 		if err := c.SetDeadline(time.Now().Add(time.Duration(s.cfg.MaxConnectionSeconds) * time.Second)); err != nil {
 			return
@@ -73,7 +85,7 @@ func (s *Server) serveNetGauge(c net.Conn) {
 		if strings.HasSuffix(line, "\r") {
 			line = line[:len(line)-1]
 		}
-		reply, mute, close := s.dispatchCommand(c, br, line)
+		reply, mute, close := s.dispatchCommand(c, br, line, &cs)
 		if mute {
 			return
 		}
@@ -131,6 +143,22 @@ func isHIbadArg(line string) bool {
 	return len(fields) >= 2 && fields[0] == "HI" && !validUUID(fields[1])
 }
 
+// connAttribution returns the (ip, port) pair for the connection's remote
+// endpoint — the attribution keys carried by every measurement event
+// (V17 §12.1: per-flow evidence must identify the exact client endpoint,
+// not just the IP).
+func connAttribution(c net.Conn) (string, int) {
+	if ra := c.RemoteAddr(); ra != nil {
+		host, port, err := net.SplitHostPort(ra.String())
+		if err == nil {
+			p, _ := strconv.Atoi(port)
+			return host, p
+		}
+		return ra.String(), 0
+	}
+	return "", 0
+}
+
 // rawStrictGetIP reports whether the raw line is exactly "GETIP" (strict
 // upstream behavior); malformed variants (extra args) mute the connection.
 func rawStrictGetIP(raw string) bool {
@@ -185,11 +213,13 @@ func validUUID(s string) bool {
 }
 
 // dispatchCommand executes one NetGauge command; returns (reply, mute, close).
-func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string) (reply []byte, mute bool, close bool) {
+// cs carries the connection's announced session UUID (exact correlation).
+func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *connState) (reply []byte, mute bool, close bool) {
 	fields := strings.Fields(line)
 	if len(fields) == 0 {
 		return []byte("ERROR\n"), false, false
 	}
+	ip, sport := connAttribution(c)
 	switch fields[0] {
 	case "HI":
 		if len(fields) == 1 {
@@ -197,6 +227,7 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string) (rep
 		}
 		if len(fields) == 2 {
 			if validUUID(fields[1]) {
+				cs.uuid = fields[1] // exact per-connection session identity
 				s.registerSession(fields[1], c.RemoteAddr())
 				return []byte("HELLO " + s.cfg.Version + "\n"), false, false
 			}
@@ -229,10 +260,38 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string) (rep
 		}
 		return []byte("PONG " + strconv.FormatInt(time.Now().UnixMilli(), 10) + "\n"), false, false
 	case "INITPLOSS":
-		s.touchSession(c.RemoteAddr())
+		// Exact correlation (V17 §5): arm the session this connection
+		// itself announced. The legacy latest-by-IP touch remains only as
+		// a labeled fallback for UUID-less connections.
+		if cs.uuid != "" {
+			s.bindLossAnchor(cs.uuid, c.RemoteAddr())
+			s.emit(EventInitploss, map[string]any{"ip": ip, "port": sport, "uuid": cs.uuid, "mode": "exact"})
+		} else {
+			s.touchSession(c.RemoteAddr())
+			s.emit(EventInitploss, map[string]any{"ip": ip, "port": sport, "uuid": "", "mode": "ip-latest-fallback"})
+		}
 		return []byte("OK\n"), false, false
 	case "PLOSS":
-		cnt, dupes, maxSeq := s.latestLossStats()
+		// Exact session stats merged with the peer workers' summaries for
+		// the same UUID (metadata-only; see mergedLossStats). The event
+		// records BOTH contributions — the acceptance evidence for V17-03
+		// (loss-channel correctness with multiple serving workers).
+		var cnt, dupes, maxSeq int64
+		mode := "exact"
+		remoteMerged := false
+		if cs.uuid != "" {
+			cnt, dupes, maxSeq, remoteMerged = s.mergedLossStats(cs.uuid)
+			if !remoteMerged {
+				mode = "exact-local-only"
+			}
+		} else {
+			cnt, dupes, maxSeq = s.latestLossStats()
+			mode = "ip-latest-fallback"
+		}
+		s.emit(EventPloss, map[string]any{
+			"ip": ip, "port": sport, "uuid": cs.uuid, "mode": mode,
+			"count": cnt, "dupes": dupes, "max_seq": maxSeq,
+		})
 		return []byte(fmt.Sprintf("PLOSS %d %d %d\n", cnt, dupes, maxSeq)), false, false
 	case "UPLOAD_STATS":
 		return []byte("ERROR\n"), false, false // upstream daemon parity
@@ -244,10 +303,24 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string) (rep
 		if err != nil || n < 0 || n > s.cfg.MaxDownloadBytes {
 			return []byte("ERROR\n"), false, false
 		}
-		ip := s.connIP(c)
-		s.ipStats.RecordTransfer(ip, n, 0)
-		s.emit(EventDownload, map[string]any{"ip": ip, "bytes": n})
-		s.sendDownload(c, n)
+		t0 := time.Now()
+		// ACTUAL-BYTE ACCOUNTING (V17 §6 / V16-04-class evidence fix): the
+		// event reports the bytes actually written to the socket AFTER
+		// sendDownload completes — a requested byte count is never proof of
+		// transmission, and dl_done must not precede the transfer.
+		written := s.sendDownload(c, n)
+		s.ipStats.RecordTransfer(ip, written, 0)
+		ev := map[string]any{
+			"ip": ip, "port": sport, "uuid": cs.uuid,
+			"bytes": written, "requested": n,
+			"elapsed_ms": time.Since(t0).Milliseconds(),
+		}
+		if written >= n {
+			s.emit(EventDownload, ev)
+		} else {
+			ev["error"] = true
+			s.emit(EventDlInterrupted, ev)
+		}
 		return nil, false, false
 	case "UPLOAD":
 		if len(fields) < 2 {
@@ -264,12 +337,24 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string) (rep
 		if n < lineLen {
 			return []byte("ERROR\n"), false, false
 		}
-		if err := s.drainUpload(br, c, n-lineLen); err != nil {
+		t0 := time.Now()
+		read, derr := s.drainUpload(br, c, n-lineLen)
+		actual := lineLen + read
+		s.ipStats.RecordTransfer(ip, 0, actual)
+		if derr != nil {
+			// interrupted upload: reported, not swallowed (V17 §6)
+			s.emit(EventUlInterrupted, map[string]any{
+				"ip": ip, "port": sport, "uuid": cs.uuid,
+				"bytes": actual, "requested": n,
+				"elapsed_ms": time.Since(t0).Milliseconds(),
+			})
 			return nil, false, true
 		}
-		ip := s.connIP(c)
-		s.ipStats.RecordTransfer(ip, 0, n)
-		s.emit(EventUpload, map[string]any{"ip": ip, "bytes": n})
+		s.emit(EventUpload, map[string]any{
+			"ip": ip, "port": sport, "uuid": cs.uuid,
+			"bytes": actual, "requested": n,
+			"elapsed_ms": time.Since(t0).Milliseconds(),
+		})
 		return []byte(fmt.Sprintf("OK %d %d\n", n, time.Now().UnixMilli())), false, false
 	case "QUIT":
 		return nil, false, true
@@ -279,8 +364,12 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string) (rep
 }
 
 // sendDownload writes exactly n bytes: "DOWNLOAD " prefix, pool bytes, \n.
-func (s *Server) sendDownload(c net.Conn, n int64) {
+// It returns the number of bytes ACTUALLY written (V17 §6 accounting: a
+// requested count is not proof of transmission; partial writes on a
+// broken connection are reported, never assumed).
+func (s *Server) sendDownload(c net.Conn, n int64) int64 {
 	const prefix = "DOWNLOAD "
+	var written int64
 	var remaining int64 = n
 	if remaining > 0 {
 		// prefix bytes count toward n
@@ -288,8 +377,12 @@ func (s *Server) sendDownload(c net.Conn, n int64) {
 		if plen > remaining-1 {
 			plen = remaining - 1 // truncated prefix; last byte is \n
 		}
-		_, _ = c.Write([]byte(prefix[:plen]))
-		remaining -= plen
+		if w, err := c.Write([]byte(prefix[:plen])); err == nil {
+			written += int64(w)
+			remaining -= int64(w)
+		} else {
+			return written
+		}
 	}
 	if remaining > 0 {
 		remaining-- // trailing \n
@@ -307,23 +400,31 @@ func (s *Server) sendDownload(c net.Conn, n int64) {
 				m = int64(len(s.pool))
 			}
 			w, err := c.Write(s.pool[off : off+m])
+			written += int64(w)
+			atomic.AddInt64(&downloadBytes, int64(w))
 			if err != nil {
-				return
+				return written
 			}
 			off += int64(w)
-			atomic.AddInt64(&downloadBytes, int64(w))
 		}
 		remaining -= k
 	}
 	if n > 0 {
-		_, _ = c.Write([]byte("\n"))
+		if w, err := c.Write([]byte("\n")); err == nil {
+			written += int64(w)
+		}
 	} else if n == 0 {
-		_, _ = c.Write([]byte("\n"))
+		if w, err := c.Write([]byte("\n")); err == nil {
+			written += int64(w)
+		}
 	}
+	return written
 }
 
-// drainUpload reads exactly n payload bytes (payload is not parsed).
-func (s *Server) drainUpload(br *bufio.Reader, c net.Conn, n int64) error {
+// drainUpload reads exactly n payload bytes (payload is not parsed) and
+// returns the number of bytes ACTUALLY read (V17 §6: interrupted
+// transfers are attributed with their real byte count, not the request).
+func (s *Server) drainUpload(br *bufio.Reader, c net.Conn, n int64) (int64, error) {
 	buf := make([]byte, 256<<10)
 	var read int64
 	for read < n {
@@ -335,10 +436,10 @@ func (s *Server) drainUpload(br *bufio.Reader, c net.Conn, n int64) error {
 		read += int64(r)
 		atomic.AddInt64(&uploadBytes, int64(r))
 		if err != nil {
-			return err
+			return read, err
 		}
 	}
-	return nil
+	return read, nil
 }
 
 var downloadBytes, uploadBytes int64 // atomic counters (observability)

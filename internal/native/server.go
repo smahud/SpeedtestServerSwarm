@@ -78,6 +78,16 @@ type Config struct {
 	IpTracking IpTrackingConfig
 	// MetricsSink receives structured events (nil disables).
 	MetricsSink MetricsSink
+	// RemoteLossLookup (V17 §5, metadata-only coordination): when set,
+	// PLOSS answers merge this worker's local loss accounting with the
+	// summaries OTHER workers reported for the same session UUID over
+	// the Swarm metadata channel (controller aggregation; never
+	// payload). The callback must be fast (cached upstream); a not-ok
+	// return degrades the PLOSS figure to local-only — the
+	// client-visible loss number is unaffected because it is computed
+	// from the per-flow RECV echoes answered by each flow's own worker
+	// (parent evidence F8a/F8b).
+	RemoteLossLookup func(uuid string) (count, dupes, maxSeq int64, ok bool)
 	// Distributor (V8, opt-in): when set with at least one backend (or a
 	// swarm provider), the NetGauge data plane becomes a distribution
 	// ingress — control/loss traffic stays LOCAL while DOWNLOAD/UPLOAD
@@ -98,7 +108,21 @@ type lossSession struct {
 	count  int64
 	dupes  int64
 	maxSeq int64
+	armed  bool // INITPLOSS seen for this UUID (exact anchor, V17 §5)
 	last   time.Time
+}
+
+// LossSummary is one session's server-side loss accounting snapshot (V17
+// §5/§12.1: per-session, per-worker attribution; the swarm agent ships
+// these as heartbeat METADATA — never payload, never a relay path).
+type LossSummary struct {
+	UUID   string `json:"uuid"`
+	IP     string `json:"ip"`
+	Count  int64  `json:"count"`
+	Dupes  int64  `json:"dupes"`
+	MaxSeq int64  `json:"max_seq"`
+	Armed  bool   `json:"armed"`
+	Last   int64  `json:"last"` // unix seconds
 }
 
 // lossRegistry bounds (upstream parity).

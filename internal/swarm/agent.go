@@ -155,6 +155,18 @@ type AgentConfig struct {
 	// empty (wire-compatible with older nodes).
 	NativeStats func() (dlMbps, ulMbps float64)
 
+	// NativeLossSummaries (V17 §5, metadata-only coordination) reports
+	// this node's per-session server-side loss accounting snapshots to
+	// the controller inside the signed heartbeat. The controller
+	// aggregates them READ-ONLY so the worker holding a session's
+	// PLOSS connection can answer with fleet-wide, per-UUID stats —
+	// METADATA ONLY: no measurement payload ever moves through this
+	// channel, and a controller outage merely degrades the PLOSS
+	// aggregate to local stats (the client-visible loss figure comes
+	// from the per-flow RECV echoes each worker answers directly).
+	// nil keeps the heartbeat wire-compatible with older nodes.
+	NativeLossSummaries func() []LossSessionReport
+
 	// RouteApply (V15 §28) applies or removes the lease-authorized serving
 	// VIP through the local privileged path. Production wires it to the
 	// root-owned executor's typed "routelink" op (internal/executor); the
@@ -227,6 +239,10 @@ type Agent struct {
 	routeMu        sync.Mutex
 	routeLease     routeplan.LeaseRecord
 	lastRouteEvent string
+	// V17 §5 loss metadata: per-UUID peer aggregate cache (TTL-bounded;
+	// see lossmeta.go). lossMu guards only this map.
+	lossMu    sync.Mutex
+	lossCache map[string]lossCacheEntry
 }
 
 // NewAgent provisions the durable identity (state dir) and restores the
@@ -907,6 +923,14 @@ func (a *Agent) heartbeatOnce(ctx context.Context, client *http.Client) error {
 		// the fields existed but were never populated). Set BEFORE
 		// signing — the values are covered by the Binder.
 		hb.CapacityDL, hb.CapacityUL = a.cfg.NativeStats()
+	}
+	if a.cfg.NativeLossSummaries != nil {
+		// V17 §5: bounded per-session loss accounting metadata. The
+		// digest is signed inside the Binder; the controller recomputes
+		// it over the received array and drops the payload (not the
+		// heartbeat) on mismatch.
+		hb.LossSessions = a.cfg.NativeLossSummaries()
+		hb.LossDigest = lossSessionsDigest(hb.LossSessions)
 	}
 	hb.Sig = ed25519.Sign(a.id.Priv, []byte(hb.Binder()))
 	if a.cfg.OnHeartbeat != nil {
@@ -1741,7 +1765,25 @@ type HeartbeatRequest struct {
 	LocatorRev int64   `json:"locator_rev,omitempty"` // F30/T19: applied locator revision ack (signed)
 	CapacityDL float64 `json:"capacity_dl,omitempty"`
 	CapacityUL float64 `json:"capacity_ul,omitempty"`
-	Sig        []byte  `json:"sig"` // over Binder()
+	// V17 §5: per-session loss accounting metadata (bounded; digest
+	// signed via Binder). Advisory metadata — membership semantics never
+	// depend on it.
+	LossSessions []LossSessionReport `json:"loss_sessions,omitempty"`
+	LossDigest   string              `json:"loss_digest,omitempty"` // sha256 hex over canonical JSON of LossSessions
+	Sig          []byte              `json:"sig"`                   // over Binder()
+}
+
+// LossSessionReport is one session's loss accounting as reported by one
+// worker (the native plane's per-UUID snapshot; json shape identical to
+// native.LossSummary by design).
+type LossSessionReport struct {
+	UUID   string `json:"uuid"`
+	IP     string `json:"ip"`
+	Count  int64  `json:"count"`
+	Dupes  int64  `json:"dupes"`
+	MaxSeq int64  `json:"max_seq"`
+	Armed  bool   `json:"armed"`
+	Last   int64  `json:"last"`
 }
 
 // Binder is the canonical heartbeat proof message. "|" is rejected in
@@ -1751,6 +1793,7 @@ func (h HeartbeatRequest) Binder() string {
 		h.NodeID, h.Endpoint, h.Health, h.Version,
 		fmtInt(h.At), fmtInt(h.Seq), fmtInt(h.AppliedOp), fmtInt(h.LocatorRev),
 		fmtF64(h.CapacityDL), fmtF64(h.CapacityUL),
+		h.LossDigest,
 	}, "|")
 }
 

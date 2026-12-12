@@ -102,4 +102,10 @@ const (
 	// V15 loss-channel attribution (mandate §12.1): which worker terminated
 	// the client's UDP loss channel — the per-node proof of loss coherence.
 	EventUdpLoss = "udp_loss"
+	// V17 §5/§6 evidence surface: exact-session loss correlation and
+	// actual-byte (including interrupted) transfer accounting.
+	EventInitploss     = "initploss"
+	EventPloss         = "ploss"
+	EventDlInterrupted = "dl_interrupted"
+	EventUlInterrupted = "ul_interrupted"
 )

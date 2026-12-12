@@ -26,7 +26,35 @@ func (s *Server) registerSession(uuid string, remote net.Addr) {
 	}
 }
 
-// touchSession arms loss accounting for the latest session of this IP.
+// bindLossAnchor arms exact loss accounting for the UUID the LOSS TCP
+// connection itself announced (V17 §5 / V16-02: the connection that sends
+// INITPLOSS has already sent `HI <uuid>` — that UUID is the exact session
+// identity for PLOSS, replacing latest-by-IP/global-latest heuristics).
+func (s *Server) bindLossAnchor(uuid string, remote net.Addr) {
+	ip := stripPort(remote.String())
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sess, ok := s.sessions[uuid]
+	if !ok {
+		if len(s.sessions) >= maxLossSessions {
+			s.evictOldestLocked()
+		}
+		if s.perIP[ip] >= maxSessionsPerIP {
+			return
+		}
+		sess = &lossSession{uuid: uuid, ip: ip, last: time.Now()}
+		s.sessions[uuid] = sess
+		s.perIP[ip]++
+		s.ipOrder[ip] = append(s.ipOrder[ip], time.Now())
+	}
+	sess.mu.Lock()
+	sess.armed = true
+	sess.last = time.Now()
+	sess.mu.Unlock()
+}
+
+// touchSession arms loss accounting for the latest session of this IP
+// (LEGACY fallback only — used when a connection never announced a UUID).
 func (s *Server) touchSession(remote net.Addr) {
 	ip := stripPort(remote.String())
 	s.mu.Lock()
@@ -40,11 +68,48 @@ func (s *Server) touchSession(remote net.Addr) {
 		}
 	}
 	if latest != nil {
+		latest.mu.Lock()
+		latest.armed = true
 		latest.last = time.Now()
+		latest.mu.Unlock()
 	}
 }
 
-// latestLossStats returns (count, dupes, maxSeq) of the most recently active session.
+// sessionLossStats returns the LOCAL stats of the exact session UUID.
+func (s *Server) sessionLossStats(uuid string) (count, dupes, maxSeq int64, ok bool) {
+	s.mu.Lock()
+	sess, has := s.sessions[uuid]
+	s.mu.Unlock()
+	if !has {
+		return 0, 0, 0, false
+	}
+	sess.mu.Lock()
+	defer sess.mu.Unlock()
+	return sess.count, sess.dupes, sess.maxSeq, true
+}
+
+// mergedLossStats answers PLOSS for an exact session UUID: this worker's
+// local accounting merged with the summaries other workers reported for
+// the SAME UUID (metadata-only coordination, V17 §5; the RemoteLossLookup
+// hook is wired by the daemon to the Swarm controller's aggregation). A
+// missing/failed remote lookup degrades to local-only — never to a relay.
+func (s *Server) mergedLossStats(uuid string) (count, dupes, maxSeq int64, remoteMerged bool) {
+	count, dupes, maxSeq, _ = s.sessionLossStats(uuid)
+	if s.cfg.RemoteLossLookup != nil {
+		if rc, rd, rm, ok := s.cfg.RemoteLossLookup(uuid); ok {
+			count += rc
+			dupes += rd
+			if rm > maxSeq {
+				maxSeq = rm
+			}
+			remoteMerged = true
+		}
+	}
+	return count, dupes, maxSeq, remoteMerged
+}
+
+// latestLossStats returns (count, dupes, maxSeq) of the most recently
+// active session (LEGACY fallback for UUID-less connections).
 func (s *Server) latestLossStats() (int64, int64, int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -60,6 +125,50 @@ func (s *Server) latestLossStats() (int64, int64, int64) {
 	latest.mu.Lock()
 	defer latest.mu.Unlock()
 	return latest.count, latest.dupes, latest.maxSeq
+}
+
+// LossSummaries exports the per-session loss accounting snapshots for the
+// swarm agent's heartbeat metadata (bounded; most recent first). This is
+// the cross-worker coordination surface required by V17 §5 — READ-ONLY,
+// metadata-only; no measurement payload ever moves through it.
+func (s *Server) LossSummaries(limit int) []LossSummary {
+	if limit <= 0 || limit > 64 {
+		limit = 16
+	}
+	s.mu.Lock()
+	list := make([]*lossSession, 0, len(s.sessions))
+	for _, sess := range s.sessions {
+		list = append(list, sess)
+	}
+	s.mu.Unlock()
+	// most recent first (insertion sort; the session set is bounded)
+	for i := 1; i < len(list); i++ {
+		cur := list[i]
+		j := i - 1
+		for j >= 0 && list[j].last.Before(cur.last) {
+			list[j+1] = list[j]
+			j--
+		}
+		list[j+1] = cur
+	}
+	if len(list) > limit {
+		list = list[:limit]
+	}
+	out := make([]LossSummary, 0, len(list))
+	for _, sess := range list {
+		sess.mu.Lock()
+		out = append(out, LossSummary{
+			UUID:   sess.uuid,
+			IP:     sess.ip,
+			Count:  sess.count,
+			Dupes:  sess.dupes,
+			MaxSeq: sess.maxSeq,
+			Armed:  sess.armed,
+			Last:   sess.last.Unix(),
+		})
+		sess.mu.Unlock()
+	}
+	return out
 }
 
 func (s *Server) evictOldestLocked() {
@@ -90,6 +199,16 @@ func stripPort(addr string) string {
 	return addr
 }
 
+// peerPort returns the remote UDP/TCP port of an address (0 when absent).
+func peerPort(addr net.Addr) int {
+	if _, port, err := net.SplitHostPort(addr.String()); err == nil {
+		if p, err := strconv.Atoi(port); err == nil {
+			return p
+		}
+	}
+	return 0
+}
+
 // ServeUDP answers UDP loss datagrams on one socket (upstream parity):
 //
 //	"LOSS <timer> <seq> <uuid>"                -> counted, no reply
@@ -98,6 +217,12 @@ func stripPort(addr string) string {
 // Sessions auto-register from client UUIDs; datagrams from a different IP
 // than the session owner are dropped (anti-spoof). Invalid UUID or wrong
 // field count: silently dropped.
+//
+// V17 §5/§12.1 attribution: every datagram emits a udp_loss event carrying
+// the session UUID, source port, sequence number, echo classification and
+// the RECV write result — the per-flow evidence the acceptance harness
+// uses to prove which worker terminated each UDP flow and that every
+// RECV answer came from the flow's own worker (never a relay).
 func (s *Server) ServeUDP(conn *net.UDPConn) {
 	buf := make([]byte, udpMaxDatagram)
 	for {
@@ -110,28 +235,47 @@ func (s *Server) ServeUDP(conn *net.UDPConn) {
 		}
 		line := strings.TrimRight(string(buf[:n]), "\n")
 		fields := strings.Fields(line)
-		// V15 loss-channel attribution (mandate §12.1/§41/§43): every LOSS
-		// datagram is attributed per node so the acceptance evidence can
-		// prove WHICH worker terminated the client's loss channel (flow
-		// affinity under per-flow ECMP hashing keeps the whole UDP flow on
-		// exactly one worker; the event stream is that proof).
-		s.emit(EventUdpLoss, map[string]any{
-			"ip": addr.IP.String(), "bytes": n, "fields": len(fields),
-			"echo": len(fields) == 5,
-		})
-		if len(fields) == 4 && fields[0] == "LOSS" {
-			if !validUUID(fields[3]) {
-				continue
-			}
-			s.udpCount(fields[2], fields[3], addr.IP.String())
-		} else if len(fields) == 5 && fields[0] == "LOSS" {
-			if !validUUID(fields[3]) {
-				continue
-			}
-			count, dupes, _ := s.udpCount(fields[2], fields[3], addr.IP.String())
-			out := fmt.Sprintf("RECV %s %s [%d %s %d]\n", fields[2], fields[4], count, fields[2], dupes)
-			_, _ = conn.WriteToUDP([]byte(out), addr)
+		if len(fields) != 4 && len(fields) != 5 {
+			continue
 		}
+		if fields[0] != "LOSS" {
+			continue
+		}
+		uuid := fields[3]
+		seq := fields[2]
+		echo := len(fields) == 5
+		sport := 0
+		ip := ""
+		if addr != nil {
+			sport = peerPort(addr)
+			ip = addr.IP.String()
+		}
+		if !validUUID(uuid) {
+			s.emit(EventUdpLoss, map[string]any{
+				"ip": ip, "port": sport, "uuid": "", "seq": seq,
+				"echo": echo, "recv": "dropped-invalid-uuid", "bytes": n,
+			})
+			continue
+		}
+		if !echo {
+			s.udpCount(seq, uuid, ip)
+			s.emit(EventUdpLoss, map[string]any{
+				"ip": ip, "port": sport, "uuid": uuid, "seq": seq,
+				"echo": false, "recv": "none", "bytes": n,
+			})
+			continue
+		}
+		count, dupes, _ := s.udpCount(seq, uuid, ip)
+		out := fmt.Sprintf("RECV %s %s [%d %s %d]\n", seq, fields[4], count, seq, dupes)
+		wn, werr := conn.WriteToUDP([]byte(out), addr)
+		recv := "ok"
+		if werr != nil {
+			recv = "error:" + werr.Error()
+		}
+		s.emit(EventUdpLoss, map[string]any{
+			"ip": ip, "port": sport, "uuid": uuid, "seq": seq,
+			"echo": true, "recv": recv, "bytes": n, "recv_bytes": wn,
+		})
 	}
 }
 
