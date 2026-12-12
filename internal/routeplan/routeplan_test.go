@@ -138,14 +138,15 @@ func TestNormalizeWeight(t *testing.T) {
 		dl, ul float64
 		want   int
 	}{
-		{0, 0, 1},       // unknown capacity: minimum, never exclusion
-		{-1, 0, 1},      // bad telemetry: minimum
-		{5, 3, 1},       // below first step
-		{80, 90, 9},     // min(80,90) -> step 9
-		{450, 140, 15},  // min = 140 -> 15
-		{5000, 0, 1},    // no measured UL: conservative floor (was 256 under max())
-		{100, 1000, 11}, // min = 100 -> 11
-		{5000, 5000, 4}, // bounded at 4 (Constitution §7.6 conservative cap)
+		{0, 0, 1},      // unknown capacity: minimum, never exclusion
+		{-1, 0, 1},     // bad telemetry: minimum
+		{5, 3, 1},      // below first step
+		{20, 90, 3},    // min=20 -> step 3 (below the cap)
+		{80, 90, 4},    // min=80 -> step 9, BOUNDED at 4
+		{450, 140, 4},  // min=140 -> 15, BOUNDED at 4
+		{5000, 0, 1},   // no measured UL: conservative floor (was 256 under max())
+		{100, 1000, 4}, // min=100 -> 11, BOUNDED at 4
+		{5000, 5000, 4} // bounded at 4 (Constitution §7.6 conservative cap)
 	}
 	for _, c := range cases {
 		if got := NormalizeWeight(c.dl, c.ul); got != c.want {
