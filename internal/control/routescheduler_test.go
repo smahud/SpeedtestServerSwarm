@@ -170,6 +170,55 @@ func TestRouteSchedulerRefreshNearExpiry(t *testing.T) {
 	}
 }
 
+func TestRouteSchedulerOpIdsMonotonic(t *testing.T) {
+	// Regression (found live in the C1 lab run): the scheduler must CONSUME
+	// an op id per directive (single-writer contract with queueDirective-
+	// Locked). Reusing an id would make the node-side F22 replay guard
+	// refuse every auto lease after the first — renewals would never apply.
+	a, _ := routeTestSetup(t, true, "198.51.100.100")
+	now := time.Now().Unix()
+	node := healthyWorker(90, 40)
+
+	// first issuance
+	a.scheduleRouteLocked("n-scheduler", node, now)
+	p1, ok := pendingRoute(a, "n-scheduler")
+	if !ok || p1.Action != swarm.ActionRouteAnnounce {
+		t.Fatalf("first issue missing: %+v ok=%v", p1, ok)
+	}
+	// simulate the node acking the first directive, then trigger a refresh
+	a.mu.Lock()
+	delete(a.opsPending, "n-scheduler")
+	a.routes["n-scheduler"] = routeIssue{VIP: "198.51.100.100", Rev: p1.OpID, Weight: 9,
+		IssuedAt: now - 210, ExpiresAt: now + 30}
+	a.mu.Unlock()
+	a.scheduleRouteLocked("n-scheduler", node, now)
+	p2, ok := pendingRoute(a, "n-scheduler")
+	if !ok || p2.Action != swarm.ActionRouteAnnounce {
+		t.Fatalf("refresh issue missing: %+v ok=%v", p2, ok)
+	}
+	if p2.OpID <= p1.OpID {
+		t.Fatalf("scheduler reused op id: first=%d second=%d (replay guard would refuse the renewal)", p1.OpID, p2.OpID)
+	}
+	// the durable ops file must carry the advanced counter so a controller
+	// restart cannot hand out already-consumed ids either
+	a.mu.Lock()
+	next := a.opsNext
+	a.mu.Unlock()
+	b, err := os.ReadFile(a.opsPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct {
+		NextOpID int64 `json:"next_op_id"`
+	}
+	if err := json.Unmarshal(b, &f); err != nil {
+		t.Fatal(err)
+	}
+	if f.NextOpID < next {
+		t.Fatalf("durable next_op_id=%d < in-memory opsNext=%d", f.NextOpID, next)
+	}
+}
+
 func TestRouteSchedulerWeightChangeReissues(t *testing.T) {
 	a, _ := routeTestSetup(t, true, "198.51.100.100")
 	now := time.Now().Unix()

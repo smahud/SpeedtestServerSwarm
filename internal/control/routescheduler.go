@@ -157,6 +157,11 @@ func (a *APIServer) scheduleRouteLocked(nodeID string, m swarm.Member, now int64
 			Note:      "route lease (auto)",
 			Route:     &env,
 		}
+		// Consume the op id (single-writer contract: the caller assigns AND
+		// increments — the admin path in api.go does the same). Without the
+		// increment every auto lease after the first would reuse OpID 1 and
+		// the node F22 replay guard would correctly refuse the renewal.
+		a.opsNext++
 		if err := a.queueDirectiveLocked(d); err != nil {
 			a.appendAuditLocked("route_queue_failed", nodeID, swarm.ActionRouteAnnounce, d.OpID)
 			return
@@ -181,6 +186,7 @@ func (a *APIServer) scheduleRouteLocked(nodeID string, m swarm.Member, now int64
 			ExpiresAt: now + swarm.DirectiveExpirySec,
 			Note:      "route lease withdrawn (auto: eligibility lost)",
 		}
+		a.opsNext++ // same single-writer contract as the announce path
 		if err := a.queueDirectiveLocked(d); err != nil {
 			a.appendAuditLocked("route_queue_failed", nodeID, swarm.ActionRouteWithdraw, d.OpID)
 			return
