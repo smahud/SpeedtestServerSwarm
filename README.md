@@ -234,9 +234,13 @@ fabric agent verifies at announce time that the worker actually serves the
 VIP (policy-routed per-worker probe), sweeps expired announcements and
 self-heals route divergence; the acceptance harness reads the official
 `packetLoss` field (missing = FAIL), proves per-UUID loss coherence,
-captures east-west packets (tcpdump) for the no-relay proof, drives
-A0/D1/G1 route changes only through the fabric's own pin/unpin control,
-and pins the LAB session to the operator's registered server 75239.
+captures east-west packets (tcpdump, byte-based) for the no-relay proof,
+drives A0/D1/G1 route changes only through the fabric's own pin/unpin
+control, and pins the LAB session to the operator's registered server
+75239. V17b: capacity weights are fleet-clamped to a 4:1 ratio
+(`STS route` anti-monopoly — measured-throughput weights are
+self-fulfilling without the clamp), and the lab proves the kernel's L4
+per-flow hashing LIVE (S1b) before the acceptance sessions depend on it.
 
 The Swarm side is CONTROL PLANE ONLY: the controller issues controller-SIGNED,
 NetworkID+NodeID-bound, expiring route leases (capacity-weighted, refreshed

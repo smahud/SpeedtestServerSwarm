@@ -63,12 +63,22 @@ Audit forensik V16 memutuskan gate utama BLOCKED dengan dua lapis penghalang: (1
 
 1. **Test-side (bukan produksi)**: `TestRouteSchedulerRollbackOnRoutesPersistFailure` semula menyabotase `routes.json` di `t.TempDir()` milik test sedangkan APIServer memakai TempDir internal `routeTestSetup` — persist tidak pernah gagal dan jalur rollback tidak pernah teruji (kelas vakum yang sama dengan yang diaudit V16!). Diperbaiki dengan menyabotase `a.stateDir` yang sebenarnya. Pelajaran dicatat: test yang tidak memverifikasi jalur kegagalan yang sebenarnya adalah vakum.
 2. **Test-side**: `TestRouteLeaseLoadFailClosed` menguji expiry dengan memutasi field lokal — di bawah kontrak sumber-tunggal V16-03 hal itu adalah divergensi yang harus DIKOREKSI, bukan diwithdraw. Test ditulis ulang menguji expiry dalam bentuk bertanda tangan; test baru `TestRouteLeaseLoadAdoptsVerifiedObject` menguji adopsi objek terverifikasi.
+3. **Live CI finding (produksi-relevan) — positive-feedback weight monopoly**: iterasi CI pertama mengungkap cacat desai yang hanya bisa muncul pada rute fabric nyata: sesi baseline A0 (dipin ke worker1) membuat worker1 SATU-SATUNYA yang mengukur throughput; heartbeat-nya melaporkan ~25 Gbps dan scheduler me-refresh lease-nya dengan weight 256 (linear min(DL,UL)) sementara worker idle tetap weight 1 — 99% hash flow jatuh ke worker1, D1 tidak pernah mendistribusikan (60 koneksi, semuanya ke satu worker), dan worker lain tidak akan pernah mengukur kapasitas. Aturan measured-throughput bersifat self-fulfilling. Fix: **fleet clamp** `routeplan.MaxFleetWeightRatio = 4` — weight satu worker dibatasi 4× weight minimum yang diterbitkan fleet; worker idle/baru selalu menyisakan ~20% flow share sehingga dapat mengukur dan konvergen proporsional. Regresi: `TestRouteSchedulerWeightBoundedSkew`, `TestRouteSchedulerWeightConvergesWhenAllMeasured`.
+4. **Test-side (script)**: `set -u` + `LAST_dist_out` yang hanya di-set pada attempt sukses mematikan seluruh lab tepat di L1c ketika semua attempt gagal (job mati ~5 detik setelah analisis capture, sebelum C1). Variable kini pre-declared dan L1c mencatat hasil precondition-absent secara eksplisit.
+5. **Test-side (checker)**: pembuktian east-west semula menghitung PAKET — 336 "match" ternyata chatter control plane (gossip worker, probe underlay/VIP fabric, heartbeat). Bukti kini mengukur BYTES (ambang 1 MB per capture): chatter control plane berkilobytes, relay berpayload-scale.
 
 ## F. Yang TIDAK dikerjakan sesi ini (jujur)
 
 - **V16-08 / V16-09 (fabric produksi + autentikasinya)**: keputusan komersial operator (Part 7.3 V16: BYOIP+BGP vs anycast terkelola). Tidak ada integrasi produksi yang ditambahkan; `STS_ROUTE_ENABLED` tetap fail-closed OFF di live fleet.
 - **V16-21 (status quo V8 ingress-relay INTERMEDIATE live)**: tetap sebagai baseline rollback; tidak dipromosikan.
 - **Pilot fisik VPS-0/VPS-1 dan deployment VPS-2**: tetap operator-gated (urutan Part 9.5/9.6 tidak berubah).
+
+## F2. Perubahan desain V17b (ditemukan dari iterasi CI)
+
+- `routeplan.MaxFleetWeightRatio = 4` — anti-monopoli/anti-starvation clamp (lihat C.3): bobot kapasitas linear tetap dipakai tetapi dibatasi 4× bobot minimum fleet; terdokumentasi di `routeplan.go` dan README.
+- S1b live L4-hash probe pada harness: sebelum sesi acceptance bergantung pada distribusi per-flow, kernel dibuktikan LIVE melakukan hash L4 (9 query route-get port berbeda → ≥2 nexthop berbeda); host L3-only dicatat dan gagal LOUD sebagai properti kernel (bukan defect kode). Probe yang ditolak kernel dicatat SKIPPED secara jujur.
+- Pembuktian east-west berbasis bytes (lihat C.5).
+- Dump rute + state fabric (pinned, workers) per attempt ke evidence; pin A0 gagal = fail-fast (baseline di jalur tak terkontrol tidak dicatat).
 
 ## G. Verdict per skala mandat
 

@@ -48,6 +48,19 @@ const (
 	MaxWeight = 256
 )
 
+// MaxFleetWeightRatio bounds how far ONE worker's capacity-derived weight
+// may exceed the fleet's minimum issued weight (V17b anti-monopoly clamp).
+// Measured-throughput weights are SELF-FULFILLING: the worker that happens
+// to attract the first flows is the only one that measures throughput, so
+// an unbounded linear rule starves its peers of flows forever (observed
+// live in the V17 CI lab: the pinned A0 baseline gave worker1 all the
+// traffic, its heartbeat capacity spiked, its lease re-issued at weight
+// 256 against peers at 1, and D1 could never distribute again). The 4:1
+// clamp keeps capacity differences visible while guaranteeing an idle or
+// freshly-joined worker at least ~20% of the flow share — which lets it
+// measure real capacity and converge toward proportional weights.
+const MaxFleetWeightRatio = 4
+
 // RouteLease is the controller-signed authorization for one node to
 // announce the shared serving VIP locally. It rides the existing signed
 // maintenance-directive channel (F22/F28 envelope discipline) and is

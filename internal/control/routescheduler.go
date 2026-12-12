@@ -115,6 +115,28 @@ func (a *APIServer) scheduleRouteLocked(nodeID string, m swarm.Member, now int64
 	prev, hadRoute := issued, has
 	if eligible {
 		weight := routeplan.NormalizeWeight(m.CapacityDL, m.CapacityUL)
+		// V17b anti-monopoly fleet clamp (routeplan.MaxFleetWeightRatio):
+		// a capacity-derived weight may not exceed 4x the fleet's minimum
+		// issued weight. Without the clamp the measured-throughput rule is
+		// self-fulfilling — the worker that attracts the first traffic
+		// measures high capacity, its weight spikes, and the peers starve
+		// (live-observed in the V17 CI lab: weight 256 vs 1 pinned every
+		// session onto one worker; the peers never measured any capacity).
+		minW := 0 // sentinel: the fleet's true minimum issued weight
+		for id, iss := range a.routes {
+			if id == nodeID || iss.Withdrawn || iss.Weight <= 0 {
+				continue
+			}
+			if minW == 0 || iss.Weight < minW {
+				minW = iss.Weight
+			}
+		}
+		if minW == 0 {
+			minW = routeplan.MinWeight // no other issued workers: default floor
+		}
+		if maxW := routeplan.MaxFleetWeightRatio * minW; weight > maxW {
+			weight = maxW
+		}
 		needIssue := !has || issued.Withdrawn
 		if !needIssue {
 			// refresh when less than half the TTL remains, or on a

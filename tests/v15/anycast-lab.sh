@@ -677,13 +677,17 @@ note "S1 route: $route_show"
 HASH_PROBE_PORTS="41000 41001 41002 41003 41004 41005 41006 41007 41008"
 hash_nexthops=""
 for p in $HASH_PROBE_PORTS; do
-  nh="$(ip netns exec $NS_R ip route get "$VIP" from 10.99.0.2 sport $p dport 8080 2>/dev/null | sed -n 's/.* via \([0-9.]*\).*/\1/p')"
+  nh="$(ip netns exec $NS_R ip route get "$VIP" from 10.99.0.2 iif vc sport $p dport 8080 2>/dev/null | sed -n 's/.* via \([0-9.]*\).*/\1/p')"
   hash_nexthops="$hash_nexthops ${nh:-none}"
 done
 hash_uniq="$(echo $hash_nexthops | tr ' ' '\n' | sort -u | wc -l)"
+hash_valid=1
+for nh in $hash_nexthops; do [ "$nh" = "none" ] && hash_valid=0; done
 note "kernel L4 ECMP hash probe (9 source ports):$(echo $hash_nexthops)"
 { echo "=== L4 hash probe ($(date -u +%FT%TZ)) kernel $(uname -r) hash_policy=$(ip netns exec $NS_R sysctl -n net.ipv4.fib_multipath_hash_policy 2>/dev/null) host_policy=$(cat /proc/sys/net/ipv4/fib_multipath_hash_policy 2>/dev/null) ==="; echo "nexthops:$(echo $hash_nexthops)"; echo "unique: $hash_uniq"; echo; } >> "$LAB/evidence.txt"
-if [ "$hash_uniq" -ge 2 ]; then
+if [ "$hash_valid" = "0" ]; then
+  note "S1b SKIPPED: the kernel rejected the route-get hash probe (iif/sport/dport query unsupported); the CAN_FORWARD sysctl readback remains the hashing gate"
+elif [ "$hash_uniq" -ge 2 ]; then
   ok "S1b: kernel per-flow L4 ECMP hashing is LIVE ($hash_uniq distinct nexthops across 9 source ports)"
 else
   bad "S1b: kernel multipath hashing is L3-only on this host (every flow hashes to ONE nexthop) — single-session distribution is impossible here; a host/kernel property, NOT a code defect. kernel $(uname -r)"

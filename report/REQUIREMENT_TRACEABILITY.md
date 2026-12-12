@@ -337,6 +337,9 @@ Baseline: V16 forensic audit findings V16-01..V16-24 at `2515926` (report/2026-1
 | V17-18 | single OpID writer (V16-23) | nextOpIDLocked | existing scheduler tests green | PASS |
 | V17-19 | shared idempotency table (V16-24) | routeplan.IdempotentAddrResult | TestIdempotentAddrResultSharedTable | PASS |
 | V17-20 | redundant revoked check removed (V16-22) | routescheduler.go eligibility | review + tests green | PASS |
+| V17-23 | anti-monopoly weight clamp (V17b: measured-throughput weights are self-fulfilling — live CI finding) | routeplan.MaxFleetWeightRatio=4 + scheduler clamp | TestRouteSchedulerWeightBoundedSkew, TestRouteSchedulerWeightConvergesWhenAllMeasured | PASS |
+| V17-24 | live L4-hash proof before acceptance (V17b) | anycast-lab.sh S1b probe | CI v15-lab on the pushed head | TARGET (CI-gated) |
+| V17-25 | byte-based east-west proof (V17b: packet counts false-positived control-plane chatter) | anycast-lab.sh capture analysis | CI v15-lab | TARGET (CI-gated) |
 | V17-21 | production fabric integration (V16-08/09) | NOT IMPLEMENTED — operator commercial decision (audit Part 7.3) | — | OPERATOR-GATED |
 | V17-22 | physical pilot / VPS-2 deployment | NOT_RUN — gated on V17-21 + full CI lab green | — | OPERATOR-GATED |
 
