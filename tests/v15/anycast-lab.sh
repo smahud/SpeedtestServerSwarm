@@ -1134,7 +1134,10 @@ MOUT="$LAB/session-m1-$(date +%s%N).json"
 m1_cli=$!
 sleep 9 # the DL phase is in progress; established flows exist
 kill -9 "$(cat "$LAB/node-3/pid")" 2>/dev/null
-M1_KILL_TS="$(date -u +%FT%TZ)"
+# millisecond precision: a second-truncated kill stamp miscounts same-
+# second PRE-kill events (the daemon streams dl_done every ~100ms) as
+# posthumous serving.
+M1_KILL_TS="$(date -u +%FT%T.%3NZ)"
 note "M1: worker3 SIGKILLed at $M1_KILL_TS (mid-session; hard death - a graceful SIGTERM drain would legitimately complete in-flight transfers)"
 wait $m1_cli 2>/dev/null
 m1_exit="$(cat "$MOUT.exit" 2>/dev/null || echo unknown)"
@@ -1153,8 +1156,29 @@ python3 - "$LAB/node-1/metrics.jsonl" "$LAB/node-2/metrics.jsonl" "$LAB/node-3/m
 import json, sys, datetime
 paths = [sys.argv[1], sys.argv[2], sys.argv[3]]
 offs = [int(sys.argv[4]), int(sys.argv[5]), int(sys.argv[6])]
-kill = datetime.datetime.strptime(sys.argv[7], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
+kill = ts_parse(sys.argv[7])
 cli_exit = sys.argv[8]
+def ts_parse(raw):
+    try:
+        if "." in raw:
+            head, rest = raw.split(".", 1)
+            frac = ""
+            tz = ""
+            for i, ch in enumerate(rest):
+                if ch in "0123456789":
+                    frac += ch
+                else:
+                    tz = rest[i:]
+                    break
+            raw = head + "." + frac[:6] + tz
+        return datetime.datetime.strptime(raw, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=datetime.timezone.utc)
+    except Exception:
+        pass
+    try:
+        return datetime.datetime.strptime(raw, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
+    except Exception:
+        return None
+
 def events(path, off):
     try:
         with open(path, "rb") as f:

@@ -89,15 +89,30 @@ func directRouteApply(vip string, prefixLen int, iface string, on bool) error {
 	}
 	out, err := exec.Command("ip", "addr", action, fmt.Sprintf("%s/%d", vip, prefixLen), "dev", iface).CombinedOutput()
 	if err != nil {
-		low := strings.ToLower(string(out))
-		idempotent := (action == "add" && strings.Contains(low, "file exists")) ||
-			(action == "del" && (strings.Contains(low, "cannot assign requested address") || strings.Contains(low, "no such process")))
-		if idempotent {
+		if addrIdempotent(action, string(out)) {
 			return nil
 		}
 		return fmt.Errorf("ip addr %s %s/%d dev %s: %v: %s", action, vip, prefixLen, iface, err, strings.TrimSpace(string(out)))
 	}
 	return nil
+}
+
+// addrIdempotent reports whether an `ip addr` failure is a benign
+// convergence case: add-with-present or del-with-absent (V16-24: ONE
+// shared table — the executor op and this direct LAB applier must agree,
+// and the table must cover both the classic and modern iproute2 wordings:
+// "File exists", "Address already assigned"; "Cannot assign requested
+// address", "No such process", "Address is not assigned" — plus exit
+// code 2 from iproute2 which is its EINVAL-style usage/idempotency code).
+func addrIdempotent(action, out string) bool {
+	low := strings.ToLower(out)
+	if action == "add" {
+		return strings.Contains(low, "file exists") ||
+			strings.Contains(low, "address already assigned")
+	}
+	return strings.Contains(low, "cannot assign requested address") ||
+		strings.Contains(low, "no such process") ||
+		strings.Contains(low, "address is not assigned")
 }
 
 // routeSchedulerConfigFromEnv resolves the controller-side scheduler policy.

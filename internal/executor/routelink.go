@@ -80,16 +80,28 @@ func (s *Server) opRouteLink(req *RouteLink) *Response {
 		"out": strings.TrimSpace(string(out)),
 	})
 	if err != nil {
-		low := strings.ToLower(string(out))
-		idempotent := (req.Action == "add" && (strings.Contains(low, "file exists") || exit == 2)) ||
-			(req.Action == "del" && (strings.Contains(low, "cannot assign requested address") || exit == 2))
-		if idempotent {
+		if addrIdempotent(req.Action, string(out)) || exit == 2 {
 			return &Response{OK: true, Reason: "idempotent: " + strings.TrimSpace(string(out))}
 		}
 		return &Response{OK: false, Error: fmt.Sprintf("ip addr %s %s dev %s: %v: %s",
 			req.Action, addr, req.Iface, err, strings.TrimSpace(string(out)))}
 	}
 	return &Response{OK: true}
+}
+
+// addrIdempotent reports whether an `ip addr` failure is a benign
+// convergence case: add-with-present or del-with-absent (V16-24: ONE
+// shared table — the executor op and the direct LAB applier must agree;
+// covers classic and modern iproute2 wordings).
+func addrIdempotent(action, out string) bool {
+	low := strings.ToLower(out)
+	if action == "add" {
+		return strings.Contains(low, "file exists") ||
+			strings.Contains(low, "address already assigned")
+	}
+	return strings.Contains(low, "cannot assign requested address") ||
+		strings.Contains(low, "no such process") ||
+		strings.Contains(low, "address is not assigned")
 }
 
 // ipBinary locates iproute2 (PATH first, then standard locations) — the
