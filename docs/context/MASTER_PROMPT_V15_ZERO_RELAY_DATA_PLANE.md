@@ -1,6 +1,6 @@
 # MASTER PROMPT V15 (operator mandate, recorded verbatim 2026-12-12)
-# ZERO-RELAY — NATIVE DISTRIBUTED DATA PLANE
-## Independent Network Architecture Research, Engineering, Implementation & End-to-End Acceptance
+
+> Operator mandate received 2026-12-12 and recorded verbatim; it supersedes the V14 master prompt as the current execution mandate. All execution, evidence and verdicts below follow its phases and gates.
 # ZERO-RELAY — NATIVE DISTRIBUTED DATA PLANE
 ## Independent Network Architecture Research, Engineering, Implementation & End-to-End Acceptance
 
