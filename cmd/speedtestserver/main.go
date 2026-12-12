@@ -256,6 +256,20 @@ func main() {
 			log.Printf("CONFIG_INVALID: controller registry: %v", cerr)
 			os.Exit(exitConfigInvalid)
 		}
+		// V15: automatic capacity-weighted route-lease scheduler (zero-relay
+		// data plane). Configuration validated at startup (fail closed).
+		if rVIP, rIface, rTTL, rEnabled, rerr := routeSchedulerConfigFromEnv(); rerr != nil {
+			log.Printf("CONFIG_INVALID: route scheduler: %v", rerr)
+			os.Exit(exitConfigInvalid)
+		} else if rEnabled {
+			if serr := ctrl.SetRouteScheduler(control.RouteSchedulerConfig{
+				Enabled: true, VIP: rVIP, PrefixLen: 32, Iface: rIface, TTL: rTTL,
+			}); serr != nil {
+				log.Printf("CONFIG_INVALID: route scheduler: %v", serr)
+				os.Exit(exitConfigInvalid)
+			}
+			log.Printf("route scheduler: ENABLED — serving VIP %s on %s, lease TTL %ds (automatic eligibility, capacity-weighted, fail-closed)", rVIP, rIface, rTTL)
+		}
 		// F29: production endpoint admission policy — STRICT by default
 		// (public addresses, port 8080 only, plus explicitly configured
 		// optional advertised ports). The single loud lab allowance is
@@ -692,6 +706,18 @@ func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string
 		}
 		return 0, 0
 	})
+	routeApply, routeMode := buildRouteApplier()
+	if routeMode == routeApplyExec {
+		log.Printf("route agent: applier=executor (root-owned typed routelink op)")
+	} else if routeMode == routeApplyDirect {
+		log.Printf("route agent: applier=direct netlink (LAB)")
+	} else {
+		log.Printf("route agent: no route applier configured (route directives will be refused; set STS_EXECUTOR_SOCKET or the LAB STS_ROUTE_DIRECT=1)")
+	}
+	routeAnnouncer := strings.TrimSpace(os.Getenv("STS_ROUTE_ANNOUNCER"))
+	if routeAnnouncer != "" {
+		log.Printf("route agent: fabric announcer %s (lease metadata only; never payload)", routeAnnouncer)
+	}
 	agent, err := swarm.NewAgent(swarm.AgentConfig{
 		MasterAPI:  masterAPI,
 		Role:       "node",
@@ -699,6 +725,12 @@ func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string
 		Version:    daemonVersion,
 		StateDir:   state,
 		HTTPClient: nodeHTTPClient(),
+		// V15 zero-relay data plane: the route-lease appliance wiring.
+		RouteApply:     routeApply,
+		RouteAnnouncer: routeAnnouncer,
+		OnRouteEvent: func(kind string, fields map[string]any) {
+			log.Printf("route: %s %v", kind, fields)
+		},
 		// F17: last-resort verified locator recovery through Guest
 		// Discovery (optional; empty = pure no-CF operation).
 		GuestBootstrap: csvEnv("STS_GUEST_BOOTSTRAP"),
