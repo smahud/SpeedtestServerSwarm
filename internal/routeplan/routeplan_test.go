@@ -131,16 +131,20 @@ func TestLeaseBinding(t *testing.T) {
 }
 
 func TestNormalizeWeight(t *testing.T) {
+	// V16-13: the weight follows the WEAKER direction (both DL and UL
+	// flows hash onto the same nexthop set; a one-direction-strong node
+	// must not receive a share its weak direction cannot carry).
 	cases := []struct {
 		dl, ul float64
 		want   int
 	}{
-		{0, 0, 1},      // unknown capacity: minimum, never exclusion
-		{-1, 0, 1},     // bad telemetry: minimum
-		{5, 3, 1},      // below first step
-		{80, 90, 10},   // 90 Mbps -> step 10
-		{450, 140, 46}, // 450 -> 46
-		{5000, 0, 256}, // bound
+		{0, 0, 1},       // unknown capacity: minimum, never exclusion
+		{-1, 0, 1},      // bad telemetry: minimum
+		{5, 3, 1},       // below first step
+		{80, 90, 9},     // min(80,90) -> step 9
+		{450, 140, 15},  // min = 140 -> 15
+		{5000, 0, 1},    // no measured UL: conservative floor (was 256 under max())
+		{100, 1000, 11}, // min = 100 -> 11
 	}
 	for _, c := range cases {
 		if got := NormalizeWeight(c.dl, c.ul); got != c.want {

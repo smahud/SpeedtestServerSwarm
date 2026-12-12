@@ -65,6 +65,11 @@ type RouteLease struct {
 	ExpiresAt int64  `json:"expires_at"`     // unix seconds; expiry fails closed
 	Nonce     string `json:"nonce"`          // 16 hex random; distinguishes same-rev reissues
 	Note      string `json:"note,omitempty"` // bounded operator-visible reason
+	// V16-13/V17 §4.4: direction-specific capacity EVIDENCE (advisory,
+	// signed): the measured Mbps inputs behind the weight, in tenths
+	// (0.1 Mbps). Optional — envelopes without them verify unchanged.
+	WeightDL int `json:"weight_dl,omitempty"` // measured download capacity ×10 (0.1 Mbps units)
+	WeightUL int `json:"weight_ul,omitempty"` // measured upload capacity ×10 (0.1 Mbps units)
 }
 
 // Canonical returns the deterministic byte encoding that is signed.
@@ -201,15 +206,23 @@ func ValidateIface(iface string) error {
 	return nil
 }
 
-// NormalizeWeight maps measured node capacity (Mbps) to a bounded fabric
-// nexthop weight. Unknown/zero capacity maps to the minimum weight (a
-// healthy node is never excluded for lacking a measurement yet); the
-// scale is linear with the practical bound that the strongest node never
-// exceeds MaxWeight.
+// NormalizeWeight maps measured node capacity (Mbps, DIRECTION-
+// INDEPENDENT inputs) to a bounded fabric nexthop weight (V16-13).
+//
+// Policy (capacity-aware, conservative):
+//   - the weight follows the WEAKER direction: min(capDL, capUL). ECMP
+//     distributes FLOWS, not bytes, and both DL and UL flows hash onto
+//     the same nexthop set — a node strong in one direction only must not
+//     receive a share its other direction cannot carry (the audit's
+//     "overloading a low-capacity node because it is available");
+//   - unknown/zero capacity maps to the minimum weight (a healthy node
+//     is never excluded for lacking a measurement yet — the fail-safe
+//     floor, not a claim of parity);
+//   - 10 Mbps per step, capped at MaxWeight.
 func NormalizeWeight(capDL, capUL float64) int {
 	c := capDL
-	if capUL > c {
-		c = capUL
+	if capUL < c {
+		c = capUL // V16-13: the weaker direction bounds the share
 	}
 	if c <= 0 {
 		return MinWeight

@@ -26,6 +26,7 @@ package control
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"time"
@@ -143,7 +144,11 @@ func (a *APIServer) scheduleRouteLocked(nodeID string, m swarm.Member, now int64
 			IssuedAt:  now,
 			ExpiresAt: now + cfg.TTL,
 			Nonce:     routeplan.NewNonce(),
-			Note:      "auto: healthy reachable worker (capacity-weighted)",
+			Note:      "auto: healthy reachable worker (capacity-weighted, weaker-direction)",
+			// V16-13/V17 §4.4: per-direction measured capacity evidence
+			// (0.1 Mbps units, signed) — the audit trail behind the weight.
+			WeightDL: capacityTenths(m.CapacityDL),
+			WeightUL: capacityTenths(m.CapacityUL),
 		}
 		env, err := routeplan.SignLease(a.signer, lease)
 		if err != nil {
@@ -212,6 +217,15 @@ func (a *APIServer) scheduleRouteLocked(nodeID string, m swarm.Member, now int64
 		}
 		a.appendAuditLocked("route_withdrawn", nodeID, swarm.ActionRouteWithdraw, d.OpID)
 	}
+}
+
+// capacityTenths converts a measured Mbps value into signed 0.1-Mbps
+// lease evidence units (bounded; negative/NaN/Inf collapse to 0).
+func capacityTenths(mbps float64) int {
+	if mbps <= 0 || mbps > 1e6 || math.IsNaN(mbps) || math.IsInf(mbps, 0) {
+		return 0
+	}
+	return int(mbps * 10)
 }
 
 // nextOpIDLocked is the SINGLE OpID writer (V16-23): every controller
