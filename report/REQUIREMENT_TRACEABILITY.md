@@ -340,6 +340,8 @@ Baseline: V16 forensic audit findings V16-01..V16-24 at `2515926` (report/2026-1
 | V17-23 | anti-monopoly weight clamp (V17b: measured-throughput weights are self-fulfilling — live CI finding) | routeplan.MaxFleetWeightRatio=4 + scheduler clamp | TestRouteSchedulerWeightBoundedSkew, TestRouteSchedulerWeightConvergesWhenAllMeasured | PASS |
 | V17-24 | live L4-hash proof before acceptance (V17b) | anycast-lab.sh S1b probe | CI v15-lab on the pushed head | TARGET (CI-gated) |
 | V17-25 | byte-based east-west proof (V17b: packet counts false-positived control-plane chatter) | anycast-lab.sh capture analysis | CI v15-lab | TARGET (CI-gated) |
+| V17-26 | anti-churn weight reissue cooldown + idempotent reprogram (V17c) | WeightReissueCooldownSec; fabric reprogram guard | TestRouteSchedulerWeightChangeReissues (cooldown semantics); machinery run | PASS |
+| V17-27 | G1c route-change MEASUREMENT with the kernel finding recorded (V17c) | anycast-lab.sh G1c + /reweight endpoint | CI v15-lab on the pushed head | TARGET (CI-gated) |
 | V17-21 | production fabric integration (V16-08/09) | NOT IMPLEMENTED — operator commercial decision (audit Part 7.3) | — | OPERATOR-GATED |
 | V17-22 | physical pilot / VPS-2 deployment | NOT_RUN — gated on V17-21 + full CI lab green | — | OPERATOR-GATED |
 
