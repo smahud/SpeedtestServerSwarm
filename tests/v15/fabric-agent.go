@@ -87,6 +87,7 @@ func main() {
 	vip := flag.String("vip", "198.51.100.100", "the shared serving VIP this fabric routes")
 	probeEvery := flag.Duration("probe-every", 2*time.Second, "health probe cadence")
 	deadAfter := flag.Int("probe-dead", 2, "consecutive failed probes before nexthop removal")
+	sweepEvery := flag.Duration("sweep-every", 5*time.Second, "lease-expiry sweep cadence (V16-07)")
 	flag.Parse()
 
 	tb, err := hex.DecodeString(strings.TrimSpace(*trustHex))
@@ -96,6 +97,7 @@ func main() {
 	}
 	a := &agent{trust: ed25519.PublicKey(tb), vip: *vip, deadAfter: *deadAfter, workers: map[string]*workerState{}}
 	go a.probeLoop(*probeEvery)
+	go a.expiryLoop(*sweepEvery)
 	http.HandleFunc("/announce", a.handleAnnounce)
 	http.HandleFunc("/state", a.handleState)
 	fmt.Printf("fabric-agent: listening on %s (vip %s, trust %s…)\n", *listen, *vip, (*trustHex)[:8])
@@ -177,9 +179,17 @@ func (a *agent) handleState(w http.ResponseWriter, r *http.Request) {
 }
 
 // probeLoop is the provider-side health watch: a worker whose data plane
-// stops accepting TCP connections is dropped from the active nexthop set
-// regardless of the Swarm controller's state (mandate §24: the controller
-// must not be a mandatory data-plane dependency).
+// stops SERVING the native protocol is dropped from the active nexthop
+// set regardless of the Swarm controller's state (mandate §24: the
+// controller must not be a mandatory data-plane dependency).
+//
+// V16-18: the probe is SERVICE-LEVEL (a NetGauge "HI" must be answered
+// with "HELLO" on the worker's serving port) — a wedged daemon that still
+// accepts TCP but no longer terminates the protocol is withdrawn, not
+// just a closed port. (A worker that withdraws its local VIP while staying
+// reachable on the underlay is covered by the withdrawal retry on the
+// agent side + the expiry sweep below — the residual staleness window is
+// bounded by the lease TTL, never infinite.)
 func (a *agent) probeLoop(every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
@@ -205,13 +215,49 @@ func (a *agent) probeLoop(every time.Duration) {
 	}
 }
 
+// probeOK performs the service-level health probe: dial the worker's
+// serving port, send the NetGauge HELLO handshake, expect a HELLO reply.
 func probeOK(nodeIP string) bool {
 	c, err := net.DialTimeout("tcp", net.JoinHostPort(nodeIP, "8080"), 2*time.Second)
 	if err != nil {
 		return false
 	}
-	c.Close()
-	return true
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(2 * time.Second))
+	if _, err := c.Write([]byte("HI\n")); err != nil {
+		return false
+	}
+	buf := make([]byte, 16)
+	n, err := c.Read(buf)
+	if err != nil || n < 5 {
+		return false
+	}
+	return string(buf[:5]) == "HELLO"
+}
+
+// expiryLoop (V16-07): announcements whose lease expired (plus the
+// control-plane skew margin) are swept even if the worker stays reachable
+// and never re-announces — a lost withdrawal announcement can never leave
+// a stale nexthop serving flows into a blackhole forever. The fabric TTL
+// is aligned with the lease TTL + the node-side fail-closed skew.
+func (a *agent) expiryLoop(every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for range t.C {
+		now := time.Now().Unix()
+		a.mu.Lock()
+		changed := false
+		for id, w := range a.workers {
+			if w.Lease.Expired(now) {
+				delete(a.workers, id)
+				changed = true
+			}
+		}
+		a.mu.Unlock()
+		if changed {
+			a.reprogram()
+		}
+	}
 }
 
 // reprogram builds the ECMP route from the ACTIVE announced workers. When
