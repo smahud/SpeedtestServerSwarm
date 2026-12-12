@@ -775,7 +775,7 @@ vip_on="$(ip netns exec $NS_N1 ip addr show lo 2>/dev/null | grep -c "$VIP")"
 [ "$vip_on" -ge 1 ] && ok "worker1 announces $VIP/32 locally (lease applied via typed applier)" || bad "worker1 VIP absent on lo"
 wait_fabric_workers 1 60 && ok "fabric: worker1's verified announcement accepted (automatic single path)" || { bad "fabric did not accept worker1's announcement (state: $(fabric_state | head -c 400))"; }
 route_show="$(fabric_route_show)"
-echo "$route_show" | grep -q "nexthop via 10.99.1.2" && ok "A0: single-path route established AUTOMATICALLY (no manual ip route)" || bad "A0: automatic single path absent: $route_show"
+echo "$route_show" | grep -qE "nexthop via 10.99.1.2|^198.51.100.100 via 10.99.1.2| via 10.99.1.2 " && ok "A0: single-path route established AUTOMATICALLY (no manual ip route)" || bad "A0: automatic single path absent: $route_show"
 note "A0 route: $route_show"
 { echo "=== A0 fabric route ($(date -u +%FT%TZ)) ==="; echo "show: $(fabric_route_show)"; echo; } >> "$LAB/evidence.txt"
 wait_hello "ip netns exec $NS_C" "$VIP" && ok "A0: VIP reachable via the single automatic path" || { bad "A0: VIP unreachable"; exit 1; }
@@ -1121,9 +1121,9 @@ MOUT="$LAB/session-m1-$(date +%s%N).json"
     > "$MOUT" 2> "$MOUT.err"; echo $? > "$MOUT.exit" ) &
 m1_cli=$!
 sleep 9 # the DL phase is in progress; established flows exist
-kill "$(cat "$LAB/node-3/pid")" 2>/dev/null
+kill -9 "$(cat "$LAB/node-3/pid")" 2>/dev/null
 M1_KILL_TS="$(date -u +%FT%TZ)"
-note "M1: worker3 killed at $M1_KILL_TS (mid-session)"
+note "M1: worker3 SIGKILLed at $M1_KILL_TS (mid-session; hard death - a graceful SIGTERM drain would legitimately complete in-flight transfers)"
 wait $m1_cli 2>/dev/null
 m1_exit="$(cat "$MOUT.exit" 2>/dev/null || echo unknown)"
 m1_loss="$(cli_field "$MOUT" "d.get('packetLoss')")"
@@ -1187,7 +1187,7 @@ if post1 + post2 == 0:
     ok = False
 else:
     print("  PASS M1: surviving workers kept serving established/new flows after the kill (w1: %d, w2: %d events)" % (post1, post2))
-print("  -- M1 client outcome (recorded honestly, V17-19): EXIT=%s packetLoss=%s" % (cli_exit, "n/a"))
+print("  -- M1 client outcome (recorded honestly, V17-19): EXIT=%s" % cli_exit)
 sys.exit(0 if ok else 1)
 PY
 [ "$m1_ok" = "1" ] || fail=1

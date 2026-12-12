@@ -46,6 +46,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -79,6 +80,9 @@ type agent struct {
 	lastCmd   string
 	lastOut   string
 	revis     int
+	// routeRemoved tracks whether the VIP route is currently absent (the
+	// idempotent-reprogram guard for the removed state).
+	routeRemoved bool
 }
 
 func main() {
@@ -263,27 +267,55 @@ func (a *agent) expiryLoop(every time.Duration) {
 // reprogram builds the ECMP route from the ACTIVE announced workers. When
 // no worker is announced, the route is REMOVED (the fabric never guesses a
 // default backend — honest fail-closed).
+//
+// FLOW STABILITY (Constitution §7.4: "do not rehash an established TCP
+// flow mid-session"): the nexthop list is built in DETERMINISTIC order
+// (sorted by node IP — map iteration order is random in Go) and the
+// kernel command is executed ONLY when it actually changes. A shuffled
+// or redundant `ip route replace` invalidates the FIB's per-flow cache
+// and rehashes EVERY established connection mid-session (verified:
+// RST storms under the V17 L2 impaired-distributed session — the exact
+// established-flow failure class V16-11 flagged as NOT_RUN).
 func (a *agent) reprogram() {
 	a.mu.Lock()
 	if len(a.workers) == 0 {
-		a.lastCmd = "(no active announcements — VIP route absent)"
+		cmd := "(no active announcements — VIP route absent)"
+		if cmd == a.lastCmd && a.routeRemoved {
+			a.mu.Unlock()
+			return // idempotent: nothing changed, no FIB churn
+		}
+		a.lastCmd = cmd
 		out, _ := exec.Command("ip", "route", "del", a.vip+"/32").CombinedOutput()
 		a.lastOut = strings.TrimSpace(string(out))
+		a.routeRemoved = true
 		a.mu.Unlock()
 		return
 	}
+	// deterministic nexthop order (sorted by node IP)
+	ids := make([]string, 0, len(a.workers))
+	for id := range a.workers {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
 	args := []string{"route", "replace", a.vip + "/32"}
-	for _, w := range a.workers {
+	for _, id := range ids {
+		w := a.workers[id]
 		dev := routeDev(w.NodeIP)
 		nh := w.NodeIP
 		args = append(args, "nexthop", "via", nh, "dev", dev, "weight", fmt.Sprint(w.Lease.Weight))
 	}
-	a.lastCmd = "ip " + strings.Join(args, " ")
+	cmd := "ip " + strings.Join(args, " ")
+	if cmd == a.lastCmd && !a.routeRemoved {
+		a.mu.Unlock()
+		return // idempotent: identical route, no FIB churn, no rehash
+	}
+	a.lastCmd = cmd
 	out, err := exec.Command("ip", args...).CombinedOutput()
 	if err != nil {
 		a.lastOut = "ERROR: " + err.Error() + ": " + strings.TrimSpace(string(out))
 	} else {
 		a.lastOut = strings.TrimSpace(string(out))
+		a.routeRemoved = false
 	}
 	a.mu.Unlock()
 }
