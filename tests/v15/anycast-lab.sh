@@ -68,8 +68,12 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 LAB="${V15_LAB_DIR:-/tmp/v15-anycast-lab}"
 
 VIP="${V15_VIP:-198.51.100.100}"      # TEST-NET-2: never publicly routable
-SERVER_ID="${V15_SERVER_ID:-66281}"  # alias only: the lab session targets OUR VIP endpoint
-SERVER_HOST="${V15_SERVER_HOST:-speedtest.tuxsnet.id}"
+# V17 (V16-20): the lab pins the operator's OWN registered server ID (75239,
+# speedtest.lumajangnetworks.my.id) via a hosts override — never a
+# third-party server (the old default 66281/tuxsnet.id made CI acceptance
+# depend on a stranger's live registration).
+SERVER_ID="${V15_SERVER_ID:-75239}"
+SERVER_HOST="${V15_SERVER_HOST:-speedtest.lumajangnetworks.my.id}"
 CLI_SHA256="31f1124c5ab8acdae6b9fe1741e704df420f9f2e7d429679fabe62075453c051"
 CLI_URL="https://raw.githubusercontent.com/smahud/SpeedtestServer/master/speedtest-cli_official/ookla-speedtest-1.2.0-linux-x86_64.tgz"
 ATTEMPTS="${V15_ATTEMPTS:-3}"
@@ -175,6 +179,9 @@ wait_hello() { # $1="ip netns exec NS" ("" = host)  $2=addr
 }
 
 node_bytes() { # $1=metrics $2=start-offset -> "conns dl ul udp_events udp_bytes"
+  # V17 (V16-19): conns counts REAL TCP connections — conn_open events that
+  # carry the source port (the connection-level attribution; the mux-level
+  # duplicate event has no port field) — not dl_done+ul_done events.
   python3 - "$1" "$2" <<'PY'
 import json, sys
 path, start = sys.argv[1], int(sys.argv[2])
@@ -188,10 +195,12 @@ try:
             except Exception:
                 continue
             ev = e.get("event")
-            if ev == "dl_done":
-                conns += 1; dl += e.get("bytes", 0)
+            if ev == "conn_open" and "port" in e:
+                conns += 1
+            elif ev == "dl_done":
+                dl += e.get("bytes", 0)
             elif ev == "ul_done":
-                conns += 1; ul += e.get("bytes", 0)
+                ul += e.get("bytes", 0)
             elif ev == "udp_loss":
                 udpn += 1; udpb += e.get("bytes", 0)
 except FileNotFoundError:
@@ -354,6 +363,39 @@ fabric_worker_count() {
 
 fabric_route_show() {
   ip netns exec "$NS_R" ip route show "$VIP/32" 2>/dev/null
+}
+
+# V17 (V16-10): the fabric's OWN single-path control (A0 baseline, G1c
+# mid-session route change) — the acceptance path NEVER edits kernel routes
+# by hand; pinning asks the FABRIC to program one worker's verified
+# announcement.
+fabric_node_id_for_ip() { # $1=worker underlay ip
+  fabric_state | python3 -c "
+import json,sys
+try:
+    d=json.load(sys.stdin)
+    for nid,w in (d.get('workers') or {}).items():
+        if w.get('node_ip')=='$1':
+            print(nid); break
+except Exception:
+    pass" 2>/dev/null
+}
+fabric_pin_node() { # $1=node_id
+  [ -n "$1" ] || return 1
+  ip netns exec "$NS_R" curl -fsS -m 5 -X POST -H 'Content-Type: application/json' \
+    -d "{\"node_id\":\"$1\"}" "http://127.0.0.1:$FABRIC_PORT/pin" >/dev/null 2>&1
+}
+fabric_pin_by_ip() { fabric_pin_node "$(fabric_node_id_for_ip "$1")"; }
+fabric_unpin() {
+  ip netns exec "$NS_R" curl -fsS -m 5 -X POST "http://127.0.0.1:$FABRIC_PORT/unpin" >/dev/null 2>&1
+}
+wait_ecmp_nexthops() { # $1=want count $2=timeout sec
+  local want="$1" t=0
+  while [ "$t" -lt "$2" ]; do
+    [ "$(fabric_route_show | grep -c nexthop)" -ge "$want" ] && return 0
+    sleep 1; t=$((t+1))
+  done
+  return 1
 }
 
 wait_enrolled() { # $1=node dir
@@ -578,7 +620,9 @@ done
 
 # ---- fabric agent (router ns) -------------------------------------------------
 log "starting the fabric agent (router ns; provider-side ECMP emulation)"
-ip netns exec $NS_R "$LAB/fabric-agent" -listen "0.0.0.0:$FABRIC_PORT" -trust "$ANCHOR_HEX" -vip "$VIP" -probe-every 2s -probe-dead 2 \
+# V17 (V16-18): -probe-src enables the announce-time per-worker VIP-service
+# verification (policy-routed probe; the live ECMP route is never touched).
+ip netns exec $NS_R "$LAB/fabric-agent" -listen "0.0.0.0:$FABRIC_PORT" -trust "$ANCHOR_HEX" -vip "$VIP" -probe-every 2s -probe-dead 2 -probe-src 10.99.0.1 \
   > "$LAB/fabric.log" 2>&1 &
 echo $! > "$LAB/fabric.pid.host"
 for _ in $(seq 1 30); do
@@ -640,15 +684,21 @@ if [ "$CAN_FORWARD" != "1" ]; then
   note "A0/D1/L1/C1-session/F1-session/RB-session SKIPPED on this host (no kernel forwarding/L4-hash); S1 + C1-renewal + F1-fabric + RB-route machinery checks proceed"
 fi
 if [ "$CAN_FORWARD" = "1" ]; then
-log "A0: baseline session (single-path steering to worker1)"
-ip netns exec $NS_R ip route replace "$VIP/32" via 10.99.1.2 dev vn1r
+log "A0: baseline session (single path PINNED through the fabric's own control plane — V16-10: no manual route edits)"
+if fabric_pin_by_ip 10.99.1.2; then
+  ok "A0: fabric pinned to worker1 (single path programmed from the verified announcement)"
+else
+  bad "A0: fabric pin failed (worker 10.99.1.2 not announced?)"
+fi
 wait_hello "ip netns exec $NS_C" "$VIP" && ok "A0: VIP reachable via the single path" || { bad "A0: VIP unreachable"; exit 1; }
 M1_OFF="$(stat -c %s "$LAB/node-1/metrics.jsonl" 2>/dev/null || echo 0)"
 run_official_cli "ip netns exec $NS_C"
 base_out="$OUT_PATH"
 BASE_EXIT=$RUN_EXIT
 read -r base_conns base_dl base_ul base_udpn base_udpb <<< "$(node_bytes "$LAB/node-1/metrics.jsonl" "$M1_OFF")"
-base_loss="$(cli_field "$base_out" "d.get('packetloss')")"
+# V17 (V16-01): the official CLI's JSON field is packetLoss (camelCase);
+# the old lowercase read never existed and silently produced None.
+base_loss="$(cli_field "$base_out" "d.get('packetLoss')")"
 base_persisted="$(cli_field "$base_out" "d.get('result',{}).get('persisted')")"
 note "A0 baseline: EXIT=$BASE_EXIT persisted=$base_persisted loss=$base_loss dl=$(python3 -c "print(f'{$base_dl/1e6:.1f}')")MB ul=$(python3 -c "print(f'{$base_ul/1e6:.1f}')")MB udp=$base_udpn events"
 [ "$BASE_EXIT" = "0" ] && ok "A0 official session EXIT=0 (single-node reference)" || { bad "A0 baseline session failed (exit $BASE_EXIT): $(tail -2 "$base_out.err" 2>/dev/null | head -c 200)"; }
@@ -658,17 +708,34 @@ fi
 # ---- D1+L1: distributed sessions with the AUTOMATIC ECMP route ---------------
 log "D1/L1: distributed sessions (up to $ATTEMPTS attempts; every attempt recorded)"
 if [ "$CAN_FORWARD" = "1" ]; then
-# restore full ECMP (the fabric agent reprograms on the next announce/
-# health event; for determinism reprogram now via the announce replay or
-# wait — simplest: touch nothing; the fabric route persists except our A0
-# override. Re-add by killing and re-announcing is heavy: instead, reprogram
-# directly through a worker re-announce... deterministic path: restart the
-# fabric agent is WRONG (loses announcements). We reprogram manually from
-# the fabric's own state: it is the SAME route the agent would build.
-ip netns exec $NS_R ip route replace "$VIP/32" \
-  nexthop via 10.99.1.2 dev vn1r weight 1 \
-  nexthop via 10.99.2.2 dev vn2r weight 1 \
-  nexthop via 10.99.3.2 dev vn3r weight 1
+# V17 (V16-10): restore the full ECMP route through the fabric's OWN control
+# plane (unpin; the fabric rebuilds the multipath route from its verified
+# announcements, and its self-healing sweep repairs any divergence). Manual
+# `ip route` edits are banned from the acceptance path.
+fabric_unpin
+if wait_ecmp_nexthops 3 20; then
+  ok "D1: fabric restored the full ECMP route automatically (3 weighted nexthops)"
+else
+  bad "D1: fabric did not restore 3 nexthops: $(fabric_route_show)"
+fi
+
+# V17 (V16-12): packet-level east-west capture on every worker NIC for the
+# whole D1 phase — the definitive no-relay proof (any packet between two
+# worker addresses is forwarding). Falls back honestly (SKIPPED label) when
+# the host has no tcpdump.
+CAP_TOOLS=1
+command -v tcpdump >/dev/null 2>&1 || CAP_TOOLS=0
+if [ "$CAP_TOOLS" = "0" ]; then
+  note "V16-12 packet capture SKIPPED (no tcpdump on this host); the tightened per-direction NIC bounds remain in force"
+fi
+CAP_PIDS=""
+if [ "$CAP_TOOLS" = "1" ]; then
+  for spec in "$NS_N1 vn1 1" "$NS_N2 vn2 2" "$NS_N3 vn3 3"; do
+    set -- $spec
+    ip netns exec "$1" timeout 180 tcpdump -i "$2" -nn -c 100000 -w "$LAB/cap-worker$3.pcap" >/dev/null 2>&1 &
+    CAP_PIDS="$CAP_PIDS $!"
+  done
+fi
 
 best_a1a2=0
 for attempt in $(seq 1 "$ATTEMPTS"); do
@@ -685,7 +752,7 @@ for attempt in $(seq 1 "$ATTEMPTS"); do
   read -r n2_rx1 n2_tx1 <<< "$(nic_bytes $NS_N2 vn2)"
   read -r n3_rx1 n3_tx1 <<< "$(nic_bytes $NS_N3 vn3)"
   d_exit=$RUN_EXIT
-  d_loss="$(cli_field "$dist_out" "d.get('packetloss')")"
+  d_loss="$(cli_field "$dist_out" "d.get('packetLoss')")"
   d_persisted="$(cli_field "$dist_out" "d.get('result',{}).get('persisted')")"
   d_dlmbps="$(cli_field "$dist_out" "round(d.get('download',{}).get('bandwidth',0)/125000,1)")"
   d_ulmbps="$(cli_field "$dist_out" "round(d.get('upload',{}).get('bandwidth',0)/125000,1)")"
@@ -721,6 +788,27 @@ for attempt in $(seq 1 "$ATTEMPTS"); do
   [ "$best_a1a2" -ne 0 ] && break
 done
 
+# stop the east-west captures and analyze them (V16-12)
+if [ "$CAP_TOOLS" = "1" ]; then
+  for p in $CAP_PIDS; do kill "$p" 2>/dev/null; done
+  sleep 1
+  eastwest=0
+  for spec in "$NS_N1 1 10.99.2.2|10.99.3.2" "$NS_N2 2 10.99.1.2|10.99.3.2" "$NS_N3 3 10.99.1.2|10.99.2.2"; do
+    set -- $spec
+    ns="$1"; idx="$2"; others="$3"
+    n="$(ip netns exec "$ns" tcpdump -r "$LAB/cap-worker$idx.pcap" -nn 2>/dev/null | grep -cE "$others")"
+    [ -z "$n" ] && n=0
+    note "capture w$idx: $n packets involving a peer worker address (east-west)"
+    { echo "=== capture worker$idx ($(date -u +%FT%TZ)) ==="; ip netns exec "$ns" tcpdump -r "$LAB/cap-worker$idx.pcap" -nn 2>/dev/null | head -20; echo "east-west matches: $n"; echo; } >> "$LAB/evidence.txt" 2>&1
+    [ "$n" -gt 0 ] && eastwest=1
+  done
+  if [ "$eastwest" = "0" ]; then
+    ok "V16-12 packet capture: ZERO east-west packets between workers (no-relay proven at packet level)"
+  else
+    bad "V16-12 packet capture: worker-to-worker packets observed (relay leakage)"
+  fi
+fi
+
 if [ "$best_a1a2" -ne 0 ]; then
   ok "D1 attempt $best_a1a2: >= 2 workers contributed BOTH DL and UL payload DIRECTLY in ONE session"
 else
@@ -728,6 +816,16 @@ else
 fi
 [ "$LAST_d_exit" = "0" ] && ok "official client completed the distributed session (EXIT=0)" || bad "distributed session exit $LAST_d_exit"
 [ "$LAST_d_persisted" = "False" ] && ok "non-publishing (persisted=false)" || bad "persisted=$LAST_d_persisted"
+
+# V17 (V16-19): per-worker share quantification
+python3 - "$LAST_n1_dl" "$LAST_n2_dl" "$LAST_n3_dl" "$LAST_n1_ul" "$LAST_n2_ul" "$LAST_n3_ul" <<'PY'
+import sys
+n1dl,n2dl,n3dl,n1ul,n2ul,n3ul = map(int, sys.argv[1:7])
+tdl, tul = n1dl+n2dl+n3dl, n1ul+n2ul+n3ul
+def pct(a,b): return 100.0*a/b if b else 0.0
+print("  -- share quantification (V16-19): w1 dl=%.1f%% ul=%.1f%%; w2 dl=%.1f%% ul=%.1f%%; w3 dl=%.1f%% ul=%.1f%%"
+      % (pct(n1dl,tdl), pct(n1ul,tul), pct(n2dl,tdl), pct(n2ul,tul), pct(n3dl,tdl), pct(n3ul,tul)))
+PY
 
 # 100% attribution: client-reported payload bytes vs per-node sums
 python3 - "$LAST_n1_dl" "$LAST_n2_dl" "$LAST_n3_dl" "$LAST_n1_ul" "$LAST_n2_ul" "$LAST_n3_ul" "$LAST_d_dlbytes" "$LAST_d_ulbytes" <<'PY' && attr_ok=1 || attr_ok=0
@@ -745,48 +843,116 @@ sys.exit(0 if ok else 1)
 PY
 [ "$attr_ok" = "1" ] || fail=1
 
-# no-transit bound (mandate §42): each worker's NIC bytes bounded by its own
-# serving share — no node carries another node's payload (the fabric router
-# is not a Swarm node; its counters are fabric evidence, not worker state)
+# no-transit bound (mandate §42; V17/V16-12 TIGHTENED): RX and TX are
+# checked SEPARATELY against the direction they legitimately carry (RX ~=
+# client uploads, TX ~= client downloads) with a small per-direction margin
+# — a worker relaying another node's payload blows past its own share in at
+# least one direction. The packet capture above is the definitive proof;
+# this bound is the always-on floor.
 python3 - "$LAST_n1_dl" "$LAST_n1_ul" "$LAST_n2_dl" "$LAST_n2_ul" "$LAST_n3_dl" "$LAST_n3_ul" \
   "$LAST_n1_rx" "$LAST_n1_tx" "$LAST_n2_rx" "$LAST_n2_tx" "$LAST_n3_rx" "$LAST_n3_tx" <<'PY' && notransit_ok=1 || notransit_ok=0
 import sys
 n1dl, n1ul, n2dl, n2ul, n3dl, n3ul, n1rx, n1tx, n2rx, n2tx, n3rx, n3tx = map(int, sys.argv[1:13])
-served1, served2, served3 = n1dl+n1ul, n2dl+n2ul, n3dl+n3ul
-total = served1 + served2 + served3
-nic1, nic2, nic3 = n1rx+n1tx, n2rx+n2tx, n3rx+n3tx
 ok = True
-if total > 0:
-    for i, (nic, served) in enumerate([(nic1, served1), (nic2, served2), (nic3, served3)], 1):
-        if nic > served * 2 + 10_000_000:
-            ok = False   # carrying ~2x its own share => forwarding
-        if nic > total * 0.75:
-            ok = False   # mandatory transit => relay
-print("  %s NO-TRANSIT: worker NIC bytes bounded by own serving share (w1 %.1f/%.1fMB, w2 %.1f/%.1fMB, w3 %.1f/%.1fMB)"
-      % ("PASS" if ok else "FAIL", nic1/1e6, served1/1e6, nic2/1e6, served2/1e6, nic3/1e6, served3/1e6))
+margin = 5_000_000  # MB-class headroom for control traffic + link overhead
+for dl, ul, rx, tx in [(n1dl, n1ul, n1rx, n1tx), (n2dl, n2ul, n2rx, n2tx), (n3dl, n3ul, n3rx, n3tx)]:
+    if rx > ul * 1.1 + margin:
+        ok = False   # receiving far more than its own upload share => forwarding inbound
+    if tx > dl * 1.1 + margin:
+        ok = False   # sending far more than its own download share => relaying outbound
+    if dl + ul == 0 and (rx > margin or tx > margin):
+        ok = False   # served nothing yet carried a payload => transit
+print("  %s NO-TRANSIT (per-direction, V16-12): RX<=UL+margin TX<=DL+margin "
+      "(w1 rx/ul=%.1f/%.1f tx/dl=%.1f/%.1f MB, w2 rx/ul=%.1f/%.1f tx/dl=%.1f/%.1f MB, w3 rx/ul=%.1f/%.1f tx/dl=%.1f/%.1f MB)"
+      % tuple(x/1e6 for x in (n1rx, n1ul, n1tx, n1dl, n2rx, n2ul, n2tx, n2dl, n3rx, n3ul, n3tx, n3dl)))
 sys.exit(0 if ok else 1)
 PY
 [ "$notransit_ok" = "1" ] || fail=1
 
-# L1 loss-channel coherence
+# L1 loss-channel coherence — V17 rewrite (V16-01/V16-02): the figure is
+# read from the official field (packetLoss, camelCase — the lowercase read
+# never existed and passed vacuously), a MISSING figure is a FAIL (the F8b
+# class: session incomplete, packetLoss absent, exit 0), and coherence is
+# proven per-UUID from the attributed event stream.
 udp_nodes=0
 for v in "$LAST_n1_udpn" "$LAST_n2_udpn" "$LAST_n3_udpn"; do [ "$v" -gt 0 ] && udp_nodes=$((udp_nodes+1)); done
 note "L1 loss channel: served by $udp_nodes worker(s) (flow affinity expects 1)"
-[ "$udp_nodes" -ge 1 ] && [ "$udp_nodes" -le 2 ] && ok "L1 loss channel coherent (single UDP flow landed on $udp_nodes worker; every LOSS datagram answered by the flow's worker)" || bad "L1 loss channel split across $udp_nodes workers (coherence risk)"
+[ "$udp_nodes" -ge 1 ] && [ "$udp_nodes" -le 2 ] && ok "L1 loss channel landed on $udp_nodes worker(s) (UDP flow affinity)" || bad "L1 loss channel split across $udp_nodes workers (coherence risk)"
+
+# L1b: per-UUID worker coherence across ALL workers and ALL sessions so far
+# (the baseline A0 and every D1 attempt run from the SAME client IP — the
+# exact two-sessions-same-IP collision class; with UUID attribution each
+# session's loss-channel events must sit on ONE worker).
+losscoh=0
+python3 - "$LAB/node-1/metrics.jsonl" "$LAB/node-2/metrics.jsonl" "$LAB/node-3/metrics.jsonl" <<'PY' && losscoh=1
+import json, sys
+uuid_workers = {}
+uuid_events = 0
+for idx, path in enumerate(sys.argv[1:4], 1):
+    try:
+        with open(path) as f:
+            for line in f:
+                try:
+                    e = json.loads(line)
+                except Exception:
+                    continue
+                ev = e.get("event")
+                if ev not in ("tcp_initploss", "tcp_ploss", "udp_loss"):
+                    continue
+                u = e.get("uuid")
+                if not u:
+                    continue
+                uuid_events += 1
+                uuid_workers.setdefault(u, set()).add(idx)
+    except FileNotFoundError:
+        pass
+split = {u: ws for u, ws in uuid_workers.items() if len(ws) > 1}
+print("  -- L1b attribution: %d attributed loss events, %d distinct session UUIDs, %d split across workers"
+      % (uuid_events, len(uuid_workers), len(split)))
+if uuid_events == 0:
+    print("  FAIL L1b: no UUID-attributed loss events (attribution machinery absent)")
+    sys.exit(1)
+if split:
+    print("  FAIL L1b: sessions split across workers: %s" % {u: sorted(ws) for u, ws in split.items()})
+    sys.exit(1)
+print("  PASS L1b: every session's loss channel (PLOSS + UDP flow) was served by exactly one worker")
+sys.exit(0)
+PY
+[ "$losscoh" = "1" ] || fail=1
+
+# L1c: the client-visible loss figure (V16-01: field packetLoss; missing = FAIL)
 loss_ok=0
-python3 - "$base_loss" "$LAST_d_loss" <<'PY' && loss_ok=1
-import sys
-def f(x):
-    try: return float(x)
-    except Exception: return None
-b, d = f(sys.argv[1]), f(sys.argv[2])
-if d is None and b is None:
-    print("  PASS L1 loss: no packet-loss figure in either run"); sys.exit(0)
-if d is None:
-    print("  FAIL L1 loss: distributed figure missing (baseline=%s)" % b); sys.exit(1)
-band = max((b or 0.0) * 2, (b or 0.0) + 2.0)
-ok = d <= band and d <= 5.0
-print("  %s L1 loss coherence: baseline=%s distributed=%s (honest band <= %.2f%%)" % ("PASS" if ok else "FAIL", b, d, band))
+python3 - "$base_out" "$LAST_dist_out" <<'PY' && loss_ok=1
+import json, sys
+def load(p):
+    try:
+        return json.load(open(p))
+    except Exception:
+        return None
+b, d = load(sys.argv[1]), load(sys.argv[2])
+def fig(doc):
+    if not isinstance(doc, dict):
+        return None
+    v = doc.get("packetLoss")  # the OFFICIAL field (camelCase — V16-01)
+    if v is None:
+        return None
+    try:
+        return float(v)
+    except Exception:
+        return None
+def complete(doc):
+    r = (doc or {}).get("result") or {}
+    return r.get("complete", True)
+bd, dd = fig(b), fig(d)
+if dd is None:
+    print("  FAIL L1c: distributed run has no packetLoss figure (F8b class: exit 0 with missing data); complete=%s" % complete(d))
+    sys.exit(1)
+if bd is None:
+    print("  FAIL L1c: baseline run has no packetLoss figure — the honest comparison band cannot be established")
+    sys.exit(1)
+band = max(bd * 2, bd + 2.0)
+ok = dd <= band and dd <= 5.0
+print("  %s L1c loss figure: baseline=%.2f%% distributed=%.2f%% (honest band <= %.2f%%)" % ("PASS" if ok else "FAIL", bd, dd, band))
 sys.exit(0 if ok else 1)
 PY
 [ "$loss_ok" = "1" ] || fail=1
@@ -855,6 +1021,104 @@ except Exception:
 done
 [ "$renewed" = "1" ] && ok "C1: after controller restart the scheduler RENEWED the leases automatically (fresh TTL observed on worker1 within ${renew_wait}s)" \
   || bad "C1: lease renewal did not occur within ${renew_wait}s after restart"
+
+# ---- G1 (V17, V16-11): mid-session failure acceptance ---------------------------
+# The V16 audit found every outage test ran BETWEEN sessions; established-
+# flow stability was NOT_RUN. G1 kills nodes and changes the route DURING
+# live official-client sessions.
+run_cli_bg() { # starts the official CLI in the background (sets BG_OUT/BG_ERR/BG_PID)
+  BG_OUT="$LAB/session-$(date +%s%N).json"
+  BG_ERR="$BG_OUT.err"
+  ip netns exec $NS_C timeout 240 "$LAB/speedtest" --accept-license --accept-gdpr -s "$SERVER_ID" -f json \
+    > "$BG_OUT" 2> "$BG_ERR" &
+  BG_PID=$!
+}
+wait_cli_bg() { # waits and sets BG_EXIT
+  wait "$BG_PID" 2>/dev/null
+  BG_EXIT=$?
+  if [ "$BG_EXIT" != "0" ]; then
+    { echo "=== BG session $(basename "$BG_OUT") EXIT=$BG_EXIT ($(date -u +%FT%TZ)) ==="; tail -6 "$BG_ERR" 2>/dev/null; echo; } >> "$LAB/diag-sessions.txt" 2>&1 || true
+  fi
+}
+if [ "$CAN_FORWARD" = "1" ] && [ "$SYNTH" != "1" ]; then
+  # G1a: controller killed MID-SESSION — the data plane must not notice
+  log "G1a: controller killed MID-SESSION (established flows must survive)"
+  snapshot_metrics_offsets
+  run_cli_bg
+  sleep 5
+  kill "$(cat "$LAB/controller/pid.host")" 2>/dev/null
+  note "G1a: controller killed while the session is live"
+  wait_cli_bg
+  read -r ga1_conns ga1_dl ga1_ul _ _ <<< "$(node_bytes "$LAB/node-1/metrics.jsonl" "$M1_OFF")"
+  read -r ga2_conns ga2_dl ga2_ul _ _ <<< "$(node_bytes "$LAB/node-2/metrics.jsonl" "$M2_OFF")"
+  read -r ga3_conns ga3_dl ga3_ul _ _ <<< "$(node_bytes "$LAB/node-3/metrics.jsonl" "$M3_OFF")"
+  ga_dl=0; ga_ul=0
+  [ "$ga1_dl" -gt 1000000 ] && ga_dl=$((ga_dl+1)); [ "$ga2_dl" -gt 1000000 ] && ga_dl=$((ga_dl+1)); [ "$ga3_dl" -gt 1000000 ] && ga_dl=$((ga_dl+1))
+  [ "$ga1_ul" -gt 1000000 ] && ga_ul=$((ga_ul+1)); [ "$ga2_ul" -gt 1000000 ] && ga_ul=$((ga_ul+1)); [ "$ga3_ul" -gt 1000000 ] && ga_ul=$((ga_ul+1))
+  { echo "=== G1a mid-session controller kill ($(date -u +%FT%TZ)) EXIT=$BG_EXIT dl_nodes=$ga_dl ul_nodes=$ga_ul ==="; echo; } >> "$LAB/evidence.txt"
+  [ "$BG_EXIT" = "0" ] && [ "$ga_dl" -ge 2 ] \
+    && ok "G1a: the LIVE session survived the mid-session controller kill (EXIT=0; >=2 workers kept serving established flows)" \
+    || bad "G1a: mid-session controller kill broke the session (exit=$BG_EXIT dl=$ga_dl ul=$ga_ul)"
+  # restart the controller (C1 already proved renewal; bring it back for G1b/G1c)
+  ip netns exec $NS_R env \
+    STS_ROLE=controller \
+    STS_ALLOW_CONTROLLER_ONLY=1 \
+    STS_CONTROL_TOKEN=v15-lab-token \
+    STS_STATE_DIR="$LAB/controller" \
+    STS_ADVERTISE_ENDPOINT="http://10.99.0.1:8080" \
+    STS_ALLOW_PRIVATE_ENDPOINTS=1 \
+    STS_ROUTE_ENABLED=1 STS_ROUTE_VIP="$VIP" STS_ROUTE_IFACE=lo STS_ROUTE_TTL_SEC="$TTL" \
+    "$LAB/speedtestserver" -config "$LAB/controller/props" -state "$LAB/controller" >> "$LAB/controller/daemon.log" 2>&1 &
+  echo $! > "$LAB/controller/pid.host"
+  sleep 2
+
+  # G1b: a WORKER killed MID-SESSION — its flows die (the fabric probe
+  # withdraws its nexthop) while the remaining workers keep serving
+  log "G1b: worker2 killed MID-SESSION (surviving workers must keep serving)"
+  snapshot_metrics_offsets
+  run_cli_bg
+  sleep 6
+  kill "$(cat "$LAB/node-2/pid")" 2>/dev/null
+  note "G1b: worker2 killed while the session is live (fabric probe withdraws its nexthop)"
+  wait_cli_bg
+  read -r gb1_conns gb1_dl gb1_ul _ _ <<< "$(node_bytes "$LAB/node-1/metrics.jsonl" "$M1_OFF")"
+  read -r gb2_conns gb2_dl gb2_ul _ _ <<< "$(node_bytes "$LAB/node-2/metrics.jsonl" "$M2_OFF")"
+  read -r gb3_conns gb3_dl gb3_ul _ _ <<< "$(node_bytes "$LAB/node-3/metrics.jsonl" "$M3_OFF")"
+  { echo "=== G1b mid-session worker kill ($(date -u +%FT%TZ)) EXIT=$BG_EXIT w1dl=$gb1_dl w2dl=$gb2_dl w3dl=$gb3_dl ==="; echo; } >> "$LAB/evidence.txt"
+  [ "$BG_EXIT" = "0" ] && [ $((gb1_dl + gb3_dl)) -gt 2000000 ] \
+    && ok "G1b: the LIVE session survived a mid-session worker kill (remaining workers kept serving established flows)" \
+    || bad "G1b: mid-session worker kill broke the session (exit=$BG_EXIT w1dl=$gb1_dl w3dl=$gb3_dl)"
+  # restart worker2 (durable lease re-verify/re-apply/re-announce)
+  launch_ns_daemon "$NS_N2" "$LAB/node-2" "STS_MASTER_API=http://10.99.2.1:8080 STS_ADVERTISE_ENDPOINT=http://10.99.2.2:8080 STS_TRUST_PUB=$ANCHOR_HEX STS_ALLOW_PRIVATE_ENDPOINTS=1 STS_HEARTBEAT_INTERVAL=2 STS_ENROLL_INTERVAL=2 STS_GOSSIP_INTERVAL=5 STS_ROUTE_DIRECT=1 STS_ROUTE_ANNOUNCER=http://10.99.2.1:$FABRIC_PORT/announce"
+  gb_rec=0
+  for _ in $(seq 1 60); do
+    fabric_route_show | grep -q "10.99.2.2" && gb_rec=1 && break
+    sleep 2
+  done
+  [ "$gb_rec" = "1" ] && ok "G1b: killed worker recovered and re-announced" || bad "G1b: killed worker did not re-announce within 120s"
+
+  # G1c: ROUTE CHANGE mid-session (fabric pin -> unpin) — the session must
+  # complete across the rehash window
+  log "G1c: route changed MID-SESSION (fabric pin -> unpin; rehash survival)"
+  snapshot_metrics_offsets
+  MID_PIN_AT="$(date -u +%FT%TZ)"
+  run_cli_bg
+  sleep 5
+  fabric_pin_by_ip 10.99.1.2
+  sleep 3
+  fabric_unpin
+  wait_cli_bg
+  read -r gc1_conns gc1_dl gc1_ul _ _ <<< "$(node_bytes "$LAB/node-1/metrics.jsonl" "$M1_OFF")"
+  read -r gc2_conns gc2_dl gc2_ul _ _ <<< "$(node_bytes "$LAB/node-2/metrics.jsonl" "$M2_OFF")"
+  read -r gc3_conns gc3_dl gc3_ul _ _ <<< "$(node_bytes "$LAB/node-3/metrics.jsonl" "$M3_OFF")"
+  gc_total=$((gc1_dl + gc2_dl + gc3_dl))
+  { echo "=== G1c mid-session route change at $MID_PIN_AT EXIT=$BG_EXIT w1dl=$gc1_dl w2dl=$gc2_dl w3dl=$gc3_dl ==="; echo; } >> "$LAB/evidence.txt"
+  [ "$BG_EXIT" = "0" ] && [ "$gc_total" -gt 1000000 ] \
+    && ok "G1c: the LIVE session completed across a mid-session route change (EXIT=0; the data plane kept serving after the rehash)" \
+    || bad "G1c: mid-session route change broke the session (exit=$BG_EXIT total_dl=$gc_total)"
+else
+  note "G1 mid-session checks SKIPPED on this host (no kernel forwarding or synthetic mode); they run in the CI acceptance job"
+fi
 
 # ---- F1 worker outage + recovery -------------------------------------------------
 log "F1: worker outage (fabric health withdrawal) + recovery (re-announce)"
