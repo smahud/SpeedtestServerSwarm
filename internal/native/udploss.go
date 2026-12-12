@@ -110,6 +110,15 @@ func (s *Server) ServeUDP(conn *net.UDPConn) {
 		}
 		line := strings.TrimRight(string(buf[:n]), "\n")
 		fields := strings.Fields(line)
+		// V15 loss-channel attribution (mandate §12.1/§41/§43): every LOSS
+		// datagram is attributed per node so the acceptance evidence can
+		// prove WHICH worker terminated the client's loss channel (flow
+		// affinity under per-flow ECMP hashing keeps the whole UDP flow on
+		// exactly one worker; the event stream is that proof).
+		s.emit(EventUdpLoss, map[string]any{
+			"ip": addr.IP.String(), "bytes": n, "fields": len(fields),
+			"echo": len(fields) == 5,
+		})
 		if len(fields) == 4 && fields[0] == "LOSS" {
 			if !validUUID(fields[3]) {
 				continue
