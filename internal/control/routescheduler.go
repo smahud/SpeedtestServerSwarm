@@ -107,8 +107,12 @@ func (a *APIServer) scheduleRouteLocked(nodeID string, m swarm.Member, now int64
 			return
 		}
 	}
-	eligible := m.Health == "healthy" && m.Reachable && workerCapable(m.Role) && m.Health != "revoked"
+	// V17 (V16-22): the revoked check was redundant — health "healthy" and
+	// health "revoked" are mutually exclusive; eligibility is exactly
+	// healthy ∧ reachable ∧ worker-capable.
+	eligible := m.Health == "healthy" && m.Reachable && workerCapable(m.Role)
 	issued, has := a.routes[nodeID]
+	prev, hadRoute := issued, has
 	if eligible {
 		weight := routeplan.NormalizeWeight(m.CapacityDL, m.CapacityUL)
 		needIssue := !has || issued.Withdrawn
@@ -149,7 +153,11 @@ func (a *APIServer) scheduleRouteLocked(nodeID string, m swarm.Member, now int64
 			return
 		}
 		d := swarm.MaintenanceDirective{
-			OpID:      a.opsNext,
+			// V17 (V16-23): the single-writer OpID contract lives in ONE
+			// function (nextOpIDLocked) shared by the scheduler and the
+			// admin API — the two call sites previously each assigned AND
+			// incremented opsNext independently (regression-prone).
+			OpID:      a.nextOpIDLocked(),
 			NodeID:    nodeID,
 			Action:    swarm.ActionRouteAnnounce,
 			IssuedAt:  now,
@@ -157,21 +165,18 @@ func (a *APIServer) scheduleRouteLocked(nodeID string, m swarm.Member, now int64
 			Note:      "route lease (auto)",
 			Route:     &env,
 		}
-		// Consume the op id (single-writer contract: the caller assigns AND
-		// increments — the admin path in api.go does the same). Without the
-		// increment every auto lease after the first would reuse OpID 1 and
-		// the node F22 replay guard would correctly refuse the renewal.
-		a.opsNext++
 		if err := a.queueDirectiveLocked(d); err != nil {
 			a.appendAuditLocked("route_queue_failed", nodeID, swarm.ActionRouteAnnounce, d.OpID)
 			return
 		}
 		a.routes[nodeID] = routeIssue{VIP: cfg.VIP, Rev: rev, Weight: weight, IssuedAt: now, ExpiresAt: lease.ExpiresAt}
 		if serr := a.saveRoutesLocked(); serr != nil {
-			// fail-visible: the directive is NOT queued on a state we
-			// could not persist — the scheduler retries next heartbeat.
-			delete(a.opsPending, nodeID)
-			a.appendAuditLocked("route_state_persist_failed", nodeID, swarm.ActionRouteAnnounce, d.OpID)
+			// V17 (V16-04): roll BOTH sides back — the routes entry AND the
+			// just-queued pending directive (persisted) — so memory, routes.json
+			// and ops.json cannot disagree; the scheduler genuinely retries on
+			// the next heartbeat (the old in-memory-only delete left ops.json
+			// carrying a directive the controller believed it had not queued).
+			a.rollbackRouteDirectiveLocked(nodeID, prev, hadRoute, swarm.ActionRouteAnnounce, d.OpID)
 			return
 		}
 		a.appendAuditLocked("route_lease_issued", nodeID, swarm.ActionRouteAnnounce, d.OpID)
@@ -179,14 +184,13 @@ func (a *APIServer) scheduleRouteLocked(nodeID string, m swarm.Member, now int64
 		// the member lost eligibility: withdraw (delivered while it still
 		// heartbeats; expiry bounds the disconnected case)
 		d := swarm.MaintenanceDirective{
-			OpID:      a.opsNext,
+			OpID:      a.nextOpIDLocked(), // V16-23: single-writer contract
 			NodeID:    nodeID,
 			Action:    swarm.ActionRouteWithdraw,
 			IssuedAt:  now,
 			ExpiresAt: now + swarm.DirectiveExpirySec,
 			Note:      "route lease withdrawn (auto: eligibility lost)",
 		}
-		a.opsNext++ // same single-writer contract as the announce path
 		if err := a.queueDirectiveLocked(d); err != nil {
 			a.appendAuditLocked("route_queue_failed", nodeID, swarm.ActionRouteWithdraw, d.OpID)
 			return
@@ -194,12 +198,43 @@ func (a *APIServer) scheduleRouteLocked(nodeID string, m swarm.Member, now int64
 		issued.Withdrawn = true
 		a.routes[nodeID] = issued
 		if serr := a.saveRoutesLocked(); serr != nil {
-			delete(a.opsPending, nodeID)
-			a.appendAuditLocked("route_state_persist_failed", nodeID, swarm.ActionRouteWithdraw, d.OpID)
+			a.rollbackRouteDirectiveLocked(nodeID, prev, hadRoute, swarm.ActionRouteWithdraw, d.OpID)
 			return
 		}
 		a.appendAuditLocked("route_withdrawn", nodeID, swarm.ActionRouteWithdraw, d.OpID)
 	}
+}
+
+// nextOpIDLocked is the SINGLE writer of the directive OpID counter (V17,
+// V16-23): it assigns and advances a.opsNext in one place. Both the
+// automatic scheduler and the admin API MUST route through it — the
+// single-writer contract is what the node-side F22 replay guard depends on.
+func (a *APIServer) nextOpIDLocked() int64 {
+	id := a.opsNext
+	a.opsNext++
+	return id
+}
+
+// rollbackRouteDirectiveLocked (V17, V16-04): undoes a just-queued route
+// directive whose routes.json persistence failed. The routes entry rolls
+// back to its previous state, the pending directive is removed AND that
+// removal is persisted (a failed saveOpsLocked keeps the in-memory pending
+// entry and records the inconsistency — the audit event is the fail-visible
+// surface). After the rollback the scheduler truly retries on the next
+// heartbeat (previously has=true masked the retry forever).
+func (a *APIServer) rollbackRouteDirectiveLocked(nodeID string, prev routeIssue, hadRoute bool, action string, opID int64) {
+	if hadRoute {
+		a.routes[nodeID] = prev
+	} else {
+		delete(a.routes, nodeID)
+	}
+	if p, ok := a.opsPending[nodeID]; ok {
+		delete(a.opsPending, nodeID)
+		if oerr := a.saveOpsLocked(); oerr != nil {
+			a.opsPending[nodeID] = p // ops.json could not be updated; keep memory aligned with the durable file
+		}
+	}
+	a.appendAuditLocked("route_state_persist_failed", nodeID, action, opID)
 }
 
 // queueDirectiveLocked is the shared F28 queue path (single writer, one
@@ -238,6 +273,10 @@ func (a *APIServer) dropRouteLocked(nodeID, reason string) {
 }
 
 // loadRoutes restores the durable scheduler state (NewAPIServerState path).
+// V17 (V16-14): stale records — members that have left or been revoked —
+// are dropped at load: they could never be re-issued (a revoked member
+// cannot heartbeat, so the scheduler never runs for them again) and
+// previously accumulated in routes.json forever.
 func (a *APIServer) loadRoutes() error {
 	b, err := os.ReadFile(filepath.Join(a.stateDir, routesFile))
 	if err != nil {
@@ -251,6 +290,24 @@ func (a *APIServer) loadRoutes() error {
 		return fmt.Errorf("corrupt routes.json: %w", err)
 	}
 	a.routes = m
+	// V17 (V16-14): drop REVOKED members' scheduler records at load — a
+	// revoked member can never heartbeat again, so its entry could never be
+	// re-issued and previously accumulated forever. Absent-but-not-revoked
+	// IDs are deliberately KEPT (members.json is append/tombstone-only; an
+	// absent entry means a data anomaly, and destroying scheduler state on
+	// an anomaly is worse than carrying it).
+	stale := false
+	for id := range a.routes {
+		if m, ok := a.members[id]; ok && m.Health == "revoked" {
+			delete(a.routes, id)
+			stale = true
+		}
+	}
+	if stale {
+		if err := a.saveRoutesLocked(); err != nil {
+			return fmt.Errorf("routes.json stale-cleanup persist: %w", err)
+		}
+	}
 	return nil
 }
 

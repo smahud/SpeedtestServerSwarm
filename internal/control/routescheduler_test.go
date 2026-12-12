@@ -293,3 +293,99 @@ func TestRouteSchedulerDurableAcrossRestart(t *testing.T) {
 		t.Fatalf("scheduler state lost across restart: %+v", iss)
 	}
 }
+
+// TestRouteSchedulerRevokedRecordDroppedAtLoad (V16-14 regression): a
+// REVOKED member's scheduler record is cleaned up when routes.json is
+// loaded — it can never be re-issued and previously accumulated forever.
+// An absent-but-not-revoked entry is deliberately kept.
+func TestRouteSchedulerRevokedRecordDroppedAtLoad(t *testing.T) {
+	dir := t.TempDir()
+	_, signer, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// one healthy member, one revoked member, plus a route record for a
+	// member id that does not exist at all
+	mf := membersFile{Members: []swarm.Member{
+		{ID: "n-live", Role: "node", Health: "healthy", Reachable: true, LastSeen: time.Now()},
+		{ID: "n-gone", Role: "node", Health: "revoked", Reachable: false, LastSeen: time.Now()},
+	}}
+	mb, _ := json.Marshal(mf)
+	if err := os.WriteFile(filepath.Join(dir, "members.json"), mb, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	routes := map[string]routeIssue{
+		"n-live":    {VIP: "198.51.100.100", Rev: 1, Weight: 5, IssuedAt: time.Now().Unix(), ExpiresAt: time.Now().Unix() + 240},
+		"n-gone":    {VIP: "198.51.100.100", Rev: 3, Weight: 5, IssuedAt: time.Now().Unix(), ExpiresAt: time.Now().Unix() + 240},
+		"n-anomaly": {VIP: "198.51.100.100", Rev: 9, Weight: 5, IssuedAt: time.Now().Unix(), ExpiresAt: time.Now().Unix() + 240},
+	}
+	rb, _ := json.Marshal(routes)
+	if err := os.WriteFile(filepath.Join(dir, routesFile), rb, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	a, err := NewAPIServerState(nil, signer, swarm.ToSVersion, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := a.routes["n-gone"]; ok {
+		t.Fatal("revoked member's scheduler record survived the load (stale accumulation)")
+	}
+	if _, ok := a.routes["n-live"]; !ok {
+		t.Fatal("live member's scheduler record was wrongly dropped")
+	}
+	if _, ok := a.routes["n-anomaly"]; !ok {
+		t.Fatal("absent-but-not-revoked record was destroyed on an anomaly (kept deliberately)")
+	}
+	// the cleanup was persisted
+	b, _ := os.ReadFile(filepath.Join(dir, routesFile))
+	var persisted map[string]routeIssue
+	_ = json.Unmarshal(b, &persisted)
+	if _, ok := persisted["n-gone"]; ok {
+		t.Fatal("revoked member's record not removed from routes.json")
+	}
+}
+
+// TestRouteSchedulerRollbackOnRoutesPersistFailure (V16-04 regression):
+// when routes.json cannot be persisted after a directive was queued, BOTH
+// sides roll back — the routes entry AND the persisted pending directive —
+// so memory, routes.json and ops.json stay consistent.
+func TestRouteSchedulerRollbackOnRoutesPersistFailure(t *testing.T) {
+	a, _ := routeTestSetup(t, true, "198.51.100.100")
+	now := time.Now().Unix()
+	a.scheduleRouteLocked("n-scheduler", healthyWorker(90, 40), now)
+	issued := func() routeIssue {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return a.routes["n-scheduler"]
+	}
+	first := issued()
+	if first.Rev == 0 {
+		t.Fatal("precondition: first lease not issued")
+	}
+
+	// make routes.json unwritable in the server's REAL state dir: replace
+	// it with a directory so the atomic rename fails
+	routesPath := filepath.Join(a.stateDir, routesFile)
+	os.Remove(routesPath)
+	if err := os.Mkdir(routesPath, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(routesPath)
+
+	// trigger a re-issue (weight change >= 2 steps)
+	heavy := healthyWorker(90, 40)
+	heavy.CapacityDL, heavy.CapacityUL = 400, 400
+	a.scheduleRouteLocked("n-scheduler", heavy, now)
+
+	// the routes entry rolled back to the previous rev (not the new one)
+	got := issued()
+	if got.Rev != first.Rev {
+		t.Fatalf("routes entry not rolled back: rev %d, want %d", got.Rev, first.Rev)
+	}
+	// the pending directive was REMOVED and that removal persisted —
+	// ops.json must not carry the un-issued directive
+	if _, ok := pendingRoute(a, "n-scheduler"); ok {
+		t.Fatal("pending directive survived the routes-persist rollback (ops.json inconsistency)")
+	}
+}
