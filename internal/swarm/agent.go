@@ -1194,7 +1194,7 @@ func (a *Agent) applyDirectiveOp(env *Signed) {
 	var prevRoute routeplan.LeaseRecord
 	if RouteAction(d.Action) {
 		prevRoute = a.routeLease
-		rec, err := a.applyRouteDirective(d)
+		rec, err := a.applyRouteDirective(d, prevRoute)
 		if err != nil {
 			a.opHigh, a.appliedOp, a.draining = prevOpHigh, prevApplied, prevDraining
 			a.mu.Unlock()
@@ -1213,6 +1213,17 @@ func (a *Agent) applyDirectiveOp(env *Signed) {
 			a.setRouteLease(prevRoute)
 		}
 		a.mu.Unlock()
+		// V17 (V16-04): compensate the KERNEL too — a persisted-memory
+		// rollback without kernel compensation previously left the just-
+		// added VIP in the kernel with no durable record (an orphan an
+		// unauthorized announcement that no restart sweep could find).
+		// Only the address the new lease added is removed: a refresh of the
+		// same VIP under a still-applied previous lease must NOT be torn down.
+		if d.Action == ActionRouteAnnounce && a.cfg.RouteApply != nil {
+			if !prevRoute.Applied || prevRoute.Lease.VIP != curRouteVIP(d) {
+				_ = a.withdrawKernelRoute(curRouteVIP(d), curRoutePrefix(d), curRouteIface(d))
+			}
+		}
 		a.setState(a.State(), fmt.Errorf("directive refused: durable application failed (OpID %d): %v", d.OpID, err))
 		return
 	}
@@ -1221,10 +1232,18 @@ func (a *Agent) applyDirectiveOp(env *Signed) {
 	// is never acked un-durably).
 	if RouteAction(d.Action) {
 		if err := a.persistRouteLease(); err != nil {
+			cur := a.routeLeaseCopy()
 			a.mu.Lock()
 			a.draining, a.opHigh, a.appliedOp = prevDraining, prevOpHigh, prevApplied
 			a.mu.Unlock()
 			a.setRouteLease(prevRoute)
+			// V17 (V16-04): kernel compensation on the durable-write failure
+			// (see persistMaintenance above).
+			if d.Action == ActionRouteAnnounce && a.cfg.RouteApply != nil {
+				if !prevRoute.Applied || prevRoute.Lease.VIP != cur.Lease.VIP {
+					_ = a.withdrawKernelRoute(cur.Lease.VIP, cur.Lease.PrefixLen, cur.Lease.Iface)
+				}
+			}
 			a.setState(a.State(), fmt.Errorf("directive refused: durable route-lease write failed (OpID %d): %v", d.OpID, err))
 			return
 		}
