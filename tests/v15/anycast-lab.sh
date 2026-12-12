@@ -1124,11 +1124,26 @@ if [ "$CAN_FORWARD" = "1" ] && [ "$SYNTH" != "1" ]; then
     STS_ROUTE_ENABLED=1 STS_ROUTE_VIP="$VIP" STS_ROUTE_IFACE=lo STS_ROUTE_TTL_SEC="$TTL" \
     "$LAB/speedtestserver" -config "$LAB/controller/props" -state "$LAB/controller" >> "$LAB/controller/daemon.log" 2>&1 &
   echo $! > "$LAB/controller/pid.host"
-  sleep 2
+  # V17c: wait for the restarted controller to serve and the fabric route to
+  # re-converge BEFORE the next mid-session check. A controller restart
+  # flaps member eligibility (members are "unreachable" until their next
+  # heartbeat; the scheduler withdraws and re-announces within seconds) —
+  # starting the next session inside that window measures the recovery
+  # race, not the intended failure mode.
+  for _ in $(seq 1 40); do
+    ip netns exec $NS_R bash -c "(exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /healthz HTTP/1.0\r\nHost: x\r\n\r\n' >&3 && head -c 8 <&3)" 2>/dev/null | grep -q "HTTP/1" && break
+    sleep 0.5
+  done
+  if wait_ecmp_nexthops 3 30; then
+    note "G1a: controller restarted; fabric route re-converged (3 nexthops)"
+  else
+    note "G1a: route not fully re-converged after the controller restart; continuing and recording"
+  fi
 
   # G1b: a WORKER killed MID-SESSION — its flows die (the fabric probe
   # withdraws its nexthop) while the remaining workers keep serving
   log "G1b: worker2 killed MID-SESSION (surviving workers must keep serving)"
+  wait_ecmp_nexthops 3 30 || note "G1b: entering with fewer than 3 nexthops (recovery race); recorded"
   snapshot_metrics_offsets
   run_cli_bg
   sleep 6
@@ -1168,6 +1183,7 @@ if [ "$CAN_FORWARD" = "1" ] && [ "$SYNTH" != "1" ]; then
   # class, not a route "change"). The route is REPLACED twice mid-session;
   # established flows must survive and the session must complete.
   log "G1c: route REWEIGHTED MID-SESSION (fabric /reweight; same nexthop set, weights 4 -> 16 -> 4)"
+  wait_ecmp_nexthops 3 30 || note "G1c: entering with fewer than 3 nexthops (recovery race); recorded"
   snapshot_metrics_offsets
   MID_RW_AT="$(date -u +%FT%TZ)"
   run_cli_bg
