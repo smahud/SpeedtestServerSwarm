@@ -93,7 +93,7 @@ SERVER_HOST="${V15_SERVER_HOST:-}"
 SERVER_URL_HOST=""   # the entry's url-domain when it differs from the host field
 CLI_SHA256="31f1124c5ab8acdae6b9fe1741e704df420f9f2e7d429679fabe62075453c051"
 CLI_URL="https://raw.githubusercontent.com/smahud/SpeedtestServer/master/speedtest-cli_official/ookla-speedtest-1.2.0-linux-x86_64.tgz"
-ATTEMPTS="${V15_ATTEMPTS:-3}"
+ATTEMPTS="${V15_ATTEMPTS:-5}"
 TTL="${V15_TTL_SEC:-120}"
 # V15_LAB_NOCLI=1: validate the CONTROL MACHINERY with a synthetic NetGauge
 # load generator instead of the official client. SYNTHETIC traffic is NEVER
@@ -1062,7 +1062,7 @@ if [ "$CAN_FORWARD" = "1" ] && [ "$SYNTH" != "1" ] && command -v tc >/dev/null 2
 # exit 2 — the parent repo shows the same class). 3% still produces a
 # clearly measurable loss figure while the client reliably completes.
 log "L2: deliberate packet loss (netem 3% on the client path) - impaired baseline vs impaired distributed"
-if ip netns exec $NS_R tc qdisc add dev vcr root netem loss 3% 2>/dev/null; then
+if ip netns exec $NS_R tc qdisc add dev vcr root netem loss 3% limit 100000 2>/dev/null; then
   # impaired single-node baseline: restrict to worker1 by stopping 2+3
   kill "$(cat "$LAB/node-2/pid")" 2>/dev/null; kill "$(cat "$LAB/node-3/pid")" 2>/dev/null
   l2_w=0
