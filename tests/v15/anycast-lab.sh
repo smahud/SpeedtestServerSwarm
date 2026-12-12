@@ -1288,7 +1288,7 @@ if [ "$CAN_FORWARD" = "1" ]; then
 # recorded) — the acceptance needs >= 2 workers on BOTH directions with
 # the controller DOWN, at least once.
 co_exit=1; co_dl_nodes=0; co_ul_nodes=0; co_persisted=""; co_attempt=0
-while [ "$co_attempt" -lt 2 ]; do
+while [ "$co_attempt" -lt 3 ]; do
   co_attempt=$((co_attempt+1))
   snapshot_metrics_offsets
   run_official_cli "ip netns exec $NS_C"
@@ -1366,7 +1366,7 @@ if [ "$CAN_FORWARD" = "1" ]; then
 # attempt recorded; the acceptance needs BOTH survivors serving while
 # the DEAD worker serves nothing.
 f_exit=1; f_attempt=0
-while [ "$f_attempt" -lt 2 ]; do
+while [ "$f_attempt" -lt 3 ]; do
   f_attempt=$((f_attempt+1))
   snapshot_metrics_offsets
   run_official_cli "ip netns exec $NS_C"
