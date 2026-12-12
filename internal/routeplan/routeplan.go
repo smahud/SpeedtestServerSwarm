@@ -203,12 +203,21 @@ func ValidateIface(iface string) error {
 
 // NormalizeWeight maps measured node capacity (Mbps) to a bounded fabric
 // nexthop weight. Unknown/zero capacity maps to the minimum weight (a
-// healthy node is never excluded for lacking a measurement yet); the
-// scale is linear with the practical bound that the strongest node never
-// exceeds MaxWeight.
+// healthy node is never excluded for lacking a measurement yet).
+//
+// V17 (V16-13): the weight is derived from the WEAKER direction —
+// min(capDL, capUL) — not the stronger. Rationale: one official-client
+// session opens BOTH download and upload flows, and per-flow ECMP hashing
+// is direction-blind, so a node's effective per-session capacity is bounded
+// by its weaker direction. The earlier max(DL,UL) rule systematically
+// overweighted UL-weak nodes (they attracted full-rate download flows they
+// could not complete symmetrically). This is the deliberately SIMPLE design
+// the V16 audit asked for ("per-direction or min — pick the simplest design
+// proven sufficient"); no full-duplex saturation modeling until evidence
+// demands it.
 func NormalizeWeight(capDL, capUL float64) int {
 	c := capDL
-	if capUL > c {
+	if capUL < c {
 		c = capUL
 	}
 	if c <= 0 {
@@ -222,6 +231,29 @@ func NormalizeWeight(capDL, capUL float64) int {
 		w = MaxWeight
 	}
 	return w
+}
+
+// IdempotentAddrResult reports whether an `ip addr add|del` failure is an
+// IDEMPOTENT outcome (the desired state already holds). It is the SINGLE
+// shared table for both the root-executor routelink op and the LAB direct
+// applier, so the LAB and production paths behave identically on edge
+// cases (V16-24: the two tables had diverged — "no such process" was only
+// accepted by the direct applier, exit==2 only by the executor).
+//
+// add: "RTNETLINK answers: File exists" (address already assigned).
+// del: "Cannot assign requested address" / "No such process" (already
+// absent) — the exact message varies across iproute2 versions, hence the
+// exit==2 fallback (iproute2 usage/netlink-error exit code on both paths).
+func IdempotentAddrResult(action, out string, exit int) bool {
+	low := strings.ToLower(out)
+	switch action {
+	case "add":
+		return strings.Contains(low, "file exists") || exit == 2
+	case "del":
+		return strings.Contains(low, "cannot assign requested address") ||
+			strings.Contains(low, "no such process") || exit == 2
+	}
+	return false
 }
 
 // NewNonce returns a fresh 16-hex lease nonce.
