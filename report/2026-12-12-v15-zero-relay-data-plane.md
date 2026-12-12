@@ -123,7 +123,7 @@ Environment: unprivileged sandbox (user-ns wrap; host netns NOT owned — the ho
 | S1: fabric accepted 3/3 announcements (signature-verified) | PASS | fabric state: 3 workers, all `consecutive_probe_fails: 0` |
 | S1: ECMP route carries all 3 weighted nexthops | PASS | `ip route replace 198.51.100.100/32 nexthop via 10.99.1.2 dev vn1r weight 1 nexthop via 10.99.2.2 … weight 1 nexthop via 10.99.3.2 … weight 1` (evidence.txt) |
 | Client config endpoint via host NAT | **FAIL (environmental)** | the sandbox's initial netns is not ours (host-side veth + MASQUERADE denied); recorded, not softened — in CI (real root) this path exists |
-| A0/D1/L1 + C1/F1/RB official-client sessions | SKIPPED (labeled) | `CAN_FORWARD=0` (host sysctl policy in the sandbox); **the identical protocol runs in the new v15-lab CI job on real-root runners** |
+| A0/D1/L1 + C1/F1/RB official-client sessions | SKIPPED in the sandbox (labeled) | `CAN_FORWARD=0` (host sysctl policy in the sandbox); **the identical protocol ran in the v15-lab CI job on real-root runners and ALL CHECKS PASSED — see F.4** |
 | C1 machinery: controller outage → restart | PASS | controller STOPPED (API dead); workers kept their leases; **scheduler RENEWED the leases automatically — fresh TTL observed on worker1 within 100s of restart** |
 | F1 machinery: worker outage | PASS | fabric health probe WITHDREW the dead worker's nexthop with NO controller involvement (route shows 2 nexthops, evidence.txt) |
 | F1 machinery: worker recovery | PASS | recovered worker re-verified its durable lease, re-applied the VIP, **RE-ANNOUNCED** and the fabric re-added the nexthop (the restart re-announce path + its regression test) |
@@ -137,6 +137,29 @@ Environment: unprivileged sandbox (user-ns wrap; host netns NOT owned — the ho
 4. **Lab robustness:** `tar --no-same-owner` for the user-ns wrap (unmapped archive uid), `set -u`-safe evidence dumps when session blocks are skipped, gofmt on `fabric-agent.go`.
 
 These four findings are exactly what the lab exists to catch before any physical pilot: the failures were recorded, root-caused to source, fixed at source and locked with tests — never by weakening a check.
+
+### F.4 CI evidence — the full official-client protocol on the merged head (post-merge addendum)
+
+PR #15 (head `4965acda`) merged to `main` at merge commit `08a3ebbe`; the dedicated branch was deleted — only `main` remains (mandate §51). CI on the exact head, twice green:
+
+| Run | Event | Result |
+|---|---|---|
+| 48957178816 | push of `v15/zero-relay-data-plane` @ `4965acda` | **success** — build-test (12 steps incl. race + installer lab + guest worker suite), scale-lab, v9-lab, v15-lab |
+| 48959592014 | pull_request #15 @ `4965acda` | **success** — same four jobs |
+
+The `v15-lab` job (real-root runner, official Ookla CLI 1.2.0.84 sha256-pinned, non-publishing) executed the FULL acceptance protocol — **V15 ZERO-RELAY ANYCAST LAB: ALL CHECKS PASS**:
+
+- **S1**: 3 workers ENROLLED (durable consent), each holding a VERIFIED signed lease, VIP 198.51.100.100/32 applied locally; fabric accepted 3/3 signature-verified announcements; ECMP route with 3 weighted nexthops.
+- **A0** single-path baseline: official session EXIT=0.
+- **D1 attempt 1** (first session, no retries needed): EXIT=0, **82962.7 Mbps DL / 61590.6 Mbps UL**, persisted=false — **>= 2 workers contributed BOTH DL and UL payload DIRECTLY in ONE session**.
+- **100% attribution** (mandate §41): node DL sum 44,736 MB vs client 44,496 MB (**100.5%**); node UL sum 91,264 MB vs client 91,183 MB (**100.1%**).
+- **NO-TRANSIT** (mandate §42 bound): every worker's NIC bytes bounded by its own serving share (w1 23928.5/23840.0 MB, w2 77519.5/77440.0 MB, w3 34748.9/34720.0 MB) — no node carried another node's payload.
+- **L1 loss-channel coherence**: the single UDP loss flow landed on ONE worker; every LOSS datagram answered by that flow's own worker; no loss figure was synthesized.
+- **C1 controller outage**: with the controller DOWN the distributed session still completed (>= 2 workers, both directions); after restart the scheduler renewed the leases automatically (fresh TTL within 100s).
+- **F1 worker outage + recovery**: fabric withdrew the dead nexthop without controller involvement; the session survived on the remaining workers; the recovered worker re-applied its durable lease and re-announced.
+- **RB rollback**: automatic reduction to a single path; the single-node session served correctly.
+
+This upgrades the sandbox-labeled gaps in F.2 honestly: the session-based acceptance checks are now **PASS_LAB with CI evidence** on the exact merged tree. Nothing here converts PASS_LAB to PASS_REAL: the physical VPS-0/VPS-1 pilot remains operator-gated (§59/§60; §G/§H unchanged).
 
 ## G. Physical deployment evidence (VPS-0/VPS-1)
 
@@ -160,11 +183,11 @@ These four findings are exactly what the lab exists to catch before any physical
 
 - Zero-relay control surface: **IMPLEMENTED** — signed leases, automatic capacity-weighted scheduling, fail-closed node application, fabric announcements, health withdrawal/recovery, udp_loss attribution, executor integration, installer/env fail-closed defaults.
 - Control-plane machinery: **PASS_LAB** (S1/C1/F1/RB, recorded in F.2; defects found by the lab fixed at source with regression tests).
-- Official-client plumbing: **PASS_LAB** (selftest, F.1); official-client distributed-session lab protocol: **CI-gated on the pushed head** (job added; session checks NOT_RUN in this sandbox — labeled, not softened).
+- Official-client plumbing: **PASS_LAB** (selftest, F.1); official-client distributed-session lab protocol: **PASS_LAB on CI** (v15-lab run 48957178816 on the exact head `4965acda`, ALL CHECKS PASS — session distribution, 100.5%/100.1% attribution, NO-TRANSIT bound, loss-channel coherence, outages, rollback; recorded in F.4).
 - Physical VPS pilot: **NOT_RUN** (operator-gated; provider routing arrangement pending).
 - Live fleet: unchanged, V14 INTERMEDIATE remains the rollback baseline; no relay was promoted, no acceptance criterion redefined.
 
-Never converted here: PASS_LAB → PASS_REAL, IMPLEMENTED → PASS. The next evidence increments are the CI lab run on the merged head (automatic) and the operator-approved physical pilot (§59).
+Never converted here: PASS_LAB → PASS_REAL, IMPLEMENTED → PASS. The CI lab increment is now RECORDED (F.4, runs 48957178816 + 48959592014, merge commit `08a3ebbe`); the remaining evidence increment is the operator-approved physical pilot (§59).
 
 ---
 

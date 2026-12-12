@@ -324,8 +324,9 @@ Mandate: docs/context/MASTER_PROMPT_V15_ZERO_RELAY_DATA_PLANE.md. Full evidence:
 | §12.2/§22 stable ECMP (per-flow hash; established flows unpinned only by lease changes; rollback) | PASS_LAB (machinery) | anycast-lab S1/RB: 3 weighted nexthops; automatic single-path reduction |
 | §12.1/§44 loss-channel coherence evidence surface | IMPLEMENTED | udp_loss per-node attribution events; coherence check runs in the CI lab L1 |
 | §29.2 V8 configuration isolation (INTERMEDIATE label; distinct zero-relay mode) | IMPLEMENTED | STS_DATAPLANE_MODE; scheduler env fail-closed OFF by default |
-| §35/§36 LAB (real Go daemons; unmodified official client; evidence preserved) | IMPLEMENTED, PASS_LAB (selftest + machinery); full official-client protocol CI-gated | tests/v15 + v15-lab CI job; selftest EXIT=0 persisted=false; sandbox machinery results in the V15 report §F |
-| Quality gate on the session head (build, vet, fmt, unit, e2e, race, cross-build, installer lab) | ALL PASS (local, recorded) | V15 report §A |
+| §35/§36 LAB (real Go daemons; unmodified official client; evidence preserved) | **PASS_LAB — full official-client protocol on CI**: D1 one-session multi-worker both directions, attribution DL 100.5%/UL 100.1%, NO-TRANSIT NIC bound, L1 loss coherent, C1/F1/RB | v15-lab run on head 4965acda (48957178816 push + 48959592014 PR, ALL CHECKS PASS); V15 report §F.4 |
+| Quality gate on the session head (build, vet, fmt, unit, e2e, race, cross-build, installer lab) | ALL PASS local AND on CI (build-test 12 steps incl. race + installer lab + guest suite) | V15 report §A; CI runs 48957178816, 48959592014 |
+| §51 branch reconciliation (merge only on green CI; delete obsolete branches) | DONE: PR #15 merged at 08a3ebbe after CI green on the exact head; v15 branch deleted — only main remains | PR #15; runs 48957178816 + 48959592014 |
 | §60/§48 physical VPS-0/VPS-1 pilot | NOT_RUN (operator-gated: routing-fabric arrangement per §31; current providers NAT-fronted) | V14 §5 Test D live NAT facts; V15 report §H/I |
 | Official endpoint integrity (ID 75239) | UNCHANGED (no live mutation this session) | V14 report; live fleet baseline |
 
