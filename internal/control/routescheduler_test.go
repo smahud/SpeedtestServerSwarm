@@ -229,8 +229,9 @@ func TestRouteSchedulerOpIdsMonotonic(t *testing.T) {
 func TestRouteSchedulerWeightChangeReissues(t *testing.T) {
 	a, _ := routeTestSetup(t, true, "198.51.100.100")
 	now := time.Now().Unix()
+	// V17c: the weight-change reissue must be past the anti-churn cooldown
 	a.mu.Lock()
-	a.routes["n-scheduler"] = routeIssue{VIP: "198.51.100.100", Rev: 1, Weight: 2, IssuedAt: now, ExpiresAt: now + 240}
+	a.routes["n-scheduler"] = routeIssue{VIP: "198.51.100.100", Rev: 1, Weight: 2, IssuedAt: now - WeightReissueCooldownSec - 5, ExpiresAt: now + 240}
 	a.mu.Unlock()
 	// capacity grew 90->500: weight moves >= 2 steps -> reissue
 	a.scheduleRouteLocked("n-scheduler", healthyWorker(500, 100), now)
@@ -242,7 +243,7 @@ func TestRouteSchedulerWeightChangeReissues(t *testing.T) {
 	// fleet -> MaxFleetWeightRatio), and the 505-capacity re-clamp produces
 	// the same value: no delta, no churn.
 	a.mu.Lock()
-	a.routes["n-scheduler"] = routeIssue{VIP: "198.51.100.100", Rev: 2, Weight: routeplan.MaxFleetWeightRatio, IssuedAt: now, ExpiresAt: now + 240}
+	a.routes["n-scheduler"] = routeIssue{VIP: "198.51.100.100", Rev: 2, Weight: routeplan.MaxFleetWeightRatio, IssuedAt: now - WeightReissueCooldownSec - 5, ExpiresAt: now + 240}
 	delete(a.opsPending, "n-scheduler")
 	a.mu.Unlock()
 	a.scheduleRouteLocked("n-scheduler", healthyWorker(505, 100), now)
@@ -363,8 +364,15 @@ func TestRouteSchedulerRollbackOnRoutesPersistFailure(t *testing.T) {
 	a, _ := routeTestSetup(t, true, "198.51.100.100")
 	now := time.Now().Unix()
 	// first issue at the minimum weight (idle worker) so the V17b fleet
-	// clamp still leaves a >=2-step delta for the heavy re-issue below
+	// clamp still leaves a >=2-step delta for the heavy re-issue below;
+	// age the record past the V17c weight-reissue cooldown so the delta is
+	// actually eligible to re-issue
 	a.scheduleRouteLocked("n-scheduler", healthyWorker(10, 5), now)
+	a.mu.Lock()
+	iss := a.routes["n-scheduler"]
+	iss.IssuedAt = now - WeightReissueCooldownSec - 5
+	a.routes["n-scheduler"] = iss
+	a.mu.Unlock()
 	issued := func() routeIssue {
 		a.mu.Lock()
 		defer a.mu.Unlock()

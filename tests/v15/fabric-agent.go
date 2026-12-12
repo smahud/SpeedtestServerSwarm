@@ -133,6 +133,7 @@ func main() {
 	http.HandleFunc("/announce", a.handleAnnounce)
 	http.HandleFunc("/pin", a.handlePin)
 	http.HandleFunc("/unpin", a.handleUnpin)
+	http.HandleFunc("/reweight", a.handleReweight)
 	http.HandleFunc("/state", a.handleState)
 	fmt.Printf("fabric-agent: listening on %s (vip %s, trust %s…)\n", *listen, *vip, (*trustHex)[:8])
 	if err := http.ListenAndServe(*listen, nil); err != nil {
@@ -250,6 +251,43 @@ func (a *agent) handleUnpin(w http.ResponseWriter, r *http.Request) {
 	a.reprogram()
 	w.WriteHeader(200)
 	fmt.Fprintln(w, "unpinned")
+}
+
+// handleReweight adjusts ONE worker's nexthop weight WITHOUT touching the
+// signed lease (a LAB-only provider-side control used by the G1c
+// mid-session route-change check: the production-realistic class of route
+// change is a REWEIGHT with the same nexthop set — removing a path is the
+// G1b degradation class, not a route "change").
+func (a *agent) handleReweight(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method", http.StatusMethodNotAllowed)
+		return
+	}
+	var req struct {
+		NodeID string `json:"node_id"`
+		Weight int    `json:"weight"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil {
+		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	if req.Weight < 1 || req.Weight > 256 {
+		http.Error(w, "weight out of bounds [1..256]", http.StatusBadRequest)
+		return
+	}
+	a.mu.Lock()
+	ws, ok := a.workers[req.NodeID]
+	if !ok {
+		a.mu.Unlock()
+		http.Error(w, "not an announced worker", http.StatusNotFound)
+		return
+	}
+	ws.Lease.Weight = req.Weight
+	a.revis++
+	a.mu.Unlock()
+	a.reprogram()
+	w.WriteHeader(200)
+	fmt.Fprintln(w, "reweighted")
 }
 
 func (a *agent) handleState(w http.ResponseWriter, r *http.Request) {
@@ -383,6 +421,10 @@ func (a *agent) reprogram() {
 		return
 	}
 	if len(a.workers) == 0 {
+		if a.lastCmd == "(no active announcements — VIP route absent)" {
+			a.mu.Unlock()
+			return // V17c: idempotent — nothing changed, nothing to flap
+		}
 		a.lastCmd = "(no active announcements — VIP route absent)"
 		out, _ := exec.Command("ip", "route", "del", a.vip+"/32").CombinedOutput()
 		a.lastOut = strings.TrimSpace(string(out))
@@ -394,7 +436,15 @@ func (a *agent) reprogram() {
 		dev := routeDev(w.NodeIP)
 		args = append(args, "nexthop", "via", w.NodeIP, "dev", dev, "weight", fmt.Sprint(w.Lease.Weight))
 	}
-	a.lastCmd = "ip " + strings.Join(args, " ")
+	cmd := "ip " + strings.Join(args, " ")
+	if cmd == a.lastCmd {
+		// V17c idempotence: the route (nexthops AND weights) is exactly what
+		// the kernel already has — executing the replace anyway would churn
+		// the live route for nothing (every replace rehashes flows).
+		a.mu.Unlock()
+		return
+	}
+	a.lastCmd = cmd
 	out, err := exec.Command("ip", args...).CombinedOutput()
 	if err != nil {
 		a.lastOut = "ERROR: " + err.Error() + ": " + strings.TrimSpace(string(out))

@@ -115,6 +115,13 @@ func (a *APIServer) scheduleRouteLocked(nodeID string, m swarm.Member, now int64
 	prev, hadRoute := issued, has
 	if eligible {
 		weight := routeplan.NormalizeWeight(m.CapacityDL, m.CapacityUL)
+		// V17c anti-churn: a WEIGHT-ONLY reissue is rate-limited. Every
+		// weight reissue forces the fabric to replace the kernel ECMP route
+		// mid-flight; measurement noise (EWMA drift, the fleet clamp
+		// following the minimum) must not flap routes under live sessions
+		// (live-observed: weight oscillated 4->16->4 within 18s and the
+		// mid-session acceptance sessions died on the rehashed flows).
+		// Expiry refreshes are NEVER rate-limited.
 		// V17b anti-monopoly fleet clamp (routeplan.MaxFleetWeightRatio):
 		// a capacity-derived weight may not exceed 4x the fleet's minimum
 		// issued weight. Without the clamp the measured-throughput rule is
@@ -139,12 +146,14 @@ func (a *APIServer) scheduleRouteLocked(nodeID string, m swarm.Member, now int64
 		}
 		needIssue := !has || issued.Withdrawn
 		if !needIssue {
-			// refresh when less than half the TTL remains, or on a
-			// material weight change (>=2 steps keeps the fabric stable)
-			if issued.ExpiresAt-now < routeplan.RefreshWithin(cfg.TTL) {
+			// refresh when less than half the TTL remains (never rate-limited),
+			// or on a material weight change (>=2 steps) that is past the
+			// anti-churn cooldown (V17c)
+			expiryDue := issued.ExpiresAt-now < routeplan.RefreshWithin(cfg.TTL)
+			weightChanged := abs64(int64(weight)-int64(issued.Weight)) >= 2
+			if expiryDue {
 				needIssue = true
-			}
-			if abs64(int64(weight)-int64(issued.Weight)) >= 2 {
+			} else if weightChanged && now-issued.IssuedAt >= WeightReissueCooldownSec {
 				needIssue = true
 			}
 		}
@@ -226,6 +235,12 @@ func (a *APIServer) scheduleRouteLocked(nodeID string, m swarm.Member, now int64
 		a.appendAuditLocked("route_withdrawn", nodeID, swarm.ActionRouteWithdraw, d.OpID)
 	}
 }
+
+// WeightReissueCooldownSec rate-limits WEIGHT-ONLY lease re-issues (V17c
+// anti-churn): the fabric replaces the kernel ECMP route on every weight
+// change, so measurement noise must not translate into route flaps under
+// live sessions. Expiry refreshes are exempt.
+const WeightReissueCooldownSec = 60
 
 // nextOpIDLocked is the SINGLE writer of the directive OpID counter (V17,
 // V16-23): it assigns and advances a.opsNext in one place. Both the
