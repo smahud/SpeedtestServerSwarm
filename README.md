@@ -225,6 +225,19 @@ operator-gated** — evidence and the architecture in
 The V8 ingress above remains the LIVE **INTERMEDIATE** baseline (rollback
 path); it is never evidence for the final objective.
 
+**V17 update (2026-12-13):** the V16 forensic audit's P0/P1 corrections are
+implemented (see [report/2026-12-13-v17-evidence-integrity-corrections.md](report/2026-12-13-v17-evidence-integrity-corrections.md)):
+node capacity weights now use the WEAKER direction min(DL,UL); every
+measurement/loss event carries session UUID + source port
+(`tcp_initploss`/`tcp_ploss`/`udp_recv`/`udp_loss_invalid` added); the LAB
+fabric agent verifies at announce time that the worker actually serves the
+VIP (policy-routed per-worker probe), sweeps expired announcements and
+self-heals route divergence; the acceptance harness reads the official
+`packetLoss` field (missing = FAIL), proves per-UUID loss coherence,
+captures east-west packets (tcpdump) for the no-relay proof, drives
+A0/D1/G1 route changes only through the fabric's own pin/unpin control,
+and pins the LAB session to the operator's registered server 75239.
+
 The Swarm side is CONTROL PLANE ONLY: the controller issues controller-SIGNED,
 NetworkID+NodeID-bound, expiring route leases (capacity-weighted, refreshed
 at TTL/2, durable across restarts); a worker applies the shared VIP `/32`

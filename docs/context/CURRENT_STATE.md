@@ -1,3 +1,18 @@
+# Current state — V17 evidence-integrity & route-lifecycle corrections IMPLEMENTED (audit V16 Part 9.1/9.2 executed); fabric decision + physical pilot remain operator-gated
+
+## 2026-12-13 — V17 session checkpoint (evidence-integrity corrections)
+
+The V16 independent forensic audit (report/2026-12-13-v16-forensic-audit.md) gated the main objective BLOCKED on (a) the operator fabric/provider decision and (b) evidence-integrity P0 defects in the V15 lab claims and route lifecycle. The operator authorized execution ("lanjutkan sampai selesai"); session V17 on branch `v17/evidence-integrity-corrections` implements the full correction set that does NOT depend on the provider decision (audit Part 9.1a/b/c, 9.2, 9.4):
+
+- **Harness (tests/v15/anycast-lab.sh):** reads the official `packetLoss` field (V16-01; missing figure = FAIL, the F8b class is rejected); per-UUID loss-channel coherence L1b with same-IP two-session collision coverage (V16-02); tightened per-direction no-transit bounds + tcpdump east-west packet capture (V16-12); A0/D1 route control via the fabric's own /pin//unpin + fabric route self-healing — no manual `ip route` in the acceptance path (V16-10); NEW G1 mid-session checks (controller kill, worker kill, route rehash — V16-11); conns counted from port-attributed conn_open events + per-worker share quantification (V16-19); lab server pinned to the operator's own registered ID 75239 (V16-20).
+- **Route lifecycle (internal/):** VerifyLease result is the single source of truth on restart with divergence correction (V16-03); durable-intent-before-mutation + kernel compensation on persist failure, controller-side full rollback (V16-04); bounded-retry withdrawal that is never acked before the kernel is clean (V16-05); executor `del` allowed while disabled (V16-06); fabric expiry sweeper + withdrawal-announcement retries (V16-07); dropRouteLocked wired to leave/revocation + stale-revoked cleanup at load (V16-14); reapply retry + re-announce (V16-15).
+- **Attribution (internal/native):** every measurement event carries {ip, port, uuid}; loss events tcp_initploss/tcp_ploss/udp_recv/udp_loss_invalid; exact-UUID loss accounting replaces latest-by-IP heuristics (V16-02/V16-16).
+- **P1:** capacity weight = min(DL,UL) (V16-13); fabric announce-time per-worker VIP-service probe via policy routing (V16-18); single OpID writer nextOpIDLocked (V16-23); shared idempotency table routeplan.IdempotentAddrResult (V16-24); redundant revoked check removed (V16-22).
+- **Evidence on the working head:** gofmt/build/vet clean; full go test suite green; V15_LAB_SELFTEST=1 (official CLI, non-publishing) ALL PASS; V15_LAB_NOCLI=1 machinery ALL CHECKS PASS with the NEW fabric agent (S1/C1/F1/RB; probe-src enabled). The FULL official-client revalidation runs in the CI v15-lab job on the pushed PR head (the merge gate).
+- **Verdict: IMPLEMENTED** (corrections complete with regression tests; no PASS_LAB→PASS_REAL conversion). Unchanged operator gates: production fabric (V16-08/09 — the commercial decision per audit Part 7.3), physical pilot VPS-0/VPS-1, VPS-2 deployment. The live fleet still runs v1.5.0-beta.1 (V14 P0) with the V8 ingress labeled INTERMEDIATE.
+
+---
+
 # Current state — V15 zero-relay control plane IMPLEMENTED (machinery PASS_LAB; physical pilot operator-gated); V14 deployment remains the LIVE fleet baseline
 
 ## 2026-12-12 — V15 session checkpoint (zero-relay data plane)
