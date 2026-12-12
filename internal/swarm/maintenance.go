@@ -21,6 +21,10 @@ package swarm
 // BEFORE the ack: maintenance.json (draining + op_high + applied_op) must
 // persist before the ack value advances.
 
+import (
+	"github.com/smahud/SpeedtestServerSwarm/internal/routeplan"
+)
+
 // Closed set of maintenance actions. Adding an action is a protocol change
 // and must be reflected in CONTRACT.md.
 const (
@@ -28,6 +32,16 @@ const (
 	ActionResume  = "resume"  // clear the drain state; membership healthy again
 	ActionRestart = "restart" // graceful self-restart via the system manager (systemd Restart=always)
 	ActionRepair  = "repair"  // bounded self-repair: re-check native readiness, re-persist state, write a report
+
+	// V15 zero-relay data plane (operator mandate MASTER_PROMPT_V15 §28):
+	// the route actions authorize a node's DIRECT serving announcement.
+	// They extend the SAME closed typed set with the SAME envelope
+	// discipline (signature, target binding, expiry, OpID replay guard,
+	// durable-before-ack). The lease payload itself is carried in Route
+	// and re-verified field by field; nothing about route actions relaxes
+	// the "no generic remote execution surface" invariant.
+	ActionRouteAnnounce = "route_announce" // apply the signed route lease (announce the serving VIP)
+	ActionRouteWithdraw = "route_withdraw" // remove the serving VIP (controller-revoked)
 )
 
 // DirectiveExpiry is how long a queued directive stays deliverable. A node
@@ -41,16 +55,28 @@ const DirectiveExpirySec = 900 // 15 minutes
 type MaintenanceDirective struct {
 	OpID      int64  `json:"op_id"`          // controller-wide monotonic id (replay guard)
 	NodeID    string `json:"node_id"`        // target: exactly one node
-	Action    string `json:"action"`         // drain | resume | restart | repair
+	Action    string `json:"action"`         // drain | resume | restart | repair | route_announce | route_withdraw
 	IssuedAt  int64  `json:"issued_at"`      // unix seconds
 	ExpiresAt int64  `json:"expires_at"`     // unix seconds; node refuses past it (+skew bound)
 	Note      string `json:"note,omitempty"` // operator-visible reason (bounded)
+	// Route carries the signed route lease for ActionRouteAnnounce (nil for
+	// every other action). V15 §28: the lease is the authorization to
+	// announce the shared serving VIP; the node re-verifies the embedded
+	// ed25519 signature against the pinned trust anchor, the NetworkID/
+	// NodeID binding and the lease expiry BEFORE any local application.
+	Route *routeplan.LeaseEnvelope `json:"route,omitempty"`
 }
 
 // ValidMaintenanceAction reports whether the action is in the closed set.
 func ValidMaintenanceAction(action string) bool {
 	return action == ActionDrain || action == ActionResume ||
-		action == ActionRestart || action == ActionRepair
+		action == ActionRestart || action == ActionRepair ||
+		action == ActionRouteAnnounce || action == ActionRouteWithdraw
+}
+
+// RouteAction reports whether the directive is one of the V15 route actions.
+func RouteAction(action string) bool {
+	return action == ActionRouteAnnounce || action == ActionRouteWithdraw
 }
 
 // DirectiveExpired reports whether the directive is past its expiry bound
