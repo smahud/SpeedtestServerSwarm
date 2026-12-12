@@ -668,6 +668,27 @@ echo "$route_show" | grep -q "nexthop via 10.99.1.2" && echo "$route_show" | gre
   && ok "S1 ECMP route carries all 3 weighted worker nexthops" || bad "S1 ECMP route incomplete: $route_show"
 note "S1 route: $route_show"
 
+# V17b diagnosis: prove the kernel's PER-FLOW (L4) multipath hashing is LIVE
+# before the acceptance sessions depend on it (D1 distribution). Route-get
+# queries with different source ports must land on more than one nexthop; a
+# single nexthop for all ports means L3-only hashing — D1 distribution is
+# IMPOSSIBLE on such a kernel (a host/kernel property, recorded and failed
+# loudly instead of producing misleading single-worker evidence).
+HASH_PROBE_PORTS="41000 41001 41002 41003 41004 41005 41006 41007 41008"
+hash_nexthops=""
+for p in $HASH_PROBE_PORTS; do
+  nh="$(ip netns exec $NS_R ip route get "$VIP" from 10.99.0.2 sport $p dport 8080 2>/dev/null | sed -n 's/.* via \([0-9.]*\).*/\1/p')"
+  hash_nexthops="$hash_nexthops ${nh:-none}"
+done
+hash_uniq="$(echo $hash_nexthops | tr ' ' '\n' | sort -u | wc -l)"
+note "kernel L4 ECMP hash probe (9 source ports):$(echo $hash_nexthops)"
+{ echo "=== L4 hash probe ($(date -u +%FT%TZ)) kernel $(uname -r) hash_policy=$(ip netns exec $NS_R sysctl -n net.ipv4.fib_multipath_hash_policy 2>/dev/null) host_policy=$(cat /proc/sys/net/ipv4/fib_multipath_hash_policy 2>/dev/null) ==="; echo "nexthops:$(echo $hash_nexthops)"; echo "unique: $hash_uniq"; echo; } >> "$LAB/evidence.txt"
+if [ "$hash_uniq" -ge 2 ]; then
+  ok "S1b: kernel per-flow L4 ECMP hashing is LIVE ($hash_uniq distinct nexthops across 9 source ports)"
+else
+  bad "S1b: kernel multipath hashing is L3-only on this host (every flow hashes to ONE nexthop) — single-session distribution is impossible here; a host/kernel property, NOT a code defect. kernel $(uname -r)"
+fi
+
 # ---- client path + overrides ---------------------------------------------------
 if [ "$SYNTH" != "1" ]; then
   apply_client_overrides
@@ -688,7 +709,9 @@ log "A0: baseline session (single path PINNED through the fabric's own control p
 if fabric_pin_by_ip 10.99.1.2; then
   ok "A0: fabric pinned to worker1 (single path programmed from the verified announcement)"
 else
-  bad "A0: fabric pin failed (worker 10.99.1.2 not announced?)"
+  bad "A0: fabric pin failed (worker 10.99.1.2 not announced?) — the baseline cannot be established on a known single path; failing fast instead of recording a misleading baseline"
+  { echo "=== A0 pin FAILED ($(date -u +%FT%TZ)) fabric state: $(fabric_state | head -c 600)"; echo; } >> "$LAB/evidence.txt" 2>&1
+  exit 1
 fi
 wait_hello "ip netns exec $NS_C" "$VIP" && ok "A0: VIP reachable via the single path" || { bad "A0: VIP unreachable"; exit 1; }
 M1_OFF="$(stat -c %s "$LAB/node-1/metrics.jsonl" 2>/dev/null || echo 0)"
@@ -723,6 +746,7 @@ fi
 # whole D1 phase — the definitive no-relay proof (any packet between two
 # worker addresses is forwarding). Falls back honestly (SKIPPED label) when
 # the host has no tcpdump.
+LAST_dist_out="" # V17b: always defined — set -u aborted the whole lab at L1c when no attempt succeeded
 CAP_TOOLS=1
 command -v tcpdump >/dev/null 2>&1 || CAP_TOOLS=0
 if [ "$CAP_TOOLS" = "0" ]; then
@@ -777,6 +801,13 @@ for attempt in $(seq 1 "$ATTEMPTS"); do
     echo "w1: conns=$n1_conns dl=$n1_dl ul=$n1_ul udp=$n1_udpn nic_rx=$n1_rx nic_tx=$n1_tx"
     echo "w2: conns=$n2_conns dl=$n2_dl ul=$n2_ul udp=$n2_udpn nic_rx=$n2_rx nic_tx=$n2_tx"
     echo "w3: conns=$n3_conns dl=$n3_dl ul=$n3_ul udp=$n3_udpn nic_rx=$n3_rx nic_tx=$n3_tx"
+    echo "route: $(fabric_route_show 2>/dev/null | tr '\n' ' ' | head -c 400)"
+    echo "fabric: $(fabric_state 2>/dev/null | python3 -c 'import json,sys
+try:
+    d=json.load(sys.stdin)
+    print("pinned=%s workers=%d" % (d.get("pinned"), len(d.get("workers") or {})))
+except Exception:
+    print("state-parse-failed")' 2>/dev/null)"
     cat "$dist_out" 2>/dev/null | head -c 900; echo; echo; } >> "$LAB/evidence.txt"
   [ "$dl_nodes" -ge 2 ] && [ "$ul_nodes" -ge 2 ] && best_a1a2=$attempt && LAST_dist_out="$dist_out"
   LAST_d_exit=$d_exit; LAST_d_loss=$d_loss; LAST_d_persisted=$d_persisted
@@ -793,19 +824,24 @@ if [ "$CAP_TOOLS" = "1" ]; then
   for p in $CAP_PIDS; do kill "$p" 2>/dev/null; done
   sleep 1
   eastwest=0
+  # V17b: the east-west proof measures BYTES, not packet counts — control
+  # plane chatter between workers (gossip exchange, fabric underlay/VIP
+  # probes) legitimately shows up as PACKETS; a relay is PAYLOAD-SCALE bytes
+  # (gigabytes vs kilobytes). Threshold: 1 MB per capture direction.
   for spec in "$NS_N1 1 10.99.2.2|10.99.3.2" "$NS_N2 2 10.99.1.2|10.99.3.2" "$NS_N3 3 10.99.1.2|10.99.2.2"; do
     set -- $spec
     ns="$1"; idx="$2"; others="$3"
     n="$(ip netns exec "$ns" tcpdump -r "$LAB/cap-worker$idx.pcap" -nn 2>/dev/null | grep -cE "$others")"
     [ -z "$n" ] && n=0
-    note "capture w$idx: $n packets involving a peer worker address (east-west)"
-    { echo "=== capture worker$idx ($(date -u +%FT%TZ)) ==="; ip netns exec "$ns" tcpdump -r "$LAB/cap-worker$idx.pcap" -nn 2>/dev/null | head -20; echo "east-west matches: $n"; echo; } >> "$LAB/evidence.txt" 2>&1
-    [ "$n" -gt 0 ] && eastwest=1
+    b="$(ip netns exec "$ns" tcpdump -r "$LAB/cap-worker$idx.pcap" -nn 2>/dev/null | grep -E "$others" | awk '{s+=$NF} END {printf "%d", s+0}')"
+    note "capture w$idx: $n pkts / ${b}B involving peer worker addresses (control-plane chatter expected; payload-scale bytes are the relay signature)"
+    { echo "=== capture worker$idx ($(date -u +%FT%TZ)) ==="; ip netns exec "$ns" tcpdump -r "$LAB/cap-worker$idx.pcap" -nn 2>/dev/null | head -20; echo "east-west: $n packets, $b bytes"; echo; } >> "$LAB/evidence.txt" 2>&1
+    [ "$b" -gt 1000000 ] && eastwest=1
   done
   if [ "$eastwest" = "0" ]; then
-    ok "V16-12 packet capture: ZERO east-west packets between workers (no-relay proven at packet level)"
+    ok "V16-12 packet capture: ZERO payload-scale east-west bytes between workers (no-relay proven at packet level; control-plane chatter only)"
   else
-    bad "V16-12 packet capture: worker-to-worker packets observed (relay leakage)"
+    bad "V16-12 packet capture: payload-scale worker-to-worker bytes observed (relay)"
   fi
 fi
 
@@ -922,6 +958,12 @@ PY
 
 # L1c: the client-visible loss figure (V16-01: field packetLoss; missing = FAIL)
 loss_ok=0
+if [ -z "$LAST_dist_out" ]; then
+  bad "L1c: no distributed session was recorded (D1 never succeeded) — the loss-figure comparison cannot run"
+  loss_ok=1 # the D1 failure above is the recorded failure; L1c's own precondition is absent, not passed
+  note "L1c SKIPPED (no distributed session file)"
+fi
+if [ -n "$LAST_dist_out" ]; then
 python3 - "$base_out" "$LAST_dist_out" <<'PY' && loss_ok=1
 import json, sys
 def load(p):
@@ -955,6 +997,7 @@ ok = dd <= band and dd <= 5.0
 print("  %s L1c loss figure: baseline=%.2f%% distributed=%.2f%% (honest band <= %.2f%%)" % ("PASS" if ok else "FAIL", bd, dd, band))
 sys.exit(0 if ok else 1)
 PY
+fi
 [ "$loss_ok" = "1" ] || fail=1
 
 fi  # CAN_FORWARD gate (D1..L1)
