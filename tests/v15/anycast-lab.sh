@@ -895,14 +895,21 @@ import sys
 n1dl, n1ul, n2dl, n2ul, n3dl, n3ul, n1rx, n1tx, n2rx, n2tx, n3rx, n3tx = map(int, sys.argv[1:13])
 ok = True
 margin = 5_000_000  # MB-class headroom for control traffic + link overhead
+# A worker serving an upload (UL) necessarily TRANSMITS the TCP ACKs for it
+# (~0.05-1% of the payload with delayed-ACK; live-observed 25MB TX against
+# 48GB served upload), and a download-serving worker receives the client's
+# ACKs — the reverse-direction allowance. A relay remains unmistakable: it
+# would carry the PAYLOAD of another node's direction (GB-scale, ~50x these
+# bounds), not ACK overhead.
+ack = 0.02  # 2% reverse-direction ACK allowance (conservative vs observed 0.05%)
 for dl, ul, rx, tx in [(n1dl, n1ul, n1rx, n1tx), (n2dl, n2ul, n2rx, n2tx), (n3dl, n3ul, n3rx, n3tx)]:
-    if rx > ul * 1.1 + margin:
-        ok = False   # receiving far more than its own upload share => forwarding inbound
-    if tx > dl * 1.1 + margin:
-        ok = False   # sending far more than its own download share => relaying outbound
+    if rx > ul * 1.1 + dl * ack + margin:
+        ok = False   # receiving far more than its own upload + the client's download ACKs => forwarding inbound
+    if tx > dl * 1.1 + ul * ack + margin:
+        ok = False   # sending far more than its own download + the client's upload ACKs => relaying outbound
     if dl + ul == 0 and (rx > margin or tx > margin):
         ok = False   # served nothing yet carried a payload => transit
-print("  %s NO-TRANSIT (per-direction, V16-12): RX<=UL+margin TX<=DL+margin "
+print("  %s NO-TRANSIT (per-direction + ACK allowance, V16-12): "
       "(w1 rx/ul=%.1f/%.1f tx/dl=%.1f/%.1f MB, w2 rx/ul=%.1f/%.1f tx/dl=%.1f/%.1f MB, w3 rx/ul=%.1f/%.1f tx/dl=%.1f/%.1f MB)"
       % tuple(x/1e6 for x in (n1rx, n1ul, n1tx, n1dl, n2rx, n2ul, n2tx, n2dl, n3rx, n3ul, n3tx, n3dl)))
 sys.exit(0 if ok else 1)
