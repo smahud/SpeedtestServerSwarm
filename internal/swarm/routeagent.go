@@ -180,6 +180,11 @@ func (a *Agent) loadRouteLease() error {
 			a.routeEvent("route_reapply_error", map[string]any{"vip": rec.Lease.VIP, "error": err.Error()})
 		} else {
 			a.routeEvent("route_reapplied", map[string]any{"vip": rec.Lease.VIP, "rev": rec.Lease.Rev})
+			// re-present the still-valid credential to the fabric: a
+			// production BGP speaker re-advertises on restart, and the
+			// fabric probe removed this worker while it was down (the
+			// lab's F1 recovery path — and the honest production analog).
+			a.announceLease(rec)
 		}
 	}
 	if !valid {

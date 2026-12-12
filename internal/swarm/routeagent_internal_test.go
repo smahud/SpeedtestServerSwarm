@@ -8,6 +8,8 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -312,6 +314,28 @@ func TestRouteLeaseLoadValidReapplies(t *testing.T) {
 	now := time.Now().Unix()
 	ag.applyDirectiveOp(routeDirective(t, priv, ag, 70, ActionRouteAnnounce, ptrOf(routeLeaseFor(ag, now, 3600, "net-v15test"))))
 	rec.calls = nil // clear; restart must re-apply exactly once
+
+	// F1 recovery path: the fabric removed this worker while it was down;
+	// a restart must RE-ANNOUNCE the still-valid credential, not merely
+	// re-apply the VIP locally (production analog: a BGP speaker
+	// re-advertising on restart).
+	announced := make(chan routeplan.RouteLease, 1)
+	fabric := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var an struct {
+			Lease    routeplan.RouteLease `json:"lease"`
+			Announce bool                 `json:"announce"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&an)
+		if an.Announce {
+			select {
+			case announced <- an.Lease:
+			default:
+			}
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer fabric.Close()
+
 	cfg := AgentConfig{
 		MasterAPI:        "http://127.0.0.1:1",
 		Role:             "node",
@@ -326,6 +350,7 @@ func TestRouteLeaseLoadValidReapplies(t *testing.T) {
 		NetworkIDConsent: "net-v15test",
 		RequireConsent:   func() error { return nil },
 		RouteApply:       rec.apply,
+		RouteAnnouncer:   fabric.URL,
 	}
 	ag2, err := NewAgent(cfg)
 	if err != nil {
@@ -336,5 +361,13 @@ func TestRouteLeaseLoadValidReapplies(t *testing.T) {
 	}
 	if len(rec.calls) != 1 || rec.calls[0] != "198.51.100.100|add" {
 		t.Fatalf("restart applier calls = %v", rec.calls)
+	}
+	select {
+	case l := <-announced:
+		if l.VIP != "198.51.100.100" || l.Rev != 1 {
+			t.Fatalf("restart re-announced lease = %+v", l)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("restart did not re-announce the valid lease to the fabric (F1 recovery path)")
 	}
 }
