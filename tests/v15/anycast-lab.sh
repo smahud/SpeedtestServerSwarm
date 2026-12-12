@@ -1361,16 +1361,26 @@ echo "$(fabric_route_show)" | grep -q "10.99.2.2" && bad "F1: dead worker2 still
 
 f_exit=skipped; f1_dl=0; f1_ul=0; f2_dl=0; f2_ul=0; f3_dl=0; f3_ul=0
 if [ "$CAN_FORWARD" = "1" ]; then
-snapshot_metrics_offsets
-run_official_cli "ip netns exec $NS_C"
-f_exit=$RUN_EXIT
-read -r f1_conns f1_dl f1_ul _ _ <<< "$(node_bytes "$LAB/node-1/metrics.jsonl" "$M1_OFF")"
-read -r f2_conns f2_dl f2_ul _ _ <<< "$(node_bytes "$LAB/node-2/metrics.jsonl" "$M2_OFF")"
-read -r f3_conns f3_dl f3_ul _ _ <<< "$(node_bytes "$LAB/node-3/metrics.jsonl" "$M3_OFF")"
-note "F1 session: EXIT=$f_exit w1dl=$(python3 -c "print(f'{$f1_dl/1e6:.1f}')")MB w2dl=$(python3 -c "print(f'{$f2_dl/1e6:.1f}')")MB w3dl=$(python3 -c "print(f'{$f3_dl/1e6:.1f}')")MB"
+# per-flow ECMP hashing is probabilistic (the D1 rule): a survivor can
+# receive zero DL flows in a particular session. Bounded retries, every
+# attempt recorded; the acceptance needs BOTH survivors serving while
+# the DEAD worker serves nothing.
+f_exit=1; f_attempt=0
+while [ "$f_attempt" -lt 2 ]; do
+  f_attempt=$((f_attempt+1))
+  snapshot_metrics_offsets
+  run_official_cli "ip netns exec $NS_C"
+  f_exit=$RUN_EXIT
+  read -r f1_conns f1_dl f1_ul _ _ <<< "$(node_bytes "$LAB/node-1/metrics.jsonl" "$M1_OFF")"
+  read -r f2_conns f2_dl f2_ul _ _ <<< "$(node_bytes "$LAB/node-2/metrics.jsonl" "$M2_OFF")"
+  read -r f3_conns f3_dl f3_ul _ _ <<< "$(node_bytes "$LAB/node-3/metrics.jsonl" "$M3_OFF")"
+  note "F1 session attempt $f_attempt: EXIT=$f_exit w1dl=$(python3 -c "print(f'{$f1_dl/1e6:.1f}')")MB w2dl=$(python3 -c "print(f'{$f2_dl/1e6:.1f}')")MB w3dl=$(python3 -c "print(f'{$f3_dl/1e6:.1f}')")MB"
+  { echo "=== F1 outage session attempt $f_attempt ($(date -u +%FT%TZ)) EXIT=$f_exit ==="; echo "w1 dl=$f1_dl ul=$f1_ul; w2 dl=$f2_dl ul=$f2_ul; w3 dl=$f3_dl ul=$f3_ul"; echo; } >> "$LAB/evidence.txt"
+  [ "$f_exit" = "0" ] && [ "$f2_dl" -lt 1000000 ] && [ "$f1_dl" -gt 1000000 ] && [ "$f3_dl" -gt 1000000 ] && break
+done
 [ "$f_exit" = "0" ] && [ "$f2_dl" -lt 1000000 ] && [ "$f1_dl" -gt 1000000 ] && [ "$f3_dl" -gt 1000000 ] \
   && ok "F1: session survived the outage on the remaining workers (dead worker served nothing)" \
-  || bad "F1: outage session degraded (exit=$f_exit w2dl=$f2_dl)"
+  || bad "F1: outage session degraded (exit=$f_exit w1dl=$f1_dl w2dl=$f2_dl w3dl=$f3_dl)"
 else
   note "F1 session SKIPPED (no kernel forwarding on this host); the fabric withdrawal/re-announce machinery is still verified"
 fi
