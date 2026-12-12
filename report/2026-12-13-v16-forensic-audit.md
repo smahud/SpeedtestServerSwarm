@@ -202,7 +202,7 @@ client resmi ── TCP :8080 ──▶ VPS-1 (ID resmi 75239) = INGRESS
 | Distribusi TCP per-flow | PASS_LAB (kernel `fib_multipath_hash_policy=1`; D1) |
 | Distribusi UDP per-flow | PASS_LAB secara afinitas (flow tunggal mendarat 1 worker); koherensi PLOSS↔UDP tidak dibuktikan (V16-02) |
 | NAT provider | Fleet saat ini NAT-fronted (V14 Test D live) — fabric anycast tidak mungkin pada infrastruktur ini; VIP bersama lintas provider menuntut prefix milik sendiri |
-| Session affinity | Tidak perlu lintas-koneksi (bukti protokol Part 3) — satu-satunya afinitas wajib: loss-channel PLOSS↔UDP satu worker (belum dijamin, V16-02) |
+| Session affinity | Tidak diperlukan lintas-koneksi (bukti protokol Part 3) — satu-satunya afinitas wajib: loss-channel PLOSS↔UDP satu worker (belum dijamin, V16-02) |
 | Worker independence | Ya — tanpa shared state lintas-node (by design); state loss in-memory per-worker (V16-02) |
 | Asymmetric routing | `rp_filter=0` di LAB; di produksi perlu konfigurasi uRPF per provider — belum didokumentasikan untuk fabric produksi |
 | Withdrawal / recovery worker | PASS_LAB (fabric probe withdraw; re-announce pada restart); kegagalan withdraw node-side ditelan (V16-05); probe fabric menguji underlay bukan layanan VIP (V16-18) |
