@@ -1,4 +1,19 @@
-# Current state — V14 COMPLETE: signed release published; VPS-0 + VPS-1 deployed P0; official-client payload distribution LIVE at the official endpoint (§0.6 INTERMEDIATE); §0.7 final NO-GO on current NAT infrastructure
+# Current state — V15 zero-relay control plane IMPLEMENTED (machinery PASS_LAB; physical pilot operator-gated); V14 deployment remains the LIVE fleet baseline
+
+## 2026-12-12 — V15 session checkpoint (zero-relay data plane)
+
+The V15 operator mandate ([MASTER_PROMPT_V15_ZERO_RELAY_DATA_PLANE.md](MASTER_PROMPT_V15_ZERO_RELAY_DATA_PLANE.md)) supersedes V14 as the current execution mandate. Session work on branch `v15/zero-relay-data-plane` (from `main` @ `ada3533`), merged to `main` with CI on the exact head:
+
+- **Implemented (control plane only; no payload path added):** `internal/routeplan` controller-signed route leases; the heartbeat-driven capacity-weighted scheduler (`internal/control/routescheduler.go`, durable `routes.json`/`ops.json`, F28 supersede, TTL refresh at half-life); the fail-closed node state machine (`internal/swarm/routeagent.go`: durable `route_lease.json`, restart re-verify/re-apply/**re-announce**, expiry watch, replay guard); the root-executor `routelink` op (+ LAB-only direct applier); daemon wiring fail-closed (`STS_ROUTE_ENABLED` OFF by default; §29.2 `STS_DATAPLANE_MODE` zero-relay/intermediate separation); per-node `udp_loss` attribution events (§12.1/§41).
+- **LAB:** `tests/v15/anycast-lab.sh` + `tests/v15/fabric-agent.go` (provider-side fabric emulation: signature-verified announcements, health probing, per-flow ECMP; LAB-only, no payload) and the `v15-lab` CI job (real-root runners run the FULL official-client protocol S1/A0/D1/L1/C1/F1/RB).
+- **Evidence (2026-12-12 sandbox, LAB-labeled):** SELFTEST ALL PASS (official CLI 1.2.0.84 EXIT=0, persisted=false, real payload); FULL-lab machinery S1/C1/F1/RB ALL PASS (3 workers enrolled+leased+announced, ECMP 3 weighted nexthops; controller-outage renewal; fabric withdrawal + recovered-worker re-announce; single-path rollback). Session-based checks SKIPPED honestly (sandbox cannot forward/NAT — host netns not owned); the CI job runs them on the pushed head. Full detail: [report/2026-12-12-v15-zero-relay-data-plane.md](../../report/2026-12-12-v15-zero-relay-data-plane.md).
+- **In-session defects found BY the lab and fixed at source:** scheduler op-id reuse (auto directives after the first reused OpID 1 → node replay guard refused renewals; regression `TestRouteSchedulerOpIdsMonotonic`), missing restart re-announce (F1; regression in `TestRouteLeaseLoadValidReapplies`), announcer URL path, user-ns lab robustness.
+- **Verdict per the mandate §64 scale:** **IMPLEMENTED** (machinery PASS_LAB; official-client session protocol CI-gated on the head; physical VPS pilot NOT_RUN — operator-gated per §59/§60: current providers are NAT-fronted, the fabric arrangement is the decisive operator decision). No PASS_LAB→PASS_REAL conversion; the V8 ingress stays INTERMEDIATE.
+- **Live fleet:** unchanged — VPS-0/VPS-1 run `v1.5.0-beta.1` P0 (V14) with the INTERMEDIATE distribution ingress; VPS-2 not deployed; official Ookla ID 75239 intact.
+
+---
+
+# Previous checkpoint — V14 COMPLETE (2026-12-12): signed release published; VPS-0 + VPS-1 deployed P0; official-client payload distribution LIVE at the official endpoint (§0.6 INTERMEDIATE); §0.7 final NO-GO on current NAT infrastructure
 
 ## 2026-12-12 — V14 final checkpoint
 

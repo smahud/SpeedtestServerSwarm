@@ -309,3 +309,24 @@ Mandate: docs/context/MASTER_PROMPT_V14_FINAL_IMPLEMENTATION_DEPLOYMENT.md. Full
 | VPS-2 deployment | NOT RUN (operator-only; readiness recorded 2026-12-11, release now published) | Phase-6 report |
 
 Live-rollout defects found and fixed in-session: updater %s placeholder (U9), installer arch-specific manifest URL, legacy unbound-consent migration refusal (2 regression tests), getty@template preflight misclassification — commit 9ad3d1b; deployed hosts hand-corrected (documented). Stale keypair-#4 trust anchor on VPS-0 refreshed from two verified channels. The V14 final verdict on the mandate's own scale: FAIL (the no-relay final objective is not satisfiable on the current fleet; everything else PASS) — recorded without softening in the V14 report §8.
+
+
+## V15 — zero-relay data-plane session (2026-12-12)
+
+Mandate: docs/context/MASTER_PROMPT_V15_ZERO_RELAY_DATA_PLANE.md. Full evidence: [report/2026-12-12-v15-zero-relay-data-plane.md](2026-12-12-v15-zero-relay-data-plane.md).
+
+| Requirement | Status | Evidence |
+|---|---|---|
+| §28 signed route control (leases bound to NetworkID+NodeID, expiring, auditable, reversible) | IMPLEMENTED, PASS_LAB | internal/routeplan; routeagent_internal_test.go; routescheduler_test.go |
+| §22 automatic capacity-weighted worker selection (heartbeat-driven, eligibility healthy∧reachable∧worker) | IMPLEMENTED, PASS_LAB | routescheduler.go; S1 (3/3 leases issued automatically, weights from capacity) |
+| §24 controller independence (workers keep serving; leases honored to TTL; renewal after restart) | PASS_LAB (machinery) | anycast-lab C1: controller STOPPED, workers retained leases, renewal observed <100s after restart |
+| §23/§46 worker failure & recovery (health withdrawal; automatic rejoin/re-announce) | PASS_LAB (machinery) | anycast-lab F1: fabric withdrew the dead nexthop without controller involvement; recovered worker re-announced |
+| §12.2/§22 stable ECMP (per-flow hash; established flows unpinned only by lease changes; rollback) | PASS_LAB (machinery) | anycast-lab S1/RB: 3 weighted nexthops; automatic single-path reduction |
+| §12.1/§44 loss-channel coherence evidence surface | IMPLEMENTED | udp_loss per-node attribution events; coherence check runs in the CI lab L1 |
+| §29.2 V8 configuration isolation (INTERMEDIATE label; distinct zero-relay mode) | IMPLEMENTED | STS_DATAPLANE_MODE; scheduler env fail-closed OFF by default |
+| §35/§36 LAB (real Go daemons; unmodified official client; evidence preserved) | IMPLEMENTED, PASS_LAB (selftest + machinery); full official-client protocol CI-gated | tests/v15 + v15-lab CI job; selftest EXIT=0 persisted=false; sandbox machinery results in the V15 report §F |
+| Quality gate on the session head (build, vet, fmt, unit, e2e, race, cross-build, installer lab) | ALL PASS (local, recorded) | V15 report §A |
+| §60/§48 physical VPS-0/VPS-1 pilot | NOT_RUN (operator-gated: routing-fabric arrangement per §31; current providers NAT-fronted) | V14 §5 Test D live NAT facts; V15 report §H/I |
+| Official endpoint integrity (ID 75239) | UNCHANGED (no live mutation this session) | V14 report; live fleet baseline |
+
+In-session defects found by the lab, fixed at source with regression tests: scheduler op-id reuse (renewals refused by the F22 replay guard — `TestRouteSchedulerOpIdsMonotonic`), node restart re-announce missing (F1 recovery — strengthened `TestRouteLeaseLoadValidReapplies`), fabric announcer URL path, user-ns lab robustness (tar ownership, set -u evidence guards, gofmt). Recorded without softening in the V15 report §F.3.
