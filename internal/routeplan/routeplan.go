@@ -243,11 +243,12 @@ type LeaseRecord struct {
 
 // Withdrawal reasons for the fail-closed state machine.
 const (
-	ReasonExpired    = "lease expired"
-	ReasonRevoked    = "lease withdrawn by controller"
-	ReasonUnverif    = "lease failed verification"
-	ReasonNotBound   = "lease not bound to this node/network"
-	ReasonApplyError = "local route application failed"
+	ReasonExpired       = "lease expired"
+	ReasonRevoked       = "lease withdrawn by controller"
+	ReasonUnverif       = "lease failed verification"
+	ReasonNotBound      = "lease not bound to this node/network"
+	ReasonApplyError    = "local route application failed"
+	ReasonWithdrawError = "local route withdrawal failed (fail-visible, directive stays pending)"
 )
 
 // FreshLeaseTTL is the default controller-side lease lifetime when no

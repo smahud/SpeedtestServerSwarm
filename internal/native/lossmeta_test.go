@@ -16,11 +16,13 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
 
 type memSink struct {
+	mu     sync.Mutex
 	events []map[string]any
 }
 
@@ -29,11 +31,15 @@ func (m *memSink) Event(kind string, fields map[string]any) {
 	for k, v := range fields {
 		rec[k] = v
 	}
+	m.mu.Lock()
 	m.events = append(m.events, rec)
+	m.mu.Unlock()
 }
 func (m *memSink) Close() {}
 
 func (m *memSink) find(kind string) []map[string]any {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	var out []map[string]any
 	for _, e := range m.events {
 		if e["event"] == kind {

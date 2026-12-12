@@ -1216,6 +1216,7 @@ func (a *Agent) applyDirectiveOp(env *Signed) {
 	// bind, apply or persist NEVER advances the ack watermark (the
 	// directive stays pending and the controller retries).
 	var prevRoute routeplan.LeaseRecord
+	var compensate func() // V16-04: kernel/announcement compensation on persist failure
 	if RouteAction(d.Action) {
 		prevRoute = a.routeLease
 		rec, err := a.applyRouteDirective(d)
@@ -1226,11 +1227,46 @@ func (a *Agent) applyDirectiveOp(env *Signed) {
 			return
 		}
 		a.setRouteLease(rec)
+		if d.Action == ActionRouteAnnounce {
+			// the kernel now serves the VIP: a failed persist must UNDO it
+			// (kernel and durable state never diverge silently)
+			compensate = func() {
+				if a.cfg.RouteApply != nil {
+					if cerr := a.cfg.RouteApply(rec.Lease.VIP, rec.Lease.PrefixLen, rec.Lease.Iface, false); cerr != nil {
+						a.routeEvent("route_compensate_error", map[string]any{"vip": rec.Lease.VIP, "error": cerr.Error()})
+					} else {
+						a.routeEvent("route_compensated", map[string]any{"vip": rec.Lease.VIP, "phase": "announce-persist-failed"})
+					}
+				}
+				a.withdrawAnnouncement(rec.Lease.VIP)
+			}
+		} else {
+			// the kernel no longer serves the VIP: a failed persist restores
+			// the PREVIOUS authorized state when its lease is still valid
+			// (an expired/invalid prior lease leaves the kernel clean — the
+			// fail-closed outcome). The pending directive is re-delivered.
+			compensate = func() {
+				if prevRoute.Applied && !prevRoute.Lease.Expired(time.Now().Unix()) && a.cfg.RouteApply != nil {
+					if cerr := a.cfg.RouteApply(prevRoute.Lease.VIP, prevRoute.Lease.PrefixLen, prevRoute.Lease.Iface, true); cerr != nil {
+						a.routeEvent("route_compensate_error", map[string]any{"vip": prevRoute.Lease.VIP, "error": cerr.Error()})
+					} else {
+						a.routeEvent("route_compensated", map[string]any{"vip": prevRoute.Lease.VIP, "phase": "withdraw-persist-failed"})
+						a.announceLease(prevRoute)
+					}
+				} else if prevRoute.Applied {
+					a.routeEvent("route_compensate_skipped", map[string]any{"vip": prevRoute.Lease.VIP, "reason": "prior lease no longer valid (fail-closed)"})
+				}
+			}
+		}
 	}
 	a.mu.Unlock()
 	if err := a.persistMaintenance(); err != nil {
 		// rollback: NOT applied, NOT acked (fail-visible; the
-		// controller re-delivers on the next heartbeat)
+		// controller re-delivers on the next heartbeat). V16-04: the
+		// KERNEL mutation is compensated so kernel/durable/memory agree.
+		if compensate != nil {
+			compensate()
+		}
 		a.mu.Lock()
 		a.draining, a.opHigh, a.appliedOp = prevDraining, prevOpHigh, prevApplied
 		if RouteAction(d.Action) {
@@ -1242,9 +1278,12 @@ func (a *Agent) applyDirectiveOp(env *Signed) {
 	}
 	// V15: the route-lease state persists with the SAME durability
 	// guarantee (failure rolls the whole application back — the directive
-	// is never acked un-durably).
+	// is never acked un-durably). V16-04: kernel compensation included.
 	if RouteAction(d.Action) {
 		if err := a.persistRouteLease(); err != nil {
+			if compensate != nil {
+				compensate()
+			}
 			a.mu.Lock()
 			a.draining, a.opHigh, a.appliedOp = prevDraining, prevOpHigh, prevApplied
 			a.mu.Unlock()

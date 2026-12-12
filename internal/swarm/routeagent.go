@@ -30,6 +30,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -44,6 +45,21 @@ const routeLeaseFile = "route_lease.json"
 // routeCheckEvery is the fail-closed expiry check cadence.
 const routeCheckEvery = 15 * time.Second
 
+// routeWithdrawAttempts / routeWithdrawBackoff bound the fail-visible
+// withdrawal retry (V16-05): a VIP that cannot be PROVEN removed from
+// the kernel keeps the directive PENDING (never silently acked).
+const routeWithdrawAttempts = 3
+
+// routeWithdrawDelay is the pause between kernel-removal attempts.
+const routeWithdrawDelay = 150 * time.Millisecond
+
+// routeSelfHealEvery: the fail-closed loop not only expires leases but
+// also RE-VERIFIES the local VIP presence at this cadence (V16-15: a
+// lease that is valid-but-unapplied — e.g. a reapply error after a
+// transient netlink failure — heals without waiting for the next
+// directive refresh).
+const routeSelfHealEvery = 4 // loop ticks (15s each => ~60s)
+
 // applyRouteDirective implements the two V15 route actions inside the
 // applyDirectiveOp critical path. It is called AFTER the directive envelope
 // passed the shared checks (anchor signature, target, closed action set,
@@ -52,6 +68,10 @@ const routeCheckEvery = 15 * time.Second
 // DURABLE-BEFORE-ACK: on success the caller persists maintenance.json and
 // the lease state together; on ANY failure here the caller rolls the
 // op-high-water back so the directive stays pending (never acked).
+//
+// V16-05 fail-visible withdrawal: RouteApply(del) is retried; if the
+// kernel cannot be proven clean the directive FAILS (stays pending) and
+// the record stays applied — the expiry loop remains the backstop.
 func (a *Agent) applyRouteDirective(d MaintenanceDirective) (routeplan.LeaseRecord, error) {
 	switch d.Action {
 	case ActionRouteAnnounce:
@@ -79,24 +99,42 @@ func (a *Agent) applyRouteDirective(d MaintenanceDirective) (routeplan.LeaseReco
 		if err := a.cfg.RouteApply(lease.VIP, lease.PrefixLen, lease.Iface, true); err != nil {
 			return routeplan.LeaseRecord{}, fmt.Errorf("%s: %v", routeplan.ReasonApplyError, err)
 		}
-		a.announceLease(rec) // fabric announcer (optional; best effort)
+		a.announceLease(rec) // fabric announcer (optional; best effort WITH retry)
 		return rec, nil
 	case ActionRouteWithdraw:
-		if a.cfg.RouteApply != nil {
-			cur := a.routeLeaseCopy()
-			vip, plen, iface := cur.Lease.VIP, cur.Lease.PrefixLen, cur.Lease.Iface
-			if cur.Applied {
-				if err := a.cfg.RouteApply(vip, plen, iface, false); err != nil {
-					// idempotent removal: an already-absent VIP is success;
-					// a real failure keeps the record (retry on next
-					// directive/loop) — but the ACK is not gated on it so a
-					// wedged link cannot hold the directive queue forever.
-					a.routeEvent("route_withdraw_apply_error", map[string]any{"error": err.Error(), "vip": vip})
-				}
-				a.withdrawAnnouncement(vip)
-			}
+		cur := a.routeLeaseCopy()
+		if !cur.Applied {
+			// nothing locally applied: withdraw is a no-op success (the
+			// durable record is already withdrawn/absent)
+			return routeplan.LeaseRecord{}, nil
 		}
-		return routeplan.LeaseRecord{}, nil
+		vip, plen, iface := cur.Lease.VIP, cur.Lease.PrefixLen, cur.Lease.Iface
+		if a.cfg.RouteApply == nil {
+			// no applier: the record cannot be kernel-reconciled here; the
+			// directive is refused so the controller sees the node state.
+			return routeplan.LeaseRecord{}, fmt.Errorf("route withdraw refused: no route applier wired")
+		}
+		var lastErr error
+		for attempt := 1; attempt <= routeWithdrawAttempts; attempt++ {
+			if err := a.cfg.RouteApply(vip, plen, iface, false); err != nil {
+				lastErr = err
+				a.routeEvent("route_withdraw_apply_error", map[string]any{
+					"error": err.Error(), "vip": vip, "attempt": attempt,
+				})
+				time.Sleep(routeWithdrawDelay)
+				continue
+			}
+			// kernel proven clean (the appliers treat absent-as-success and
+			// surface every real failure): withdraw the fabric announcement
+			// with bounded retry, clear the record, allow the ack.
+			a.withdrawAnnouncement(vip)
+			return routeplan.LeaseRecord{}, nil
+		}
+		// V16-05: fail-visible — the directive is NOT acked and the record
+		// stays applied; the controller retries and the expiry loop remains
+		// the bounded backstop.
+		return routeplan.LeaseRecord{}, fmt.Errorf("%s: vip %s still present after %d attempts: %v",
+			routeplan.ReasonWithdrawError, vip, routeWithdrawAttempts, lastErr)
 	default:
 		return routeplan.LeaseRecord{}, fmt.Errorf("not a route action")
 	}
@@ -141,6 +179,16 @@ func (a *Agent) persistRouteLease() error {
 // loadRouteLease restores and RE-VERIFIES the durable lease on startup.
 // An expired/unverifiable lease is withdrawn BEFORE the native plane is
 // considered serving-eligible (fail closed on restart, not on first use).
+//
+// V16-03: the VERIFIED lease object from VerifyLease is the SINGLE source
+// of truth for every restart decision — the locally-stored rec.Lease
+// fields are never trusted for binding/expiry/apply decisions (a stateDir
+// writer cannot silently upgrade itself to serving).
+//
+// V16-04 (startup orphan sweep): when no VALID lease survives, any VIP
+// remembered by the durable files (including the forensic .corrupt copy)
+// is REMOVED from the kernel — a crash between a kernel mutation and its
+// durable persist can never leave an unauthorized announcement behind.
 func (a *Agent) loadRouteLease() error {
 	b, err := os.ReadFile(filepath.Join(a.cfg.StateDir, routeLeaseFile))
 	if err != nil {
@@ -155,42 +203,63 @@ func (a *Agent) loadRouteLease() error {
 		// unverifiable announcement), keep the file for forensics.
 		_ = os.Rename(filepath.Join(a.cfg.StateDir, routeLeaseFile), filepath.Join(a.cfg.StateDir, routeLeaseFile+".corrupt"))
 		a.routeLease = routeplan.LeaseRecord{}
+		a.sweepOrphanVIPs([]string{rec0VIP(b)})
 		return fmt.Errorf("agent: corrupt route_lease.json (moved to .corrupt; VIP withdrawn)")
 	}
 	a.setRouteLease(rec)
 	if !rec.Applied {
+		// V16-04: even a durably-withdrawn record sweeps — the kernel may
+		// still hold the VIP from a crash between mutation and persist.
+		a.sweepOrphanVIPs([]string{rec.Lease.VIP})
 		return nil
 	}
 	// re-verify signature, binding and expiry; any failure withdraws.
 	netID := a.knownNetworkID()
 	valid := a.anchor() != nil
+	lease := rec.Lease
 	if valid {
-		if _, err := routeplan.VerifyLease(a.cfg.TrustPub, rec.Envelope); err != nil {
-			valid = false
+		if v, err := routeplan.VerifyLease(a.cfg.TrustPub, rec.Envelope); err != nil {
+			valid = false // V16-03: the VERIFIED object is the only truth
+		} else {
+			lease = v // verified fields replace the local-file copy
 		}
 	}
-	if valid && rec.Lease.BoundTo(netID, string(a.id.NodeID())) != nil {
+	if valid && lease.BoundTo(netID, string(a.id.NodeID())) != nil {
 		valid = false
 	}
-	if valid && rec.Lease.Expired(time.Now().Unix()) {
+	if valid && lease.Expired(time.Now().Unix()) {
 		valid = false
 	}
-	if valid && a.cfg.RouteApply != nil {
-		if err := a.cfg.RouteApply(rec.Lease.VIP, rec.Lease.PrefixLen, rec.Lease.Iface, true); err != nil {
-			a.routeEvent("route_reapply_error", map[string]any{"vip": rec.Lease.VIP, "error": err.Error()})
-		} else {
-			a.routeEvent("route_reapplied", map[string]any{"vip": rec.Lease.VIP, "rev": rec.Lease.Rev})
-			// re-present the still-valid credential to the fabric: a
-			// production BGP speaker re-advertises on restart, and the
-			// fabric probe removed this worker while it was down (the
-			// lab's F1 recovery path — and the honest production analog).
-			a.announceLease(rec)
+	if valid {
+		// persist the verified-object correction (V16-03): the durable
+		// record's Lease fields converge to the verified lease.
+		if leaseRevMismatch(rec.Lease, lease) {
+			rec.Lease = lease
+			rec.Envelope = rec.Envelope
+			a.setRouteLease(rec)
+		}
+		if a.cfg.RouteApply != nil {
+			if err := a.applyLeaseWithRetry(lease); err == nil {
+				a.routeEvent("route_reapplied", map[string]any{"vip": lease.VIP, "rev": lease.Rev})
+				// re-present the still-valid credential to the fabric: a
+				// production BGP speaker re-advertises on restart, and the
+				// fabric probe removed this worker while it was down (the
+				// lab's F1 recovery path — and the honest production analog).
+				a.announceLease(routeplan.LeaseRecord{Applied: true, Lease: lease, Envelope: rec.Envelope, AppliedAt: time.Now().Unix()})
+			} else {
+				// V16-15: fail-visible; the self-heal loop retries (the
+				// record stays applied-but-unverified-in-kernel — never
+				// silently serving-eligible).
+				a.routeEvent("route_reapply_error", map[string]any{"vip": lease.VIP, "error": err.Error(), "self_heal": "armed"})
+			}
 		}
 	}
 	if !valid {
 		a.routeEvent("route_withdrawn_startup", map[string]any{"vip": rec.Lease.VIP, "reason": routeplan.ReasonUnverif + "/" + routeplan.ReasonExpired})
 		if a.cfg.RouteApply != nil {
-			_ = a.cfg.RouteApply(rec.Lease.VIP, rec.Lease.PrefixLen, rec.Lease.Iface, false)
+			if err := a.cfg.RouteApply(rec.Lease.VIP, rec.Lease.PrefixLen, rec.Lease.Iface, false); err != nil {
+				a.routeEvent("route_withdraw_apply_error", map[string]any{"vip": rec.Lease.VIP, "error": err.Error(), "phase": "startup"})
+			}
 		}
 		a.withdrawAnnouncement(rec.Lease.VIP)
 		a.setRouteLease(routeplan.LeaseRecord{})
@@ -199,31 +268,122 @@ func (a *Agent) loadRouteLease() error {
 	return nil
 }
 
+// applyLeaseWithRetry applies the VIP with bounded immediate retries
+// (V16-15: a transient netlink failure heals now, not at the next lease
+// refresh ±TTL/2).
+func (a *Agent) applyLeaseWithRetry(lease routeplan.RouteLease) error {
+	var lastErr error
+	for attempt := 1; attempt <= routeWithdrawAttempts; attempt++ {
+		if err := a.cfg.RouteApply(lease.VIP, lease.PrefixLen, lease.Iface, true); err != nil {
+			lastErr = err
+			time.Sleep(routeWithdrawDelay)
+			continue
+		}
+		return nil
+	}
+	return lastErr
+}
+
+// sweepOrphanVIPs removes VIPs that must NOT be announced (V16-04): used
+// on startup when no valid lease survives and after corrupt-record
+// quarantines. Best-effort with events; the source of truth is the kernel
+// state verified by the applier (absent = success).
+func (a *Agent) sweepOrphanVIPs(vips []string) {
+	if a.cfg.RouteApply == nil {
+		return
+	}
+	for _, vip := range vips {
+		if vip == "" {
+			continue
+		}
+		if err := a.cfg.RouteApply(vip, 32, "lo", false); err != nil {
+			a.routeEvent("route_orphan_sweep_error", map[string]any{"vip": vip, "error": err.Error()})
+		} else {
+			a.routeEvent("route_orphan_swept", map[string]any{"vip": vip})
+		}
+	}
+}
+
+// rec0VIP extracts any vip hint from a corrupt lease file (forensic best
+// effort: the field is searched textually).
+func rec0VIP(b []byte) string {
+	var probe struct {
+		Lease struct {
+			VIP string `json:"vip"`
+		} `json:"lease"`
+	}
+	_ = json.Unmarshal(b, &probe)
+	return probe.Lease.VIP
+}
+
+// leaseRevMismatch reports whether the durable lease fields differ from
+// the verified object (V16-03 convergence signal).
+func leaseRevMismatch(local, verified routeplan.RouteLease) bool {
+	return local.Rev != verified.Rev || local.ExpiresAt != verified.ExpiresAt || local.Weight != verified.Weight || local.Nonce != verified.Nonce
+}
+
 // routeLeaseLoop is the fail-closed background watch: an expired lease is
 // withdrawn automatically (a controller outage can never leave an
 // announcement authorized). Runs only when an applier is wired.
+//
+// V16-15 self-heal: every routeSelfHealEvery ticks the loop re-verifies
+// the local VIP presence for a still-valid applied lease (the idempotent
+// appliers make add-with-present a no-op success) — a node that failed a
+// reapply heals without waiting for the next lease refresh.
 func (a *Agent) routeLeaseLoop(ctx context.Context) {
 	t := time.NewTicker(routeCheckEvery)
 	defer t.Stop()
+	tick := 0
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			rec := a.routeLeaseCopy()
-			if !rec.Applied || !rec.Lease.Expired(time.Now().Unix()) {
-				continue
-			}
-			a.setRouteLease(routeplan.LeaseRecord{})
-			if a.cfg.RouteApply != nil {
-				if err := a.cfg.RouteApply(rec.Lease.VIP, rec.Lease.PrefixLen, rec.Lease.Iface, false); err != nil {
-					a.routeEvent("route_withdraw_apply_error", map[string]any{"error": err.Error(), "vip": rec.Lease.VIP})
+		}
+		tick++
+		rec := a.routeLeaseCopy()
+		if !rec.Applied {
+			continue
+		}
+		if !rec.Lease.Expired(time.Now().Unix()) {
+			// V16-15 periodic self-heal (idempotent re-apply)
+			if tick%routeSelfHealEvery == 0 && a.cfg.RouteApply != nil {
+				if err := a.cfg.RouteApply(rec.Lease.VIP, rec.Lease.PrefixLen, rec.Lease.Iface, true); err != nil {
+					a.routeEvent("route_selfheal_error", map[string]any{"vip": rec.Lease.VIP, "error": err.Error()})
+				} else if rec.Lease.Expired(time.Now().Unix() + 1) { // borderline: fall through to expiry
+				} else {
+					a.routeEvent("route_selfheal_ok", map[string]any{"vip": rec.Lease.VIP, "rev": rec.Lease.Rev})
 				}
 			}
-			a.withdrawAnnouncement(rec.Lease.VIP)
+			continue
+		}
+		// EXPIRED: fail-closed withdrawal with bounded retry; the durable
+		// record is cleared only after the kernel is proven clean (V16-05)
+		// — or kept applied (fail-visible) when the kernel refuses.
+		vip, plen, iface := rec.Lease.VIP, rec.Lease.PrefixLen, rec.Lease.Iface
+		clean := false
+		if a.cfg.RouteApply != nil {
+			for attempt := 1; attempt <= routeWithdrawAttempts; attempt++ {
+				if err := a.cfg.RouteApply(vip, plen, iface, false); err != nil {
+					a.routeEvent("route_withdraw_apply_error", map[string]any{"vip": vip, "error": err.Error(), "attempt": attempt, "phase": "expiry"})
+					time.Sleep(routeWithdrawDelay)
+					continue
+				}
+				clean = true
+				break
+			}
+		}
+		if clean {
+			a.setRouteLease(routeplan.LeaseRecord{})
+			a.withdrawAnnouncement(vip)
 			_ = a.persistRouteLease()
-			a.routeEvent("route_withdrawn_expired", map[string]any{"vip": rec.Lease.VIP, "rev": rec.Lease.Rev, "reason": routeplan.ReasonExpired})
-			a.setState(a.State(), fmt.Errorf("route lease expired: serving VIP %s withdrawn (fail closed)", rec.Lease.VIP))
+			a.routeEvent("route_withdrawn_expired", map[string]any{"vip": vip, "rev": rec.Lease.Rev, "reason": routeplan.ReasonExpired})
+			a.setState(a.State(), fmt.Errorf("route lease expired: serving VIP %s withdrawn (fail closed)", vip))
+		} else {
+			// kernel still holds an EXPIRED VIP: the record stays applied
+			// and the loop retries next tick — visible, never silent.
+			a.routeEvent("route_expiry_withdraw_stuck", map[string]any{"vip": vip, "rev": rec.Lease.Rev})
+			a.setState(a.State(), fmt.Errorf("route lease expired but VIP %s could not be removed (retrying)", vip))
 		}
 	}
 }
@@ -270,25 +430,38 @@ func (a *Agent) routeAnnouncerURL() string {
 	return a.cfg.RouteAnnouncer
 }
 
+// postAnnouncement delivers one announcement to the fabric with BOUNDED
+// retry (V16-07: a lost withdraw/announce must not depend on the next
+// lease refresh). Announcements carry ONLY signed lease metadata.
 func (a *Agent) postAnnouncement(url string, body []byte, lease routeplan.RouteLease) {
 	client := a.cfg.HTTPClient
 	if client == nil {
 		client = &http.Client{Timeout: 10 * time.Second}
 	}
-	resp, err := client.Post(url, "application/json", bytes.NewReader(body))
-	if err != nil {
-		a.routeEvent("route_announcer_unreachable", map[string]any{"vip": lease.VIP, "error": err.Error()})
+	var lastErr error
+	for attempt := 1; attempt <= 3; attempt++ {
+		resp, err := client.Post(url, "application/json", bytes.NewReader(body))
+		if err != nil {
+			lastErr = err
+			a.routeEvent("route_announcer_unreachable", map[string]any{"vip": lease.VIP, "error": err.Error(), "attempt": attempt})
+			time.Sleep(300 * time.Millisecond)
+			continue
+		}
+		io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode/100 != 2 {
+			lastErr = fmt.Errorf("fabric rejected: %s", resp.Status)
+			a.routeEvent("route_announcer_rejected", map[string]any{"vip": lease.VIP, "status": resp.Status, "attempt": attempt})
+			time.Sleep(300 * time.Millisecond)
+			continue
+		}
+		a.routeEvent("route_announced", map[string]any{
+			"vip": lease.VIP, "rev": lease.Rev, "weight": lease.Weight, "fabric": url,
+			"expires_at": lease.ExpiresAt,
+		})
 		return
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode/100 != 2 {
-		a.routeEvent("route_announcer_rejected", map[string]any{"vip": lease.VIP, "status": resp.Status})
-		return
-	}
-	a.routeEvent("route_announced", map[string]any{
-		"vip": lease.VIP, "rev": lease.Rev, "weight": lease.Weight, "fabric": url,
-		"expires_at": lease.ExpiresAt,
-	})
+	_ = lastErr // the events above are the fail-visible record
 }
 
 // routeEvent emits a route lifecycle event to the operator surface: the

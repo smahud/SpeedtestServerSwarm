@@ -53,7 +53,14 @@ func (s *Server) opRouteLink(req *RouteLink) *Response {
 		return &Response{OK: false, Error: err.Error()}
 	}
 	if reason, dis := s.disabledReason(); dis {
-		return &Response{OK: false, Error: "route link refused: acceptance disabled (" + reason + ")"}
+		if req.Action != "del" {
+			return &Response{OK: false, Error: "route link refused: acceptance disabled (" + reason + ")"}
+		}
+		// V16-06: `del` is the SAFETY CLEANUP direction — a revoked node
+		// must still be able to REMOVE a serving VIP it no longer may
+		// hold. Removing requires no new privilege and cannot extend
+		// serving authority; journaling marks the context.
+		s.journal("routelink_del_while_disabled", map[string]any{"reason": reason, "vip": req.VIP})
 	}
 	// argv is CONSTRUCTED from validated fields only — never passed through.
 	addr := fmt.Sprintf("%s/%d", net.ParseIP(strings.TrimSpace(req.VIP)).String(), req.PrefixLen)

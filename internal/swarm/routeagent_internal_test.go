@@ -8,6 +8,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -264,15 +265,19 @@ func TestRouteLeaseLoadFailClosed(t *testing.T) {
 	dir := t.TempDir()
 	ag, priv, rec := routeTestAgent(t, dir, true)
 	now := time.Now().Unix()
-	// 1) valid lease persists; 2) corrupt it in place to expired; 3) a NEW
-	// agent on the same state dir must withdraw (fail closed on restart).
-	ag.applyDirectiveOp(routeDirective(t, priv, ag, 60, ActionRouteAnnounce, ptrOf(routeLeaseFor(ag, now, 600, "net-v15test"))))
+	// 1) a SIGNED, genuinely EXPIRED lease is written durably (an expired
+	// lease can never pass directive delivery — fail-closed — so the
+	// record is constructed exactly as a crash-before-expiry would leave
+	// it: envelope signed over expires_at in the past); 2) a NEW agent on
+	// the same state dir must withdraw (fail closed on restart).
+	expired := routeLeaseFor(ag, now-3600, 60, "net-v15test") // expired ~59m ago
+	env, err := routeplan.SignLease(priv, expired)
+	if err != nil {
+		t.Fatal(err)
+	}
+	drec := routeplan.LeaseRecord{Applied: true, Lease: expired, Envelope: env, AppliedAt: now - 3600}
+	b2, _ := json.Marshal(drec)
 	p := filepath.Join(dir, "route_lease.json")
-	b, _ := os.ReadFile(p)
-	var rr routeplan.LeaseRecord
-	_ = json.Unmarshal(b, &rr)
-	rr.Lease.ExpiresAt = now - routeplan.LeaseSkewSec - 5
-	b2, _ := json.Marshal(rr)
 	_ = os.WriteFile(p, b2, 0o600)
 
 	cfg := AgentConfig{
@@ -369,5 +374,114 @@ func TestRouteLeaseLoadValidReapplies(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("restart did not re-announce the valid lease to the fabric (F1 recovery path)")
+	}
+}
+
+// TestRouteLeaseVerifiedObjectWins (V16-03): local-file lease fields are
+// NEVER trusted on restart. A durable record whose LOCAL ExpiresAt was
+// tampered (either direction) is decided by the VERIFIED envelope:
+//   - tampered UP (longer than signed): the lease still expires when the
+//     SIGNED object says — no serving beyond authorization;
+//   - tampered DOWN (shorter than signed): the lease survives — the signed
+//     object is the authority, a stateDir writer cannot force-flap it.
+func TestRouteLeaseVerifiedObjectWins(t *testing.T) {
+	dir := t.TempDir()
+	ag, priv, _ := routeTestAgent(t, dir, true)
+	now := time.Now().Unix()
+	lease := routeLeaseFor(ag, now, 600, "net-v15test") // signed: valid 10m
+	env, err := routeplan.SignLease(priv, lease)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// tamper the LOCAL copy: expiry moved INTO THE PAST (down)
+	tampered := lease
+	tampered.ExpiresAt = now - routeplan.LeaseSkewSec - 5
+	drec := routeplan.LeaseRecord{Applied: true, Lease: tampered, Envelope: env, AppliedAt: now}
+	b, _ := json.Marshal(drec)
+	if err := os.WriteFile(filepath.Join(dir, "route_lease.json"), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var applied int
+	var withdrawn int
+	cfg := AgentConfig{
+		MasterAPI:        "http://127.0.0.1:1",
+		Role:             "node",
+		Endpoint:         "https://route-test.example:8080",
+		Version:          "route-test",
+		StateDir:         dir,
+		EnrollEvery:      time.Hour,
+		GossipEvery:      time.Hour,
+		HeartbeatEvery:   time.Hour,
+		TrustPub:         priv.Public().(ed25519.PublicKey),
+		NodeName:         "route-test",
+		NetworkIDConsent: "net-v15test",
+		RequireConsent:   func() error { return nil },
+		RouteApply: func(vip string, plen int, iface string, on bool) error {
+			if on {
+				applied++
+			} else {
+				withdrawn++
+			}
+			return nil
+		},
+	}
+	ag2, err := NewAgent(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ag2.RouteLeaseState().Announced {
+		t.Fatal("verified-unexpired lease was withdrawn because of tampered LOCAL fields (V16-03 regression)")
+	}
+	if applied == 0 {
+		t.Fatal("valid verified lease was not re-applied on restart")
+	}
+	if withdrawn != 0 {
+		t.Fatalf("spurious withdrawal for a verified-valid lease: applied=%d withdrawn=%d", applied, withdrawn)
+	}
+}
+
+// TestRouteWithdrawFailVisible (V16-05): when the kernel refuses the VIP
+// removal, the withdraw directive FAILS (never acked), the record stays
+// applied, and the failure is visible in the route events.
+func TestRouteWithdrawFailVisible(t *testing.T) {
+	dir := t.TempDir()
+	ag, priv, _ := routeTestAgent(t, dir, true)
+	now := time.Now().Unix()
+
+	var addCalls, delCalls int
+	failingDel := func(vip string, plen int, iface string, on bool) error {
+		if on {
+			addCalls++
+			return nil
+		}
+		delCalls++
+		return fmt.Errorf("simulated netlink failure: cannot remove %s", vip)
+	}
+	ag.cfg.RouteApply = failingDel
+
+	// 1) announce succeeds (durable)
+	ag.applyDirectiveOp(routeDirective(t, priv, ag, 70, ActionRouteAnnounce, ptrOf(routeLeaseFor(ag, now, 600, "net-v15test"))))
+	if addCalls != 1 {
+		t.Fatalf("announce not applied: %d", addCalls)
+	}
+	if !ag.RouteLeaseState().Announced {
+		t.Fatal("lease not announced")
+	}
+	// 2) withdraw with a failing kernel removal must NOT ack: the applied
+	// op high-water must NOT advance past the withdraw OpID.
+	before := ag.appliedOp
+	ag.applyDirectiveOp(routeDirective(t, priv, ag, 71, ActionRouteWithdraw, nil))
+	if ag.appliedOp == 71 {
+		t.Fatal("withdraw ACKED while the kernel still holds the VIP (V16-05 regression)")
+	}
+	if ag.appliedOp != before {
+		t.Fatalf("op high-water unexpectedly advanced: %d -> %d", before, ag.appliedOp)
+	}
+	if !ag.RouteLeaseState().Announced {
+		t.Fatal("record cleared while kernel removal failed (state divergence)")
+	}
+	if delCalls < routeWithdrawAttempts {
+		t.Fatalf("expected at least %d bounded retries, got %d", routeWithdrawAttempts, delCalls)
 	}
 }

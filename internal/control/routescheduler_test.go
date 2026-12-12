@@ -272,6 +272,14 @@ func TestRouteSchedulerDurableAcrossRestart(t *testing.T) {
 	if err := api.SetRouteScheduler(RouteSchedulerConfig{Enabled: true, VIP: "198.51.100.100", PrefixLen: 32, Iface: "lo", TTL: 240}); err != nil {
 		t.Fatal(err)
 	}
+	// the member must exist durably (the V16-14 stale sweep removes
+	// scheduler records for members absent from the registry)
+	api.mu.Lock()
+	api.members["n-scheduler"] = swarm.Member{ID: "n-scheduler", Endpoint: "https://h.example:8080", Role: "node", Health: "healthy"}
+	if err := api.saveMembers(); err != nil {
+		t.Fatal(err)
+	}
+	api.mu.Unlock()
 	now := time.Now().Unix()
 	api.scheduleRouteLocked("n-scheduler", healthyWorker(90, 40), now)
 	api.mu.Lock()
