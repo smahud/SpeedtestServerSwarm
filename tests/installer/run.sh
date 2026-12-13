@@ -1253,6 +1253,96 @@ out="$(STS_INSTALLER_PREFIX="$T5P2" STS_LAB_NO_ENROLL=1 \
 grep -q 'https:// but no TLS pair' <<< "$out" && ok "T5 https advertise without pair refused" || bad "T5 https advertise without pair accepted: $(echo "$out" | tail -2 | tr '\n' ' ')"
 
 # ============================================================================
+# V20 — installer remediation tests (5.1 render atomicity, 5.2 service-user
+# TLS read gate + permission math, 5.3 SAN coverage of the advertised https
+# hostname, F6 launcher pin coherence with the live release tag).
+# ============================================================================
+
+# T2b — V20 5.1: the rendered .env is created with mode 600 ATOMICALLY
+# (staged file, no residue). The structural match itself is proven by T1.
+T2BP="$LAB/t2b-prefix"; mkdir -p "$T2BP"
+out="$(STS_INSTALLER_PREFIX="$T2BP" STS_LAB_NO_ENROLL=1 \
+  run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.12:8080 2>&1)"; rc=$?
+env_mode="$(stat -c '%a' "$T2BP/opt/speedtestserver-node/.env" 2>/dev/null || echo missing)"
+[ "$env_mode" = "600" ] \
+  && ok "T2b rendered .env mode 600 (created securely, not post-hoc)" \
+  || bad "T2b .env mode is $env_mode (expected 600)"
+ls "$T2BP"/opt/speedtestserver-node/.env.tmp.* >/dev/null 2>&1 \
+  && bad "T2b staging residue left behind: $(ls "$T2P"/opt/speedtestserver-node/ | tr '\n' ' ')" \
+  || ok "T2b no staging residue (atomic swap completed)"
+
+# T6 — V20 5.3: certificate SAN must cover the advertised https hostname.
+T6P="$LAB/t6-prefix"; mkdir -p "$T6P"
+out="$(STS_INSTALLER_PREFIX="$T6P" STS_LAB_NO_ENROLL=1 \
+  run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.13:8080 2>&1)"; rc=$?
+openssl req -x509 -newkey rsa:2048 -keyout "$T6P/t6.key" -out "$T6P/t6.pem" -days 5 -nodes \
+  -subj "/CN=t6.node.example.test" \
+  -addext "subjectAltName=DNS:t6.node.example.test,DNS:*.wild.example.test" >/dev/null 2>&1
+printf '\nopenSSL.server.certificateFile = %s/t6.pem\nopenSSL.server.privateKeyFile = %s/t6.key\n' "$T6P" "$T6P" \
+  >> "$T6P/opt/speedtestserver-node/OoklaServer.properties"
+set_advertise() { # $1 = new endpoint
+  sed -i "s#^STS_ADVERTISE_ENDPOINT=.*#STS_ADVERTISE_ENDPOINT=$1#" "$T6P/opt/speedtestserver-node/.env"
+}
+set_advertise "https://other.example.test:8080"
+out="$(STS_INSTALLER_PREFIX="$T6P" STS_LAB_NO_ENROLL=1 \
+  run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.13:8080 2>&1)"; rc=$?
+grep -q 'does not cover the advertised hostname' <<< "$out" && grep -q 'STATUS=CONFIG_INVALID' <<< "$out" \
+  && ok "T6 uncovered SAN refused (CONFIG_INVALID, no mutation)" \
+  || bad "T6 uncovered SAN accepted: $(echo "$out" | tail -2 | tr '\n' ' ')"
+set_advertise "https://t6.node.example.test:8080"
+out="$(STS_INSTALLER_PREFIX="$T6P" STS_LAB_NO_ENROLL=1 \
+  run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.13:8080 2>&1)"; rc=$?
+grep -q 'does not cover the advertised hostname' <<< "$out" \
+  && bad "T6 exact SAN must pass preflight" \
+  || ok "T6 exact SAN covers the advertised hostname (preflight passes)"
+set_advertise "https://x.wild.example.test:8080"
+out="$(STS_INSTALLER_PREFIX="$T6P" STS_LAB_NO_ENROLL=1 \
+  run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.13:8080 2>&1)"; rc=$?
+grep -q 'does not cover the advertised hostname' <<< "$out" \
+  && bad "T6 wildcard SAN must cover a single-label subdomain" \
+  || ok "T6 wildcard SAN covers the advertised hostname"
+
+# T6u — V20 5.2: the service-user read gate's permission math (the REAL
+# function body is extracted from the shipped installer and executed).
+sed -n '/^tls_mode_readable() {/,/^}/p' "$ROOT/installer/install-core.sh" > "$LAB/tlsfn.sh"
+if [ -s "$LAB/tlsfn.sh" ]; then
+  # shellcheck disable=SC1091
+  . "$LAB/tlsfn.sh"
+  tls_mode_readable 600 1000 1000 1000 1000 \
+    && ok "T6u owner-read 600 readable by owner" || bad "T6u owner 600 must be readable"
+  tls_mode_readable 640 0 100 1000 100 \
+    && ok "T6u group-read 640 readable by group member" || bad "T6u group 640 must be readable"
+  tls_mode_readable 644 0 0 1000 100 \
+    && ok "T6u world-read 644 readable by anyone" || bad "T6u world 644 must be readable"
+  if tls_mode_readable 600 0 0 1000 100; then
+    bad "T6u root-only 0600 key must NOT be service-readable"
+  else
+    ok "T6u root-only 0600 key refused for the service user"
+  fi
+  if tls_mode_readable 660 0 100 1000 200; then
+    bad "T6u group-read for a DIFFERENT group must be refused"
+  else
+    ok "T6u different-group 660 refused"
+  fi
+else
+  bad "T6u tls_mode_readable not found in installer"
+fi
+
+# T6p — V20 F6: the launcher CORE_SHA256 pins equal the sha256 of
+# installer/install-core.sh AT the live release tag (self-consistent
+# one-command install path; the tag exists and serves those exact bytes).
+RELEASE_TAG_LIVE="v1.6.0-beta.1"
+tag_core_sha="$(git -C "$ROOT" show "$RELEASE_TAG_LIVE:installer/install-core.sh" 2>/dev/null | sha256sum | cut -d' ' -f1)"
+for lnc in install-controller.sh install-node.sh; do
+  pinned="$(grep -m1 '^CORE_SHA256=' "$ROOT/$lnc" | cut -d'"' -f2)"
+  if [ -n "$tag_core_sha" ] && [ "$pinned" = "$tag_core_sha" ]; then
+    ok "T6p $lnc pin matches the release-tag core ($pinned)"
+  else
+    bad "T6p $lnc pin $pinned != tag core ${tag_core_sha:-<no tag>}"
+  fi
+done
+
+# ============================================================================
 # V19 M7-M9 — migration negative tests (Part 8)
 # ============================================================================
 # M7 — a FAILED disable fails the migration CLOSED; no unproven

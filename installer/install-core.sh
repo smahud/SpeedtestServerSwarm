@@ -1022,8 +1022,15 @@ fetch_env_template() { # $1=template name -> prints temp path
 }
 
 render_env_from_template() { # $1=template path $2=dest, rest KEY=VALUE overrides
+  # V20 5.1 — ATOMIC rendering: stage in the destination directory, render,
+  # structurally validate, enforce mode 0600, then rename atomically. A
+  # previous .env survives ANY failure untouched and a partially rendered
+  # production .env is impossible (a crash mid-render only destroys the
+  # staging file).
   local tpl="$1" dest="$2"; shift 2
-  python3 - "$tpl" "$dest" "$@" <<'PYRENDER' || { rm -f "$dest"; install_failed ".env rendering from $(basename "$tpl") failed (fail closed)"; }
+  local tmp
+  tmp="$(mktemp "${dest}.tmp.XXXXXX")" || install_failed "cannot stage .env rendering for $(basename "$dest") (fail closed)"
+  python3 - "$tpl" "$tmp" "$@" <<'PYRENDER' || { rm -f "$tmp"; install_failed ".env rendering from $(basename "$tpl") failed (fail closed; any previous $(basename "$dest") is preserved)"; }
 import sys
 tpl, dest = sys.argv[1], sys.argv[2]
 kv = {}
@@ -1058,6 +1065,14 @@ if missing:
         out.append("%s=%s" % (k, quote(kv[k])))
 open(dest, "w").write("\n".join(out) + "\n")
 PYRENDER
+  # structural validation BEFORE the swap (V20 5.1: verify-then-rename)
+  if ! verify_env_matches_template "$tpl" "$tmp"; then
+    rm -f "$tmp"
+    install_failed ".env structural verification failed for $(basename "$dest") (fail closed; any previous $(basename "$dest") is preserved)"
+  fi
+  chmod 600 "$tmp"
+  # ATOMIC same-filesystem swap (mktemp staged in the destination directory)
+  mv -f "$tmp" "$dest"
 }
 
 verify_env_matches_template() { # $1=template path $2=installed .env (V19 4.3.12)
@@ -1311,7 +1326,19 @@ if [ -n "$tls_cert" ] && [ -n "$tls_key" ]; then
   else
     tls_tmp_cleanup; fail_invalid "TLS certificate is EXPIRED or expires within 24h: $tls_cert — renew before installing (no silent self-signed downgrade)"
   fi
-  tls_notafter="$(openssl x509 -in "$tls_cert" -noout -enddate 2>/dev/null | cut -d= -f2-)"
+  # V20 5.3 — certificate SAN must cover the ADVERTISED https hostname:
+  # otherwise every client fails TLS validation. openssl -checkhost applies
+  # RFC 6125 matching (wildcards and IP SANs included).
+  adv_url="${ENVS[STS_ADVERTISE_ENDPOINT]:-}"
+  if [ -n "$adv_url" ]; then
+    adv_host="${adv_url#*://}"; adv_host="${adv_host%%/*}"; adv_host="${adv_host%%\?*}"
+    adv_host="${adv_host%%:*}"
+    case "$adv_host" in "["*) adv_host="${adv_host#\[}"; adv_host="${adv_host%\]}";; esac
+    if [ -n "$adv_host" ] && ! openssl x509 -in "$tls_cert" -noout -checkhost "$adv_host" >/dev/null 2>&1; then
+      tls_tmp_cleanup; fail_invalid "TLS certificate SAN does not cover the advertised hostname '$adv_host' ($tls_cert) — clients would fail TLS validation; refusing (no mutation performed)"
+    fi
+  fi
+    tls_notafter="$(openssl x509 -in "$tls_cert" -noout -enddate 2>/dev/null | cut -d= -f2-)"
   trap_no
   echo "preflight: TLS pair valid and matching (expires: ${tls_notafter:-unknown})"
 fi
@@ -1656,6 +1683,61 @@ chown -R "$SYS_USER" "$STATE" 2>/dev/null || err "note: chown $STATE skipped (la
 chmod 0755 "$BINDIR"
 chmod 0644 "$PROPS_FILE" 2>/dev/null || true   # daemon-readable, root-owned
 chmod 0600 "$ENV_FILE" 2>/dev/null || true      # operator secret, root-owned
+
+# V20 5.2 — secure TLS key permissions + DAEMON-identity read gate.
+# The preflight above ran in the installer's context (typically root); the
+# daemon runs as $SYS_USER. A root-readable-but-service-unreadable key would
+# pass preflight and the runtime would silently fall back to a self-signed
+# certificate. Strategy:
+#   1. pairs under a directory THIS installer manage get secure ownership
+#      root:$SYS_USER (key 0640, cert 0644) — never world-readable;
+#   2. pairs elsewhere (e.g. /etc/letsencrypt) keep operator ownership and
+#      are VERIFIED readable by the daemon identity before install proceeds
+#      (fail closed with a remediation hint).
+tls_mode_readable() { # $1=mode(octal) $2=file_uid $3=file_gid $4=user_uid $5=user_gid — pure permission math (unit-tested)
+  local mode="$1" fuid="$2" fgid="$3" uuid="$4" ugid="$5" o g w
+  o=$((8#${mode:0:1})); g=$((8#${mode:1:1})); w=$((8#${mode:2:1}))
+  [ $((o & 4)) -ne 0 ] && [ "$fuid" = "$uuid" ] && return 0
+  [ $((g & 4)) -ne 0 ] && [ "$fgid" = "$ugid" ] && return 0
+  [ $((w & 4)) -ne 0 ] && return 0
+  return 1
+}
+if [ -n "$tls_cert" ] && [ -n "$tls_key" ]; then
+  case "$tls_cert" in
+    "$WORKDIR"/*|"$STATE"/*|"$BINDIR"/*)
+      chown "root:$SYS_USER" "$tls_cert" "$tls_key" 2>/dev/null || true
+      chmod 0644 "$tls_cert" 2>/dev/null || true
+      chmod 0640 "$tls_key" 2>/dev/null || true
+      echo "TLS pair ownership secured: root:$SYS_USER 0644/0640 (installer-managed path)"
+      ;;
+  esac
+  if [ "${STS_SKIP_USER:-0}" != "1" ] && id "$SYS_USER" >/dev/null 2>&1; then
+    tls_service_ok=1
+    if [ "$(id -u)" = "0" ]; then
+      # authoritative live check (covers ACLs and any exotic grant)
+      runuser -u "$SYS_USER" -- sh -c 'test -r "$1" && test -r "$2"' sh "$tls_cert" "$tls_key" 2>/dev/null || tls_service_ok=0
+    else
+      for f in "$tls_cert" "$tls_key"; do
+        st_mode="$(stat -c '%a' "$f" 2>/dev/null)" || { tls_service_ok=0; break; }
+        st_ug="$(stat -c '%u %g' "$f" 2>/dev/null)" || { tls_service_ok=0; break; }
+        if ! tls_mode_readable "$st_mode" $(echo "$st_ug") "$(id -u "$SYS_USER")" "$(id -g "$SYS_USER")"; then
+          # rescue path: an explicit ACL still grants read
+          if command -v getfacl >/dev/null 2>&1 && getfacl -p -- "$f" 2>/dev/null | grep -q "^user:$SYS_USER:.*r"; then
+            continue
+          fi
+          tls_service_ok=0
+          break
+        fi
+      done
+    fi
+    if [ "$tls_service_ok" != "1" ]; then
+      install_failed "TLS pair is NOT readable by the daemon service user $SYS_USER ($tls_cert / $tls_key) — grant read access (chgrp $SYS_USER + 0640, or setfacl -m u:$SYS_USER:r) and re-run; refusing to install a silent self-signed downgrade"
+    fi
+    echo "preflight: TLS pair readable by service user $SYS_USER (no silent self-signed downgrade)"
+  else
+    echo "preflight note: service user absent (lab) — TLS service-user readability gate skipped on this host"
+  fi
+fi
 
 # ---- systemd units (daemon = least-privilege; executor = root) -------------
 unit_content() {
