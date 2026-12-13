@@ -512,6 +512,17 @@ func main() {
 		IpTracking:  ipTrack,
 		MetricsSink: sink,
 		Distributor: distCfg,
+		// V17 §5: metadata-only cross-worker PLOSS aggregation. The
+		// agent pointer is wired after the agent is built (the native
+		// server starts first); before that, lookups degrade to
+		// local-only (ok=false). Controller outage has the same
+		// bounded, honest degradation.
+		RemoteLossLookup: func(uuid string) (int64, int64, int64, bool) {
+			if ag := nodeAgentPtr.Load(); ag != nil {
+				return ag.LossPeers(uuid)
+			}
+			return 0, 0, 0, false
+		},
 	}
 	if *version != "" {
 		cfg.Version = *version
@@ -529,6 +540,7 @@ func main() {
 	go func() { <-sigs; cancel() }()
 
 	if nodeAgent != nil {
+		nodeAgentPtr.Store(nodeAgent) // V17 §5: native RemoteLossLookup -> LossPeers
 		go nodeAgent.Run(ctx)
 	}
 	if ctrl != nil && role == "controller" {
@@ -571,6 +583,10 @@ func main() {
 	}
 	time.Sleep(50 * time.Millisecond)
 }
+
+// nodeAgentPtr holds the running swarm agent so the native plane's
+// RemoteLossLookup can reach the controller's loss aggregation (V17 §5).
+var nodeAgentPtr atomic.Pointer[swarm.Agent]
 
 // nativeSrvPtr holds the running native server so the agent's readiness
 // hook (F29) can read the REAL listener state without ordering
@@ -744,7 +760,25 @@ func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string
 		// plane's cumulative byte counters, including distributor-
 		// relayed traffic) populates the heartbeat capacity fields
 		// (audit finding: previously never populated).
-		NativeStats:      capacityStats.rates,
+		NativeStats: capacityStats.rates,
+		// V17 §5: bounded per-session loss accounting snapshots ride the
+		// SIGNED heartbeat as digest-covered metadata (controller
+		// aggregation; PLOSS holders query it — metadata only, never
+		// payload).
+		NativeLossSummaries: func() []swarm.LossSessionReport {
+			if srv := nativeSrvPtr.Load(); srv != nil {
+				reps := srv.LossSummaries(16)
+				out := make([]swarm.LossSessionReport, 0, len(reps))
+				for _, r := range reps {
+					out = append(out, swarm.LossSessionReport{
+						UUID: r.UUID, IP: r.IP, Count: r.Count,
+						Dupes: r.Dupes, MaxSeq: r.MaxSeq, Armed: r.Armed, Last: r.Last,
+					})
+				}
+				return out
+			}
+			return nil
+		},
 		EnrollEvery:      durEnv("STS_ENROLL_INTERVAL", 30*time.Second),
 		GossipEvery:      durEnv("STS_GOSSIP_INTERVAL", 60*time.Second),
 		HeartbeatEvery:   durEnv("STS_HEARTBEAT_INTERVAL", 30*time.Second),
@@ -1302,4 +1336,4 @@ func propsRaw(p *configfile.Properties, key string) string {
 	return strings.TrimSpace(p.Raw[key])
 }
 
-var daemonVersion = "1.5.0-beta.1"
+var daemonVersion = "1.6.0-beta.1"

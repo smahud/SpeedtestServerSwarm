@@ -1,6 +1,19 @@
 # SpeedtestServerSwarm
 
-Native, cooperative speedtest server infrastructure in Go. One project fleet and one NetworkID cover VPS-0, VPS-1, VPS-2 when deployed and every future project VPS. Each project host is dedicated; the Master Controller has full root-level administration authority over every project VPS, including itself. 8080 is the only mandatory inbound Swarm port.
+Native, cooperative speedtest server infrastructure in Go. One project fleet and one NetworkID cover VPS-0, VPS-1, VPS-2 and every future project VPS. Each project host is dedicated; the Master Controller has full root-level administration authority over every project VPS, including itself. 8080 is the only mandatory inbound Swarm port.
+
+**V17 (2026-12-13):** the current execution mandate is the MULTI-NETWORK
+ZERO-RELAY FABRIC + THREE-NODE PHYSICAL DEVELOPMENT + VPSxxx MANUAL
+PRODUCTION BETA (operator decisions recorded in
+[docs/context/OPERATOR_DECISION_ADDENDUM_2026-12-13.md](docs/context/OPERATOR_DECISION_ADDENDUM_2026-12-13.md)):
+VPS-0/VPS-1/VPS-2 are the physical development cluster (VPS-2 newly
+authorized as the third development F-Node), the Production Beta is a
+FUTURE operator-selected host (`VPSxxx`) deployed manually by the operator,
+and the fabric must support heterogeneous ISP/provider/ASN membership with
+capacity-aware, zero-relay payload distribution. The final multi-worker
+public-endpoint objective still requires a provider fabric decision
+(BYOIP+BGP or provider anycast) — see
+[docs/architecture/distributed-data-plane-research.md](docs/architecture/distributed-data-plane-research.md).
 
 **Read first:** [CONTRACT.md](CONTRACT.md) is the binding product contract.
 Every contributor/agent MUST read CONTRACT §0, this README,

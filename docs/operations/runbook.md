@@ -1,11 +1,20 @@
 # Operator runbook — current project operations
 
-Status: P0 policy-aligned on 10 December 2026; implementation migration is OPEN. This runbook
+Status: P0 policy-aligned on 10 December 2026; V17 update 13 December 2026. This runbook
 is subordinate to [CONTRACT.md](../../CONTRACT.md), the
 [canonical roles and authority model](../architecture/roles-and-authority.md)
 and [CURRENT_STATE.md](../context/CURRENT_STATE.md). Do not execute a
 historical command below unless it is explicitly revalidated against the
 current signed release.
+
+> **V17 (2026-12-13):** the canonical topology now includes VPS-2 as the
+> third physical DEVELOPMENT F-Node, and the Production Beta target is the
+> future operator-selected host `VPSxxx`, deployed MANUALLY by the operator
+> with the generic one-invocation installer — see
+> [vpsxxx-runbook.md](vpsxxx-runbook.md) (operator decision addendum
+> [SSC-DEC-2026-12-13-ADDENDUM](../context/OPERATOR_DECISION_ADDENDUM_2026-12-13.md)).
+> Deployment of VPS-2 as a development node is authorized for the V17
+> session; VPSxxx deployment is operator-only.
 
 ## 1. Architecture and roles
 

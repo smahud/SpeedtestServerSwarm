@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -81,18 +82,27 @@ func (s *Server) muxConn(c net.Conn) {
 	// per-IP admission (OoklaServer.ipTracking parity): refused conns die
 	// silently like the reference (no reply on the wire).
 	remoteIP := ""
+	remotePort := 0
 	if ra := c.RemoteAddr(); ra != nil {
 		remoteIP = normalizeIP(ra.String())
+		if host, port, err := net.SplitHostPort(ra.String()); err == nil {
+			remoteIP = host
+			if p, err := strconv.Atoi(port); err == nil {
+				remotePort = p
+			}
+		}
 	}
 	if allowed, reason := s.ipStats.RecordConnection(remoteIP); !allowed {
-		s.emit(EventRefused, map[string]any{"ip": remoteIP, "reason": reason})
+		s.emit(EventRefused, map[string]any{"ip": remoteIP, "port": remotePort, "reason": reason})
 		c.Close()
 		return
 	}
-	s.emit(EventConnOpen, map[string]any{"ip": remoteIP})
+	// V17 §12.1: connection-level attribution carries the full client
+	// endpoint (ip+port) — the per-flow evidence key for acceptance.
+	s.emit(EventConnOpen, map[string]any{"ip": remoteIP, "port": remotePort})
 	defer func() {
 		s.ipStats.RecordClose(remoteIP)
-		s.emit(EventConnClose, map[string]any{"ip": remoteIP})
+		s.emit(EventConnClose, map[string]any{"ip": remoteIP, "port": remotePort})
 	}()
 	if s.cfg.MaxConnections > 0 && !s.acquireConn() {
 		c.Close()
@@ -288,9 +298,8 @@ func (s *Server) serveNetGaugeChunk(c net.Conn, head []byte) {
 // serveNetGaugeReader is serveNetGauge with a pre-buffered reader (bytes
 // already consumed by the multiplexer are preserved).
 func (s *Server) serveNetGaugeReader(c net.Conn, br *bufio.Reader) {
+	cs := connState{} // per-connection session identity (V17 exact correlation)
 	defer c.Close()
-	cs := &connState{} // V17/V16-16: per-connection session attribution
-	s.emit(EventConnOpen, map[string]any{"ip": s.connIP(c), "port": s.connPort(c)})
 	var strikes int
 	for {
 		if err := c.SetDeadline(time.Now().Add(time.Duration(s.cfg.MaxConnectionSeconds) * time.Second)); err != nil {
@@ -307,7 +316,7 @@ func (s *Server) serveNetGaugeReader(c net.Conn, br *bufio.Reader) {
 		if strings.HasSuffix(line, "\r") {
 			line = line[:len(line)-1]
 		}
-		reply, mute, closeConn := s.dispatchCommand(c, br, line, cs)
+		reply, mute, closeConn := s.dispatchCommand(c, br, line, &cs)
 		if mute {
 			return
 		}

@@ -6,6 +6,7 @@ This is the mandatory entry point for every new coding-agent session, regardless
 
 1. [Architecture Constitution v1.2](../architecture/ARCHITECTURE_CONSTITUTION.md) — operator-authorized correction to the fleet-wide ToS and Controller authority scope; locked again.
 2. [Operator Decision Baseline 2026-12-10](OPERATOR_DECISION_BASELINE_2026-12-10.md) — explicit P0 decisions, ToS acceptance, automatic membership and full Controller root authority.
+3. [Operator Decision Addendum 2026-12-13](OPERATOR_DECISION_ADDENDUM_2026-12-13.md) — V17 addendum: VPS-2 authorized as the third development F-Node; Production Beta re-targeted to a future operator-selected `VPSxxx` deployed manually; heterogeneous multi-network membership and zero-relay capacity-aware distribution.
 3. [CONTRACT.md](../../CONTRACT.md) — binding implementation/product contract.
 4. [TERMS_OF_SERVICE.md](../../TERMS_OF_SERVICE.md) — approved ToS `tos-2026-12-10`.
 5. [README.md](../../README.md) — current user-facing contract and installation HOLD.
@@ -14,15 +15,8 @@ This is the mandatory entry point for every new coding-agent session, regardless
 8. [Operator runbook](../operations/runbook.md) — approved install, migration, maintenance and revocation flow.
 9. [CURRENT_STATE.md](CURRENT_STATE.md) — current repository SHA, implementation gaps and live state.
 10. [Requirement traceability](../../report/REQUIREMENT_TRACEABILITY.md) — P0 acceptance IDs and evidence.
-11. [V17 session report](../../report/2026-12-13-v17-evidence-integrity-corrections.md) — EXECUTED (2026-12-13): the
-    V16 audit's Part 9.1/9.2/9.4 corrections (evidence-integrity harness,
-    route lifecycle, session attribution, fabric agent hardening) are
-    implemented with regression tests; the CI v15-lab job revalidates the
-    full official-client protocol with the corrected assertions on every
-    push. The V16 forensic audit (report/2026-12-13-v16-forensic-audit.md)
-    remains the decision baseline: the production fabric/provider choice
-    (Part 7.3) and the physical pilot stay operator-gated.
-12. [V15 master prompt](MASTER_PROMPT_V15_ZERO_RELAY_DATA_PLANE.md) — current execution mandate (2026-12-12): ZERO-RELAY native distributed data
+11. [V17 master prompt (CURRENT EXECUTION MANDATE)](docs/context/) — the V17 mandate is supplied by the operator in-session (MULTI-NETWORK ZERO-RELAY FABRIC, THREE-NODE PHYSICAL DEVELOPMENT & VPSxxx MANUAL PRODUCTION BETA, 2026-12-13): V16 remediation, loss-channel correctness (P0), actual-byte accounting, transactional route lifecycle, multi-network fabric engineering, three-node physical development deployment (VPS-0/VPS-1/VPS-2), VPSxxx manual beta handoff preparation. Its decisions are recorded in the 2026-12-13 addendum above.
+12. [V15 master prompt](MASTER_PROMPT_V15_ZERO_RELAY_DATA_PLANE.md) — prior execution mandate (2026-12-12): ZERO-RELAY native distributed data
     plane (CONTRACT §0.7 final). The signed control surface (controller-signed
     route leases, automatic capacity-weighted scheduler, fail-closed node
     application, fabric announcements, udp_loss attribution) is IMPLEMENTED with
@@ -38,10 +32,10 @@ This is the mandatory entry point for every new coding-agent session, regardless
     [V13](MASTER_PROMPT_V13_PRODUCTION_BETA_FINALIZATION.md),
     [V12](MASTER_PROMPT_V12_VPS0_VPS1_P0_IMPLEMENTATION.md),
     [V11](MASTER_PROMPT_V11_P0_HOST_AUTHORITY.md).
-14. [P0 reconciliation report](../../report/2026-12-10-p0-policy-reconciliation.md) — audit scope, document changes and remaining source gaps.
-15. [P0 source-gap inventory](../../report/2026-12-10-p0-source-gap-inventory.md) — exact source files, line-level findings and implementation order.
-16. [Final documentation reconciliation report](../../report/2026-12-10-p0-final-documentation-reconciliation.md) — final policy, document audit, source gaps, CI and deployment status.
-17. [Data-plane research](../architecture/distributed-data-plane-research.md) and [single-session distribution](../architecture/single-session-distribution.md) — preserve the separate V9 final measurement target.
+13. [P0 reconciliation report](../../report/2026-12-10-p0-policy-reconciliation.md) — audit scope, document changes and remaining source gaps.
+14. [P0 source-gap inventory](../../report/2026-12-10-p0-source-gap-inventory.md) — exact source files, line-level findings and implementation order.
+15. [Final documentation reconciliation report](../../report/2026-12-10-p0-final-documentation-reconciliation.md) — final policy, document audit, source gaps, CI and deployment status.
+16. [Data-plane research](../architecture/distributed-data-plane-research.md) and [single-session distribution](../architecture/single-session-distribution.md) — preserve the separate V9 final measurement target.
 
 V14, V13, V12, V11, V10 and earlier master prompts/reports are historical evidence only. V15 is the current execution mandate. They are not current implementation instructions. Any old statement that F32/T21 root authority was withdrawn, `tos-2026-11-29` is current, `--admin-authorized` is optional, typed-only operations are the final maintenance boundary, or installation is config-first/two-invocation is superseded by the 2026-12-10 P0 decision.
 

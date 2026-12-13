@@ -365,3 +365,38 @@ Mandate: docs/context/MASTER_PROMPT_V15_ZERO_RELAY_DATA_PLANE.md. Full evidence:
 | Official endpoint integrity (ID 75239) | UNCHANGED (no live mutation this session) | V14 report; live fleet baseline |
 
 In-session defects found by the lab, fixed at source with regression tests: scheduler op-id reuse (renewals refused by the F22 replay guard — `TestRouteSchedulerOpIdsMonotonic`), node restart re-announce missing (F1 recovery — strengthened `TestRouteLeaseLoadValidReapplies`), fabric announcer URL path, user-ns lab robustness (tar ownership, set -u evidence guards, gofmt). Recorded without softening in the V15 report §F.3.
+
+## V17 — multi-network zero-relay fabric, V16 remediation, three-node development cluster (2026-12-13, IN PROGRESS)
+
+Mandate: V17 operator mandate (supplied in-session; decisions recorded in [docs/context/OPERATOR_DECISION_ADDENDUM_2026-12-13.md](../docs/context/OPERATOR_DECISION_ADDENDUM_2026-12-13.md)). Work branch: `v17/multi-network-zero-relay` from `main @ 2515926` (V16 audit HEAD). Full evidence: [report/2026-12-13-v17-execution.md](2026-12-13-v17-execution.md).
+
+| Requirement | Status | Evidence |
+|---|---|---|
+| V16-01 packetLoss field honesty (missing loss = FAIL; no vacuous pass) | IMPLEMENTED, PASS_LAB | anycast-lab reads `packetLoss`; L2/L1 check missing figures as FAIL; run on VPS-0 root lab + CI |
+| V16-02 loss-channel exact correlation + per-flow coherence | IMPLEMENTED, PASS_LAB | connState UUID binding; INITPLOSS exact mode; PLOSS per-UUID merged stats; L1 (b)/(c)/(d) all PASS with the official client (VPS-0 run 2/3: per-flow affinity 3/3 flows, 387-421 RECV ok 0 failed) |
+| V16-03 verified-lease restart truth | IMPLEMENTED | loadRouteLease uses the VerifyLease object; TestRouteLeaseVerifiedObjectWins |
+| V16-04 transactional apply/persist + orphan sweep | IMPLEMENTED | kernel compensation closures in applyDirectiveOp; startup sweep; controller-side full rollback |
+| V16-05 fail-visible withdrawal | IMPLEMENTED | bounded retry; directive stays pending when the kernel is not proven clean; TestRouteWithdrawFailVisible |
+| V16-06 del-while-disabled executor cleanup | IMPLEMENTED | routelink.go allows `del` under disable; journaled |
+| V16-07 fabric expiry sweeper + withdraw retry | IMPLEMENTED, PASS_LAB | fabric-agent expiryLoop; postAnnouncement bounded retry |
+| V16-08 production fabric integration | BLOCKED (operator commercial decision; unchanged from V16 Part 7) | provider NAT facts (V14 Test D); decision package in distributed-data-plane-research.md |
+| V16-09 fabric authentication (production) | BLOCKED with V16-08 (LAB announcements signature-verified; transport plaintext by design in-lab) | fabric-agent.go |
+| V16-10 automatic-only acceptance routing | IMPLEMENTED, PASS_LAB | worker1-alone A0 (automatic single path); no manual `ip route` anywhere; D1 precondition checks the automatic ECMP route |
+| V16-11 established-flow mid-session tests | IMPLEMENTED, PASS_LAB | M1 (worker SIGKILL mid-session: no posthumous serving, survivors continue, fabric auto-withdraw, honest client outcome) + M2 (controller kill mid-session: session completes EXIT=0); run on VPS-0 |
+| V16-12 no-transit per-direction + packet capture | IMPLEMENTED, PASS_LAB | RX bounded by own UL / TX bounded by own DL + 75% dominance per direction; optional per-worker tcpdump capture; per-direction margins measured ~0.4% of served bytes |
+| V16-13 direction-independent capacity weights | IMPLEMENTED | NormalizeWeight min(DL,UL) + signed WeightDL/WeightUL lease evidence; TestNormalizeWeight |
+| V16-14 scheduler cleanup on leave/stale | IMPLEMENTED | dropRouteLocked wired to handleLeave; loadRoutes stale sweep |
+| V16-15 reapply retry + self-heal | IMPLEMENTED | applyLeaseWithRetry; ~60s idempotent self-heal loop; unified idempotency table |
+| V16-16 UUID+port attribution | IMPLEMENTED, PASS_LAB | all measurement events carry ip+port+session UUID; L1/attributions use them |
+| V16-17 documentation reconciliation | DONE (this section + addendum + CURRENT_STATE/START_HERE/README/CONTRACT/runbook updates) | docs/context/OPERATOR_DECISION_ADDENDUM_2026-12-13.md et al. |
+| V16-18 service-level fabric probe | IMPLEMENTED, PASS_LAB | HI→HELLO probe (not just TCP accept) |
+| V16-19 real connection counting + share quantification | IMPLEMENTED | conns = conn_open events; per-worker share in evidence |
+| V16-20 operator-owned CLI alias | IMPLEMENTED, PASS_LAB | pick_server_alias prefers 75239; honest recorded fallback; both `host` and `url` domains pinned (leak verified+fixed), both address families |
+| V16-21 V8 relay status honesty | UNCHANGED (live fleet stays INTERMEDIATE-labeled until the fabric decision) | CURRENT_STATE |
+| V16-22 redundant conjunct cleanup | DONE | routescheduler.go |
+| V16-23 single OpID writer | DONE | nextOpIDLocked |
+| V16-24 unified idempotency table | DONE, PASS_LAB | addrIdempotent shared semantics (executor + direct applier); fixed live self-heal false errors |
+| Fabric ECMP flow stability (new, found in-session) | IMPLEMENTED, PASS_LAB | deterministic sorted nexthops + idempotent reprogram; reproduced the RST storm under L2, fixed, re-validated |
+| Capacity telemetry honesty (live defect) | IMPLEMENTED | noise floor kills 3e-13-style residues; idle nodes report 0 |
+| V17-13 VPS-2 third development F-Node enrollment | IN_PROGRESS (deployment phase) | operator addendum §1; deployment report section |
+| V17-24 VPSxxx manual beta handoff package | PREPARED | docs/operations/vpsxxx-runbook.md; release candidate v1.6.0-beta.1 |

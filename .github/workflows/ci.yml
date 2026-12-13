@@ -113,6 +113,7 @@ jobs:
             .v15-lab/resolv.orig
             .v15-lab/node-*/metrics.jsonl
             .v15-lab/node-*/daemon.log
+            .v15-lab/node-*/cap-client.pcap
             .v15-lab/controller/daemon.log
             .v15-lab/controller/routes.json
             .v15-lab/controller/ops.json
