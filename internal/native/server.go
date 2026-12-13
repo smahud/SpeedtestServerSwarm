@@ -108,6 +108,13 @@ type Config struct {
 	// from the per-flow RECV echoes answered by each flow's own worker
 	// (parent evidence F8a/F8b).
 	RemoteLossLookup func(uuid string) (count, dupes, maxSeq int64, ok bool)
+	// RemoteUploadLookup (V20, metadata-only coordination): when set, the
+	// UPLOAD_STATS {"b"} counter merges the PEER workers' upload byte
+	// totals for the same session UUID (heartbeat-driven aggregation
+	// through the controller — never payload). A not-ok return degrades
+	// the counter to local-only (single-server semantics; honest under a
+	// controller outage).
+	RemoteUploadLookup func(uuid string) (bytes int64, ok bool)
 	// Distributor (V8, opt-in): when set with at least one backend (or a
 	// swarm provider), the NetGauge data plane becomes a distribution
 	// ingress — control/loss traffic stays LOCAL while DOWNLOAD/UPLOAD

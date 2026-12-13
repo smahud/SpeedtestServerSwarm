@@ -71,3 +71,24 @@ func (r *UploadSessionRegistry) UploadBytes(guid string) int64 {
 	defer r.mu.Unlock()
 	return r.totals[guid]
 }
+
+// UploadSummaries returns the per-UUID upload byte totals of this server's
+// registry (heartbeat metadata; V20 UPLOAD_STATS cross-worker coherence).
+func (s *Server) UploadSummaries() map[string]int64 {
+	return s.uploadSessions.Snapshot()
+}
+
+// Snapshot returns a bounded copy of all session totals (heartbeat
+// metadata; V20 cross-worker UPLOAD_STATS coherence).
+func (r *UploadSessionRegistry) Snapshot() map[string]int64 {
+	if r == nil {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make(map[string]int64, len(r.totals))
+	for k, v := range r.totals {
+		out[k] = v
+	}
+	return out
+}

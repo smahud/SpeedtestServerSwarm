@@ -175,6 +175,7 @@ func (a *APIServer) handleLossQuery(w http.ResponseWriter, r *http.Request) {
 			}
 			res.Count += rep.Count
 			res.Dupes += rep.Dupes
+			res.UploadBytes += rep.UploadBytes
 			if rep.MaxSeq > res.MaxSeq {
 				res.MaxSeq = rep.MaxSeq
 			}

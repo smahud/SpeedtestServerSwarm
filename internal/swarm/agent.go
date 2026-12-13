@@ -1816,13 +1816,14 @@ type HeartbeatRequest struct {
 // worker (the native plane's per-UUID snapshot; json shape identical to
 // native.LossSummary by design).
 type LossSessionReport struct {
-	UUID   string `json:"uuid"`
-	IP     string `json:"ip"`
-	Count  int64  `json:"count"`
-	Dupes  int64  `json:"dupes"`
-	MaxSeq int64  `json:"max_seq"`
-	Armed  bool   `json:"armed"`
-	Last   int64  `json:"last"`
+	UUID        string `json:"uuid"`
+	IP          string `json:"ip"`
+	Count       int64  `json:"count"`
+	Dupes       int64  `json:"dupes"`
+	MaxSeq      int64  `json:"max_seq"`
+	Armed       bool   `json:"armed"`
+	Last        int64  `json:"last"`
+	UploadBytes int64  `json:"upload_bytes,omitempty"` // V20: per-UUID upload-byte share (UPLOAD_STATS {"b"} coherence)
 }
 
 // Binder is the canonical heartbeat proof message. "|" is rejected in

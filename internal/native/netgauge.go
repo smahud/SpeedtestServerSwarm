@@ -94,13 +94,26 @@ func (s *Server) startUploadStats(cs *connState, uuid string, dur, interval, idx
 		cs.cancelStats() // verified: a second stream replaces the active one
 		cs.cancelStats = nil
 	}
-	baseline := s.uploadSessions.UploadBytes(uuid)
+	// sessionBytes = LOCAL registry + merged PEER share (V20: the official
+	// CLI measures uploads remotely via this stream; behind a multi-worker
+	// fabric the peers' shares arrive as heartbeat metadata through the
+	// controller. Metadata only — never payload, never a relay).
+	sessionBytes := func() int64 {
+		n := s.uploadSessions.UploadBytes(uuid)
+		if s.cfg.RemoteUploadLookup != nil {
+			if remote, ok := s.cfg.RemoteUploadLookup(uuid); ok {
+				n += remote
+			}
+		}
+		return n
+	}
+	baseline := sessionBytes()
 	cancel := make(chan struct{})
 	var once sync.Once
 	cs.cancelStats = func() { once.Do(func() { close(cancel) }) }
 	i := int64(0)
 	emitLine := func() bool {
-		b := s.uploadSessions.UploadBytes(uuid) - baseline
+		b := sessionBytes() - baseline
 		if b < 0 {
 			b = 0
 		}

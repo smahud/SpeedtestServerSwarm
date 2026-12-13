@@ -1332,6 +1332,12 @@ fi
 # installer/install-core.sh AT the live release tag (self-consistent
 # one-command install path; the tag exists and serves those exact bytes).
 RELEASE_TAG_LIVE="v1.6.0-beta.1"
+# CI checkouts are shallow and may not carry the tag object; fetch tags
+# from origin when needed (public repo; the local full clone already has
+# them). An unverifiable tag is a test FAILURE, never a skip.
+if ! git -C "$ROOT" rev-parse -q --verify "$RELEASE_TAG_LIVE^{commit}" >/dev/null 2>&1; then
+  git -C "$ROOT" fetch --quiet --tags origin >/dev/null 2>&1 || true
+fi
 tag_core_sha="$(git -C "$ROOT" show "$RELEASE_TAG_LIVE:installer/install-core.sh" 2>/dev/null | sha256sum | cut -d' ' -f1)"
 for lnc in install-controller.sh install-node.sh; do
   pinned="$(grep -m1 '^CORE_SHA256=' "$ROOT/$lnc" | cut -d'"' -f2)"

@@ -593,6 +593,15 @@ func main() {
 			}
 			return 0, 0, 0, false
 		},
+		// V20: UPLOAD_STATS {"b"} cross-worker coherence (metadata only -
+		// the same heartbeat aggregation channel as the loss summaries;
+		// never payload).
+		RemoteUploadLookup: func(uuid string) (int64, bool) {
+			if ag := nodeAgentPtr.Load(); ag != nil {
+				return ag.UploadBytesPeers(uuid)
+			}
+			return 0, false
+		},
 	}
 	if *version != "" {
 		cfg.Version = *version
@@ -839,11 +848,31 @@ func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string
 			if srv := nativeSrvPtr.Load(); srv != nil {
 				reps := srv.LossSummaries(16)
 				out := make([]swarm.LossSessionReport, 0, len(reps))
-				for _, r := range reps {
+				seen := map[string]int{}
+				for i, r := range reps {
 					out = append(out, swarm.LossSessionReport{
 						UUID: r.UUID, IP: r.IP, Count: r.Count,
 						Dupes: r.Dupes, MaxSeq: r.MaxSeq, Armed: r.Armed, Last: r.Last,
 					})
+					seen[r.UUID] = i
+				}
+				// V20: merge the per-UUID UPLOAD byte shares into the same
+				// session reports (UPLOAD_STATS {"b"} cross-worker coherence);
+				// upload-only sessions append their own bounded report.
+				if ups := srv.UploadSummaries(); len(ups) > 0 {
+					now := time.Now().Unix()
+					for uuid, n := range ups {
+						if i, ok := seen[uuid]; ok {
+							out[i].UploadBytes = n
+							continue
+						}
+						if len(out) >= 16 {
+							break
+						}
+						out = append(out, swarm.LossSessionReport{
+							UUID: uuid, Last: now, UploadBytes: n,
+						})
+					}
 				}
 				return out
 			}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -250,5 +251,60 @@ func TestWSDownloadFramedBinary(t *testing.T) {
 	}
 	if total != 100 {
 		t.Fatalf("framed DOWNLOAD must total exactly 100 bytes, got %d", total)
+	}
+}
+
+func TestUploadStatsRemoteMerge(t *testing.T) {
+	// V20 cross-worker coherence: the {"b"} counter merges the PEER
+	// workers' upload bytes (RemoteUploadLookup — heartbeat metadata
+	// through the controller) with the local registry. A not-ok lookup
+	// degrades to local-only.
+	var remote int64
+	port, _, stop := serveOne(t, func(c *Config) {
+		c.RemoteUploadLookup = func(uuid string) (int64, bool) {
+			return atomic.LoadInt64(&remote), true
+		}
+	})
+	defer stop()
+	uuid := "99999999-8888-4333-8444-555555555555"
+	c := dialTo(t, port)
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(5 * time.Second))
+	if got := roundTrip(t, c, "HI "+uuid+"\n"); !strings.HasPrefix(got, "HELLO ") {
+		t.Fatalf("HI -> %q", got)
+	}
+	if _, err := c.Write([]byte("UPLOAD_STATS 450 100 0\n")); err != nil {
+		t.Fatal(err)
+	}
+	br := bufio.NewReader(c)
+	readLine := func() string {
+		line, err := br.ReadString('\n')
+		if err != nil {
+			return ""
+		}
+		return strings.TrimSpace(line)
+	}
+	var lines []string
+	lines = append(lines, readLine(), readLine())
+	if lines[1] != `{"b":0,"e":0,"i":0,"t":"u"}` {
+		t.Fatalf("first data line must start from a zero delta: %q", lines[1])
+	}
+	// the PEER share grows mid-stream; the delta must follow.
+	atomic.StoreInt64(&remote, 1000)
+	sawMerged := false
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if line := readLine(); line == "" {
+			break
+		} else {
+			lines = append(lines, line)
+			if strings.Contains(line, `"b":1000`) {
+				sawMerged = true
+				break
+			}
+		}
+	}
+	if !sawMerged {
+		t.Fatalf("interval lines must merge local+remote: %v", lines)
 	}
 }

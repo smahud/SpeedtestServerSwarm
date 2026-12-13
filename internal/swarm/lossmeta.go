@@ -81,6 +81,7 @@ type LossQueryResult struct {
 	Count        int64  `json:"count,omitempty"`
 	Dupes        int64  `json:"dupes,omitempty"`
 	MaxSeq       int64  `json:"max_seq,omitempty"`
+	UploadBytes  int64  `json:"upload_bytes,omitempty"` // V20: merged PEER upload bytes for the UUID
 	Contributors int    `json:"contributors,omitempty"` // peers that reported this UUID
 }
 
@@ -123,6 +124,25 @@ func (a *Agent) LossPeers(uuid string) (count, dupes, maxSeq int64, ok bool) {
 		return res.Count, res.Dupes, res.MaxSeq, true
 	}
 	return 0, 0, 0, false
+}
+
+// UploadBytesPeers returns the merged upload-byte total for the UUID as
+// reported by OTHER workers (V20: UPLOAD_STATS {"b"} coherence behind a
+// multi-worker fabric; the caller adds its own local registry itself).
+// Same cache and failure semantics as LossPeers — metadata only.
+func (a *Agent) UploadBytesPeers(uuid string) (int64, bool) {
+	if uuid == "" {
+		return 0, false
+	}
+	if _, _, _, ok := a.LossPeers(uuid); ok {
+		a.lossMu.Lock()
+		e, hit := a.lossCache[uuid]
+		a.lossMu.Unlock()
+		if hit && e.ok {
+			return e.result.UploadBytes, true
+		}
+	}
+	return 0, false
 }
 
 // lossQueryOnce performs one signed loss-aggregate query to the master.
