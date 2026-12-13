@@ -567,12 +567,22 @@ Measurement results are never manipulated.
   real-VPS authorization demonstration is operator-gated; MANAGED_READY
   not claimed).
 - F20 ceremony remainder: the current release signer (keypair #5, public
-  half `templates/release.pub`, DER SHA-256 f60952f1…c727; rotated at the
-  v1.4.0-beta.3 release-prep commit 1c2020e) was generated in the agent
+  half `templates/release.pub`; rotated at the v1.4.0-beta.3 release-prep
+  commit 1c2020e) was generated in the agent
   sandbox — same custody model as beta.1/beta.2; ROTATE through a true
   offline ceremony before production-final promotion. SLSA provenance
   attestation and a full reproducible-build program remain PENDING
   (deterministic double builds + SBOM + provenance notes ARE in the kit).
+  **Fingerprint correction (V18, 2026-12-13):** the previously documented
+  DER SHA-256 `f60952f1…c727` does not match the actual anchor. The
+  verified chain (repo `templates/release.pub` == the v1.5.0-beta.1
+  release-kit anchor == the operator's VPS-0 signer public half, and the
+  published v1.5.0-beta.1 manifest verifies against it) has DER SHA-256
+  `e8f7142e533c94d5209189d9cad4c60c04e6e2160773694f6824e24834384bc9`.
+  The trust chain was never broken — every shipped binary/manifest verifies
+  against the real anchor; the recorded figure was a stale/incorrect
+  documentation value (V18 finding F14). All installers verify against the
+  EMBEDDED anchor bytes, never against this prose.
 - Cloudflare Guest deployment is operator-optional. F31/T20 (installer
   provisioning, authenticated registration, dynamic signed Guest-list
   propagation, origin rollover) is CLOSED at lab level (V7b; §0.3/§6);
