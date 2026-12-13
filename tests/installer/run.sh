@@ -271,7 +271,7 @@ echo "L5: idempotent rerun — no restart, no truncation, no new identity"
 id_before="$(cat "$STATEN/identity.json")"
 out="$(run_node_installer 2>&1)"; rc=$?
 [ "$rc" = "0" ] && ok "L5 rerun exit 0" || bad "L5 rerun exit $rc"
-echo "$out" | grep -q 'no restart (idempotent)' && ok "L5 no unnecessary restart" || bad "L5 service restarted on no-change rerun"
+echo "$out" | grep -q 'no restart (idempotent)' && ok "L5 no unnecessary restart" || { bad "L5 service restarted on no-change rerun"; echo "$out" | grep -E 'proven intact|upgrade path|binary kept|service started|service restarted|idempotent|unchanged|acquiring' | head -6; }
 [ "$(cat "$STATEN/identity.json")" = "$id_before" ] && ok "L5 identity stable" || bad "L5 identity regenerated"
 
 # ============================================================================
