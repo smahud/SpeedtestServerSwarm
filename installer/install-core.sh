@@ -1264,6 +1264,10 @@ if [ "$have_bin" = "1" ]; then
   # the idempotent keep.
   installed_version="$(run_with_env "$ENV_FILE" "$BIN" -state "$STATE" -status 2>/dev/null | grep '^STATUS_JSON=' | cut -d= -f2- | sed -n 's/.*"version":"\([^"]*\)".*/\1/p' || true)"
   channel_version="$(expected_version)"
+  # keep decision (V18-F16): a proven-intact installed binary is KEPT by
+  # default; ONLY an older-than-channel binary takes the SIGNED upgrade
+  # path below (the keep echo prints for the non-upgrade paths).
+  need_bin=0
   if [ -n "$installed_version" ] && [ "$installed_version" != "$channel_version" ]; then
     older="$(printf '%s\n%s\n' "$installed_version" "$channel_version" | sort -V | head -1)"
     if [ "$older" = "$installed_version" ]; then
@@ -1273,11 +1277,9 @@ if [ "$have_bin" = "1" ]; then
       echo "NOTE: installed binary $installed_version is NEWER than this installer's release channel $channel_version — keeping the installed binary (no silent downgrade)"
     fi
   fi
-  # keep decision (V18-F16): the proven-intact installed binary that is
-  # current (or newer) is KEPT — need_bin must go back to 0 here; the
-  # upgrade branch above is the only path that leaves it 1.
-  need_bin=0
-  [ "$CREATED_BIN" = "0" ] && echo "existing binary kept: $BIN (version ${installed_version:-unknown})"
+  if [ "$need_bin" = "0" ]; then
+    echo "existing binary kept: $BIN (version ${installed_version:-unknown})"
+  fi
 fi
 if [ "$need_bin" = "1" ]; then
   echo "acquiring signed-verified binary for $ARCH_TAG ..."
