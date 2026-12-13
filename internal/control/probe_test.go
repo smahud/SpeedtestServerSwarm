@@ -125,7 +125,7 @@ func TestUpdateSelfCapacityProbesSelf(t *testing.T) {
         api.mu.Lock()
         api.selfID = string(selfID)
         api.members[string(selfID)] = swarm.Member{
-                ID: string(selfID), Endpoint: ep, Role: "controller+node", Health: "healthy", Epoch: 1,
+                ID: selfID, Endpoint: ep, Role: "controller+node", Health: "healthy", Epoch: 1,
         }
         api.mu.Unlock()
 
