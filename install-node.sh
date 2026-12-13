@@ -35,7 +35,7 @@ set -u
 set -o pipefail
 
 RELEASE_TAG="v1.6.0-beta.1"
-CORE_SHA256="520d7f9863a42c76bceb6647e8d6c0e0d112b5f4476aee10ac34f756bc46778a"   # sha256 of installer/install-core.sh at RELEASE_TAG
+CORE_SHA256="5441f6bdeb7dcf434a4d45c675044adad033ee344ece73009ed0a8c958e38643"   # sha256 of installer/install-core.sh at RELEASE_TAG
 CORE_URL_DEFAULT="https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/${RELEASE_TAG}/installer/install-core.sh"
 CORE_URL="${STS_CORE_URL:-$CORE_URL_DEFAULT}"
 RESUME_CMD="curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/${RELEASE_TAG}/install-node.sh | bash"

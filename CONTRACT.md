@@ -574,15 +574,26 @@ Measurement results are never manipulated.
   attestation and a full reproducible-build program remain PENDING
   (deterministic double builds + SBOM + provenance notes ARE in the kit).
   **Fingerprint correction (V18, 2026-12-13):** the previously documented
-  DER SHA-256 `f60952f1…c727` does not match the actual anchor. The
-  verified chain (repo `templates/release.pub` == the v1.5.0-beta.1
-  release-kit anchor == the operator's VPS-0 signer public half, and the
-  published v1.5.0-beta.1 manifest verifies against it) has DER SHA-256
+  DER SHA-256 `f60952f1…c727` never matched any live anchor (V18 F14). The
+  VERIFIED keypair #5 anchor (repo `templates/release.pub` == the
+  v1.5.0-beta.1 kit anchor == the operator's VPS-0 signer; the published
+  v1.5.0-beta.1 manifest verifies against it) hashed to
   `e8f7142e533c94d5209189d9cad4c60c04e6e2160773694f6824e24834384bc9`.
-  The trust chain was never broken — every shipped binary/manifest verifies
-  against the real anchor; the recorded figure was a stale/incorrect
-  documentation value (V18 finding F14). All installers verify against the
-  EMBEDDED anchor bytes, never against this prose.
+  All installers verify against EMBEDDED anchor bytes, never this prose.
+  **Signer rotation #5 → #6 (V18, 2026-12-13, F15):** the private half of
+  keypair #5 was generated in the V14 agent sandbox and never persisted to
+  any project host — the recycled sandbox lost it (the VPS-0 file
+  `rel-key.pem.b64` turned out to be the raw PUBLIC half, not the seed).
+  Since no v1.6.0-beta.1 release could be signed, the signer was rotated to
+  keypair #6, generated and held ON the operator's VPS-0 (root-only; better
+  custody than a sandbox, still NOT the true offline ceremony). The current
+  anchor is keypair #6, DER SHA-256
+  `c2dc77bdb30fc64e7d9d5c24b645b9518c8e428e9d60b78ecbe8844408960ee7`.
+  The v1.5.0-beta.1 channel remains verifiable by nodes pinned to #5; the
+  v1.6.0-beta.1 release and its installers carry #6. Live-node upgrades to
+  v1.6.0-beta.1 go through the new INSTALLER (which carries the new
+  anchor), not the old updater channel — fail-closed by design. The true
+  offline rotation ceremony remains REQUIRED before PRODUCTION_FINAL.
 - Cloudflare Guest deployment is operator-optional. F31/T20 (installer
   provisioning, authenticated registration, dynamic signed Guest-list
   propagation, origin rollover) is CLOSED at lab level (V7b; §0.3/§6);

@@ -147,10 +147,11 @@ final choice is the operator's release-prep decision).
    — double-build determinism, per-arch Ed25519-signed manifests,
    SHA256SUMS, SBOM, BUILD_PROVENANCE, artifact verification
 2. Verify the key's public half against the repo anchor:
-   `templates/release.pub` at the release SHA is the authority (verified
-   DER SHA-256 `e8f7142e533c94d5209189d9cad4c60c04e6e2160773694f6824e24834384bc9`
-   — V18 fingerprint correction; the older documented figure was wrong,
-   see CONTRACT §9 note dated 2026-12-13)
+   `templates/release.pub` at the release SHA is the authority. Current
+   signer: keypair #6 (V18 rotation, 2026-12-13 — the #5 private half was
+   lost with the recycled V14 sandbox), DER SHA-256
+   `c2dc77bdb30fc64e7d9d5c24b645b9518c8e428e9d60b78ecbe8844408960ee7`;
+   the full rotation history is in CONTRACT §9's dated note
 3. Tag `v1.5.0-beta.1` at the exact green SHA; publish the GitHub
    prerelease with the kit
 4. Live-URL verification + clean-install lab against the published URLs
