@@ -460,7 +460,7 @@ func main() {
 		Ports:                  portList,
 		AllowedHosts:           certHosts,
 		CertPrimaryHost:        certPrimaryHost,
-		MaxHeadersSize:         int(propsInt(props, "OoklaServer.maxHeadersSize")),
+		MaxHeadersSize:         int(propsIntAny(props, "OoklaServer.http.maxHeadersSize", "OoklaServer.maxHeadersSize")),
 		SlowUploadResponseMs:   int(propsInt(props, "OoklaServer.slowUploadResponseMs")),
 		EdgeHandoffURL:         edgeURL,
 		ControlMux:             ctrlSurface,
@@ -1217,12 +1217,17 @@ func firstNonEmpty(vals ...string) string {
 }
 
 // buildTLS assembles the TLS intent from properties (official binary
-// parity semantics — see the comment in the previous revision; unchanged).
+// parity semantics — see the comment in the previous revision; unchanged
+// except minimumTLSProtocol, V19 Part 5.5).
 func buildTLS(props *configfile.Properties, allowedDomains []string) (*tls.Config, []string, string) {
 	certFile := propsRaw(props, "openSSL.server.certificateFile")
 	keyFile := propsRaw(props, "openSSL.server.privateKeyFile")
 	useLE := strings.TrimSpace(propsRaw(props, "OoklaServer.ssl.useLetsEncrypt"))
 	customPair := certFile != "" || keyFile != ""
+	// openSSL.server.minimumTLSProtocol (official key; V19 5.5) — see
+	// minTLSVersion for the exact semantics.
+	minTLS := minTLSVersion(propsRaw(props, "openSSL.server.minimumTLSProtocol"))
+	tlsMin := func() uint16 { return minTLS }
 
 	var tlsConf *tls.Config
 	var certHosts []string
@@ -1240,7 +1245,7 @@ func buildTLS(props *configfile.Properties, allowedDomains []string) (*tls.Confi
 		}
 		tlsConf = &tls.Config{
 			Certificates: []tls.Certificate{cert},
-			MinVersion:   tls.VersionTLS12,
+			MinVersion:   tlsMin(),
 			NextProtos:   []string{"http/1.1"},
 		}
 		certHosts = []string{host}
@@ -1257,7 +1262,7 @@ func buildTLS(props *configfile.Properties, allowedDomains []string) (*tls.Confi
 		} else {
 			tlsConf = &tls.Config{
 				Certificates: []tls.Certificate{cert},
-				MinVersion:   tls.VersionTLS12,
+				MinVersion:   tlsMin(),
 				NextProtos:   []string{"http/1.1"},
 			}
 			if leaf, err := x509.ParseCertificate(cert.Certificate[0]); err == nil {
@@ -1329,6 +1334,20 @@ func propsInt(p *configfile.Properties, key string) int64 {
 	return n
 }
 
+// propsIntAny reads the FIRST key that has a non-empty value (official key
+// first). V19 Part 5.5: the official OoklaServer.properties uses
+// OoklaServer.http.maxHeadersSize; the project's earlier key was
+// OoklaServer.maxHeadersSize. Both are accepted (official wins) so the
+// installer, the deployment template and the Go runtime agree.
+func propsIntAny(p *configfile.Properties, keys ...string) int64 {
+	for _, k := range keys {
+		if v := propsInt(p, k); v != 0 {
+			return v
+		}
+	}
+	return 0
+}
+
 func propsRaw(p *configfile.Properties, key string) string {
 	if p == nil {
 		return ""
@@ -1337,3 +1356,27 @@ func propsRaw(p *configfile.Properties, key string) string {
 }
 
 var daemonVersion = "1.6.0-beta.1"
+
+// minTLSVersion maps openSSL.server.minimumTLSProtocol (official key) to the
+// daemon's TLS floor (V19 Part 5.5). 1.2 is the official default and this
+// daemon's historical hard-coded minimum. 1.3 is honored. 1.1/1.0 are REFUSED
+// with a loud log (insecure minimums are never silently accepted; Go's
+// crypto/tls also gates them behind explicit opt-ins) — the effective floor
+// stays TLS 1.2. Unrecognized values fall back to 1.2 with a log.
+func minTLSVersion(value string) uint16 {
+	v := strings.TrimSpace(value)
+	switch v {
+	case "":
+		return tls.VersionTLS12 // absent: official default (unchanged behavior)
+	case "1.3":
+		return tls.VersionTLS13
+	case "1.2":
+		return tls.VersionTLS12
+	case "1.1", "1.0":
+		log.Printf("TLS: openSSL.server.minimumTLSProtocol=%s is REFUSED (insecure; effective minimum stays TLS 1.2)", v)
+		return tls.VersionTLS12
+	default:
+		log.Printf("TLS: unrecognized openSSL.server.minimumTLSProtocol value %q — using the default TLS 1.2", v)
+		return tls.VersionTLS12
+	}
+}

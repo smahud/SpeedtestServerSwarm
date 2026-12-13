@@ -635,11 +635,21 @@ ookla_discover_units() {
 }
 
 ookla_unit_props() { # $1=unitfile -> newline list of candidate properties
-  local uf="$1" wd es pid dir p
+  local uf="$1" wd="" es="" pid="" esdir="" piddir="" dir p
   wd="$(grep -m1 '^WorkingDirectory=' "$uf" 2>/dev/null | cut -d= -f2-)"
   es="$(grep -m1 '^ExecStart=' "$uf" 2>/dev/null | cut -d= -f2-)"
   pid="$(grep -m1 '^PIDFile=' "$uf" 2>/dev/null | cut -d= -f2-)"
-  for dir in "$wd" "$(dirname "${es:-}" 2>/dev/null)" "$(dirname "${pid:-}" 2>/dev/null)"; do
+  # V19-M3: dirname of an EMPTY field is "." — running the installer from a
+  # directory that itself contains an OoklaServer.properties (e.g. the repo
+  # root since the official reference baseline was committed) produced a
+  # spurious "./OoklaServer.properties" candidate and corrupted the
+  # migration inventory. An unset field contributes NO directory. (The
+  # dirname vars must be pre-initialized: under set -u an unset PIDFile/
+  # ExecStart made the loop reference an unbound variable and silently
+  # killed the whole candidate scan for that unit — V19-M2/M3.)
+  [ -n "$es" ] && esdir="$(dirname "$es")"
+  [ -n "$pid" ] && piddir="$(dirname "$pid")"
+  for dir in "$wd" "$esdir" "$piddir"; do
     [ -n "$dir" ] && [ -d "$dir" ] || continue
     p="$dir/OoklaServer.properties"
     [ -f "$p" ] && printf '%s\n' "$p"
@@ -686,6 +696,47 @@ ookla_residual_processes() {
   done
 }
 
+# V19-M8/M9: port-8080 occupancy check covering BOTH TCP and UDP (V18
+# checked TCP only). Scoping: production (no prefix) checks ANY address;
+# the lab may scope to one host via STS_PORT_CHECK_HOST so the check is
+# testable without colliding with the lab controller on 127.0.0.1:8080.
+# Owners matching *speedtestserver* are this project's own daemon.
+port8080_owner() { # $1=tcp|udp -> nonempty when a foreign process holds 8080
+  local host="${STS_PORT_CHECK_HOST:-}" owner u
+  if [ "$1" = "tcp" ]; then
+    owner="$(ss -ltnp 2>/dev/null | awk -v host="$host" '
+      substr($4, length($4)-4) == ":8080" && (host == "" || $4 == host ":8080") { print $NF }' | head -1)"
+  else
+    owner="$(ss -ulnp 2>/dev/null | awk -v host="$host" '
+      substr($4, length($4)-4) == ":8080" && (host == "" || $4 == host ":8080") { print $NF }' | head -1)"
+  fi
+  case "$owner" in
+    ""|*speedtestserver*) return 1 ;;
+    *) printf '%s' "$owner"; return 0 ;;
+  esac
+}
+
+# V19 Part 8: port-8080 occupancy check covering BOTH TCP and UDP (V18
+# checked TCP only, and ONLY on the units-found path — a host with legacy
+# only as ORPHAN processes never got checked at all). Runs on BOTH migration
+# paths. Scoping: production (no prefix) checks ANY address; the lab may
+# scope to one host via STS_PORT_CHECK_HOST so the check is testable without
+# colliding with the lab controller on 127.0.0.1:8080.
+ookla_port_check() { # sets OOKLA_PORT_OK=1 when verified; returns 1 on foreign holders
+  OOKLA_PORT_OK=0
+  [ -z "$PREFIX" ] || [ -n "${STS_PORT_CHECK_HOST:-}" ] || return 0
+  local own8080 proto
+  for proto in tcp udp; do
+    # free (owner returns 1) -> next protocol; a foreign holder -> fail
+    own8080="$(port8080_owner "$proto")" || continue
+    err "migration(ookla): port 8080/$proto still held by $own8080 after legacy stop"
+    return 1
+  done
+  OOKLA_PORT_OK=1
+  echo "  port 8080: released for the project (tcp+udp verified)"
+  return 0
+}
+
 ookla_migration_run() {
   local u uf p was_active was_enabled stamp sha bkp stop_result
   OOKLA_ADOPTED_OUTCOME="none-found"
@@ -696,10 +747,14 @@ ookla_migration_run() {
     # running as an ORPHAN (killed service manager, manual start, container
     # sidecar). The identity-verified residual scan still runs (V18 Part
     # 7.1 step 12-13), and the port check still applies on real hosts.
-    local pidp0 exe0
+    # V19 Part 8: even in this unit-less case the termination is RECORDED
+    # durably (orphans.tsv + a minimal inventory entry).
+    local pidp0 exe0 found_orphan=0
     while IFS=$'\t' read -r pidp0 exe0; do
       [ -n "$pidp0" ] || continue
+      [ "$found_orphan" = "0" ] && mkdir -p "$MIGDIR" && : > "$MIGDIR/orphans.tsv" && found_orphan=1
       echo "  residual legacy process verified: pid $pidp0 ($exe0) — TERM"
+      printf '%s\t%s\tTERM\n' "$pidp0" "${exe0:-unknown}" >> "$MIGDIR/orphans.tsv"
       kill "$pidp0" 2>/dev/null || true
     done < <(ookla_residual_processes)
     sleep 1
@@ -707,8 +762,48 @@ ookla_migration_run() {
       [ -n "$pidp0" ] || continue
       kill -0 "$pidp0" 2>/dev/null || continue
       echo "  residual legacy process survived TERM: pid $pidp0 — KILL"
+      printf '%s\t%s\tKILL\n' "$pidp0" "${exe0:-unknown}" >> "$MIGDIR/orphans.tsv"
       kill -9 "$pidp0" 2>/dev/null || true
     done < <(ookla_residual_processes)
+    if [ "$found_orphan" = "1" ]; then
+      python3 - "$MIGDIR" "$ROLE_NAME" <<'PYMIG0' || true
+import json, sys, os, time
+migdir, role = sys.argv[1], sys.argv[2]
+orphans = []
+try:
+    for line in open(os.path.join(migdir, "orphans.tsv")):
+        parts = line.rstrip("\n").split("\t")
+        if len(parts) >= 3 and parts[0].isdigit():
+            orphans.append({"pid": int(parts[0]), "executable": parts[1], "action": parts[2]})
+except OSError:
+    pass
+inv = {
+    "migration_id": "ookla-mig-" + time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()),
+    "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    "installer": "installer/install-core.sh (V18 Part 7; V19 Part 8 hardening)",
+    "role": role,
+    "units": [],
+    "properties": [],
+    "adopted_properties": "none-found",
+    "residual_processes": orphans,
+    "completion": "completed (no legacy units; residual orphans terminated and recorded)",
+}
+out = os.path.join(migdir, "ookla-migration.json")
+hist = {"migrations": []}
+try:
+    hist = json.load(open(out))
+except Exception:
+    pass
+hist["migrations"].append(inv)
+json.dump(hist, open(out, "w"), indent=1)
+os.chmod(out, 0o644)
+PYMIG0
+      echo "migration(ookla): orphan-only record: $MIGDIR/ookla-migration.json"
+    fi
+    # V19 Part 8: the port check applies on BOTH paths (the V18 code only
+    # checked it when legacy UNITS existed — a host with an orphan-only or
+    # clean legacy state never verified 8080 occupancy).
+    ookla_port_check || return 1
     return 0
   fi
   mkdir -p "$MIGDIR/properties-backups"
@@ -757,8 +852,11 @@ ookla_migration_run() {
   fi
 
   # 3) stop + disable every legacy unit (TERM via the service manager; unit
-  #    files and binaries are left in place for rollback)
+  #    files and binaries are left in place for rollback). V19 Part 8: a
+  #    FAILED disable must fail the migration closed — the inventory may
+  #    never claim "stopped+disabled" without the verified proof below.
   : > "$MIGDIR/units-stop.tsv"
+  local disable_failed=0
   while IFS=$'\t' read -r u uf; do
     [ -n "$u" ] || continue
     "$SYSTEMCTL" stop "$u" 2>/dev/null || true
@@ -767,16 +865,35 @@ ookla_migration_run() {
       err "migration(ookla): unit $u still active after stop"
       return 1
     fi
-    printf '%s\tstopped+disabled\n' "$u" >> "$MIGDIR/units-stop.tsv"
-    echo "  unit stopped+disabled: $u"
+    if "$SYSTEMCTL" is-enabled "$u" >/dev/null 2>&1; then
+      err "migration(ookla): unit $u STILL ENABLED after disable — refusing to continue (V19: no unproven stopped+disabled claim)"
+      disable_failed=1
+    fi
+  done < <(printf '%s\n' "$OOKLA_UNITS")
+  [ "$disable_failed" = "0" ] || return 1
+  # second pass: record the VERIFIED post-stop state (proof columns)
+  while IFS=$'\t' read -r u uf; do
+    [ -n "$u" ] || continue
+    local now_active=0 now_enabled=0
+    "$SYSTEMCTL" is-active --quiet "$u" 2>/dev/null && now_active=1
+    "$SYSTEMCTL" is-enabled "$u" >/dev/null 2>&1 && now_enabled=1
+    stop_result="stopped+disabled"
+    [ "$now_active" = "1" ] && stop_result="still-active"
+    [ "$now_enabled" = "1" ] && stop_result="$stop_result+still-enabled"
+    printf '%s\t%s\tactive=%s\tenabled=%s\n' "$u" "$stop_result" "$now_active" "$now_enabled" >> "$MIGDIR/units-stop.tsv"
+    echo "  unit stopped+disabled: $u (verified: active=$now_active enabled=$now_enabled)"
   done < <(printf '%s\n' "$OOKLA_UNITS")
 
   # 4) residual legacy processes: identity-verified only; TERM first, then a
-  #    fresh re-scan and a bounded KILL for survivors
+  #    fresh re-scan and a bounded KILL for survivors. V19 Part 8: the
+  #    termination is RECORDED durably (pid, exe, action, outcome) — an
+  #    orphan kill without a migration record is not auditable.
   local pidp exe
+  : > "$MIGDIR/orphans.tsv"
   while IFS=$'\t' read -r pidp exe; do
     [ -n "$pidp" ] || continue
     echo "  residual legacy process verified: pid $pidp ($exe) — TERM"
+    printf '%s\t%s\tTERM\n' "$pidp" "${exe:-unknown}" >> "$MIGDIR/orphans.tsv"
     kill "$pidp" 2>/dev/null || true
   done < <(ookla_residual_processes)
   sleep 1
@@ -784,26 +901,18 @@ ookla_migration_run() {
     [ -n "$pidp" ] || continue
     kill -0 "$pidp" 2>/dev/null || continue
     echo "  residual legacy process survived TERM: pid $pidp — KILL"
+    printf '%s\t%s\tKILL\n' "$pidp" "${exe:-unknown}" >> "$MIGDIR/orphans.tsv"
     kill -9 "$pidp" 2>/dev/null || true
   done < <(ookla_residual_processes)
 
-  # 5) verify port 8080 is free (or already owned by THIS project)
-  if [ -z "$PREFIX" ]; then
-    local owner8080
-    owner8080="$(ss -ltnp 2>/dev/null | awk '$4 ~ /:8080$/ {print $NF}' | head -1)"
-    case "$owner8080" in
-      ""|*speedtestserver*)
-        echo "  port 8080: released for the project" ;;
-      *)
-        err "migration(ookla): port 8080 still held by $owner8080 after legacy stop"
-        return 1 ;;
-    esac
-  fi
+  # 5) verify port 8080 is free (or already owned by THIS project) — BOTH
+  #    TCP and UDP, on this path too (V19 Part 8).
+  ookla_port_check || return 1
 
-  # 6) durable, SECRET-FREE migration inventory (no .env values, no tokens)
-  OOKLA_PORT_OK=0
-  if [ -z "$PREFIX" ]; then OOKLA_PORT_OK=1; fi
-  python3 - "$MIGDIR" "$stamp" "$ROLE_NAME" "$OOKLA_ADOPTED_OUTCOME" "$OOKLA_PORT_OK" <<'PYMIG' || true
+  # 6) durable, SECRET-FREE migration inventory (no .env values, no tokens).
+  #    V19 Part 8: an inventory WRITE FAILURE fails the migration closed —
+  #    a migration without its durable record is not complete.
+  python3 - "$MIGDIR" "$stamp" "$ROLE_NAME" "$OOKLA_ADOPTED_OUTCOME" "$OOKLA_PORT_OK" <<'PYMIG' || install_failed "migration inventory write failed (fail closed — see $MIGDIR)"
 import json, sys, time, os, hashlib
 migdir, stamp, role, adopted, port_ok = sys.argv[1:6]
 
@@ -820,7 +929,11 @@ def read_tsv(name):
 
 units = []
 for u, uf, active, enabled in read_tsv("units-pre.tsv"):
-    stop = next((r[1] for r in read_tsv("units-stop.tsv") if r[0] == u), "not-stopped")
+    stoprow = next((r for r in read_tsv("units-stop.tsv") if r[0] == u), None)
+    stop = stoprow[1] if stoprow else "not-stopped"
+    # V19 Part 8: the record carries the VERIFIED post-stop proof columns,
+    # never a bare unproven "stopped+disabled" string.
+    proof = dict(kv.split("=", 1) for kv in stoprow[2:]) if stoprow and len(stoprow) > 2 else {}
     es = wd = pidf = ""
     try:
         for line in open(uf):
@@ -837,7 +950,9 @@ for u, uf, active, enabled in read_tsv("units-pre.tsv"):
         "was_active": active == "1", "was_enabled": enabled == "1",
         "exec_start": es, "working_directory": wd, "pid_file": pidf,
         "stop_result": stop,
-        "enabled_state_now": "disabled-by-migration",
+        "verified_active_after": proof.get("active", "0") == "1",
+        "verified_enabled_after": proof.get("enabled", "0") == "1",
+        "enabled_state_now": "disabled-by-migration (verified)" if proof.get("enabled", "0") != "1" else "still-enabled",
     })
 props = []
 for p, sha, bkp in read_tsv("properties-ledger.tsv"):
@@ -847,16 +962,19 @@ for p, sha, bkp in read_tsv("properties-ledger.tsv"):
         "backup_path": bkp,
         "backup_sha256": hashlib.sha256(open(bkp, "rb").read()).hexdigest(),
     })
+# V19 Part 8: durable orphan-termination record (pid, executable, action)
+orphans = [{"pid": int(r[0]), "executable": r[1], "action": r[2]}
+           for r in read_tsv("orphans.tsv") if len(r) >= 3 and r[0].isdigit()]
 inv = {
     "migration_id": "ookla-mig-" + stamp,
     "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-    "installer": "installer/install-core.sh (V18 mandate Part 7)",
+    "installer": "installer/install-core.sh (V18 Part 7; V19 Part 8 hardening)",
     "role": role,
     "units": units,
     "properties": props,
     "adopted_properties": adopted,
-    "residual_processes": "identity-verified TERM; bounded KILL fallback",
-    "port_8080_release": "verified (real host)" if port_ok == "1" else "skipped (lab prefix)",
+    "residual_processes": orphans if orphans else "none matched the identity rules",
+    "port_8080_release": "verified tcp+udp (real host)" if port_ok == "1" else "skipped (lab prefix without STS_PORT_CHECK_HOST)",
     "env_preservation": "existing project .env never modified by migration",
     "rollback": {
         "procedure": "stop+disable the replacement service, restore the adopted/backup properties if needed, and re-enable the previous unit ONLY through an explicit authorized rollback action",
@@ -883,27 +1001,126 @@ ookla_migration_run || install_failed "legacy OoklaServer migration failed (see 
 # ============================================================================
 # STEP 4 — configuration: preserve existing (byte-for-byte) or generate the
 # minimum valid config automatically; the Controller ALWAYS gets NodeActive=1.
+# ----------------------------------------------------------------------------
+# V19 Part 4.3 (canonical configuration architecture): a FRESH install
+# RENDERS the role template (templates/env.controller / templates/env.node,
+# fetched through the same pinned-release chain as the binary) instead of
+# printf-generating a parallel .env. The templates are the actual
+# configuration source; the rendered file is verified structurally against
+# the selected template before the install proceeds.
 # ============================================================================
+ENV_TEMPLATE_TMP=""
+fetch_env_template() { # $1=template name -> prints temp path
+  local tmp src
+  src="$(template_url "$1")"
+  tmp="$(mktemp)"
+  if ! fetch "$src" "$tmp"; then
+    rm -f "$tmp"
+    install_failed "template download failed: $1 (the role template is the configuration source — fail closed)"
+  fi
+  printf '%s' "$tmp"
+}
+
+render_env_from_template() { # $1=template path $2=dest, rest KEY=VALUE overrides
+  local tpl="$1" dest="$2"; shift 2
+  python3 - "$tpl" "$dest" "$@" <<'PYRENDER' || { rm -f "$dest"; install_failed ".env rendering from $(basename "$tpl") failed (fail closed)"; }
+import sys
+tpl, dest = sys.argv[1], sys.argv[2]
+kv = {}
+for a in sys.argv[3:]:
+    k, _, v = a.partition("=")
+    if k:
+        kv[k] = v
+
+def quote(v):
+    if v == "" or any(c in v for c in ' \t"\''):
+        return '"' + v.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    return v
+
+lines = open(tpl).read().splitlines()
+out, seen = [], set()
+for line in lines:
+    s = line.strip()
+    if s.startswith("#") or "=" not in line:
+        out.append(line)
+        continue
+    key = line.split("=", 1)[0].strip()
+    if key in kv:
+        out.append("%s=%s" % (key, quote(kv[key])))
+        seen.add(key)
+    else:
+        out.append(line)
+missing = [k for k in kv if k not in seen]
+if missing:
+    out.append("")
+    out.append("# --- installer-rendered additions (keys not active in the template) ---")
+    for k in missing:
+        out.append("%s=%s" % (k, quote(kv[k])))
+open(dest, "w").write("\n".join(out) + "\n")
+PYRENDER
+}
+
+verify_env_matches_template() { # $1=template path $2=installed .env (V19 4.3.12)
+  python3 - "$1" "$2" <<'PYVERIFY' || fail_invalid "rendered .env does not structurally match the release template $(basename "$1")"
+import sys
+tpl, env = sys.argv[1], sys.argv[2]
+def active_keys(path):
+    keys = set()
+    for line in open(path):
+        s = line.strip()
+        if not s or s.startswith("#") or "=" not in s:
+            continue
+        keys.add(s.split("=", 1)[0].strip())
+    return keys
+missing = active_keys(tpl) - active_keys(env)
+if missing:
+    sys.stderr.write("missing template keys in rendered .env: %s\n" % sorted(missing))
+    sys.exit(1)
+PYVERIFY
+}
+
+repair_env_key_atomic() { # $1=key $2=value $3=comment — atomic, backed up, auditable
+  local key="$1" val="$2" comment="$3" tmp backup
+  # the KEY names the backup: two repairs in the same second (manifest +
+  # socket) must not collide on one timestamped filename
+  backup="$ENV_FILE.repair-$key.backup.$(date -u +%Y%m%dT%H%M%SZ)"
+  cp -p "$ENV_FILE" "$backup" || install_failed "cannot back up .env before repair ($key)"
+  tmp="$(mktemp)"
+  {
+    cat "$ENV_FILE"
+    printf '# %s\n' "$comment"
+    printf '%s=%s\n' "$key" "$val"
+  } > "$tmp" || { rm -f "$tmp"; install_failed "cannot stage the .env repair"; }
+  # validate the staged file parses without duplicate keys before the swap
+  if env_kv "$tmp" | awk -F= -v k="$key" '$1 == k { n++ } END { exit !(n == 1) }'; then
+    mv -f "$tmp" "$ENV_FILE" || { rm -f "$tmp"; install_failed "cannot apply the .env repair"; }
+    echo "legacy .env repaired (atomic): $key added; backup: $backup"
+  else
+    rm -f "$tmp"
+    install_failed ".env repair for $key failed validation (duplicate key) — left untouched, backup at $backup"
+  fi
+}
+
 if [ "$ENV_EXISTED" = "0" ] || [ "$PROPS_EXISTED" = "0" ]; then
-  echo "generating minimum configuration (advanced overrides may be edited AFTER a successful install)"
+  echo "generating configuration (rendered from the release role template; advanced overrides may be edited AFTER a successful install)"
   [ "$ENV_EXISTED" = "0" ] || echo "exists (preserved): $ENV_FILE"
   [ "$PROPS_EXISTED" = "0" ] || echo "exists (preserved): $PROPS_FILE"
   if [ "$ENV_EXISTED" = "0" ]; then
     [ -f "$PROPS_FILE" ] || { fetch "$(template_url OoklaServer.properties)" "$PROPS_FILE" || install_failed "template download failed (properties)"; chmod 0644 "$PROPS_FILE"; CREATED_PROPS=1; }
     if [ "$ROLE_NAME" = "controller" ]; then
-      [ -n "$OPT_ADVERTISE" ] || fail_invalid "controller: --advertise=<http://host:8080> required (the public controller endpoint)"
+      [ -n "$OPT_ADVERTISE" ] || fail_invalid "controller: --advertise=<https://host:8080> required (the public controller endpoint)"
       [ -n "$OPT_TOKEN" ] || OPT_TOKEN="$(openssl rand -hex 24 2>/dev/null || head -c 24 /dev/urandom | xxd -p | tr -d '\n')"
-      {
-        printf 'STS_ROLE=controller\n'
-        printf 'STS_CONTROL_TOKEN=%s\n' "$OPT_TOKEN"
-        printf 'STS_ADVERTISE_ENDPOINT=%s\n' "$OPT_ADVERTISE"
-        printf 'NodeActive=1\n'
-        printf 'STS_MANIFEST_URL=https://github.com/smahud/SpeedtestServerSwarm/releases/download/%s/manifest-linux-%s.json\n' "$RELEASE_TAG" "$ARCH_TAG"
-        printf 'STS_EXECUTOR_SOCKET=%s\n' "$EXEC_SOCKET"
-        [ -n "$OPT_BIND" ] && printf 'STS_BIND_HOST=%s\n' "$OPT_BIND"
-        [ -n "$PREFIX" ] && printf 'STS_ALLOW_PRIVATE_ENDPOINTS=1\n'
-        printf '# advanced overrides may be edited AFTER a successful install\n'
-      } > "$ENV_FILE"
+      ENV_TEMPLATE_TMP="$(fetch_env_template env.controller)"
+      render_env_from_template "$ENV_TEMPLATE_TMP" "$ENV_FILE" \
+        "STS_CONTROL_TOKEN=$OPT_TOKEN" \
+        "STS_ADVERTISE_ENDPOINT=$OPT_ADVERTISE" \
+        "STS_MANIFEST_URL=https://github.com/smahud/SpeedtestServerSwarm/releases/download/${RELEASE_TAG}/manifest-linux-${ARCH_TAG}.json" \
+        "STS_EXECUTOR_SOCKET=$EXEC_SOCKET" \
+        $( [ -n "$OPT_BIND" ] && printf 'STS_BIND_HOST=%s' "$OPT_BIND" ) \
+        $( [ -n "$PREFIX" ] && printf 'STS_ALLOW_PRIVATE_ENDPOINTS=1' )
+      verify_env_matches_template "$ENV_TEMPLATE_TMP" "$ENV_FILE"
+      rm -f "$ENV_TEMPLATE_TMP"
+      echo "controller .env rendered from templates/env.controller (release $RELEASE_TAG)"
     else
       # V18 Part 12: the one-invocation installer COLLECTS missing required
       # inputs interactively on a TTY (with working defaults) instead of
@@ -938,47 +1155,40 @@ if [ "$ENV_EXISTED" = "0" ] || [ "$PROPS_EXISTED" = "0" ]; then
       else
         fail_invalid "node: --advertise=<http://this.host:8080> required (non-interactive run)"
       fi
-      {
-        printf 'NodeName=%s\n' "${OPT_NAME:-SpeedtestNode}"
-        printf 'NodeAddress=%s\n' "${OPT_ADDRESS:-undisclosed}"
-        printf 'NodeCity=%s\n' "${OPT_CITY:-Unknown}"
-        printf 'NodeProvince=%s\n' "${OPT_PROVINCE:-Unknown}"
-        printf 'NodeCountry=%s\n' "${OPT_COUNTRY:-Indonesia}"
-        printf 'STS_ROLE=node\n'
-        printf 'STS_MASTER_API=%s\n' "$master"
-        printf 'STS_ADVERTISE_ENDPOINT=%s\n' "$adv"
-        printf 'STS_ENROLL_INTERVAL=5\n'
-        printf 'STS_HEARTBEAT_INTERVAL=30\n'
-        printf 'STS_GOSSIP_INTERVAL=60\n'
-        printf 'STS_MANIFEST_URL=https://github.com/smahud/SpeedtestServerSwarm/releases/download/%s/manifest-linux-%s.json\n' "$RELEASE_TAG" "$ARCH_TAG"
-        printf 'STS_EXECUTOR_SOCKET=%s\n' "$EXEC_SOCKET"
-        [ -n "$OPT_BIND" ] && printf 'STS_BIND_HOST=%s\n' "$OPT_BIND"
-        [ -n "$PREFIX" ] && printf 'STS_ALLOW_PRIVATE_ENDPOINTS=1\n'
-        printf '# advanced overrides may be edited AFTER a successful install\n'
-      } > "$ENV_FILE"
+      ENV_TEMPLATE_TMP="$(fetch_env_template env.node)"
+      render_env_from_template "$ENV_TEMPLATE_TMP" "$ENV_FILE" \
+        "NodeName=${OPT_NAME:-SpeedtestNode}" \
+        "NodeAddress=${OPT_ADDRESS:-undisclosed}" \
+        "NodeCity=${OPT_CITY:-Unknown}" \
+        "NodeProvince=${OPT_PROVINCE:-Unknown}" \
+        "NodeCountry=${OPT_COUNTRY:-Indonesia}" \
+        "STS_MASTER_API=$master" \
+        "STS_ADVERTISE_ENDPOINT=$adv" \
+        "STS_MANIFEST_URL=https://github.com/smahud/SpeedtestServerSwarm/releases/download/${RELEASE_TAG}/manifest-linux-${ARCH_TAG}.json" \
+        "STS_EXECUTOR_SOCKET=$EXEC_SOCKET" \
+        $( [ -n "$OPT_BIND" ] && printf 'STS_BIND_HOST=%s' "$OPT_BIND" ) \
+        $( [ -n "$PREFIX" ] && printf 'STS_ALLOW_PRIVATE_ENDPOINTS=1' )
+      verify_env_matches_template "$ENV_TEMPLATE_TMP" "$ENV_FILE"
+      rm -f "$ENV_TEMPLATE_TMP"
+      echo "node .env rendered from templates/env.node (release $RELEASE_TAG)"
     fi
     chmod 600 "$ENV_FILE"
     CREATED_ENV=1
   fi
-else
-  echo "both config files present — preserving byte-for-byte and validating"
-  # P0-D/P0-C repair: two MANDATORY keys are appended when a LEGACY .env
-  # (pre-P0 install) predates them. Existing values are never overwritten.
-  # set -u safe: presence is checked against the FILE (env_key_present),
-  # not ENVS — the associative array is declared only in the validate step
-  # below, so referencing ${ENVS[...]} here is an unbound-variable error.
-  repaired=0
+fi
+if [ "$ENV_EXISTED" = "1" ]; then
+  echo "existing .env present — preserving byte-for-byte; legacy-key repair below when needed"
+fi
+# V19 Part 4.3.7: the legacy-key repair runs for ANY existing .env missing
+# the mandatory keys (both-present case AND the mixed props-regeneration
+# case), atomically, backed up, auditable.
+if [ "$ENV_EXISTED" = "1" ]; then
   if ! env_key_present "$ENV_FILE" STS_MANIFEST_URL; then
-    printf '# P0-D repair: signed-update manifest channel (added by the installer rerun)\n' >> "$ENV_FILE"
-    printf 'STS_MANIFEST_URL=https://github.com/smahud/SpeedtestServerSwarm/releases/download/%s/manifest-linux-%s.json\n' "$RELEASE_TAG" "$ARCH_TAG" >> "$ENV_FILE"
-    repaired=1
+    repair_env_key_atomic STS_MANIFEST_URL "https://github.com/smahud/SpeedtestServerSwarm/releases/download/${RELEASE_TAG}/manifest-linux-${ARCH_TAG}.json" "P0-D repair: signed-update manifest channel (added by the installer rerun)"
   fi
   if ! env_key_present "$ENV_FILE" STS_EXECUTOR_SOCKET; then
-    printf '# P0-C repair: local privileged executor socket (added by the installer rerun)\n' >> "$ENV_FILE"
-    printf 'STS_EXECUTOR_SOCKET=%s\n' "$EXEC_SOCKET" >> "$ENV_FILE"
-    repaired=1
+    repair_env_key_atomic STS_EXECUTOR_SOCKET "$EXEC_SOCKET" "P0-C repair: local privileged executor socket (added by the installer rerun)"
   fi
-  [ "$repaired" = "1" ] && echo "legacy .env repaired: STS_MANIFEST_URL / STS_EXECUTOR_SOCKET appended" || true
 fi
 
 # ---- validate .env as DATA (never source it) ----
@@ -1056,14 +1266,60 @@ case ",$tcp_ports," in
   *) fail_invalid "OoklaServer.tcpPorts must include 8080 (got: $tcp_ports)" ;;
 esac
 
-# TLS pair validation BEFORE any mutation (F21)
+# TLS pair validation BEFORE any mutation (F21 + V19 Part 5.2):
+#   1. placeholder values are rejected (the official reference file ships
+#      ACTIVE <change_to_...> placeholders — they are never valid config);
+#   2. readability (F21, unchanged);
+#   3. an ACTIVE pair must MATCH (certificate <-> private key) and be valid
+#      (not expired) — a mismatched/expired pair would otherwise silently
+#      downgrade the daemon to a SELF-SIGNED certificate at runtime;
+#   4. an https:// advertise endpoint REQUIRES a valid configured pair
+#      (production locators are only advertised over verifiable TLS).
 tls_cert="$(grep -E '^[[:space:]]*openSSL\.server\.certificateFile[[:space:]]*=' "$PROPS_FILE" | head -1 | cut -d= -f2- | tr -d ' ')"
 tls_key="$(grep -E '^[[:space:]]*openSSL\.server\.privateKeyFile[[:space:]]*=' "$PROPS_FILE" | head -1 | cut -d= -f2- | tr -d ' ')"
+for tlsval in "$tls_cert" "$tls_key"; do
+  case "$tlsval" in
+    *"<"*|*"change_to_"*)
+      fail_invalid "TLS placeholder value is ACTIVE in OoklaServer.properties ($tlsval) — comment the pair out or point it at real files (placeholders are never valid production config)" ;;
+  esac
+done
 if [ -n "$tls_cert" ] && [ ! -r "$tls_cert" ]; then
   fail_invalid "TLS certificate unreadable: $tls_cert (no mutation performed)"
 fi
 if [ -n "$tls_key" ] && [ ! -r "$tls_key" ]; then
   fail_invalid "TLS private key unreadable: $tls_key (no mutation performed)"
+fi
+if [ -n "$tls_cert" ] && [ -n "$tls_key" ]; then
+  # pair matching + expiry (V19 5.2): both must parse, the public keys must
+  # match, and the leaf certificate must not be expired.
+  cert_pub="$(mktemp)"; key_pub="$(mktemp)"; cert_txt="$(mktemp)"
+  tls_tmp_cleanup() { rm -f "$cert_pub" "$key_pub" "$cert_txt"; }
+  if ! openssl x509 -in "$tls_cert" -noout -text >"$cert_txt" 2>/dev/null; then
+    tls_tmp_cleanup; fail_invalid "TLS certificate does not parse: $tls_cert (no mutation performed)"
+  fi
+  if ! openssl x509 -in "$tls_cert" -noout -pubkey >"$cert_pub" 2>/dev/null; then
+    tls_tmp_cleanup; fail_invalid "TLS certificate public key unreadable: $tls_cert"
+  fi
+  if ! openssl pkey -in "$tls_key" -pubout >"$key_pub" 2>/dev/null; then
+    tls_tmp_cleanup; fail_invalid "TLS private key does not parse: $tls_key"
+  fi
+  if ! cmp -s "$cert_pub" "$key_pub"; then
+    tls_tmp_cleanup; fail_invalid "TLS certificate and private key do NOT match ($tls_cert vs $tls_key) — refusing (runtime would silently fall back to a self-signed certificate)"
+  fi
+  if openssl x509 -in "$tls_cert" -noout -checkend 86400 >/dev/null 2>&1; then
+    : # expires more than 24h away: OK
+  else
+    tls_tmp_cleanup; fail_invalid "TLS certificate is EXPIRED or expires within 24h: $tls_cert — renew before installing (no silent self-signed downgrade)"
+  fi
+  tls_notafter="$(openssl x509 -in "$tls_cert" -noout -enddate 2>/dev/null | cut -d= -f2-)"
+  trap_no
+  echo "preflight: TLS pair valid and matching (expires: ${tls_notafter:-unknown})"
+fi
+# https advertise endpoints require the configured pair (V19 5.2)
+adv_scheme="${ENVS[STS_ADVERTISE_ENDPOINT]:-}"
+adv_scheme="${adv_scheme%%://*}"
+if [ "${ENVS[STS_ADVERTISE_ENDPOINT]:-}" != "" ] && [ "${adv_scheme}" = "https" ] && [ -z "$tls_cert" -o -z "$tls_key" ]; then
+  fail_invalid "STS_ADVERTISE_ENDPOINT is https:// but no TLS pair is configured in OoklaServer.properties — production HTTPS locators are advertised only with a verified certificate pair"
 fi
 echo "preflight: role OK, required fields OK, 8080 present, TLS pair readable"
 

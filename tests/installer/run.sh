@@ -190,7 +190,7 @@ curl -fsS -m 5 http://127.0.0.1:8080/swarm/v1/discovery > "$LAB/real-doc.json"
 echo "L1: fresh install DECLINED (no --accept-terms, EOF at the prompt) leaves NOTHING"
 L1P="$LAB/l1-prefix"; mkdir -p "$L1P"
 out="$(STS_INSTALLER_PREFIX="$L1P" run_node_installer --master http://127.0.0.1:8080 --advertise http://127.0.0.2:8080 </dev/null 2>&1)"; rc=$?
-echo "$out" | grep -q 'STATUS=DECLINED' && ok "L1 decline path STATUS=DECLINED" || bad "L1 expected DECLINED: $(echo "$out" | STATUS_OF)"
+grep -q 'STATUS=DECLINED' <<< "$out" && ok "L1 decline path STATUS=DECLINED" || bad "L1 expected DECLINED: $(echo "$out" | STATUS_OF)"
 [ "$rc" = "13" ] && ok "L1 exit 13" || bad "L1 exit code was $rc"
 [ ! -f "$L1P/opt/speedtestserver-node/.env" ] && ok "L1 no .env left" || bad "L1 .env left behind"
 [ ! -f "$L1P/opt/speedtestserver-node/OoklaServer.properties" ] && ok "L1 no properties left" || bad "L1 properties left"
@@ -208,7 +208,7 @@ out="$(run_node_installer --accept-terms \
   --city "Lumajang" --province "Jawa Timur" --country "Indonesia" 2>&1)"; rc=$?
 echo "$out" | tail -15
 [ "$rc" = "0" ] && ok "L2 install exit 0" || bad "L2 install exit $rc"
-echo "$out" | grep -q 'STATUS=ENROLLED' && ok "L2 STATUS=ENROLLED (the only valid node success)" || bad "L2 unexpected status: $(echo "$out" | STATUS_OF)"
+grep -q 'STATUS=ENROLLED' <<< "$out" && ok "L2 STATUS=ENROLLED (the only valid node success)" || bad "L2 unexpected status: $(echo "$out" | STATUS_OF)"
 [ -f "$PREFIX/etc/systemd/system/speedtestserver-node.service" ] && ok "L2 unit written" || bad "L2 unit missing"
 [ -f "$PREFIX/etc/systemd/system/speedtestserver-executor-node.service" ] && ok "L2 executor unit written" || bad "L2 executor unit missing"
 [ -x "$WORKNODE/bin/speedtestserver" ] && ok "L2 binary installed" || bad "L2 binary missing"
@@ -235,7 +235,7 @@ PYC
 ctrl_pub="$(python3 -c "import json;print(json.load(open('$STATEC/controller_signer.json'))['priv'][-64:])")"
 pinned="$(grep -o '^STS_TRUST_PUB=[0-9a-f]\{64\}' "$WORKNODE/.env" | cut -d= -f2)"
 [ -n "$pinned" ] && [ "$pinned" = "$ctrl_pub" ] && ok "L2 anchor auto-bootstrapped == controller signer" || bad "L2 pinned anchor mismatch: $pinned"
-echo "$out" | grep -q 'executor: OK' && ok "L2 executor ping verified" || bad "L2 executor ping failed"
+grep -q 'executor: OK' <<< "$out" && ok "L2 executor ping verified" || bad "L2 executor ping failed"
 # enrolled on the controller (durable registry)
 sleep 1
 member="$(python3 -c "
@@ -256,22 +256,22 @@ L3P="$LAB/l3-prefix"; mkdir -p "$L3P"
 printf 'users:(("nginx",pid=1))\nservice:minecraft.service\n' > "$LAB/l3-fixture"
 out="$(STS_INSTALLER_PREFIX="$L3P" STS_LAB_PREFLIGHT_FIXTURE="$LAB/l3-fixture" \
   run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.3:8080 2>&1)"; rc=$?
-echo "$out" | grep -q 'STATUS=CONFIG_INVALID' && ok "L3 unrelated workload REFUSED (CONFIG_INVALID)" || bad "L3 expected CONFIG_INVALID: $(echo "$out" | STATUS_OF)"
-echo "$out" | grep -q 'minecraft\|nginx' && ok "L3 refusal report names the offender" || bad "L3 report missing the offender"
+grep -q 'STATUS=CONFIG_INVALID' <<< "$out" && ok "L3 unrelated workload REFUSED (CONFIG_INVALID)" || bad "L3 expected CONFIG_INVALID: $(echo "$out" | STATUS_OF)"
+grep -q 'minecraft\|nginx' <<< "$out" && ok "L3 refusal report names the offender" || bad "L3 report missing the offender"
 [ "$rc" = "11" ] && ok "L3 exit 11" || bad "L3 exit $rc"
 # OS/management agents are infrastructure, NOT violations
 printf 'users:(("sshd",pid=1))\nusers:(("uaeg",pid=1))\nservice:systemd-journald.service\nservice:cron.service\n' > "$LAB/l3-fixture"
 L3P2="$LAB/l3b-prefix"; mkdir -p "$L3P2"
 out="$(STS_INSTALLER_PREFIX="$L3P2" STS_LAB_PREFLIGHT_FIXTURE="$LAB/l3-fixture" \
   bash "$ROOT/installer/install-core.sh" node --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.3:8080 2>&1)"
-echo "$out" | grep -q 'no unrelated workloads detected' && ok "L3 management agents classified as infrastructure" || bad "L3 management agents refused: $(echo "$out" | tail -3)"
+grep -q 'no unrelated workloads detected' <<< "$out" && ok "L3 management agents classified as infrastructure" || bad "L3 management agents refused: $(echo "$out" | tail -3)"
 
 # ============================================================================
 echo "L5: idempotent rerun — no restart, no truncation, no new identity"
 id_before="$(cat "$STATEN/identity.json")"
 out="$(run_node_installer 2>&1)"; rc=$?
 [ "$rc" = "0" ] && ok "L5 rerun exit 0" || bad "L5 rerun exit $rc"
-echo "$out" | grep -q 'no restart (idempotent)' && ok "L5 no unnecessary restart" || { bad "L5 service restarted on no-change rerun"; echo "$out" | grep -E 'proven intact|upgrade path|binary kept|service started|service restarted|idempotent|unchanged|acquiring' | head -6; }
+grep -q 'no restart (idempotent)' <<< "$out" && ok "L5 no unnecessary restart" || { bad "L5 service restarted on no-change rerun"; echo "$out" | grep -E 'proven intact|upgrade path|binary kept|service started|service restarted|idempotent|unchanged|acquiring' | head -6; }
 [ "$(cat "$STATEN/identity.json")" = "$id_before" ] && ok "L5 identity stable" || bad "L5 identity regenerated"
 
 # ============================================================================
@@ -279,7 +279,7 @@ echo "L6: invalid config (duplicate key) stops without touching the live service
 cp "$WORKNODE/.env" "$LAB/env.backup"
 printf 'NodeName="X"\n' >> "$WORKNODE/.env"   # NodeName now appears twice
 out="$(run_node_installer 2>&1)"; rc=$?
-echo "$out" | grep -q 'STATUS=CONFIG_INVALID' && ok "L6 CONFIG_INVALID" || bad "L6 expected CONFIG_INVALID: $(echo "$out" | STATUS_OF)"
+grep -q 'STATUS=CONFIG_INVALID' <<< "$out" && ok "L6 CONFIG_INVALID" || bad "L6 expected CONFIG_INVALID: $(echo "$out" | STATUS_OF)"
 [ "$rc" = "11" ] && ok "L6 exit code 11" || bad "L6 exit code $rc"
 curl -fsS -m 2 http://127.0.0.2:8080/swarm/v1/health >/dev/null 2>&1 && ok "L6 live service untouched" || bad "L6 service disturbed"
 cp "$LAB/env.backup" "$WORKNODE/.env"
@@ -291,7 +291,7 @@ out="$(STS_INSTALLER_PREFIX="$L8P" \
   run_node_installer --accept-terms \
     --master http://127.0.0.1:9 --advertise http://127.0.0.4:8080 2>&1)"; rc=$?
 echo "$out" | tail -4
-echo "$out" | grep -q 'STATUS=CONFIG_INVALID' && ok "L8 unreachable controller -> CONFIG_INVALID (trust bootstrap fail-closed)" || bad "L8 expected CONFIG_INVALID: $(echo "$out" | STATUS_OF)"
+grep -q 'STATUS=CONFIG_INVALID' <<< "$out" && ok "L8 unreachable controller -> CONFIG_INVALID (trust bootstrap fail-closed)" || bad "L8 expected CONFIG_INVALID: $(echo "$out" | STATUS_OF)"
 [ "$rc" = "11" ] && ok "L8 exit 11" || bad "L8 exit $rc"
 [ ! -f "$L8P/etc/systemd/system/speedtestserver-node.service" ] && ok "L8 no unit left" || bad "L8 unit left behind"
 [ ! -x "$L8P/opt/speedtestserver-node/bin/speedtestserver" ] && ok "L8 no binary left" || bad "L8 binary left behind"
@@ -303,7 +303,7 @@ out="$(STS_INSTALLER_PREFIX="$L8B" STS_ENROLL_WAIT=8 \
   run_node_installer --accept-terms \
     --master http://127.0.0.1:8080 --advertise http://127.0.0.2:8080 --bind 127.0.0.2 2>&1)"; rc=$?
 echo "$out" | tail -4
-echo "$out" | grep -q 'STATUS=INSTALL_FAILED' && ok "L8b port conflict (L2 daemon holds 127.0.0.2:8080) -> INSTALL_FAILED rollback" || bad "L8b expected INSTALL_FAILED: $(echo "$out" | STATUS_OF)"
+grep -q 'STATUS=INSTALL_FAILED' <<< "$out" && ok "L8b port conflict (L2 daemon holds 127.0.0.2:8080) -> INSTALL_FAILED rollback" || bad "L8b expected INSTALL_FAILED: $(echo "$out" | STATUS_OF)"
 [ "$rc" = "12" ] && ok "L8b exit 12" || bad "L8b exit $rc"
 [ ! -f "$L8B/etc/systemd/system/speedtestserver-node.service" ] && ok "L8b no unit left" || bad "L8b unit left behind"
 [ ! -x "$L8B/opt/speedtestserver-node/bin/speedtestserver" ] && ok "L8b no binary left" || bad "L8b binary left behind"
@@ -314,7 +314,7 @@ echo "L10: unreadable TLS pair is refused before any mutation (F21)"
 cp "$WORKNODE/OoklaServer.properties" "$LAB/props.backup"
 printf '\nopenSSL.server.certificateFile = /root/nonexistent.pem\nopenSSL.server.privateKeyFile = /root/nonexistent.key\n' >> "$WORKNODE/OoklaServer.properties"
 out="$(run_node_installer 2>&1)"; rc=$?
-echo "$out" | grep -q 'STATUS=CONFIG_INVALID' && ok "L10 CONFIG_INVALID on unreadable TLS pair" || bad "L10 expected CONFIG_INVALID: $(echo "$out" | STATUS_OF)"
+grep -q 'STATUS=CONFIG_INVALID' <<< "$out" && ok "L10 CONFIG_INVALID on unreadable TLS pair" || bad "L10 expected CONFIG_INVALID: $(echo "$out" | STATUS_OF)"
 [ "$rc" = "11" ] && ok "L10 exit 11" || bad "L10 exit code $rc"
 curl -fsS -m 2 http://127.0.0.2:8080/swarm/v1/health >/dev/null 2>&1 && ok "L10 live service untouched" || bad "L10 service disturbed by TLS validation"
 cp "$LAB/props.backup" "$WORKNODE/OoklaServer.properties"
@@ -428,7 +428,7 @@ sign_lab_manifest "$K_WORK/assets-k1/speedtestserver-linux-$ARCH_TAG" "$lab_vers
 cp "$K_WORK/assets-k1/anchor.pub" "$K_WORK/anchor-k1.pub"
 K1="$K_WORK/prefix-k1"; mkdir -p "$K1"; k_env "$K1"
 out="$(run_k_installer "$K1" k1 2>&1)"; rc=$?
-if [ "$rc" = "0" ] && echo "$out" | grep -q 'STATUS=ENROLLED'; then
+if [ "$rc" = "0" ] && grep -q 'STATUS=ENROLLED' <<< "$out"; then
   ok "K1 signed first install passes (ENROLLED-lab; P0: no pending success exists)"
 else
   bad "K1 signed first install: rc=$rc $(echo "$out" | tail -3)"
@@ -447,7 +447,7 @@ sha256sum "$K_WORK/assets-k2/speedtestserver-linux-$ARCH_TAG" | awk '{print $1" 
 cp "$K_WORK/assets-k2/anchor.pub" "$K_WORK/anchor-k2.pub"
 K2="$K_WORK/prefix-k2"; mkdir -p "$K2"; k_env "$K2"
 out="$(run_k_installer "$K2" k2 2>&1)"; rc=$?
-if [ "$rc" != "0" ] && echo "$out" | grep -q 'STATUS=INSTALL_FAILED'; then
+if [ "$rc" != "0" ] && grep -q 'STATUS=INSTALL_FAILED' <<< "$out"; then
   ok "K2 tampered binary + matching sidecar REFUSED (manifest digest mismatch)"
 else
   bad "K2 tampered binary accepted: rc=$rc $(echo "$out" | tail -3)"
@@ -460,7 +460,7 @@ openssl genpkey -algorithm ed25519 -out "$K_WORK/assets-k3/otherkey.pem" 2>/dev/
 openssl pkey -in "$K_WORK/assets-k3/otherkey.pem" -pubout -out "$K_WORK/anchor-k3.pub" 2>/dev/null # anchor = DIFFERENT key
 K3="$K_WORK/prefix-k3"; mkdir -p "$K3"; k_env "$K3"
 out="$(run_k_installer "$K3" k3 2>&1)"; rc=$?
-if [ "$rc" != "0" ] && echo "$out" | grep -q 'STATUS=INSTALL_FAILED'; then
+if [ "$rc" != "0" ] && grep -q 'STATUS=INSTALL_FAILED' <<< "$out"; then
   ok "K3 wrong-key manifest REFUSED"
 else
   bad "K3 wrong-key manifest accepted: rc=$rc $(echo "$out" | tail -3)"
@@ -472,7 +472,7 @@ sign_lab_manifest "$K_WORK/assets-k4/speedtestserver-linux-$ARCH_TAG" "9.9.9-wro
 cp "$K_WORK/assets-k4/anchor.pub" "$K_WORK/anchor-k4.pub"
 K4="$K_WORK/prefix-k4"; mkdir -p "$K4"; k_env "$K4"
 out="$(run_k_installer "$K4" k4 2>&1)"; rc=$?
-if [ "$rc" != "0" ] && echo "$out" | grep -q 'does not match release'; then
+if [ "$rc" != "0" ] && grep -q 'does not match release' <<< "$out"; then
   ok "K4 version-mismatch manifest REFUSED"
 else
   bad "K4 version mismatch accepted: rc=$rc $(echo "$out" | tail -3)"
@@ -483,7 +483,7 @@ k_assets "$K_WORK/assets-k5"
 cp "$K_WORK/assets-k5/anchor.pub" "$K_WORK/anchor-k5.pub"
 K5="$K_WORK/prefix-k5"; mkdir -p "$K5"; k_env "$K5"
 out="$(run_k_installer "$K5" k5 2>&1)"; rc=$?
-if [ "$rc" != "0" ] && echo "$out" | grep -q 'STATUS=INSTALL_FAILED'; then
+if [ "$rc" != "0" ] && grep -q 'STATUS=INSTALL_FAILED' <<< "$out"; then
   ok "K5 missing manifest REFUSED (fail closed)"
 else
   bad "K5 missing manifest accepted: rc=$rc $(echo "$out" | tail -3)"
@@ -497,7 +497,7 @@ out="$(STS_INSTALLER_PREFIX="$K6" STS_SYSTEMCTL="$HERE/systemctl-shim.sh" \
   STS_ASSET_DIR="$K_WORK/assets-k1" STS_SKIP_USER=1 STS_ANCHOR_FILE="$K_WORK/anchor-k1.pub" \
   STS_TRUST_BOOTSTRAP=off STS_LAB_NO_ENROLL=1 STS_LAB_NETWORK_ID="net-lab000000000001" STS_LAB_ADMIN_PUB="$LAB_ADMIN_PUB" \
   STS_UPDATER_SHA256="$K_UPDATER_SHA" bash "$ROOT/installer/install-core.sh" node --accept-terms 2>&1)"; rc=$?
-if [ "$rc" = "11" ] && echo "$out" | grep -q 'STATUS=CONFIG_INVALID'; then
+if [ "$rc" = "11" ] && grep -q 'STATUS=CONFIG_INVALID' <<< "$out"; then
   ok "K6 tampered installed binary REFUSED on rerun (trusted manifest)"
 else
   bad "K6 tampered installed binary passed rerun: rc=$rc $(echo "$out" | tail -3)"
@@ -511,7 +511,7 @@ out="$(STS_TRUST_BOOTSTRAP=off STS_INSTALLER_PREFIX="$K7" STS_SYSTEMCTL="$HERE/s
   STS_ASSET_DIR="$K_WORK/assets-k1" STS_SKIP_USER=1 STS_ANCHOR_FILE="$K_WORK/anchor-k1.pub" \
   STS_LAB_NO_ENROLL=1 STS_LAB_NETWORK_ID="net-lab000000000001" STS_LAB_ADMIN_PUB="$LAB_ADMIN_PUB" \
   STS_UPDATER_SHA256="$K_UPDATER_SHA" bash "$ROOT/installer/install-core.sh" node --accept-terms 2>&1)"; rc=$?
-if [ "$rc" = "0" ] && echo "$out" | grep -q 'trusted manifest repaired\|signed manifest OK'; then
+if [ "$rc" = "0" ] && grep -q 'trusted manifest repaired\|signed manifest OK' <<< "$out"; then
   ok "K7 tampered trusted manifest REPAIRED from the verified release channel"
 else
   bad "K7 tampered trusted manifest handling: rc=$rc $(echo "$out" | tail -3)"
@@ -524,7 +524,7 @@ sign_lab_manifest "$K_WORK/assets-k8/speedtestserver-linux-$ARCH_TAG" "$lab_vers
 cp "$K_WORK/assets-k8/anchor.pub" "$K_WORK/anchor-k8.pub"
 K8="$K_WORK/prefix-k8"; mkdir -p "$K8"; k_env "$K8"
 out="$(run_k_installer "$K8" k8 2>&1)"; rc=$?
-if [ "$rc" != "0" ] && echo "$out" | grep -q 'STATUS=INSTALL_FAILED'; then
+if [ "$rc" != "0" ] && grep -q 'STATUS=INSTALL_FAILED' <<< "$out"; then
   ok "K8 tampered updater REFUSED (sha256 pin, fail closed)"
 else
   bad "K8 tampered updater accepted: rc=$rc $(echo "$out" | tail -3)"
@@ -538,7 +538,7 @@ rm -f /tmp/sts-pwned-marker
 # drive the launcher's real DOWNLOAD path (file:// via curl) so the pin
 # check executes against fetched bytes
 out="$(env -u STS_CORE_FILE STS_CORE_URL="file://$K9_CORE" STS_CORE_SHA256="$K9_GOOD_SHA" bash "$ROOT/install-controller.sh" 2>&1)"; rc=$?
-if [ "$rc" = "12" ] && echo "$out" | grep -q 'REFUSING to execute'; then
+if [ "$rc" = "12" ] && grep -q 'REFUSING to execute' <<< "$out"; then
   ok "K9 tampered installer core REFUSED by the launcher sha pin"
 else
   bad "K9 launcher pin: rc=$rc $(echo "$out" | tail -2)"
@@ -592,7 +592,7 @@ EOF
 printf 'STS_EXECUTOR_SOCKET=%s\n' "$(sts_lab_socket node)" >> "$WORKNODE/.env"
 out="$(STS_TRUST_BOOTSTRAP=off STS_LAB_NO_ENROLL=1 STS_LAB_NETWORK_ID="net-lab000000000001" STS_LAB_ADMIN_PUB="$LAB_ADMIN_PUB" run_node_installer --accept-terms 2>&1)"; rc=$?
 [ "$rc" = "0" ] && ok "U0 node reinstalled (lab: asset/updater path, enrollment gate skipped loudly)" || bad "U0 reinstall exit $rc ($(echo "$out" | tail -2))"
-echo "$out" | grep -q 'STS_LAB_NO_ENROLL' && ok "U0 lab hatch loudly labeled" || bad "U0 lab hatch silent"
+grep -q 'STS_LAB_NO_ENROLL' <<< "$out" && ok "U0 lab hatch loudly labeled" || bad "U0 lab hatch silent"
 sleep 2
 curl -fsS -m 2 http://127.0.0.1:8080/swarm/v1/health >/dev/null 2>&1 && ok "U0 node serves health on 8080" || bad "U0 node health down"
 
@@ -709,7 +709,7 @@ mkdir -p "$PREFIX/var/lib/speedtestserver-executor"
 cp -f "$LAB/ctrl-exec/admin_signer.json" "$PREFIX/var/lib/speedtestserver-executor/" 2>/dev/null || true
 out="$(STS_EXEC_STATE="$PREFIX/var/lib/speedtestserver-executor" bash "$ROOT/installer/install-core.sh" controller --accept-terms 2>&1)"; rc=$?
 [ "$rc" = "0" ] && ok "U7 controller+node installed (P0: controller-only is not a production role)" || bad "U7 controller install exit $rc: $(echo "$out" | tail -3)"
-echo "$out" | grep -q 'STATUS=CONTROLLER_PLUS_NODE' && ok "U7 STATUS=CONTROLLER_PLUS_NODE" || bad "U7 unexpected status: $(echo "$out" | STATUS_OF)"
+grep -q 'STATUS=CONTROLLER_PLUS_NODE' <<< "$out" && ok "U7 STATUS=CONTROLLER_PLUS_NODE" || bad "U7 unexpected status: $(echo "$out" | STATUS_OF)"
 curl -fsS -m 2 http://127.0.0.1:8080/swarm/v1/health >/dev/null 2>&1 && ok "U7 controller health up" || bad "U7 controller health down"
 if (exec 3<>/dev/tcp/127.0.0.1/8080; printf 'HI\n' >&3; IFS= read -r -t 3 l <&3; case "$l" in HELLO\ *) exit 0;; *) exit 1;; esac) 2>/dev/null; then
   ok "U7 controller+node native plane answers HI"
@@ -802,7 +802,7 @@ trap 'kill $CTRL_PID 2>/dev/null; pkill -f "speedtestserver-node" 2>/dev/null; c
 # B2 — unreachable controller: fail closed, nothing installed
 B2="$B_WORK/prefix-b2"; mkdir -p "$B2"; b_env "$B2" "http://127.0.0.1:1"
 out="$(run_b_installer "$B2" 2>&1)"; rc=$?
-[ "$rc" = "11" ] && echo "$out" | grep -q 'STATUS=CONFIG_INVALID' && ok "B2 unreachable controller -> CONFIG_INVALID (fail closed)" || bad "B2 rc=$rc $(echo "$out" | tail -2)"
+[ "$rc" = "11" ] && grep -q 'STATUS=CONFIG_INVALID' <<< "$out" && ok "B2 unreachable controller -> CONFIG_INVALID (fail closed)" || bad "B2 rc=$rc $(echo "$out" | tail -2)"
 grep -q 'STS_TRUST_PUB=' "$B2/opt/speedtestserver-node/.env" && bad "B2 pinned an anchor anyway" || ok "B2 no anchor pinned"
 [ ! -f "$B2/etc/systemd/system/speedtestserver-node.service" ] && ok "B2 nothing installed" || bad "B2 service mutated"
 
@@ -826,7 +826,7 @@ PY
 mock_doc 8099 "$B_WORK/bad-sig.json"
 B3="$B_WORK/prefix-b3"; mkdir -p "$B3"; b_env "$B3" "http://127.0.0.1:8099"
 out="$(run_b_installer "$B3" 2>&1)"; rc=$?
-[ "$rc" = "11" ] && echo "$out" | grep -q 'SIGNATURE INVALID' && ok "B3 corrupted signature REFUSED" || bad "B3 rc=$rc $(echo "$out" | tail -2)"
+[ "$rc" = "11" ] && grep -q 'SIGNATURE INVALID' <<< "$out" && ok "B3 corrupted signature REFUSED" || bad "B3 rc=$rc $(echo "$out" | tail -2)"
 grep -q 'STS_TRUST_PUB=' "$B3/opt/speedtestserver-node/.env" && bad "B3 pinned an anchor anyway" || ok "B3 no anchor pinned"
 
 # B4 — master_api MISMATCH: the (otherwise real, validly signed) document
@@ -835,7 +835,7 @@ grep -q 'STS_TRUST_PUB=' "$B3/opt/speedtestserver-node/.env" && bad "B3 pinned a
 mock_doc 8098 "$LAB/real-doc.json"
 B4="$B_WORK/prefix-b4"; mkdir -p "$B4"; b_env "$B4" "http://127.0.0.1:8098"
 out="$(run_b_installer "$B4" 2>&1)"; rc=$?
-[ "$rc" = "11" ] && echo "$out" | grep -q 'STATUS=CONFIG_INVALID' && ok "B4 master_api mismatch REFUSED (anchor bound to dialed locator)" || bad "B4 rc=$rc $(echo "$out" | tail -2)"
+[ "$rc" = "11" ] && grep -q 'STATUS=CONFIG_INVALID' <<< "$out" && ok "B4 master_api mismatch REFUSED (anchor bound to dialed locator)" || bad "B4 rc=$rc $(echo "$out" | tail -2)"
 grep -q 'STS_TRUST_PUB=' "$B4/opt/speedtestserver-node/.env" && bad "B4 pinned an anchor anyway" || ok "B4 no anchor pinned"
 
 # B5 — pre-V10 controller (no signer_pub in the envelope) -> explicit refusal
@@ -848,7 +848,7 @@ PY
 mock_doc 8097 "$B_WORK/no-pub.json"
 B5="$B_WORK/prefix-b5"; mkdir -p "$B5"; b_env "$B5" "http://127.0.0.1:8097"
 out="$(run_b_installer "$B5" 2>&1)"; rc=$?
-[ "$rc" = "11" ] && echo "$out" | grep -q 'no signer_pub\|signer_pub' && ok "B5 pre-V10 controller (no signer_pub) REFUSED with guidance" || bad "B5 rc=$rc $(echo "$out" | tail -2)"
+[ "$rc" = "11" ] && grep -q 'no signer_pub\|signer_pub' <<< "$out" && ok "B5 pre-V10 controller (no signer_pub) REFUSED with guidance" || bad "B5 rc=$rc $(echo "$out" | tail -2)"
 
 cleanup_b_mocks
 trap 'kill $CTRL_PID 2>/dev/null; pkill -f "speedtestserver-node" 2>/dev/null; true' EXIT
@@ -879,6 +879,14 @@ fi
 STS_EXECUTOR_SOCKET="$CTLSOCK" "$ASSETS/speedtestserver-linux-$ARCH_TAG" -executor-ping >/dev/null 2>&1 \
   || { "$ASSETS/speedtestserver-linux-$ARCH_TAG" -executor -exec-state "$CTLEXEC" \
        -node-state "$STATEC" -socket "$CTLSOCK" >>"$LAB/ctrl-exec.log" 2>&1 & CTRL_EXEC_PID=$!; }
+# V19: WAIT for the (restarted) executor before starting the controller —
+# the controller pins admin_pub into the signed discovery only after the
+# root executor answers; probing immediately after a pkill-restart raced
+# the 5s admin retry cadence and failed a previously-green run.
+for i in $(seq 1 40); do
+  STS_EXECUTOR_SOCKET="$CTLSOCK" "$ASSETS/speedtestserver-linux-$ARCH_TAG" -executor-ping >/dev/null 2>&1 && break
+  sleep 0.3
+done
 STS_BIND_HOST=127.0.0.1 STS_ROLE=controller NodeActive=1 STS_CONTROL_TOKEN=lab-admin-token \
   STS_ALLOW_PRIVATE_ENDPOINTS=1 STS_EXEC_STATE="$CTLEXEC" STS_EXECUTOR_SOCKET="$CTLSOCK" \
   STS_ADVERTISE_ENDPOINT=http://127.0.0.1:8080 \
@@ -920,8 +928,9 @@ sleep 300 & M1_SRVPID=$!
 echo "$M1_SRVPID" > "$(mig_shim_pidfile "$M1P" ooklaserver.service)"
 out="$(STS_INSTALLER_PREFIX="$M1P" STS_LAB_NO_ENROLL=1 \
   run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.4:8080 2>&1)"; rc=$?
-echo "$out" | grep -q 'legacy installation(s) found' && ok "M1 legacy unit discovered" || bad "M1 discovery: $(echo "$out" | grep -m1 migration || echo none)"
-echo "$out" | grep -q 'unit stopped+disabled: ooklaserver.service' && ok "M1 legacy unit stopped+disabled" || bad "M1 stop/disable missing"
+echo "$out" > "$LAB/m1-install.out"
+grep -q 'legacy installation(s) found' <<< "$out" && ok "M1 legacy unit discovered" || bad "M1 discovery: $(echo "$out" | grep -m1 migration || echo none)"
+grep -q 'unit stopped+disabled: ooklaserver.service' <<< "$out" && ok "M1 legacy unit stopped+disabled" || bad "M1 stop/disable missing (see $LAB/m1-install.out): $(grep -E 'unit |stopped|STILL|still' "$LAB/m1-install.out" | head -4 | tr '\n' ' ')"
 [ -f "$M1P/opt/legacy-ookla/OoklaServer.properties" ] && ok "M1 original properties untouched" || bad "M1 original properties deleted"
 [ -f "$M1P/etc/systemd/system/ooklaserver.service" ] && ok "M1 legacy unit file preserved (rollback possible)" || bad "M1 legacy unit deleted"
 ls "$M1P/var/lib/speedtestserver-migration/properties-backups/"*.properties >/dev/null 2>&1 \
@@ -942,7 +951,7 @@ assert m["adopted_properties"] == "adopted-active-legacy"
 assert m["completion"] == "completed"
 assert "rollback" in m
 PY
-echo "$out" | grep -q 'STATUS=ENROLLED' && ok "M1 install completed after migration" || bad "M1 install status: $(echo "$out" | grep -E "CONFIG_INVALID|INSTALL_FAILED|migration" | tail -3 | tr '\n' ' ')"
+grep -q 'STATUS=ENROLLED' <<< "$out" && ok "M1 install completed after migration" || bad "M1 install status: $(echo "$out" | grep -E "CONFIG_INVALID|INSTALL_FAILED|migration" | tail -3 | tr '\n' ' ')"
 
 # M2 — custom-named unit running the official binary (content-discovered),
 # INACTIVE pre-migration: nothing adopted arbitrarily; the fresh project
@@ -959,8 +968,8 @@ ExecStart=$M2P/opt/old-official/OoklaServer
 UNIT
 out="$(STS_INSTALLER_PREFIX="$M2P" STS_LAB_NO_ENROLL=1 \
   run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.4:8080 2>&1)"; rc=$?
-echo "$out" | grep -q 'unit stopped+disabled: st-legacyd.service' && ok "M2 custom-named unit discovered by CONTENT and migrated" || bad "M2 content discovery failed: $(echo "$out" | grep -m1 migration || echo none)"
-echo "$out" | grep -q 'none adopted arbitrarily' && ok "M2 inactive legacy properties NOT adopted arbitrarily" || bad "M2 arbitrary adoption"
+grep -q 'unit stopped+disabled: st-legacyd.service' <<< "$out" && ok "M2 custom-named unit discovered by CONTENT and migrated" || bad "M2 content discovery failed: $(echo "$out" | grep -m1 migration || echo none)"
+grep -q 'none adopted arbitrarily' <<< "$out" && ok "M2 inactive legacy properties NOT adopted arbitrarily" || bad "M2 arbitrary adoption"
 grep -q 'OoklaServer.tcpPorts = 8080' "$M2P/opt/speedtestserver-node/OoklaServer.properties" \
   && ok "M2 fresh project got the generated 8080-only properties" || bad "M2 project properties wrong"
 ls "$M2P/var/lib/speedtestserver-migration/properties-backups/"*.properties >/dev/null 2>&1 \
@@ -993,7 +1002,7 @@ sleep 300 & M3_SRVPID=$!
 echo "$M3_SRVPID" > "$(mig_shim_pidfile "$M3P" ooklaserver.service)"
 out="$(STS_INSTALLER_PREFIX="$M3P" STS_LAB_NO_ENROLL=1 \
   run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.4:8080 2>&1)"; rc=$?
-echo "$out" | grep -q 'unit stopped+disabled: ooklaserver.service' && echo "$out" | grep -q 'unit stopped+disabled: customspeed.service' \
+grep -q 'unit stopped+disabled: ooklaserver.service' <<< "$out" && grep -q 'unit stopped+disabled: customspeed.service' <<< "$out" \
   && ok "M3 BOTH legacy units stopped+disabled" || bad "M3 multi-unit migration incomplete: $(echo "$out" | tail -4 | tr '\n' ' ')"
 cmp -s "$M3P/opt/legacy-a/OoklaServer.properties" "$M3P/opt/speedtestserver-node/OoklaServer.properties" \
   && ok "M3 ACTIVE service's properties adopted (not the inactive one)" || bad "M3 wrong adoption"
@@ -1025,7 +1034,8 @@ kill -0 "$M4_ORPHAN" 2>/dev/null && ok "M4 fixture orphan alive pre-install" || 
 kill -0 "$M4_DECOY" 2>/dev/null && ok "M4 fixture decoy alive pre-install" || bad "M4 fixture decoy failed to start"
 out="$(STS_INSTALLER_PREFIX="$M4P" STS_LAB_NO_ENROLL=1 \
   run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.4:8080 2>&1)"; rc=$?
-echo "$out" | grep -q 'residual legacy process verified' && ok "M4 identity-verified orphan TERM'd" || bad "M4 orphan not handled: $(echo "$out" | tail -4 | tr '\n' ' ')"
+echo "$out" > "$LAB/m4-install.out"
+grep -q 'residual legacy process verified' <<< "$out" && ok "M4 identity-verified orphan TERM'd" || bad "M4 orphan not handled (see $LAB/m4-install.out): $(echo "$out" | tail -4 | tr '\n' ' ')"
 kill -0 "$M4_ORPHAN" 2>/dev/null && bad "M4 verified orphan still alive" || ok "M4 verified orphan terminated"
 kill -0 "$M4_DECOY" 2>/dev/null && ok "M4 non-matching decoy SURVIVED (no broad substring kill)" || bad "M4 decoy was killed (substring kill!)"
 kill "$M4_DECOY" 2>/dev/null; kill -9 "$M4_ORPHAN" 2>/dev/null; true
@@ -1035,8 +1045,9 @@ kill "$M4_DECOY" 2>/dev/null; kill -9 "$M4_ORPHAN" 2>/dev/null; true
 # re-runs without breaking the install, and the inventory appends.
 out="$(STS_INSTALLER_PREFIX="$M1P" STS_LAB_NO_ENROLL=1 \
   run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.4:8080 2>&1)"; rc=$?
-echo "$out" | grep -q 'project-owned properties already present' && ok "M5 rerun: legacy kept as backup only" || bad "M5 rerun adoption regression"
-echo "$out" | grep -q 'STATUS=ENROLLED' && ok "M5 rerun completed" || bad "M5 rerun status: $(echo "$out" | STATUS_OF <<< "$out")"
+echo "$out" > "$LAB/m5-install.out"
+grep -q 'project-owned properties already present' <<< "$out" && ok "M5 rerun: legacy kept as backup only" || bad "M5 rerun adoption regression (see $LAB/m5-install.out): $(grep -m3 migration "$LAB/m5-install.out" | tr '\n' ' ')"
+grep -q 'STATUS=ENROLLED' <<< "$out" && ok "M5 rerun completed" || bad "M5 rerun status: $(echo "$out" | STATUS_OF <<< "$out")"
 python3 - "$M1P/var/lib/speedtestserver-migration/ookla-migration.json" <<'PY' && ok "M5 inventory appended (history kept)" || bad "M5 inventory lost history"
 import json, sys
 inv = json.load(open(sys.argv[1]))
@@ -1068,15 +1079,16 @@ out="$(STS_INSTALLER_PREFIX="$M6_WORK/prefix" STS_ASSET_DIR="$M6_WORK/assets-old
   STS_ANCHOR_FILE="$M6_WORK/assets-old/release.pub" STS_RELEASE_TAG="v1.5.0-beta.1" \
   STS_LAB_NO_ENROLL=1 run_node_installer --accept-terms \
   --master http://127.0.0.1:8080 --advertise http://127.0.0.6:8080 2>&1)"; rc=$?
-echo "$out" | grep -q 'STATUS=ENROLLED' && ok "M6 old-channel install ENROLLED (keyA, v1.5.0-beta.1)" || bad "M6 old install failed: $(echo "$out" | tail -3 | tr '\n' ' ')"
+grep -q 'STATUS=ENROLLED' <<< "$out" && ok "M6 old-channel install ENROLLED (keyA, v1.5.0-beta.1)" || bad "M6 old install failed: $(echo "$out" | tail -3 | tr '\n' ' ')"
 iv1="$(cat "$M6_WORK/prefix/var/lib/speedtestserver-node/installed_version" 2>/dev/null || echo MISSING)"
 [ "$iv1" = "1.5.0-beta.1" ] && ok "M6 installed_version = 1.5.0-beta.1 (old binary)" || bad "M6 old version = $iv1"
 
 out="$(STS_INSTALLER_PREFIX="$M6_WORK/prefix" STS_LAB_NO_ENROLL=1 \
   run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.6:8080 2>&1)"; rc=$?
-echo "$out" | grep -q 'proven intact by its install-time trust record' && ok "M6 old binary proven by its install-time anchor (rotation-safe)" || bad "M6 install-time proof missing: $(echo "$out" | tail -3 | tr '\n' ' ')"
-echo "$out" | grep -q 'SIGNED upgrade path' && ok "M6 older binary takes the SIGNED upgrade path" || bad "M6 upgrade path not taken"
-echo "$out" | grep -q 'STATUS=ENROLLED' && ok "M6 rotation-upgrade rerun ENROLLED" || bad "M6 upgrade rerun failed: $(echo "$out" | tail -3 | tr '\n' ' ')"
+echo "$out" > "$M6_WORK/rerun2.out"
+grep -q 'proven intact by its install-time trust record' <<< "$out" && ok "M6 old binary proven by its install-time anchor (rotation-safe)" || bad "M6 install-time proof missing (see $M6_WORK/rerun2.out): $(echo "$out" | tail -3 | tr '\n' ' ')"
+grep -q 'SIGNED upgrade path' <<< "$out" && ok "M6 older binary takes the SIGNED upgrade path" || bad "M6 upgrade path not taken (see $M6_WORK/rerun2.out): $(grep -E 'binary|upgrade|version' "$M6_WORK/rerun2.out" | head -4 | tr '\n' ' ')"
+grep -q 'STATUS=ENROLLED' <<< "$out" && ok "M6 rotation-upgrade rerun ENROLLED" || bad "M6 upgrade rerun failed: $(echo "$out" | tail -3 | tr '\n' ' ')"
 iv2="$(cat "$M6_WORK/prefix/var/lib/speedtestserver-node/installed_version" 2>/dev/null || echo MISSING)"
 [ "$iv2" = "1.6.0-beta.1" ] && ok "M6 upgraded binary = 1.6.0-beta.1" || bad "M6 upgraded version = $iv2"
 cmp -s "$M6_WORK/prefix/opt/speedtestserver-node/trust/release.pub" "$ASSETS/release.pub" \
@@ -1087,10 +1099,215 @@ sha_new="$(sha256sum "$ASSETS/speedtestserver-linux-$M6_ARCH" | awk '{print $1}'
 
 out="$(STS_INSTALLER_PREFIX="$M6_WORK/prefix" STS_LAB_NO_ENROLL=1 \
   run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.6:8080 2>&1)"; rc=$?
-echo "$out" | grep -q 'existing binary kept' && ! echo "$out" | grep -q 'SIGNED upgrade path' \
+grep -q 'existing binary kept' <<< "$out" && ! grep -q 'SIGNED upgrade path' <<< "$out" \
   && ok "M6 third rerun idempotent (no re-upgrade)" || bad "M6 idempotency broken: $(echo "$out" | tail -3 | tr '\n' ' ')"
-echo "$out" | grep -q 'STATUS=ENROLLED' && ok "M6 idempotent rerun ENROLLED" || bad "M6 idempotent rerun failed"
+grep -q 'STATUS=ENROLLED' <<< "$out" && ok "M6 idempotent rerun ENROLLED" || bad "M6 idempotent rerun failed"
 
+
+
+
+# ============================================================================
+# V19 T-series — canonical configuration architecture (Part 4/5/6)
+# ============================================================================
+# T1 — a fresh NODE install renders .env FROM templates/env.node (V19 4.3):
+# the template's active keys ALL present, required values substituted,
+# template comments preserved, intervals left at template defaults.
+T1P="$LAB/t1-prefix"; mkdir -p "$T1P"
+out="$(STS_INSTALLER_PREFIX="$T1P" STS_LAB_NO_ENROLL=1 \
+  run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.7:8080 \
+  --name "T-Node" --city "Lumajang" --province "Jawa Timur" --country "Indonesia" 2>&1)"; rc=$?
+grep -q 'node .env rendered from templates/env.node' <<< "$out" && ok "T1 node .env rendered from the release template" || bad "T1 rendering marker missing: $(echo "$out" | tail -3 | tr '\n' ' ')"
+python3 - "$ROOT/templates/env.node" "$T1P/opt/speedtestserver-node/.env" <<'PY' && ok "T1 rendered .env structurally matches templates/env.node (required keys substituted)" || bad "T1 rendered .env drift from the template"
+import sys
+tpl, env = sys.argv[1], sys.argv[2]
+def active(path):
+    d = {}
+    for line in open(path):
+        s = line.strip()
+        if not s or s.startswith("#") or "=" not in s:
+            continue
+        k, _, v = s.partition("=")
+        d[k.strip()] = v.strip().strip('"').strip("'")
+    return d
+t, e = active(tpl), active(env)
+missing = set(t) - set(e)
+assert not missing, "missing template keys: %s" % sorted(missing)
+# required values actually substituted (not the template's empty defaults)
+assert e["NodeName"] == "T-Node", e.get("NodeName")
+assert e["STS_MASTER_API"] == "http://127.0.0.1:8080", e.get("STS_MASTER_API")
+assert e["STS_ADVERTISE_ENDPOINT"] == "http://127.0.0.7:8080", e.get("STS_ADVERTISE_ENDPOINT")
+assert e["STS_ROLE"] == "node"
+assert e["STS_MANIFEST_URL"].endswith("/manifest-linux-amd64.json") and "releases/download/" in e["STS_MANIFEST_URL"]
+# the lab prefix is deep: the installer remaps the socket to /tmp/sts-exec-*.sock
+# (sun_path limit) — assert a non-empty socket value instead of the prod path
+assert "exec" in e.get("STS_EXECUTOR_SOCKET", ""), e.get("STS_EXECUTOR_SOCKET")
+# intervals are template-documented defaults: NOT written as active keys
+assert "STS_ENROLL_INTERVAL" not in e and "STS_HEARTBEAT_INTERVAL" not in e, "intervals must stay at template defaults (commented)"
+# template comment text survives the render (the file IS the template)
+assert "P2P" in open(env).read(), "template explanatory comments lost"
+PY
+# the trust bootstrap appends STS_TRUST_PUB only AFTER the render
+grep -q '^STS_TRUST_PUB=' "$T1P/opt/speedtestserver-node/.env" && ok "T1 trust anchor appended post-render" || bad "T1 anchor not appended"
+
+# T2 — a fresh CONTROLLER install renders .env FROM templates/env.controller
+T2P="$LAB/t2-prefix"; mkdir -p "$T2P"
+out="$(STS_INSTALLER_PREFIX="$T2P" STS_LAB_NO_ENROLL=1 STS_LAB_ADMIN_PUB="$LAB_ADMIN_PUB" STS_LAB_NETWORK_ID="$LAB_NET_ID" STS_TRUST_BOOTSTRAP=off \
+  STS_EXEC_STATE="$T2P/var/lib/speedtestserver-executor" STS_ALLOW_PRIVATE_ENDPOINTS=1 \
+  bash "$ROOT/installer/install-core.sh" controller --accept-terms --advertise http://127.0.0.14:8080 --token t2tok --bind 127.0.0.14 2>&1)"; rc=$?
+[ "$rc" = "0" ] || echo "$out" | tail -6 > "$LAB/t2-install-tail.log"
+python3 - "$ROOT/templates/env.controller" "$T2P/opt/speedtestserver/.env" <<'PY' && ok "T2 controller .env rendered from templates/env.controller (NodeActive=1, token+advertise substituted)" || bad "T2 controller .env drift: $(cat "$LAB/t2-install-tail.log" 2>/dev/null | tr '\n' ' ')"
+import sys
+tpl, env = sys.argv[1], sys.argv[2]
+def active(path):
+    d = {}
+    for line in open(path):
+        s = line.strip()
+        if not s or s.startswith("#") or "=" not in s:
+            continue
+        k, _, v = s.partition("=")
+        d[k.strip()] = v.strip().strip('"').strip("'")
+    return d
+t, e = active(tpl), active(env)
+missing = set(t) - set(e)
+assert not missing, "missing template keys: %s" % sorted(missing)
+assert e["STS_ROLE"] == "controller"
+assert e["NodeActive"] == "1"
+assert e["STS_CONTROL_TOKEN"] == "t2tok", e.get("STS_CONTROL_TOKEN")
+assert e["STS_ADVERTISE_ENDPOINT"] == "http://127.0.0.14:8080", e.get("STS_ADVERTISE_ENDPOINT")
+assert "exec" in e.get("STS_EXECUTOR_SOCKET", ""), e.get("STS_EXECUTOR_SOCKET")  # lab prefix remaps the socket path
+assert "releases/download/" in e["STS_MANIFEST_URL"]
+PY
+
+# T3 — upgrade preservation: an existing .env is preserved BYTE-FOR-BYTE and
+# the legacy-key repair is atomic + backed up (V19 4.3.6/4.3.7).
+T3P="$LAB/t3-prefix"; mkdir -p "$T3P"
+# seed a legacy .env (pre-P0 keys only, no STS_MANIFEST_URL/EXECUTOR_SOCKET)
+mkdir -p "$T3P/opt/speedtestserver-node"
+printf 'NodeName=T3\nNodeAddress=undisclosed\nNodeCity=X\nNodeProvince=X\nNodeCountry=X\nSTS_ROLE=node\nSTS_MASTER_API=http://127.0.0.1:8080\nSTS_ADVERTISE_ENDPOINT=http://127.0.0.9:8080\n' \
+  > "$T3P/opt/speedtestserver-node/.env"
+chmod 600 "$T3P/opt/speedtestserver-node/.env"
+cp "$T3P/opt/speedtestserver-node/.env" "$T3P/env-orig"
+out="$(STS_INSTALLER_PREFIX="$T3P" STS_LAB_NO_ENROLL=1 \
+  run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.9:8080 2>&1)"; rc=$?
+ls "$T3P"/opt/speedtestserver-node/.env.repair-STS_MANIFEST_URL.backup.* >/dev/null 2>&1 \
+  && cmp -s "$T3P/env-orig" "$T3P"/opt/speedtestserver-node/.env.repair-STS_MANIFEST_URL.backup.* \
+  && ok "T3 repair is backed up byte-identically (pre-repair .env preserved)" || bad "T3 repair backup missing/differs: $(ls -a "$T3P"/opt/speedtestserver-node/ | tr '\n' ' ')"
+grep -q '^STS_MANIFEST_URL=' "$T3P/opt/speedtestserver-node/.env" && grep -q '^STS_EXECUTOR_SOCKET=' "$T3P/opt/speedtestserver-node/.env" \
+  && ok "T3 legacy .env repaired with both mandatory keys" || bad "T3 repair incomplete"
+# the ORIGINAL keys survive the repair untouched
+grep -q '^STS_MASTER_API=http://127.0.0.1:8080$' "$T3P/opt/speedtestserver-node/.env" && ok "T3 original keys untouched by repair" || bad "T3 repair overwrote original keys"
+# no duplicate keys after repair
+python3 - "$T3P/opt/speedtestserver-node/.env" <<'PY' && ok "T3 repaired .env has no duplicates" || bad "T3 duplicates after repair"
+import sys, collections
+keys = [l.split("=", 1)[0].strip() for l in open(sys.argv[1])
+        if l.strip() and not l.strip().startswith("#") and "=" in l]
+dups = [k for k, n in collections.Counter(keys).items() if n > 1]
+assert not dups, dups
+PY
+
+# T4 — properties template drift guard (V19 4.4.4): the shipped deployment
+# template must keep 8080-only defaults and NO active TLS placeholders.
+python3 - "$ROOT/templates/OoklaServer.properties" <<'PY' && ok "T4 deployment template: 8080-only, no active TLS placeholders" || bad "T4 deployment template drifted"
+import sys
+p = sys.argv[1]
+active = {}
+for line in open(p):
+    s = line.strip()
+    if not s or s.startswith("#") or "=" not in s:
+        continue
+    k, _, v = s.partition("=")
+    active[k.strip()] = v.strip()
+assert active.get("OoklaServer.tcpPorts") == "8080", active.get("OoklaServer.tcpPorts")
+assert active.get("OoklaServer.udpPorts") == "8080", active.get("OoklaServer.udpPorts")
+assert "openSSL.server.certificateFile" not in active, "cert placeholder must stay commented"
+assert "openSSL.server.privateKeyFile" not in active, "key placeholder must stay commented"
+PY
+
+# T5 — TLS preflight hardening (V19 5.2): a mismatched pair is CONFIG_INVALID
+# BEFORE any mutation; an ACTIVE placeholder is refused outright.
+T5P="$LAB/t5-prefix"; mkdir -p "$T5P"
+out="$(STS_INSTALLER_PREFIX="$T5P" STS_LAB_NO_ENROLL=1 \
+  run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.10:8080 2>&1)"; rc=$?
+cp "$T5P/opt/speedtestserver-node/OoklaServer.properties" "$T5P/props"
+printf '\nopenSSL.server.certificateFile = <change_to_exact_location_of_fullchain_cert_file_if_available>\nopenSSL.server.privateKeyFile = <change_to_exact_location_of_privatekey_file_if_available>\n' \
+  >> "$T5P/opt/speedtestserver-node/OoklaServer.properties"
+out="$(STS_INSTALLER_PREFIX="$T5P" STS_LAB_NO_ENROLL=1 \
+  run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.10:8080 2>&1)"; rc=$?
+grep -q 'placeholder' <<< "$out" && grep -q 'STATUS=CONFIG_INVALID' <<< "$out" \
+  && ok "T5 ACTIVE TLS placeholder refused (CONFIG_INVALID)" || bad "T5 placeholder accepted: $(echo "$out" | tail -2 | tr '\n' ' ')"
+cp "$T5P/props" "$T5P/opt/speedtestserver-node/OoklaServer.properties"
+# mismatched pair: two self-signed certs that do not match each other's key
+openssl req -x509 -newkey rsa:2048 -keyout "$T5P/a.key" -out "$T5P/a.pem" -days 5 -nodes -subj "/CN=t5a" >/dev/null 2>&1
+openssl req -x509 -newkey rsa:2048 -keyout "$T5P/b.key" -out "$T5P/b.pem" -days 5 -nodes -subj "/CN=t5b" >/dev/null 2>&1
+printf '\nopenSSL.server.certificateFile = %s/a.pem\nopenSSL.server.privateKeyFile = %s/b.key\n' "$T5P" "$T5P" \
+  >> "$T5P/opt/speedtestserver-node/OoklaServer.properties"
+out="$(STS_INSTALLER_PREFIX="$T5P" STS_LAB_NO_ENROLL=1 \
+  run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.10:8080 2>&1)"; rc=$?
+grep -q 'do NOT match' <<< "$out" && grep -q 'STATUS=CONFIG_INVALID' <<< "$out" \
+  && ok "T5 mismatched TLS pair refused before mutation" || bad "T5 mismatched pair accepted: $(echo "$out" | tail -2 | tr '\n' ' ')"
+# https advertise without any pair is refused (FRESH prefix: an existing
+# .env would be preserved byte-for-byte and would keep its http:// value)
+T5P2="$LAB/t5b-prefix"; mkdir -p "$T5P2"
+out="$(STS_INSTALLER_PREFIX="$T5P2" STS_LAB_NO_ENROLL=1 \
+  run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise https://127.0.0.10:8080 2>&1)"; rc=$?
+grep -q 'https:// but no TLS pair' <<< "$out" && ok "T5 https advertise without pair refused" || bad "T5 https advertise without pair accepted: $(echo "$out" | tail -2 | tr '\n' ' ')"
+
+# ============================================================================
+# V19 M7-M9 — migration negative tests (Part 8)
+# ============================================================================
+# M7 — a FAILED disable fails the migration CLOSED; no unproven
+# stopped+disabled inventory entry may exist.
+M7P="$LAB/m7-prefix"; mkdir -p "$M7P/etc/systemd/system" "$M7P/opt/legacy"
+printf 'OoklaServer.tcpPorts = 5060,8080\n' > "$M7P/opt/legacy/OoklaServer.properties"
+cat > "$M7P/etc/systemd/system/ooklaserver.service" <<UNIT
+[Unit]
+Description=Ookla Speedtest Server
+[Service]
+Type=simple
+WorkingDirectory=$M7P/opt/legacy
+ExecStart=$M7P/opt/legacy/OoklaServer
+UNIT
+# mark the unit enabled (marker), then make disable FAIL for it
+STS_INSTALLER_PREFIX="$M7P" "$STS_SYSTEMCTL" enable ooklaserver.service 2>/dev/null || true
+out="$(STS_INSTALLER_PREFIX="$M7P" STS_LAB_NO_ENROLL=1 STS_SHIM_DISABLE_FAIL="ooklaserver.service" \
+  run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.11:8080 2>&1)"; rc=$?
+grep -q 'STILL ENABLED after disable' <<< "$out" && ok "M7 failed disable detected (still-enabled)" || bad "M7 disable failure not detected: $(echo "$out" | tail -3 | tr '\n' ' ')"
+grep -q 'STATUS=INSTALL_FAILED' <<< "$out" && ok "M7 failed disable -> INSTALL_FAILED (fail closed)" || bad "M7 expected INSTALL_FAILED: $(echo "$out" | grep -o 'STATUS=[A-Z_]*' | head -1)"
+[ ! -f "$M7P/var/lib/speedtestserver-migration/ookla-migration.json" ] \
+  && ok "M7 no inventory written (no unproven stopped+disabled claim)" || bad "M7 inventory written despite failure"
+ls "$M7P/var/lib/speedtestserver-migration/properties-backups/"*.properties >/dev/null 2>&1 \
+  && ok "M7 properties backups survive the failed migration" || ok "M7 properties backups: none present (fixture path had none)"
+
+# M8 — an inventory WRITE FAILURE fails the migration closed.
+M8P="$LAB/m8-prefix"; mkdir -p "$M8P/etc/systemd/system" "$M8P/opt/legacy" "$M8P/var/lib/speedtestserver-migration"
+printf 'OoklaServer.tcpPorts = 5060,8080\n' > "$M8P/opt/legacy/OoklaServer.properties"
+cat > "$M8P/etc/systemd/system/ooklaserver.service" <<UNIT
+[Unit]
+Description=Ookla Speedtest Server
+[Service]
+Type=simple
+WorkingDirectory=$M8P/opt/legacy
+ExecStart=$M8P/opt/legacy/OoklaServer
+UNIT
+# make the inventory path unwritable: ookla-migration.json is a DIRECTORY
+mkdir -p "$M8P/var/lib/speedtestserver-migration/ookla-migration.json"
+out="$(STS_INSTALLER_PREFIX="$M8P" STS_LAB_NO_ENROLL=1 \
+  run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.12:8080 2>&1)"; rc=$?
+grep -q 'inventory write failed' <<< "$out" && grep -q 'STATUS=INSTALL_FAILED' <<< "$out" \
+  && ok "M8 inventory write failure -> INSTALL_FAILED (fail closed)" || bad "M8 inventory failure not closed: $(echo "$out" | tail -3 | tr '\n' ' ')"
+
+# M9 — UDP port 8080 occupancy is detected (V19 Part 8: TCP+UDP both). The
+# check is scoped to STS_PORT_CHECK_HOST so the lab controller (127.0.0.1)
+# does not collide; a python UDP holder occupies 127.0.0.13:8080.
+M9P="$LAB/m9-prefix"; mkdir -p "$M9P"
+python3 -c 'import socket,time; s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); s.bind(("127.0.0.13",8080)); time.sleep(300)' &
+M9_HOLDER=$!
+sleep 0.5
+out="$(STS_INSTALLER_PREFIX="$M9P" STS_LAB_NO_ENROLL=1 STS_PORT_CHECK_HOST=127.0.0.13 \
+  run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.13:8080 2>&1)"; rc=$?
+kill "$M9_HOLDER" 2>/dev/null; true
+grep -q 'port 8080/udp still held' <<< "$out" && grep -q 'STATUS=INSTALL_FAILED' <<< "$out" \
+  && ok "M9 UDP 8080 occupancy -> INSTALL_FAILED (tcp+udp verified)" || bad "M9 UDP occupancy not detected: $(echo "$out" | tail -3 | tr '\n' ' ')"
 
 # ============================================================================
 echo; echo "=========================================="

@@ -77,13 +77,24 @@ case "$cmd" in
     echo inactive; exit 3
     ;;
   is-enabled)
-    [ -f "$(unit_file "$unit")" ] && echo enabled && exit 0
+    # enabled state is a MARKER (like systemd's [Install] symlink), not the
+    # bare unit-file existence — disable really removes it, so a post-disable
+    # is-enabled check can prove the disable happened (V19 Part 8).
+    [ -f "$(unit_file "$unit")" ] && [ -f "$SHIM_ROOT/${PFX_TAG}.${unit}.enabled" ] && echo enabled && exit 0
     echo disabled; exit 1
     ;;
   enable)
+    mkdir -p "$SHIM_ROOT"
+    : > "$SHIM_ROOT/${PFX_TAG}.${unit}.enabled"
     echo "enabled (recorded)"; exit 0
     ;;
   disable)
+    # V19 Part 8 negative-test hook: STS_SHIM_DISABLE_FAIL lists units whose
+    # disable must FAIL (marker kept) — the installer must then fail closed.
+    case " ${STS_SHIM_DISABLE_FAIL:-} " in
+      *" $unit "*) echo "shim: simulated disable failure for $unit" >&2; exit 1 ;;
+    esac
+    rm -f "$SHIM_ROOT/${PFX_TAG}.${unit}.enabled"
     exit 0
     ;;
   daemon-reload)

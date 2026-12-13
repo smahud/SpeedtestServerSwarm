@@ -30,6 +30,17 @@ jobs:
             exit 1
           fi
           echo "coherent: $v"
+      - name: Gofmt (V19 Part 12: gofmt is a required gate)
+        run: |
+          out="$(gofmt -l cmd internal)"
+          if [ -n "$out" ]; then
+            echo "gofmt needed on:" >&2
+            echo "$out" >&2
+            exit 1
+          fi
+      - name: Configuration parity (V19 Part 4.4/12 — reference vs deployment profile)
+        run: |
+          bash tests/config/parity.sh
       - name: Vet
         run: go vet ./...
       - name: Unit tests (full)
@@ -45,7 +56,7 @@ jobs:
       - name: Installer shell syntax
         run: |
           bash -n install-controller.sh install-node.sh installer/install-core.sh auto-update.sh
-          bash -n tests/installer/run.sh tests/installer/semver_test.sh tests/v9/ecmp-lab.sh tests/v15/anycast-lab.sh
+          bash -n tests/installer/run.sh tests/config/parity.sh tests/installer/semver_test.sh tests/v9/ecmp-lab.sh tests/v15/anycast-lab.sh
       - name: Installer + updater + F26/F27 lab (L + K + semver + U series)
         run: |
           bash tests/installer/run.sh
