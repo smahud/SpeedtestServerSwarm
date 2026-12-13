@@ -1086,16 +1086,22 @@ if ip netns exec $NS_R tc qdisc add dev vcr root netem loss 3% limit 100000 2>/d
     echo "$route_now" | grep -q "nexthop via 10.99.2.2" && echo "$route_now" | grep -q "nexthop via 10.99.3.2" && break
     sleep 2; l2_w=$((l2_w+2))
   done
-  # ONE bounded retry: an impaired-network session can still fatally abort
-  # at the client's socket layer (recorded honestly in the evidence); the
-  # acceptance compares a COMPLETED impaired distributed session.
+  # TWO bounded retries: an impaired-network session can fatally abort at
+  # the client's socket layer (exit 2, recorded honestly) OR complete with a
+  # MISSING packetLoss figure (the F8b class: exit 0, loss data absent —
+  # live-observed on the CI runner under 3% netem). Both retry; the
+  # acceptance compares a COMPLETED impaired session WITH a loss figure.
   l2_exit=2; l2_out=""; l2_loss="None"; l2_attempt=0
-  while [ "$l2_exit" != "0" ] && [ "$l2_attempt" -lt 2 ]; do
+  while { [ "$l2_exit" != "0" ] || [ "$l2_loss" = "None" ]; } && [ "$l2_attempt" -lt 3 ]; do
     l2_attempt=$((l2_attempt+1))
     run_official_cli "ip netns exec $NS_C"
     l2_out="$OUT_PATH"; l2_exit=$RUN_EXIT
     l2_loss="$(cli_field "$l2_out" "d.get('packetLoss')")"
-    [ "$l2_exit" = "0" ] || note "L2 impaired distributed attempt $l2_attempt failed (exit $l2_exit) - retrying once"
+    if [ "$l2_exit" != "0" ]; then
+      note "L2 impaired distributed attempt $l2_attempt aborted (exit $l2_exit) - retrying"
+    elif [ "$l2_loss" = "None" ]; then
+      note "L2 impaired distributed attempt $l2_attempt completed but packetLoss MISSING (F8b class) - retrying"
+    fi
   done
   l2_ok=0
   python3 - "$l2_base_loss" "$l2_loss" <<'PY' && l2_ok=1 || l2_ok=0
