@@ -44,8 +44,10 @@
 #       affinity lands the whole UDP loss flow on ONE worker) + loss figure
 #       within the honest band of the A0 baseline
 #   C1  controller outage: with the controller STOPPED, a distributed
-#       session still completes with >= 2 workers (the controller is not a
-#       data-plane dependency, mandate §24); after restart leases renew
+#       session still completes with >= 2 workers (bounded retry — up to
+#       3 attempts on the per-flow hash placement, every attempt recorded;
+#       the controller is not a data-plane dependency, mandate §24); after
+#       restart leases renew
 #   F1  worker outage + recovery: killing a worker removes its nexthop
 #       (fabric probe, no controller involvement); sessions survive on the
 #       rest; the recovered worker re-announces and serves again
@@ -1228,6 +1230,17 @@ else
   ok "C1: controller STOPPED (API dead)"
 fi
 if [ "$CAN_FORWARD" = "1" ]; then
+# V17e (C1 bounded retry): C1 was the last single-shot probabilistic gate.
+# Per-flow ECMP hash placement is nondeterministic per session — the same
+# documented flake class D1 retries on — and a session's 4 upload flows can
+# legitimately all land on ONE worker (the 97b4099 CI pair: one fully green
+# run, one C1 FAIL with ul_nodes=1 while EXIT=0, persisted=false and the
+# download spread over 2 workers). C1 gets the D1 treatment: up to 3
+# attempts, EVERY attempt's evidence line recorded, gate semantics
+# unchanged (run_official_cli's failure-diag behavior is untouched — a
+# non-zero exit still writes diag-sessions.txt automatically).
+co_attempt_log=""
+for co_attempt in 1 2 3; do
 snapshot_metrics_offsets
 run_official_cli "ip netns exec $NS_C"
 co_exit=$RUN_EXIT
@@ -1242,8 +1255,17 @@ co_dl_nodes=0; co_ul_nodes=0
 [ "$c2_ul" -gt 1000000 ] && co_ul_nodes=$((co_ul_nodes+1))
 [ "$c3_ul" -gt 1000000 ] && co_ul_nodes=$((co_ul_nodes+1))
 co_persisted="$(cli_field "$OUT_PATH" "d.get('result',{}).get('persisted')")"
-note "C1 session: EXIT=$co_exit persisted=$co_persisted dl_nodes=$co_dl_nodes ul_nodes=$co_ul_nodes"
-{ echo "=== C1 controller-outage session ($(date -u +%FT%TZ)) EXIT=$co_exit dl_nodes=$co_dl_nodes ul_nodes=$co_ul_nodes ==="; echo; } >> "$LAB/evidence.txt"
+note "C1 attempt $co_attempt: EXIT=$co_exit persisted=$co_persisted dl_nodes=$co_dl_nodes ul_nodes=$co_ul_nodes"
+{ echo "=== C1 controller-outage session (attempt $co_attempt) EXIT=$co_exit dl_nodes=$co_dl_nodes ul_nodes=$co_ul_nodes ==="; echo; } >> "$LAB/evidence.txt"
+co_attempt_log="$co_attempt_log${co_attempt_log:+ }$co_attempt:dl=$co_dl_nodes,ul=$co_ul_nodes"
+if [ "$co_exit" = "0" ] && [ "$co_persisted" = "False" ] && [ "$co_dl_nodes" -ge 2 ] && [ "$co_ul_nodes" -ge 2 ]; then
+  break
+fi
+[ "$co_attempt" -lt 3 ] && note "C1 attempt $co_attempt: session served dl=$co_dl_nodes ul=$co_ul_nodes workers (exit=$co_exit) — per-flow ECMP hash concentration (the 4-flow upload can legitimately land on one worker); retrying"
+done
+if [ "$co_exit" != "0" ] || [ "$co_persisted" != "False" ] || [ "$co_dl_nodes" -lt 2 ] || [ "$co_ul_nodes" -lt 2 ]; then
+  note "C1: all $co_attempt attempts failed the gate (per-attempt dl/ul worker counts: $co_attempt_log)— the per-flow ECMP hash concentration persisted across every attempt (see evidence.txt)"
+fi
 [ "$co_exit" = "0" ] && [ "$co_persisted" = "False" ] && [ "$co_dl_nodes" -ge 2 ] && [ "$co_ul_nodes" -ge 2 ] \
   && ok "C1: with the controller DOWN, the distributed data plane kept serving (>= 2 workers both directions; established leases honored until TTL)" \
   || bad "C1: controller outage broke the data plane (exit=$co_exit dl=$co_dl_nodes ul=$co_ul_nodes)"
