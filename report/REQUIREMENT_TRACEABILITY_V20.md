@@ -22,7 +22,7 @@
 | Config semantics (useIPv4/useIPv6/addresses/gcInterval) | DONE — PASS_LAB | main.go wiring + config tests |
 | Swarm control plane preserved | DONE — PASS_LAB | full internal suite + e2e + scale lab green on the V20 tree |
 | Zero-relay data plane | BLOCKED (unchanged) | V19 feasibility package; no partial claims |
-| CI green on exact final SHA | PENDING CLOSE-OUT | check-runs API for the session's final push (recorded in the close-out commit) |
+| CI green on exact final SHA | DONE — PASS_CI | `ef4c120` = **4/4 GREEN** (build-test, scale-lab, v9-lab, v15-lab) via check-runs API; post-push iteration record in the V20 execution report §I (v15-lab attribution fix + known-flaky L2 re-run) |
 | Official-client acceptance (V20 SHA) | NOT_RUN | U-13/U-14/U-15 (operator environment) |
 | Differential campaign (reference vs V20) | NOT_RUN | U-12 (artifact + lab) |
 | Production Beta (VPSxxx) | NOT_RUN (operator ceremony) | `docs/operations/vpsxxx-runbook.md` |

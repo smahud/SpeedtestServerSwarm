@@ -12,7 +12,13 @@ pins); the production-verified web-client lane implemented (CORS, CSP,
 `/hello`, `/getip`, `/ping`, `/capabilities`, `/download?size=`,
 `/upload-stats`, `UPLOAD_STATS` JSON stream, raw WS upload frames, WS
 DOWNLOAD framing + 43-B HELLO frame, keep-alive fixes). Local gate matrix
-green (gofmt/vet/unit/e2e/race/crossbuild/parity/installer lab ALL PASS).
+green (gofmt/vet/unit/e2e/race/crossbuild/parity/installer lab ALL PASS);
+CI **4/4 GREEN on the final implementation SHA `ef4c120`** (one honest
+post-push iteration: the v15-lab UL attribution initially failed at 430.9%
+because the official CLI measures uploads remotely via UPLOAD_STATS —
+fixed with cross-worker upload-byte metadata over the existing
+session-metadata channel; the known-flaky L2 impaired-session check was
+re-run per its documented exit-2 abort class).
 **Verified binary-behavior coverage: 81.8% of applicable rows**
 ([compatibility matrix](../../docs/architecture/OOKLASERVER_BINARY_COMPATIBILITY.md));
 official-client acceptance for the V20 SHA is NOT_RUN (operator environment
