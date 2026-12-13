@@ -674,7 +674,24 @@ ookla_migration_run() {
   OOKLA_ADOPTED_OUTCOME="none-found"
   OOKLA_UNITS="$(ookla_discover_units)"
   if [ -z "$OOKLA_UNITS" ]; then
-    echo "migration(ookla): no legacy OoklaServer installation found"
+    echo "migration(ookla): no legacy OoklaServer service found"
+    # No unit does NOT mean a clean host: an official OoklaServer may be
+    # running as an ORPHAN (killed service manager, manual start, container
+    # sidecar). The identity-verified residual scan still runs (V18 Part
+    # 7.1 step 12-13), and the port check still applies on real hosts.
+    local pidp0 exe0
+    while IFS=$'\t' read -r pidp0 exe0; do
+      [ -n "$pidp0" ] || continue
+      echo "  residual legacy process verified: pid $pidp0 ($exe0) — TERM"
+      kill "$pidp0" 2>/dev/null || true
+    done < <(ookla_residual_processes)
+    sleep 1
+    while IFS=$'\t' read -r pidp0 exe0; do
+      [ -n "$pidp0" ] || continue
+      kill -0 "$pidp0" 2>/dev/null || continue
+      echo "  residual legacy process survived TERM: pid $pidp0 — KILL"
+      kill -9 "$pidp0" 2>/dev/null || true
+    done < <(ookla_residual_processes)
     return 0
   fi
   mkdir -p "$MIGDIR/properties-backups"
@@ -910,7 +927,7 @@ if [ "$ENV_EXISTED" = "0" ] || [ "$PROPS_EXISTED" = "0" ]; then
         printf 'NodeProvince=%s\n' "${OPT_PROVINCE:-Unknown}"
         printf 'NodeCountry=%s\n' "${OPT_COUNTRY:-Indonesia}"
         printf 'STS_ROLE=node\n'
-        printf 'STS_MASTER_API=%s\n' "$OPT_MASTER"
+        printf 'STS_MASTER_API=%s\n' "$master"
         printf 'STS_ADVERTISE_ENDPOINT=%s\n' "$adv"
         printf 'STS_ENROLL_INTERVAL=5\n'
         printf 'STS_HEARTBEAT_INTERVAL=30\n'

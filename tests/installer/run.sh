@@ -843,9 +843,12 @@ trap 'kill $CTRL_PID 2>/dev/null; pkill -f "speedtestserver-node" 2>/dev/null; t
 # ============================================================================
 echo "M-series (V18 Part 7): legacy official OoklaServer migration"
 
-# The B-series finished with the lab controller dead. Restart it from the
-# SAME durable state (same signer, same NetworkID) so the M-series exercises
-# the REAL fresh-install flow: ToS -> migration -> verified trust bootstrap.
+# The B-series finished with the lab controller dead, and U-series node
+# daemons may still hold 127.0.0.1:8080 (their health answers "ok" but a
+# node NEVER serves the signed discovery the bootstrap needs). Clear any
+# leftover node daemon first, then restart the controller from the SAME
+# durable state (same signer, same NetworkID).
+pkill -f "speedtestserver-node" 2>/dev/null; sleep 1
 STS_EXECUTOR_SOCKET="$CTLSOCK" "$ASSETS/speedtestserver-linux-$ARCH_TAG" -executor-ping >/dev/null 2>&1 \
   || { "$ASSETS/speedtestserver-linux-$ARCH_TAG" -executor -exec-state "$CTLEXEC" \
        -node-state "$STATEC" -socket "$CTLSOCK" >>"$LAB/ctrl-exec.log" 2>&1 & CTRL_EXEC_PID=$!; }
@@ -860,8 +863,9 @@ for i in $(seq 1 40); do
   sleep 0.5
 done
 curl -fsS -m 2 http://127.0.0.1:8080/swarm/v1/health >/dev/null 2>&1 \
-  && ok "M-series: lab controller restarted (durable identity $LAB_NET_ID)" \
-  || bad "M-series: controller restart failed"
+  && curl -fsS -m 5 http://127.0.0.1:8080/swarm/v1/discovery | grep -q "$LAB_ADMIN_PUB" \
+  && ok "M-series: lab controller restarted (durable identity $LAB_NET_ID, signed discovery verified)" \
+  || bad "M-series: controller restart failed (health/discovery wrong)"
 
 mig_shim_pidfile() { # $1=prefix $2=unit
   printf '%s/shim/%s.%s.pid' "$LAB" "$(printf '%s' "$1" | sha256sum | cut -c1-6)" "$2"
@@ -911,7 +915,7 @@ assert m["adopted_properties"] == "adopted-active-legacy"
 assert m["completion"] == "completed"
 assert "rollback" in m
 PY
-echo "$out" | grep -q 'STATUS=ENROLLED' && ok "M1 install completed after migration" || bad "M1 install status: $(echo "$out" | STATUS_OF <<< "$out")"
+echo "$out" | grep -q 'STATUS=ENROLLED' && ok "M1 install completed after migration" || bad "M1 install status: $(echo "$out" | grep -E "CONFIG_INVALID|INSTALL_FAILED|migration" | tail -3 | tr '\n' ' ')"
 
 # M2 — custom-named unit running the official binary (content-discovered),
 # INACTIVE pre-migration: nothing adopted arbitrarily; the fresh project
@@ -963,7 +967,7 @@ echo "$M3_SRVPID" > "$(mig_shim_pidfile "$M3P" ooklaserver.service)"
 out="$(STS_INSTALLER_PREFIX="$M3P" STS_LAB_NO_ENROLL=1 \
   run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.4:8080 2>&1)"; rc=$?
 echo "$out" | grep -q 'unit stopped+disabled: ooklaserver.service' && echo "$out" | grep -q 'unit stopped+disabled: customspeed.service' \
-  && ok "M3 BOTH legacy units stopped+disabled" || bad "M3 multi-unit migration incomplete"
+  && ok "M3 BOTH legacy units stopped+disabled" || bad "M3 multi-unit migration incomplete: $(echo "$out" | tail -4 | tr '\n' ' ')"
 cmp -s "$M3P/opt/legacy-a/OoklaServer.properties" "$M3P/opt/speedtestserver-node/OoklaServer.properties" \
   && ok "M3 ACTIVE service's properties adopted (not the inactive one)" || bad "M3 wrong adoption"
 [ -f "$M3P/opt/legacy-b/OoklaServer.properties" ] && ok "M3 inactive unit's properties preserved untouched" || bad "M3 legacy-b properties gone"
