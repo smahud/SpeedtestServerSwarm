@@ -26,7 +26,7 @@ identity, address or hostname anywhere in the flow below.
 | Host | A FRESH VPS, dedicated to this project (no unrelated workloads; the installer's dedicated-host preflight enforces this — competing speedtest daemons, web panels or tenant services cause a fail-closed refusal) |
 | OS | Debian 12/13 or Ubuntu 22.04/24.04, amd64, systemd |
 | Root | The operator holds root (the installer must run as root) |
-| Ports | Inbound 8080/tcp+udp (Swarm + measurement, mandatory); 5060/tcp+udp optional (Ookla parity) |
+| Ports | Inbound 8080/tcp+udp only (Swarm + measurement). The approved public serving policy is 8080-only — no 5060, no additional public ports (V18 Part 9; UAEG port stays on VPS-0 only) |
 | Internet | The host can reach the controller endpoint and the release URLs |
 | Identity | Nothing preinstalled from this project — a truly fresh host |
 
@@ -144,7 +144,7 @@ journalctl -u speedtestserver-node -n 100 --no-pager
 cat /var/lib/speedtestserver-node/agent_state.json     # enrolled state
 cat /var/lib/speedtestserver-node/route_lease.json     # lease (when fabric-authorized)
 tail /var/lib/speedtestserver-node/metrics.jsonl       # measurement events
-ss -tlnp | grep -E '8080|5060'                          # serving ports
+ss -tlnp | grep -E ':8080'                              # serving port (8080-only policy)
 ```
 
 ## 8. Expected honest limitations
