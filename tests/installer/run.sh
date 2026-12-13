@@ -1045,6 +1045,53 @@ assert inv["migrations"][-1]["adopted_properties"] == "kept-existing"
 PY
 
 
+# M6 — upgrade across a signer rotation (V18-F16 regression): a binary
+# installed from an OLD channel (own signer keyA, manifest v1.5.0-beta.1)
+# is rerun against the NEW channel (different signer, v1.6.0-beta.1):
+# the install-time trust record proves the old binary intact, the version
+# comparison takes the SIGNED upgrade path, the trust dir rotates to the
+# new anchor, and a third rerun is an idempotent keep.
+M6_WORK="$LAB/m6"; mkdir -p "$M6_WORK/assets-old" "$M6_WORK/prefix"
+M6_ARCH="$ARCH_TAG"
+sed 's/^var daemonVersion = .*/var daemonVersion = "1.5.0-beta.1"/' "$ROOT/cmd/speedtestserver/main.go" > "$M6_WORK/main.go.old"
+cp "$ROOT/cmd/speedtestserver/main.go" "$M6_WORK/main.go.orig"
+cp "$M6_WORK/main.go.old" "$ROOT/cmd/speedtestserver/main.go"
+"$GO_BIN" build -o "$M6_WORK/assets-old/speedtestserver-linux-$M6_ARCH" "$ROOT/cmd/speedtestserver" || { cp "$M6_WORK/main.go.orig" "$ROOT/cmd/speedtestserver/main.go"; bad "M6 old-binary build failed"; }
+cp "$M6_WORK/main.go.orig" "$ROOT/cmd/speedtestserver/main.go"
+sha256sum "$M6_WORK/assets-old/speedtestserver-linux-$M6_ARCH" | awk '{print $1"  speedtestserver-linux-'"$M6_ARCH"'"}' > "$M6_WORK/assets-old/speedtestserver-linux-$M6_ARCH.sha256"
+cp "$ROOT/templates/env.node" "$ROOT/templates/env.controller" "$ROOT/templates/OoklaServer.properties" "$ROOT/TERMS_OF_SERVICE.md" "$ROOT/auto-update.sh" "$M6_WORK/assets-old/"
+openssl genpkey -algorithm ed25519 -out "$M6_WORK/keyA.pem" 2>/dev/null
+openssl pkey -in "$M6_WORK/keyA.pem" -pubout -out "$M6_WORK/assets-old/release.pub" 2>/dev/null
+sign_lab_manifest "$M6_WORK/assets-old/speedtestserver-linux-$M6_ARCH" "1.5.0-beta.1" "$M6_WORK/assets-old/manifest-linux-$M6_ARCH.json" "$M6_WORK/keyA.pem"
+
+out="$(STS_INSTALLER_PREFIX="$M6_WORK/prefix" STS_ASSET_DIR="$M6_WORK/assets-old" \
+  STS_ANCHOR_FILE="$M6_WORK/assets-old/release.pub" STS_RELEASE_TAG="v1.5.0-beta.1" \
+  STS_LAB_NO_ENROLL=1 run_node_installer --accept-terms \
+  --master http://127.0.0.1:8080 --advertise http://127.0.0.6:8080 2>&1)"; rc=$?
+echo "$out" | grep -q 'STATUS=ENROLLED' && ok "M6 old-channel install ENROLLED (keyA, v1.5.0-beta.1)" || bad "M6 old install failed: $(echo "$out" | tail -3 | tr '\n' ' ')"
+iv1="$(cat "$M6_WORK/prefix/var/lib/speedtestserver-node/installed_version" 2>/dev/null || echo MISSING)"
+[ "$iv1" = "1.5.0-beta.1" ] && ok "M6 installed_version = 1.5.0-beta.1 (old binary)" || bad "M6 old version = $iv1"
+
+out="$(STS_INSTALLER_PREFIX="$M6_WORK/prefix" STS_LAB_NO_ENROLL=1 \
+  run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.6:8080 2>&1)"; rc=$?
+echo "$out" | grep -q 'proven intact by its install-time trust record' && ok "M6 old binary proven by its install-time anchor (rotation-safe)" || bad "M6 install-time proof missing: $(echo "$out" | tail -3 | tr '\n' ' ')"
+echo "$out" | grep -q 'SIGNED upgrade path' && ok "M6 older binary takes the SIGNED upgrade path" || bad "M6 upgrade path not taken"
+echo "$out" | grep -q 'STATUS=ENROLLED' && ok "M6 rotation-upgrade rerun ENROLLED" || bad "M6 upgrade rerun failed: $(echo "$out" | tail -3 | tr '\n' ' ')"
+iv2="$(cat "$M6_WORK/prefix/var/lib/speedtestserver-node/installed_version" 2>/dev/null || echo MISSING)"
+[ "$iv2" = "1.6.0-beta.1" ] && ok "M6 upgraded binary = 1.6.0-beta.1" || bad "M6 upgraded version = $iv2"
+cmp -s "$M6_WORK/prefix/opt/speedtestserver-node/trust/release.pub" "$ASSETS/release.pub" \
+  && ok "M6 trust anchor ROTATED to the new channel" || bad "M6 trust anchor not rotated"
+sha_up="$(sha256sum "$M6_WORK/prefix/opt/speedtestserver-node/bin/speedtestserver" | awk '{print $1}')"
+sha_new="$(sha256sum "$ASSETS/speedtestserver-linux-$M6_ARCH" | awk '{print $1}')"
+[ "$sha_up" = "$sha_new" ] && ok "M6 installed binary == new channel binary" || bad "M6 binary not the channel binary"
+
+out="$(STS_INSTALLER_PREFIX="$M6_WORK/prefix" STS_LAB_NO_ENROLL=1 \
+  run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.6:8080 2>&1)"; rc=$?
+echo "$out" | grep -q 'existing binary kept' && ! echo "$out" | grep -q 'SIGNED upgrade path' \
+  && ok "M6 third rerun idempotent (no re-upgrade)" || bad "M6 idempotency broken: $(echo "$out" | tail -3 | tr '\n' ' ')"
+echo "$out" | grep -q 'STATUS=ENROLLED' && ok "M6 idempotent rerun ENROLLED" || bad "M6 idempotent rerun failed"
+
+
 # ============================================================================
 echo; echo "=========================================="
 if [ "$fail" = "0" ]; then
