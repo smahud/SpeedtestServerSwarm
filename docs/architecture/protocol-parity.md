@@ -1,5 +1,16 @@
 # Protocol parity — verified semantics and known gaps
 
+> **V20 addendum (2026-12-14):** the production-verified web-client lane is
+> now implemented in the Go port — CORS Origin reflection (F-23/F-37), CSP
+> `connect-src` effective domains, `/hello`, `/getip`, `/ping`,
+> `/capabilities`, `/download?size=N`, `/upload-stats` (400),
+> `UPLOAD_STATS <dur> <int> [<idx>]` JSON stream + WS close 1000, raw
+> `UPLOAD `-prefixed WS upload frames, WS `DOWNLOAD 0` → ERROR, framed
+> binary WS DOWNLOAD payloads, the 43-B no-newline WS HELLO frame, and
+> keep-alive fixes on `/` and upload.php. The canonical per-feature
+> inventory with evidence classes is
+> [OOKLASERVER_BINARY_COMPATIBILITY.md](OOKLASERVER_BINARY_COMPATIBILITY.md).
+
 Upstream reference pinned at smahud/SpeedtestServer v1.7.0 @ `1a7629f`
 (reverse-engineered TypeScript daemon, validated against the official CLI).
 This file records what the Go port implements byte-exactly and every

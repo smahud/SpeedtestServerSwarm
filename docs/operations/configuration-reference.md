@@ -98,9 +98,10 @@ daemon (`cmd/speedtestserver/main.go`, `internal/configfile`,
 | Key (reference value) | Classification | Notes |
 |---|---|---|
 | `OoklaServer.tcpPorts = 5060,8080` | IMPLEMENTED | All ports bound with full protocol parity. 8080 mandatory (fail-closed). |
-| `OoklaServer.udpPorts = 5060,8080` | IMPLEMENTED WITH DEVIATION | Parsed + validated; UDP responders follow the port list (TCP and UDP bind the same set — a differing `udpPorts` subset is not applied separately). Same-set configurations (the only supported ones) behave identically. |
+| `OoklaServer.udpPorts = 5060,8080` | IMPLEMENTED (V20) | Parsed + validated + INDEPENDENTLY BOUND: UDP listeners bind the udpPorts list, TCP listeners bind tcpPorts (official semantics). Same-set configurations behave identically to before. |
 | `OoklaServer.httpPorts` | PROJECT EXTENSION | Not an official key. Parsed, validated (8080 mandatory), logged; the daemon multiplexes HTTP compatibility on every configured port, so no separate HTTP listener exists. Kept for configfile parity of the V18 profile. |
-| `OoklaServer.useIPv6 = true` | IMPLEMENTED WITH DEVIATION | Not read: listeners bind the wildcard (`:port`) = dual-stack IPv4+IPv6 regardless. Setting it false does not disable v6. |
+| `OoklaServer.useIPv4` / `OoklaServer.useIPv6` | IMPLEMENTED (V20) | Family gating: both true (default) → dual-stack wildcard; IPv4-only → `0.0.0.0`; IPv6-only → `::`. `STS_BIND_HOST` still wins when set. |
+| `OoklaServer.addresses` | FAIL-CLOSED (V20) | Only the default wildcard value (`0.0.0.0, ::`) is accepted; anything else is CONFIG_INVALID (the official daemon's handling of this key is a verified defect, upstream F-28). Use `STS_BIND_HOST` for explicit binding. |
 | `OoklaServer.allowedDomains` | IMPLEMENTED WITH DEVIATION | Effective domain list = `allowedDomains` ∪ `{*.ookla.com, *.speedtest.net, *.speedtestcustom.com}` unless `OoklaServer.excludeDefaultDomains=true` (also honored). Used for CSP `connect-src`, `crossdomain.xml`, CORS — not an IP firewall. Project hostnames (e.g. controller) are therefore served correctly even when only Ookla domains are listed. |
 | `OoklaServer.userAgentFilterEnabled` | IMPLEMENTED | Parsed and carried into the HTTP surface (F-26 semantics). |
 | `OoklaServer.workerThreadPool.capacity` | NOT IMPLEMENTED | Go runtime scheduler; no fixed worker pool. Harmless if present. |
@@ -113,7 +114,7 @@ daemon (`cmd/speedtestserver/main.go`, `internal/configfile`,
 | `OoklaServer.ipTracking.maxConnPerIp = 500` | IMPLEMENTED | Per-IP admission + byte accounting (native mux). |
 | `OoklaServer.ipTracking.maxConnPerBucketPerIp = 20000` | IMPLEMENTED |  |
 | `OoklaServer.clientAuthToken.denyInvalid = true` | IMPLEMENTED WITH DEVIATION | Behavior hard-wired to the deny-invalid semantics: 3-token HELLO with a JWT-shaped, unexpired token → HELLO; a malformed token disconnects (`Disconnect Exception: JWT parsing failed` parity). The property value is not read (true/false behave the same). |
-| `OoklaServer.websocket.frameSizeLimitBytes = 5242880` | IMPLEMENTED | WS frame bound on the compat surface. |
+| `OoklaServer.websocket.frameSizeLimitBytes = 5242880` | IMPLEMENTED (V20) | WS frame bound, NOW HONORED from the properties file (previously hard-coded to the default); invalid values fail closed. |
 | `OoklaServer.http.maxHeadersSize = 65536` | IMPLEMENTED (V19) | Read via `propsIntAny`: the OFFICIAL key `OoklaServer.http.maxHeadersSize` wins; the legacy project key `OoklaServer.maxHeadersSize` remains accepted (installer/template/runtime agree). Default 65536. |
 | `OoklaServer.ssl.useLetsEncrypt = true` | UPSTREAM REFERENCE ONLY | The official binary performs automated Let's Encrypt provisioning AFTER the server is submitted to Ookla (account.ookla.com flow). This daemon has NO internal ACME issuer: with no custom pair it generates a SELF-SIGNED certificate (official fallback parity) — never publicly trusted. Do not set `true` and expect a public certificate. Production TLS = operator-provisioned pair (§6). |
 | `openSSL.server.certificateFile = <placeholder>` | IMPLEMENTED + NEVER-SHIP placeholder | The placeholder VALUE (`<change_to…>`) is rejected by the installer (CONFIG_INVALID) — it only exists in the reference baseline. With a real pair: chain loaded, TLS on all ports. |
@@ -165,7 +166,7 @@ Guarded by `tests/config/parity.sh` (CI step; 16 assertions):
 | `.env` | root | 0600 |
 | `OoklaServer.properties` | root, readable by the service account | 0644 (profile) / adopted legacy preserved |
 | `bin/`, `trust/` | root | 0755 / 0644 |
-| TLS private key | root | 0600 (service reads via group or root-executor flow as deployed) |
+| TLS private key | root (installer-managed path: root:<service user>) | 0640 installer-managed path; otherwise operator-owned — the installer VERIFIES the daemon service user can read cert+key (runuser live check as root, static permission math + ACL rescue otherwise) and fails closed with remediation instead of a silent self-signed downgrade (V20) |
 | state dir | service user | 0755 (daemon-writable ONLY there) |
 
 `/.env` is git-ignored (never committed; templates stay tracked).

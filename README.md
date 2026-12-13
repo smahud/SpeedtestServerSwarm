@@ -2,6 +2,20 @@
 
 Native, cooperative speedtest server infrastructure in Go. One project fleet and one NetworkID cover VPS-0, VPS-1, VPS-2 and every future project VPS. Each project host is dedicated; the Master Controller has full root-level administration authority over every project VPS, including itself. 8080 is the only mandatory inbound Swarm port.
 
+**V20 (2026-12-14, executed):** the binary-replacement lane landed —
+the full production-verified web-client surface (CORS reflection, CSP
+effective domains, `/hello`, `/getip`, `/ping`, `/capabilities`,
+`/download?size=`, `/upload-stats`, the `UPLOAD_STATS` JSON stream, raw WS
+upload frames), independent TCP/UDP listener lists, fail-closed properties
+duplicates, installer ATOMIC `.env` rendering, TLS SAN-coverage and
+service-user readability gates, and tag-consistent launcher pins. The
+authoritative inventory is
+[docs/architecture/OOKLASERVER_BINARY_COMPATIBILITY.md](docs/architecture/OOKLASERVER_BINARY_COMPATIBILITY.md)
+(verified coverage 81.8% of applicable rows; official-client acceptance for
+the V20 SHA still NOT_RUN). Execution record:
+[report/2026-12-14-v20-execution.md](report/2026-12-14-v20-execution.md).
+No new release was cut (operator ceremony).
+
 **V18 (2026-12-13, executed):** release `v1.6.0-beta.1` is PUBLISHED and
 running on ALL THREE live nodes (VPS-0/VPS-1/VPS-2, all healthy and
 reachable, identities preserved; VPS-2 reconciled onto the official P0
@@ -34,7 +48,7 @@ and [docs/context/START_HERE.md](docs/context/START_HERE.md) before changing
 code. These documents define the canonical terms and authority boundaries;
 historical prompts never override them.
 
-Source/release: **v1.4.0-beta.3** (published 6 Dec 2026 from the exact
+HISTORICAL NOTE (V7b era, 2026-12-07; the live release is `v1.6.0-beta.1`): Source/release was **v1.4.0-beta.3** (published 6 Dec 2026 from the exact
 green main commit `1c2020e`, CI run 47663317254). **VPS-2 is NOT deployed
 — operator-only next step.** NOTE (V10, 2026-12-07): beta.3 predates the
 V8 distribution engine, the V9 lab and the V10 trust bootstrap; the VPS-2
@@ -199,7 +213,7 @@ The required install experience is one invocation:
 
 There is no optional enrollment, no config-first second run, no separate `--admin-authorized` flag and no per-command owner prompt. VPS-0 and VPS-1 are the only existing project hosts and are already deemed to have accepted `tos-2026-12-10` by the operator's 2026-12-10 decision; the implementation must persist that acceptance for their existing identities without another prompt. VPS-2 and all future installs explicitly accept in the same installer invocation.
 
-Use only the exact URL/tag published in a verified P0 signed release (currently `v1.5.0-beta.1`). Do not copy historical beta.3 URLs as current deployment commands. The four live-rollout defects found during the 2026-12-12 migration are fixed at `9ad3d1b` and ship in the NEXT release; the deployed hosts' configs were corrected in place (see the V14 report §3–§4).
+Use only the exact URL/tag published in a verified P0 signed release (currently `v1.6.0-beta.1`). Do not copy historical beta.3 URLs as current deployment commands. The four live-rollout defects found during the 2026-12-12 migration are fixed at `9ad3d1b` and ship in the NEXT release; the deployed hosts' configs were corrected in place (see the V14 report §3–§4).
 
 ## Controller membership role
 

@@ -1,6 +1,31 @@
-# Current state — V19 EXECUTION COMPLETE (canonical configuration + compliance closure; main green locally, release unchanged); zero-relay fabric BLOCKED (operator network assets); official-CLI acceptance pending fabric + rate-limit window
+# Current state — V20 EXECUTED (binary-replacement lane + V19 remediation; official-client acceptance NOT_RUN); zero-relay fabric BLOCKED (operator network assets)
 
-## 2026-12-13 — V19 final checkpoint (production-fabric-resolution, canonical-configuration & compliance-closure execution)
+## 2026-12-14 — V20 final checkpoint (full OoklaServer binary behavioral replacement)
+
+The V20 mandate is EXECUTED on `main` directly (operator session directive;
+no other branch): REA re-verification BLOCKED in the agent environment
+(documented, no claims); all six V19 findings independently verified at
+`2a5cf91` and remediated (atomic `.env` rendering, TLS SAN gate +
+service-user read gate + ownership strategy, fail-closed properties
+duplicates, independent TCP/UDP listener lists, tag-consistent launcher
+pins); the production-verified web-client lane implemented (CORS, CSP,
+`/hello`, `/getip`, `/ping`, `/capabilities`, `/download?size=`,
+`/upload-stats`, `UPLOAD_STATS` JSON stream, raw WS upload frames, WS
+DOWNLOAD framing + 43-B HELLO frame, keep-alive fixes). Local gate matrix
+green (gofmt/vet/unit/e2e/race/crossbuild/parity/installer lab ALL PASS).
+**Verified binary-behavior coverage: 81.8% of applicable rows**
+([compatibility matrix](../../docs/architecture/OOKLASERVER_BINARY_COMPATIBILITY.md));
+official-client acceptance for the V20 SHA is NOT_RUN (operator environment
++ rate-limit window); REA/differential campaigns blocked on the artifact;
+fabric unchanged BLOCKED. No release cut, no tag, no version bump, no live
+changes. Evidence: [V20 execution](../../report/2026-12-14-v20-execution.md) ·
+[initial audit](../../report/2026-12-14-v20-initial-audit.md) ·
+[REA investigation](../../report/2026-12-14-v20-rea-investigation.md) ·
+[compatibility audit](../../report/2026-12-14-v20-compatibility-audit.md) ·
+[traceability V20](../../report/REQUIREMENT_TRACEABILITY_V20.md) ·
+[operator addendum](OPERATOR_REQUIREMENT_ADDENDUM_2026-12-14.md).
+
+## 2026-12-13 — V19 final checkpoint (SUPERSEDED by V20 as current mandate; kept as history) (production-fabric-resolution, canonical-configuration & compliance-closure execution)
 
 The V19 mandate is EXECUTED (Phases 0–2 + fleet/fabric audits + docs; no live
 service mutations — the V19 scope required none; VPS-1 untouched). Evidence:
