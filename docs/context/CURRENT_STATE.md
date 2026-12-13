@@ -1,4 +1,59 @@
-# Current state — V17 INTEGRATION: multi-network zero-relay fabric merged with the evidence-integrity corrections; V14 deployment (v1.5.0-beta.1) remains the LIVE fleet baseline
+# Current state — V18 EXECUTION COMPLETE: release v1.6.0-beta.1 published and running on ALL THREE live nodes; zero-relay fabric BLOCKED (operator decision); official-CLI acceptance pending rate-limit window
+
+## 2026-12-13 — V18 final checkpoint (production-beta-closure execution)
+
+The V18 mandate (operator in-session) is EXECUTED. Full evidence + per-gate
+verdicts: [report/2026-12-13-v18-execution.md](../../report/2026-12-13-v18-execution.md);
+Phase A audit: [report/2026-12-13-v18-initial-audit.md](../../report/2026-12-13-v18-initial-audit.md);
+fabric decision package: [report/2026-12-13-v18-production-fabric.md](../../report/2026-12-13-v18-production-fabric.md).
+
+- **Release:** `v1.6.0-beta.1` PUBLISHED (release id 480364440) from CI-green
+  main `151f540` (4/4 jobs). Kit built+signed on the operator's VPS-0 with
+  the ROTATED signer keypair #6 (the #5 private half was proven unrecoverable —
+  V18 F15; full custody history in CONTRACT §9's dated note; the true
+  offline ceremony remains required before PRODUCTION_FINAL). Clean-install
+  gate against the PUBLISHED URLs: 14/14 PASS (launcher pin, signed-manifest
+  binary, ToS at tag, migration stage, verified trust bootstrap, executor,
+  STATUS=ENROLLED one invocation, installed binary == published binary).
+- **Live fleet (all three nodes on v1.6.0-beta.1, all healthy+reachable):**
+  VPS-0 controller+node `n-878cd6ff…` (upgraded in place; self-member now
+  probed — F02 fix proven live); VPS-1 official F-Node `n-41c463c2…`
+  (upgraded in place, official Ookla identity 75239 intact, inherited
+  official properties preserved — the 5060 decision stays with the
+  operator, F06; nPerf pre-existing workload allowed via the documented
+  operator flag, nothing killed); VPS-2 `n-d9da0edc…` RECONCILED onto the
+  official P0 installer layout with its identity preserved byte-identically
+  (the undocumented manual deployment found by the V18 audit — F03 — was
+  backed up, stopped, migrated and re-enrolled; the legacy failed
+  `ooklaserver.service` was cleaned by the new V18 Part 7 migration
+  machinery — its first production use; inventory
+  `ookla-mig-20261213T121710Z`).
+- **Implemented in V18:** generic legacy official OoklaServer migration
+  (installer STEP 3.5; lab M1–M6); one-invocation input collection (TTY
+  prompts with working defaults, non-TTY fail-closed; Part 8/12);
+  reachability probe fixes F01/F02 (endpoint-bound probe guard + self-probe;
+  regression tests; proven live: AN-GROUP and controller+node both
+  reach=True); rotation-safe rerun upgrades (F16: install-time trust-record
+  proof + version-aware SIGNED upgrade path + no silent downgrade + keep
+  idempotency; lab M6; proven live on both VPS-0 and VPS-1 upgrades);
+  8080-only port policy enforced in installers/runbook; launcher headers
+  tell the truth (one invocation); root-aware durability-failure test
+  skips; release-signer fingerprint correction (F14) + rotation (F15).
+- **Fabric (UNCHANGED, live-proven BLOCKED):** all three hosts cannot
+  announce a shared VIP (VPS-0 Telkom NAT, VPS-1 provider-owned /29, VPS-2
+  LXC NAT). Same-session zero-relay on a public endpoint requires the
+  operator's network ASSET decision (BYOIP+BGP ~US$130–300/mo recommended
+  formation, provider anycast, or stay honestly INTERMEDIATE). The V8
+  ingress-relay stays the LIVE production data plane (VPS-1 ingress,
+  backend VPS-0), honestly labeled INTERMEDIATE.
+- **Pending operator items (none silently waived):** fabric decision;
+  one official-CLI session against registered server 75239 once the
+  Ookla rate-limit window frees the fleet's IPs (the CLI is verified
+  working from a fresh vantage; last fleet EXIT=0 evidence 2026-12-11/12);
+  the 5060 decision for VPS-1's official properties; relocation decision
+  for pre-existing mixed workloads; UAEG 3902 exposure decision; offline
+  signer ceremony before PRODUCTION_FINAL; the manual VPSxxx deployment
+  (BETA_DEPLOYED per CONTRACT §0.4 starts there, runbook verified).
 
 ## 2026-12-13 — V17 integration checkpoint (two parallel sessions unified)
 

@@ -489,7 +489,7 @@ rm -f "$TOS_TMP"
 # ============================================================================
 # STEP 3 — dedicated-host preflight (bounded, testable; never auto-kills)
 # ============================================================================
-dedicated_allow_base='systemd ssh sshd dropbear dbus dbus-daemon cron crond rsyslog syslog-ng getty agetty login logind uaeg zerotier-one chrony chronyd ntp ntpd systemd-timesyncd srsync fail2ban unattended-upgrades apt apt-daily dpkg polkit polkitd logrotate e2scrub man-db motd newsly networkd resolved journald udev udevd user wpa_supplicant NetworkManager gpg-agent hv-kvp-daemon hv-vss-daemon hv-fcopy-daemon systemd-journal systemd-logind systemd-networkd systemd-resolved systemd-udevd systemd-user-sessions systemd-update-umount'
+dedicated_allow_base='systemd ssh sshd dropbear dbus dbus-daemon cron crond rsyslog syslog-ng getty agetty console-getty container-getty login logind uaeg zerotier-one chrony chronyd ntp ntpd systemd-timesyncd srsync fail2ban unattended-upgrades apt apt-daily dpkg polkit polkitd logrotate e2scrub man-db motd newsly networkd resolved journald udev udevd user wpa_supplicant NetworkManager gpg-agent hv-kvp-daemon hv-vss-daemon hv-fcopy-daemon systemd-journal systemd-logind systemd-networkd systemd-resolved systemd-udevd systemd-user-sessions systemd-update-umount'
 preflight_dedicated() {
   local -a lines=()
   if [ -n "${STS_LAB_PREFLIGHT_FIXTURE:-}" ] && [ -f "$STS_LAB_PREFLIGHT_FIXTURE" ]; then

@@ -2,6 +2,17 @@
 
 Native, cooperative speedtest server infrastructure in Go. One project fleet and one NetworkID cover VPS-0, VPS-1, VPS-2 and every future project VPS. Each project host is dedicated; the Master Controller has full root-level administration authority over every project VPS, including itself. 8080 is the only mandatory inbound Swarm port.
 
+**V18 (2026-12-13, executed):** release `v1.6.0-beta.1` is PUBLISHED and
+running on ALL THREE live nodes (VPS-0/VPS-1/VPS-2, all healthy and
+reachable, identities preserved; VPS-2 reconciled onto the official P0
+layout). The installer now ships the generic legacy OoklaServer migration,
+one-invocation input collection, rotation-safe upgrades, and the
+reachability-probe fixes. The zero-relay fabric remains live-proven BLOCKED
+on the current NAT-fronted infrastructure — the operator decision package
+is in [report/2026-12-13-v18-production-fabric.md](report/2026-12-13-v18-production-fabric.md);
+the V8 ingress-relay stays the honest INTERMEDIATE production data plane.
+Full execution record: [report/2026-12-13-v18-execution.md](report/2026-12-13-v18-execution.md).
+
 **V17 (2026-12-13):** the current execution mandate is the MULTI-NETWORK
 ZERO-RELAY FABRIC + THREE-NODE PHYSICAL DEVELOPMENT + VPSxxx MANUAL
 PRODUCTION BETA (operator decisions recorded in
@@ -166,15 +177,18 @@ A production Controller-only installation is forbidden. `NodeActive=1` is mandat
 
 **Guest Discovery Worker is NOT a runtime role.** It runs on Cloudflare, outside the VPS fleet, and may be shared by all Swarm Nodes. It is discovery-only and has no host-administration authority.
 
-## Install (P0 release v1.5.0-beta.1 — LIVE since 2026-12-12)
+## Install (P0 release v1.6.0-beta.1 — LIVE since 2026-12-13)
 
-The signed P0 release **`v1.5.0-beta.1`** (published 2026-12-12 from green
-`1fcaeec`, CI run 48866395389; kit built and signed on the operator's VPS-0)
-is the current release channel. `v1.4.0-beta.3` and older predates the P0
-policy and must not be used. VPS-0 and VPS-1 were migrated to v1.5.0-beta.1
-on 2026-12-12 (see
-[report/2026-12-12-v14-final-implementation-deployment.md](report/2026-12-12-v14-final-implementation-deployment.md));
-VPS-2 deployment remains operator-only.
+The signed P0 release **`v1.6.0-beta.1`** (published 2026-12-13 from green
+`151f540`, CI 4/4; kit built and signed on the operator's VPS-0 with signer
+keypair #6 — the rotation and its full custody history are recorded in
+CONTRACT §9) is the current release channel. `v1.5.0-beta.1` and older
+remain verifiable by nodes pinned to the #5 anchor but upgrades travel
+through this release's installer (rotation-safe by design). All three
+live nodes (VPS-0/VPS-1/VPS-2) run v1.6.0-beta.1 (see
+[report/2026-12-13-v18-execution.md](report/2026-12-13-v18-execution.md));
+the next new host (VPSxxx) is deployed manually by the operator per
+[docs/operations/vpsxxx-runbook.md](docs/operations/vpsxxx-runbook.md).
 
 The required install experience is one invocation:
 1. Run the verified role entrypoint from the new signed P0 release.
