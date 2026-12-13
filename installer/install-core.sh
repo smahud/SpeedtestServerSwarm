@@ -221,6 +221,12 @@ verify_signed_manifest() {
   # release.pub proves a binary against the anchor the host installed WITH.
   local mf="$1" canon sig
   local _anchor="${2:-$ANCHOR_PATH}"
+  # trust-record mode ($3=trust): the manifest under $TRUSTDIR is the proof
+  # of what THIS host originally installed — during an upgrade rerun its
+  # version legitimately differs from the release channel's tag, so the
+  # version equality check applies to CHANNEL manifests only (arch and
+  # signature checks always apply).
+  local _trust="${3:-}"
   [ -f "$_anchor" ] || { err "verification anchor missing: $_anchor"; return 2; }
   canon="$(mktemp)"; sig="$(mktemp)"
   python3 - "$mf" "$canon" "$sig" <<'PY' || { rm -f "$canon" "$sig"; return 2; }
@@ -243,7 +249,7 @@ PY
   MF_VERSION="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["version"])' "$mf")"
   MF_ARCH="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["arch"])' "$mf")"
   MF_SHA="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["sha256"])' "$mf")"
-  if [ "$MF_VERSION" != "$(expected_version)" ]; then
+  if [ "$_trust" != "trust" ] && [ "$MF_VERSION" != "$(expected_version)" ]; then
     err "manifest version $MF_VERSION does not match release $RELEASE_TAG ($(expected_version)) — refusing"
     return 2
   fi
@@ -1216,7 +1222,7 @@ if [ "$have_bin" = "1" ]; then
   # neither is treated as tampering.
   trusted_ok=0
   if [ -f "$TRUSTDIR/manifest-linux-$ARCH_TAG.json" ] && [ -f "$TRUSTDIR/release.pub" ]; then
-    if verify_signed_manifest "$TRUSTDIR/manifest-linux-$ARCH_TAG.json" "$TRUSTDIR/release.pub"; then
+    if verify_signed_manifest "$TRUSTDIR/manifest-linux-$ARCH_TAG.json" "$TRUSTDIR/release.pub" trust; then
       if [ "$actual_sha" = "$MF_SHA" ]; then
         trusted_ok=1
         echo "existing binary proven intact by its install-time trust record: $BIN"
@@ -1267,7 +1273,11 @@ if [ "$have_bin" = "1" ]; then
       echo "NOTE: installed binary $installed_version is NEWER than this installer's release channel $channel_version — keeping the installed binary (no silent downgrade)"
     fi
   fi
-  [ "$need_bin" = "0" ] && [ "$CREATED_BIN" = "0" ] && echo "existing binary kept: $BIN (version ${installed_version:-unknown})"
+  # keep decision (V18-F16): the proven-intact installed binary that is
+  # current (or newer) is KEPT — need_bin must go back to 0 here; the
+  # upgrade branch above is the only path that leaves it 1.
+  need_bin=0
+  [ "$CREATED_BIN" = "0" ] && echo "existing binary kept: $BIN (version ${installed_version:-unknown})"
 fi
 if [ "$need_bin" = "1" ]; then
   echo "acquiring signed-verified binary for $ARCH_TAG ..."
