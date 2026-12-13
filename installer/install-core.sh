@@ -648,14 +648,20 @@ ookla_residual_processes() {
     exe="$(readlink "$pid/exe" 2>/dev/null || true)"
     cmd="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)"
     [ -n "$exe" ] || [ -n "$cmd" ] || continue
-    # never touch this project's own daemon/executor (their cmdlines reference
-    # OoklaServer.properties too — the config FILE NAME is not identity)
+    # never touch this project's own daemon/executor. Identity is the
+    # EXECUTABLE, never the config FILE NAME: our own daemons legitimately
+    # reference OoklaServer.properties in their cmdline (-config $WORKDIR/..)
+    # — under BOTH role workspaces (/opt/speedtestserver and
+    # /opt/speedtestserver-node; in the lab also the lab controller running
+    # from the assets dir with a config under the prefix).
     case "$exe" in "$BINDIR"/*) continue ;; esac
+    case "$cmd" in
+      *"$WORKDIR"/*|*"${PREFIX:-/nonexistent-prefix}"/opt/speedtestserver*|/opt/speedtestserver*)
+        continue ;;
+    esac
     if [ -n "$PREFIX" ]; then
       # lab: only fixture processes can match (prefix-bound identity)
       case "$exe$cmd" in *"$PREFIX"*) ;; *) continue ;; esac
-    else
-      case "$cmd" in *"$WORKDIR"*) continue ;; esac
     fi
     case "$(basename "${exe:-x}")" in
       OoklaServer|OoklaServer.*|ooklaserver*)
@@ -704,7 +710,8 @@ ookla_migration_run() {
     if "$SYSTEMCTL" is-enabled "$u" >/dev/null 2>&1; then was_enabled=1; else was_enabled=0; fi
     printf '  unit %s (file %s active=%s enabled=%s)\n' "$u" "$uf" "$was_active" "$was_enabled"
     printf '%s\t%s\t%s\t%s\n' "$u" "$uf" "$was_active" "$was_enabled" >> "$MIGDIR/units-pre.tsv"
-    OOKLA_PROPS_CAND="${OOKLA_PROPS_CAND}$(ookla_unit_props "$uf")"
+    # $( ) strips trailing newlines: append an explicit separator per unit
+    OOKLA_PROPS_CAND="${OOKLA_PROPS_CAND}$(ookla_unit_props "$uf")"$'\n'
     [ "$was_active" = "1" ] && [ -z "$OOKLA_PROPS_ACTIVE" ] && OOKLA_PROPS_ACTIVE="$(ookla_unit_props "$uf" | head -1)"
   done < <(printf '%s\n' "$OOKLA_UNITS")
   OOKLA_PROPS_CAND="$(printf '%s\n' "$OOKLA_PROPS_CAND" | awk 'NF' | awk '!seen[$0]++' || true)"

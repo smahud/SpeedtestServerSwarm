@@ -561,7 +561,7 @@ fi
 # anchor bootstrap (covered by L4 + B-series); the controller is
 # deliberately dead here so a verified fetch is impossible by design.
 kill $CTRL_PID 2>/dev/null; sleep 1
-pkill -f "speedtestserver-node" 2>/dev/null; sleep 1
+pkill -f "$PREFIX/opt/speedtestserver" 2>/dev/null; sleep 1
 cat > "$WORKNODE/.env" <<'EOF'
 NodeName="Lab-Node-2"
 NodeAddress="Jl. Lab No. 2, Lumajang"
@@ -844,11 +844,12 @@ trap 'kill $CTRL_PID 2>/dev/null; pkill -f "speedtestserver-node" 2>/dev/null; t
 echo "M-series (V18 Part 7): legacy official OoklaServer migration"
 
 # The B-series finished with the lab controller dead, and U-series node
-# daemons may still hold 127.0.0.1:8080 (their health answers "ok" but a
-# node NEVER serves the signed discovery the bootstrap needs). Clear any
-# leftover node daemon first, then restart the controller from the SAME
+# daemons of BOTH roles may still hold 127.0.0.1:8080 (a node answers
+# /health "ok" but never serves the signed discovery the bootstrap needs;
+# U7 also leaves a controller-role daemon). Clear every daemon running
+# from the lab prefix workspaces first, then restart the controller from the SAME
 # durable state (same signer, same NetworkID).
-pkill -f "speedtestserver-node" 2>/dev/null; sleep 1
+pkill -f "$PREFIX/opt/speedtestserver" 2>/dev/null; sleep 1
 STS_EXECUTOR_SOCKET="$CTLSOCK" "$ASSETS/speedtestserver-linux-$ARCH_TAG" -executor-ping >/dev/null 2>&1 \
   || { "$ASSETS/speedtestserver-linux-$ARCH_TAG" -executor -exec-state "$CTLEXEC" \
        -node-state "$STATEC" -socket "$CTLSOCK" >>"$LAB/ctrl-exec.log" 2>&1 & CTRL_EXEC_PID=$!; }
@@ -988,7 +989,7 @@ cp /bin/sleep "$M4P/legacy/ookla-helper-decoy"; chmod +x "$M4P/legacy/ookla-help
 "$M4P/legacy/ookla-helper-decoy" 300 & M4_DECOY=$!
 out="$(STS_INSTALLER_PREFIX="$M4P" STS_LAB_NO_ENROLL=1 \
   run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.4:8080 2>&1)"; rc=$?
-echo "$out" | grep -q 'residual legacy process verified' && ok "M4 identity-verified orphan TERM'd" || bad "M4 orphan not handled: $(echo "$out" | grep -m1 residual || echo none)"
+echo "$out" | grep -q 'residual legacy process verified' && ok "M4 identity-verified orphan TERM'd" || bad "M4 orphan not handled: $(echo "$out" | tail -4 | tr '\n' ' ')"
 kill -0 "$M4_ORPHAN" 2>/dev/null && bad "M4 verified orphan still alive" || ok "M4 verified orphan terminated"
 kill -0 "$M4_DECOY" 2>/dev/null && ok "M4 non-matching decoy SURVIVED (no broad substring kill)" || bad "M4 decoy was killed (substring kill!)"
 kill "$M4_DECOY" 2>/dev/null; kill -9 "$M4_ORPHAN" 2>/dev/null; true
