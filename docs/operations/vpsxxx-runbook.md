@@ -43,19 +43,37 @@ identity, address or hostname anywhere in the flow below.
 
 ## 3. One-invocation installation
 
-On the fresh VPSxxx, as root:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.6.0-beta.1/install-node.sh | bash
-```
-
-or, for a reviewable copy first:
+The installer is ONE invocation and collects everything it needs inside
+that invocation (ToS acceptance, controller locator, public endpoint) —
+there is no config-first stop and no second run. Because the ToS requires
+an affirmative response IN the invocation, use the interactive form at a
+root terminal (recommended — every input is prompted with defaults):
 
 ```bash
 curl -fsSL -o install-node.sh https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.6.0-beta.1/install-node.sh
 less install-node.sh                       # review; verify the CORE_SHA256 pin
 sudo bash install-node.sh
+# -> the complete ToS is displayed; type ACCEPT (or rerun with --accept-terms)
+# -> controller locator: press Enter for the fleet default
+#    (https://controller.lumajangnetworks.my.id:8080)
+# -> public node endpoint: press Enter for the auto-detected http://<ip>:8080
 ```
+
+For non-interactive provisioning (no TTY), pass every input explicitly —
+a piped invocation without them fails closed in CONFIG_INVALID by design:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.6.0-beta.1/install-node.sh \
+  | sudo bash -s -- --accept-terms \
+      --master https://controller.lumajangnetworks.my.id:8080 \
+      --advertise http://<VPSXXX-PUBLIC-IP>:8080
+```
+
+If the host already runs an official OoklaServer (any unit name, any
+directory, provider images included), the installer discovers it,
+preserves its OoklaServer.properties byte-for-byte, stops + disables the
+legacy service, records the migration inventory and adopts the legacy
+properties automatically (V18 Part 7).
 
 What the one invocation does (fail-closed at every step):
 

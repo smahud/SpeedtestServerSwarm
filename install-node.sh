@@ -7,15 +7,29 @@
 # repository at the tag before piping to bash — every root-executed byte
 # downstream (core, updater, binary) chains from this pinned entrypoint.
 #
-# Bootstrap (documented, copy-paste):
-#   curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.4.0-beta.3/install-node.sh | bash
+# Usage (one invocation — V18 Part 8/12):
+#   sudo bash install-node [--accept-terms] [options]
+#   (download-and-review form: curl -fsSL -o install-node <url-at-tag> ; less ; sudo bash)
 #
-# First run  : prepares the role workspace config templates and stops in
-#              CONFIG_REQUIRED (exit 10) — nothing is installed or started.
-# Rerun      : validates both files, then installs/enables/starts/verifies
-#              (signed-manifest-verified binary, F26).
-# Consent    : add --accept-terms (see CONSENT_REQUIRED output) when asked.
-# Uninstall  : add --uninstall (state preserved) or --uninstall --purge.
+# The P0 one-invocation flow (installer/install-core.sh):
+#   1. presents the complete ToS (tos-2026-12-10) + dedicated-host declaration
+#      and requires acceptance IN THIS INVOCATION (--accept-terms or the
+#      interactive ACCEPT prompt at a TTY). Decline/EOF leaves NOTHING.
+#   2. dedicated-host + port-8080 preflight, legacy official OoklaServer
+#      migration (discovery, backup, stop+disable, inventory — V18 Part 7).
+#   3. collects the minimum required inputs on a TTY when not passed as
+#      flags (controller locator / public endpoint for nodes; advertise
+#      endpoint for the controller); non-TTY runs fail closed instead of
+#      guessing.
+#   4. verifies the signed release chain (Ed25519 manifest) and the
+#      controller trust anchor, installs daemon + root-owned executor,
+#      and verifies native health + enrollment in the same invocation.
+#   5. only success states are STATUS=ENROLLED (node) / STATUS=CONTROLLER_PLUS_NODE;
+#      every failure rolls back what this run created (migration evidence
+#      survives at var/lib/speedtestserver-migration/).
+# Uninstall : --uninstall (state preserved) / --uninstall --purge.
+# Existing-host migration (VPS-0/VPS-1): --migrate-existing persists the
+#   operator-approved consent against the existing identity, no prompt.
 # ============================================================================
 set -u
 set -o pipefail

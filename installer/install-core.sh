@@ -870,9 +870,39 @@ if [ "$ENV_EXISTED" = "0" ] || [ "$PROPS_EXISTED" = "0" ]; then
         printf '# advanced overrides may be edited AFTER a successful install\n'
       } > "$ENV_FILE"
     else
-      [ -n "$OPT_MASTER" ] || fail_invalid "node: --master=<controller locator> required (e.g. http://speedtest.yapsidarussalam.or.id:8080)"
-      adv="${OPT_ADVERTISE}"
-      [ -n "$adv" ] || fail_invalid "node: --advertise=<http://this.host:8080> required (the public node endpoint)"
+      # V18 Part 12: the one-invocation installer COLLECTS missing required
+      # inputs interactively on a TTY (with working defaults) instead of
+      # documenting a command that needs undisclosed arguments. Non-TTY runs
+      # (CI, curl|bash without a terminal, provisioning tools) keep the
+      # explicit fail-closed CONFIG_INVALID — never a silent guess.
+      DEFAULT_MASTER="${STS_DEFAULT_MASTER:-https://controller.lumajangnetworks.my.id:8080}"
+      if [ -n "$OPT_MASTER" ]; then
+        master="$OPT_MASTER"
+      elif [ -t 0 ]; then
+        printf 'Controller locator [press Enter for %s]: ' "$DEFAULT_MASTER"
+        IFS= read -r master || master=""
+        [ -n "$master" ] || master="$DEFAULT_MASTER"
+      else
+        fail_invalid "node: --master=<controller locator> required (non-interactive run; the current fleet locator is $DEFAULT_MASTER)"
+      fi
+      if [ -n "$OPT_ADVERTISE" ]; then
+        adv="$OPT_ADVERTISE"
+      elif [ -t 0 ]; then
+        guessed=""
+        guessed="$(timeout 8 curl -4 -s https://ipinfo.io/ip 2>/dev/null | tr -dc '0-9.' || true)"
+        [ -n "$guessed" ] || guessed="$(ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") {print $(i+1); exit}}')"
+        if [ -n "$guessed" ]; then
+          printf 'Public node endpoint [press Enter for http://%s:8080]: ' "$guessed"
+          IFS= read -r adv || adv=""
+          [ -n "$adv" ] || adv="http://${guessed}:8080"
+        else
+          printf 'Public node endpoint (http://<this-host>:8080): '
+          IFS= read -r adv || adv=""
+          [ -n "$adv" ] || fail_invalid "node: --advertise=<http://this.host:8080> required (auto-detection failed and no value entered)"
+        fi
+      else
+        fail_invalid "node: --advertise=<http://this.host:8080> required (non-interactive run)"
+      fi
       {
         printf 'NodeName=%s\n' "${OPT_NAME:-SpeedtestNode}"
         printf 'NodeAddress=%s\n' "${OPT_ADDRESS:-undisclosed}"
