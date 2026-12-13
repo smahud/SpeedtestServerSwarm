@@ -645,7 +645,7 @@ ookla_residual_processes() {
   for pid in /proc/[0-9]*; do
     [ -d "$pid" ] || continue
     pid="${pid#/proc/}"
-    exe="$(readlink "$pid/exe" 2>/dev/null || true)"
+    exe="$(readlink "/proc/$pid/exe" 2>/dev/null || true)"
     cmd="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)"
     [ -n "$exe" ] || [ -n "$cmd" ] || continue
     # never touch this project's own daemon/executor. Identity is the
