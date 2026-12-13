@@ -15,29 +15,17 @@ This is the mandatory entry point for every new coding-agent session, regardless
 8. [Operator runbook](../operations/runbook.md) — approved install, migration, maintenance and revocation flow.
 9. [CURRENT_STATE.md](CURRENT_STATE.md) — current repository SHA, implementation gaps and live state.
 10. [Requirement traceability](../../report/REQUIREMENT_TRACEABILITY.md) — P0 acceptance IDs and evidence.
-11. [V17 master prompt (CURRENT EXECUTION MANDATE)](docs/context/) — the V17 mandate is supplied by the operator in-session (MULTI-NETWORK ZERO-RELAY FABRIC, THREE-NODE PHYSICAL DEVELOPMENT & VPSxxx MANUAL PRODUCTION BETA, 2026-12-13): V16 remediation, loss-channel correctness (P0), actual-byte accounting, transactional route lifecycle, multi-network fabric engineering, three-node physical development deployment (VPS-0/VPS-1/VPS-2), VPSxxx manual beta handoff preparation. Its decisions are recorded in the 2026-12-13 addendum above.
-12. [V15 master prompt](MASTER_PROMPT_V15_ZERO_RELAY_DATA_PLANE.md) — prior execution mandate (2026-12-12): ZERO-RELAY native distributed data
-    plane (CONTRACT §0.7 final). The signed control surface (controller-signed
-    route leases, automatic capacity-weighted scheduler, fail-closed node
-    application, fabric announcements, udp_loss attribution) is IMPLEMENTED with
-    control-plane machinery PASS_LAB; evidence:
-    [report/2026-12-12-v15-zero-relay-data-plane.md](../../report/2026-12-12-v15-zero-relay-data-plane.md).
-    The physical VPS-0/VPS-1 pilot is operator-gated (routing-fabric arrangement
-    per mandate §59/§60); the live fleet keeps running the V14 `v1.5.0-beta.1`
-    P0 deployment with the V8 ingress labeled INTERMEDIATE (rollback baseline).
-13. [V14 master prompt](MASTER_PROMPT_V14_FINAL_IMPLEMENTATION_DEPLOYMENT.md) — EXECUTED end to end (2026-12-12): signed release published,
-    VPS-0/VPS-1 P0 rollout, official-endpoint single-session distribution LIVE
-    (INTERMEDIATE), final no-relay objective returned NO-GO on the current NAT
-    fleet — the finding that opened the V15 mandate. Historical predecessors:
-    [V13](MASTER_PROMPT_V13_PRODUCTION_BETA_FINALIZATION.md),
-    [V12](MASTER_PROMPT_V12_VPS0_VPS1_P0_IMPLEMENTATION.md),
-    [V11](MASTER_PROMPT_V11_P0_HOST_AUTHORITY.md).
-13. [P0 reconciliation report](../../report/2026-12-10-p0-policy-reconciliation.md) — audit scope, document changes and remaining source gaps.
-14. [P0 source-gap inventory](../../report/2026-12-10-p0-source-gap-inventory.md) — exact source files, line-level findings and implementation order.
-15. [Final documentation reconciliation report](../../report/2026-12-10-p0-final-documentation-reconciliation.md) — final policy, document audit, source gaps, CI and deployment status.
-16. [Data-plane research](../architecture/distributed-data-plane-research.md) and [single-session distribution](../architecture/single-session-distribution.md) — preserve the separate V9 final measurement target.
+11. [V19 master prompt (CURRENT EXECUTION MANDATE)](MASTER_PROMPT_V19_PRODUCTION_FABRIC_AND_CONFIGURATION.md) — PRODUCTION FABRIC RESOLUTION, CANONICAL CONFIGURATION & FLEET COMPLIANCE CLOSURE (2026-12-13): the two configuration files (`.env` + `OoklaServer.properties`) become the operational foundation (installer renders the role templates), migration hardening, fleet compliance audit, fabric decision package, official port-policy evidence. Execution evidence: [report/2026-12-13-v19-execution.md](../../report/2026-12-13-v19-execution.md).
+12. [Canonical configuration reference](../operations/configuration-reference.md) — V19 operative reference: both `.env` roles, the properties support matrix, TLS provisioning, permissions, validation/upgrade/repair behavior, reload semantics.
+13. [V17 addendum](OPERATOR_DECISION_ADDENDUM_2026-12-13.md) — VPS-2 authorized as the third development F-Node; Production Beta re-targeted to VPSxxx; heterogeneous membership and zero-relay capacity-aware distribution.
+14. [V15 master prompt](MASTER_PROMPT_V15_ZERO_RELAY_DATA_PLANE.md) — prior zero-relay data-plane mandate (2026-12-12): the signed control surface (route leases, capacity-weighted scheduler, fail-closed application, udp_loss attribution) is IMPLEMENTED, control-plane machinery PASS_LAB; the physical pilot is operator-gated by the fabric decision.
+15. [V14 master prompt](MASTER_PROMPT_V14_FINAL_IMPLEMENTATION_DEPLOYMENT.md) — EXECUTED end to end (2026-12-12): signed release published, VPS-0/VPS-1 P0 rollout, official-endpoint single-session distribution LIVE (INTERMEDIATE), final no-relay objective returned NO-GO on the current NAT fleet. Historical predecessors: [V13](MASTER_PROMPT_V13_PRODUCTION_BETA_FINALIZATION.md), [V12](MASTER_PROMPT_V12_VPS0_VPS1_P0_IMPLEMENTATION.md), [V11](MASTER_PROMPT_V11_P0_HOST_AUTHORITY.md).
+16. [P0 reconciliation report](../../report/2026-12-10-p0-policy-reconciliation.md) — audit scope, document changes and remaining source gaps.
+17. [P0 source-gap inventory](../../report/2026-12-10-p0-source-gap-inventory.md) — exact source files, line-level findings and implementation order.
+18. [Final documentation reconciliation report](../../report/2026-12-10-p0-final-documentation-reconciliation.md) — final policy, document audit, source gaps, CI and deployment status.
+19. [Data-plane research](../architecture/distributed-data-plane-research.md) and [single-session distribution](../architecture/single-session-distribution.md) — preserve the separate V9 final measurement target.
 
-V14, V13, V12, V11, V10 and earlier master prompts/reports are historical evidence only. V15 is the current execution mandate. They are not current implementation instructions. Any old statement that F32/T21 root authority was withdrawn, `tos-2026-11-29` is current, `--admin-authorized` is optional, typed-only operations are the final maintenance boundary, or installation is config-first/two-invocation is superseded by the 2026-12-10 P0 decision.
+V15 and earlier master prompts/reports are historical evidence only; V19 is the current execution mandate. They are not current implementation instructions. Any old statement that F32/T21 root authority was withdrawn, `tos-2026-11-29` is current, `--admin-authorized` is optional, typed-only operations are the final maintenance boundary, or installation is config-first/two-invocation is superseded by the 2026-12-10 P0 decision.
 
 ## 2. Canonical topology
 
@@ -68,9 +56,24 @@ Security requirements are mandatory: authenticated/encrypted transport, Controll
 
 ## 5. Current implementation truth
 
-The audited main baseline is `22a5ae9c445009383e4c435a78976eabf17b2f87` (2026-12-11, V13 Phase-1 audit). The P0 source migration is implemented at that SHA: `ToSVersion = tos-2026-12-10`, the one-invocation installer with transactional rollback, the signed/encrypted full-root admin channel with the root-owned executor, and mandatory controller+node (`NodeActive=1`). CI on that SHA was red at the Race step (control-fixture TempDir shutdown race) and is fixed by the V13 Phase-2 commit; the `v1.5.0-beta.1` release chain is still UNPUBLISHED (pinned everywhere; the operator must cut and sign the release on VPS-0), and the live VPS-0/VPS-1 hosts still run the pre-P0 deployment until the Phase-5 read-only verification and the operator-authorized rollout. See `report/2026-12-11-v13-phase1-documentation-audit.md`.
+The V19 session (2026-12-13) executed Phases 0–2 + audits: the baseline
+`0a968596` was CI-RED (fixed in-session: M3 migration-inventory corruption
+by the root reference file + `set -u` unbound vars; v15-lab L2 flaky CLI
+aborts), the installer now RENDERS the role templates (canonical
+configuration architecture, Part 4), migration is hardened (Part 8, with
+negative tests M7–M9), the property support matrix and configuration
+reference are operative, and the fleet was audited read-only (all three
+nodes healthy on v1.6.0-beta.1; VPS-2 has a pending-restart config drift;
+leftover duplicate installs recorded for operator cleanup). The production
+zero-relay fabric remains BLOCKED on operator network assets (decision
+package refreshed with provider evidence — no purchases); the official-CLI
+physical acceptance remains gated by the fabric + the rate-limit window.
+See [report/2026-12-13-v19-execution.md](../../report/2026-12-13-v19-execution.md)
+and [CURRENT_STATE.md](CURRENT_STATE.md) for the checkpoint.
 
-Do not deploy the old `v1.4.0-beta.3` release as a P0-compliant release. Do not change VPS-0/VPS-1/VPS-2 or UAEG in this documentation milestone. Live deployment requires a new signed release, green CI and explicit operator authorization.
+Live deployment still requires a new signed release, green CI on the exact
+release SHA and explicit operator authorization; the live fleet keeps
+running `v1.6.0-beta.1`.
 
 ## 6. Mandatory execution discipline
 

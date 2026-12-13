@@ -5,6 +5,17 @@
 **Audience:** the operator, performing the Production Beta deployment
 **Status:** part of the V17 BETA_READY package
 
+**V19 update (2026-12-13):** the one-invocation installer now RENDERS the
+role templates (`templates/env.node`) instead of generating a parallel
+`.env`; the rendered file is structurally verified against the release
+template, TLS pairs are validated before any mutation (placeholder values,
+mismatch, expiry = CONFIG_INVALID), and the official reference properties
+baseline is documented in
+[configuration-reference.md](configuration-reference.md). The interactive
+forms below are unchanged in shape — the values you supply land in the
+rendered `.env` exactly as before. 8080-only remains the port policy for
+new nodes.
+
 This runbook documents the OPERATOR-ONLY manual deployment of the
 SpeedtestServerSwarm release candidate on a fresh, operator-selected host
 (`VPSxxx`). The deployment is deliberately performed by the operator —

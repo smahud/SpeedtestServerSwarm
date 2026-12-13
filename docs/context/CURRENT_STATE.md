@@ -1,3 +1,62 @@
+# Current state — V19 EXECUTION COMPLETE (canonical configuration + compliance closure; main green locally, release unchanged); zero-relay fabric BLOCKED (operator network assets); official-CLI acceptance pending fabric + rate-limit window
+
+## 2026-12-13 — V19 final checkpoint (production-fabric-resolution, canonical-configuration & compliance-closure execution)
+
+The V19 mandate is EXECUTED (Phases 0–2 + fleet/fabric audits + docs; no live
+service mutations — the V19 scope required none; VPS-1 untouched). Evidence:
+[execution report](../../report/2026-12-13-v19-execution.md) ·
+[initial audit](../../report/2026-12-13-v19-initial-audit.md) ·
+[configuration audit](../../report/2026-12-13-v19-configuration-audit.md) ·
+[port-policy decision](../../report/2026-12-13-v19-port-policy-decision.md) ·
+[fabric feasibility](../../report/2026-12-13-v19-production-fabric-feasibility.md) ·
+[traceability V19](../../report/REQUIREMENT_TRACEABILITY_V19.md).
+
+- **Baseline repaired:** the mandate baseline `0a968596` was **CI-RED**
+  (build-test M3 + v15-lab L2) — root-caused (migration `dirname ""` + the
+  newly committed root reference file + `set -u` unbound vars; official-CLI
+  abort flakiness) and FIXED in-session; the full local gate matrix is green
+  (176 installer-lab PASS, 16/16 config-parity, unit/e2e/race/cross-build,
+  guest 16/16, v9/v15 selftests) before the push.
+- **Canonical configuration architecture (P0 core):** the installer RENDERS
+  `templates/env.controller` / `templates/env.node` (same-invocation value
+  collection; structural verification against the template); the root
+  `OoklaServer.properties` is the byte-stable OFFICIAL REFERENCE BASELINE
+  (sha256-pinned in CI); the deployment template stays the only active
+  profile with documented, CI-guarded deviations; legacy-key repair is
+  atomic + per-key backed up; TLS pairs are installer-validated
+  (placeholders/match/expiry; https-locator gating);
+  `openSSL.server.minimumTLSProtocol` and the official
+  `OoklaServer.http.maxHeadersSize` key are now honored. Operative
+  reference: [docs/operations/configuration-reference.md](../operations/configuration-reference.md).
+- **Migration hardened (Part 8):** verified disable (fail-closed), honest
+  inventory proof columns, durable orphan records, TCP+UDP 8080 checks on
+  BOTH migration paths, fail-closed inventory writes — with negative tests
+  M7 (disable failure), M8 (inventory write failure), M9 (UDP occupancy).
+- **Port policy resolved with official evidence** (Ookla acceptance policy:
+  5060+8080 TCP+UDP REQUIRED for registered hosts; 8080-only stays the
+  Swarm/new-node default; no CONTRACT change needed; no VPS-1 mutation).
+- **Fleet (read-only audit):** all three nodes healthy on v1.6.0-beta.1,
+  one NetworkID net-cab5e1b2; recorded findings: VPS-2 on-disk properties
+  (5060,8080 + LE pair) pending a restart to apply (V19-C8), leftover
+  duplicate `/opt/speedtestserver` installs on VPS-1/VPS-2 (V19-C9),
+  stale `STS_MANIFEST_URL` pins (V19-C10), mixed workloads unchanged
+  (operator decisions F04/F05/F07).
+- **Fabric:** BLOCKED — live-proven (no operator ASN/prefix/BGP); decision
+  package refreshed with 2026-12-13 provider evidence (Vultr BGP free with
+  /24 BYOIP; NetActuate shared-anycast caveat). No purchases. Gate stays
+  BLOCKED — no partial claims.
+- **Official acceptance:** NOT_RUN — blocked by the fabric + the Ookla
+  rate-limit window (V18-F08 carried).
+- **Release:** unchanged (`v1.6.0-beta.1`, signer keypair #6). V19 pushes
+  source+docs to main only; cutting the next signed release from a green
+  V19 SHA is an operator ceremony (offline custody requirement unchanged).
+- **Verdict:** DEVELOPMENT_READY (NOT BETA_READY — the §0.7 zero-relay
+  physical proof remains open).
+
+---
+
+# V18 checkpoint (historical, superseded by V19 above)
+
 # Current state — V18 EXECUTION COMPLETE: release v1.6.0-beta.1 published and running on ALL THREE live nodes; zero-relay fabric BLOCKED (operator decision); official-CLI acceptance pending rate-limit window
 
 ## 2026-12-13 — V18 final checkpoint (production-beta-closure execution)

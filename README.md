@@ -239,6 +239,26 @@ Active templates: `templates/env.controller`, `templates/env.node`,
 mapping table (STS_DISCOVERY→STS_MASTER_API, etc.) and both roles'
 reference sections. Never commit `.env`; parse as data; mode 600.
 
+**V19 (2026-12-13): the installer RENDERS the role template** (same
+invocation that collects the required values) instead of printf-generating
+a parallel `.env` — the templates are the actual configuration source; the
+rendered file is structurally verified against the template. Existing
+`.env`/properties are preserved byte-for-byte on upgrades; the legacy-key
+repair (`STS_MANIFEST_URL`/`STS_EXECUTOR_SOCKET`) is atomic, per-key backed
+up and validated. The root-level `OoklaServer.properties` is the
+byte-stable OFFICIAL REFERENCE BASELINE (never a deployment profile — its
+TLS placeholders and `/root/speedtest` logging path are reference values);
+the deployment template stays 8080-only with documented deviations,
+guarded by `tests/config/parity.sh` in CI. The installer validates TLS
+pairs (placeholder rejection, certificate↔key match, expiry) and refuses
+`https://` advertise endpoints without a verified pair.
+Full reference — required/optional values, defaults, permissions, the
+per-property support matrix, TLS provisioning and reload semantics:
+[docs/operations/configuration-reference.md](docs/operations/configuration-reference.md).
+Port policy (5060+8080 on REGISTERED speedtest.net hosts vs 8080-only
+Swarm nodes): see
+[report/2026-12-13-v19-port-policy-decision.md](report/2026-12-13-v19-port-policy-decision.md).
+
 ### V15 zero-relay route-lease data plane (control plane; DISABLED by default)
 
 The V15 mandate (2026-12-12,

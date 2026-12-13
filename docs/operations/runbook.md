@@ -7,6 +7,23 @@ and [CURRENT_STATE.md](../context/CURRENT_STATE.md). Do not execute a
 historical command below unless it is explicitly revalidated against the
 current signed release.
 
+> **V19 (2026-12-13):** the installer now RENDERS the role templates
+> (`templates/env.controller` / `templates/env.node`) in the same
+> invocation that collects the required values, and structurally verifies
+> the rendered `.env` against the template; existing `.env`/properties are
+> preserved byte-for-byte on upgrades and the legacy-key repair is atomic,
+> per-key backed up (`.env.repair-<KEY>.backup.<ts>`) and validated. TLS
+> pairs are validated at install time (placeholder values, certificate/key
+> mismatch and expiry all fail closed BEFORE any mutation; `https://`
+> advertise endpoints require a verified pair). The root repository
+> `OoklaServer.properties` is the byte-stable official REFERENCE baseline —
+> never a deployment profile. See
+> [configuration-reference.md](configuration-reference.md) (operative) and
+> [report/2026-12-13-v19-configuration-audit.md](../../report/2026-12-13-v19-configuration-audit.md).
+> Port policy: REGISTERED speedtest.net hosts (VPS-1, ID 75239) keep
+> 5060+8080 TCP+UDP per the official acceptance policy; Swarm/new nodes
+> stay 8080-only — [port-policy decision](../../report/2026-12-13-v19-port-policy-decision.md).
+
 > **V17 (2026-12-13):** the canonical topology now includes VPS-2 as the
 > third physical DEVELOPMENT F-Node, and the Production Beta target is the
 > future operator-selected host `VPSxxx`, deployed MANUALLY by the operator
