@@ -1008,11 +1008,21 @@ PY
 # M4 — residual orphan process: an identity-VERIFIED orphan (exe basename
 # OoklaServer under the prefix) is TERM'd; a same-directory decoy process
 # that does NOT match the identity rules must SURVIVE (no substring kill).
+# Fixture note: the sleeper is a tiny COMPILED Go program, NOT a copy of
+# /bin/sleep — on runners whose coreutils is a single multi-call binary
+# (argv[0] dispatch), a copied sleep exits instantly with "coreutils:
+# unknown program" and the assertions would measure nothing.
 M4P="$LAB/m4-prefix"; mkdir -p "$M4P/etc/systemd/system" "$M4P/legacy"
-cp /bin/sleep "$M4P/legacy/OoklaServer"; chmod +x "$M4P/legacy/OoklaServer"
-cp /bin/sleep "$M4P/legacy/ookla-helper-decoy"; chmod +x "$M4P/legacy/ookla-helper-decoy"
+M4SRC="$LAB/m4-sleeper.go"
+printf '%s\n' 'package main' 'import ("os";"strconv";"time")' \
+  'func main() { s := 300; if len(os.Args)>1 { if n, e := strconv.Atoi(os.Args[1]); e == nil { s = n } }; <-time.After(time.Duration(s) * time.Second) }' > "$M4SRC"
+"$GO_BIN" build -o "$M4P/legacy/OoklaServer" "$M4SRC" || exit 1
+"$GO_BIN" build -o "$M4P/legacy/ookla-helper-decoy" "$M4SRC" || exit 1
 "$M4P/legacy/OoklaServer" 300 & M4_ORPHAN=$!
 "$M4P/legacy/ookla-helper-decoy" 300 & M4_DECOY=$!
+sleep 0.4
+kill -0 "$M4_ORPHAN" 2>/dev/null && ok "M4 fixture orphan alive pre-install" || bad "M4 fixture orphan failed to start"
+kill -0 "$M4_DECOY" 2>/dev/null && ok "M4 fixture decoy alive pre-install" || bad "M4 fixture decoy failed to start"
 out="$(STS_INSTALLER_PREFIX="$M4P" STS_LAB_NO_ENROLL=1 \
   run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.4:8080 2>&1)"; rc=$?
 echo "$out" | grep -q 'residual legacy process verified' && ok "M4 identity-verified orphan TERM'd" || bad "M4 orphan not handled: $(echo "$out" | tail -4 | tr '\n' ' ')"
