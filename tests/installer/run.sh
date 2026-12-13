@@ -841,6 +841,170 @@ cleanup_b_mocks
 trap 'kill $CTRL_PID 2>/dev/null; pkill -f "speedtestserver-node" 2>/dev/null; true' EXIT
 
 # ============================================================================
+echo "M-series (V18 Part 7): legacy official OoklaServer migration"
+
+# The B-series finished with the lab controller dead. Restart it from the
+# SAME durable state (same signer, same NetworkID) so the M-series exercises
+# the REAL fresh-install flow: ToS -> migration -> verified trust bootstrap.
+STS_EXECUTOR_SOCKET="$CTLSOCK" "$ASSETS/speedtestserver-linux-$ARCH_TAG" -executor-ping >/dev/null 2>&1 \
+  || { "$ASSETS/speedtestserver-linux-$ARCH_TAG" -executor -exec-state "$CTLEXEC" \
+       -node-state "$STATEC" -socket "$CTLSOCK" >>"$LAB/ctrl-exec.log" 2>&1 & CTRL_EXEC_PID=$!; }
+STS_BIND_HOST=127.0.0.1 STS_ROLE=controller NodeActive=1 STS_CONTROL_TOKEN=lab-admin-token \
+  STS_ALLOW_PRIVATE_ENDPOINTS=1 STS_EXEC_STATE="$CTLEXEC" STS_EXECUTOR_SOCKET="$CTLSOCK" \
+  STS_ADVERTISE_ENDPOINT=http://127.0.0.1:8080 \
+  "$ASSETS/speedtestserver-linux-$ARCH_TAG" -config "$WORKCTRL/OoklaServer.properties" \
+  -state "$STATEC" >>"$ctrl_log" 2>&1 &
+CTRL_PID=$!
+for i in $(seq 1 40); do
+  curl -fsS -m 2 http://127.0.0.1:8080/swarm/v1/health >/dev/null 2>&1 && break
+  sleep 0.5
+done
+curl -fsS -m 2 http://127.0.0.1:8080/swarm/v1/health >/dev/null 2>&1 \
+  && ok "M-series: lab controller restarted (durable identity $LAB_NET_ID)" \
+  || bad "M-series: controller restart failed"
+
+mig_shim_pidfile() { # $1=prefix $2=unit
+  printf '%s/shim/%s.%s.pid' "$LAB" "$(printf '%s' "$1" | sha256sum | cut -c1-6)" "$2"
+}
+
+# M1 — standard wrapper-style legacy unit (ACTIVE): discovered by name,
+# stopped+disabled via the service manager, its properties preserved
+# (sha256 ledger) and ADOPTED into the fresh project install, inventory
+# recorded; the legacy unit file and binary are never deleted.
+M1P="$LAB/m1-prefix"; mkdir -p "$M1P/etc/systemd/system" "$M1P/opt/legacy-ookla"
+printf 'OoklaServer.tcpPorts = 5060,8080\nOoklaServer.udpPorts = 5060,8080\nOoklaServer.httpPorts = 8080\n' \
+  > "$M1P/opt/legacy-ookla/OoklaServer.properties"
+M1_PROPS_SHA="$(sha256sum "$M1P/opt/legacy-ookla/OoklaServer.properties" | awk '{print $1}')"
+cat > "$M1P/etc/systemd/system/ooklaserver.service" <<UNIT
+[Unit]
+Description=Ookla Speedtest Server
+[Service]
+Type=forking
+WorkingDirectory=$M1P/opt/legacy-ookla
+ExecStart=$M1P/opt/legacy-ookla/ooklaserver.sh start
+ExecStop=$M1P/opt/legacy-ookla/ooklaserver.sh stop
+PIDFile=$M1P/opt/legacy-ookla/OoklaServer.pid
+UNIT
+sleep 300 & M1_SRVPID=$!
+echo "$M1_SRVPID" > "$(mig_shim_pidfile "$M1P" ooklaserver.service)"
+out="$(STS_INSTALLER_PREFIX="$M1P" STS_LAB_NO_ENROLL=1 \
+  run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.4:8080 2>&1)"; rc=$?
+echo "$out" | grep -q 'legacy installation(s) found' && ok "M1 legacy unit discovered" || bad "M1 discovery: $(echo "$out" | grep -m1 migration || echo none)"
+echo "$out" | grep -q 'unit stopped+disabled: ooklaserver.service' && ok "M1 legacy unit stopped+disabled" || bad "M1 stop/disable missing"
+[ -f "$M1P/opt/legacy-ookla/OoklaServer.properties" ] && ok "M1 original properties untouched" || bad "M1 original properties deleted"
+[ -f "$M1P/etc/systemd/system/ooklaserver.service" ] && ok "M1 legacy unit file preserved (rollback possible)" || bad "M1 legacy unit deleted"
+ls "$M1P/var/lib/speedtestserver-migration/properties-backups/"*.properties >/dev/null 2>&1 \
+  && ok "M1 timestamped properties backup recorded" || bad "M1 no properties backup"
+cmp -s "$M1P/opt/legacy-ookla/OoklaServer.properties" "$M1P/opt/speedtestserver-node/OoklaServer.properties" \
+  && ok "M1 ACTIVE legacy properties ADOPTED byte-identically" || bad "M1 adoption not byte-identical"
+kill -0 "$M1_SRVPID" 2>/dev/null && bad "M1 legacy service process still alive" || ok "M1 legacy service process stopped"
+python3 - "$M1P/var/lib/speedtestserver-migration/ookla-migration.json" "$M1_PROPS_SHA" <<'PY' && ok "M1 inventory complete (unit+props+sha+rollback, secret-free)" || bad "M1 inventory wrong"
+import json, sys
+inv = json.load(open(sys.argv[1]))
+m = inv["migrations"][-1]
+assert m["units"][0]["unit"] == "ooklaserver.service"
+assert m["units"][0]["was_active"] is True
+assert m["units"][0]["stop_result"] == "stopped+disabled"
+assert m["properties"][0]["original_sha256"] == sys.argv[2]
+assert m["properties"][0]["backup_sha256"] == sys.argv[2]
+assert m["adopted_properties"] == "adopted-active-legacy"
+assert m["completion"] == "completed"
+assert "rollback" in m
+PY
+echo "$out" | grep -q 'STATUS=ENROLLED' && ok "M1 install completed after migration" || bad "M1 install status: $(echo "$out" | STATUS_OF <<< "$out")"
+
+# M2 — custom-named unit running the official binary (content-discovered),
+# INACTIVE pre-migration: nothing adopted arbitrarily; the fresh project
+# gets the generated 8080-only properties instead.
+M2P="$LAB/m2-prefix"; mkdir -p "$M2P/etc/systemd/system" "$M2P/opt/old-official"
+printf 'OoklaServer.tcpPorts = 8080\nOoklaServer.udpPorts = 8080\n' > "$M2P/opt/old-official/OoklaServer.properties"
+cat > "$M2P/etc/systemd/system/st-legacyd.service" <<UNIT
+[Unit]
+Description=provider image speedtest daemon
+[Service]
+Type=simple
+WorkingDirectory=$M2P/opt/old-official
+ExecStart=$M2P/opt/old-official/OoklaServer
+UNIT
+out="$(STS_INSTALLER_PREFIX="$M2P" STS_LAB_NO_ENROLL=1 \
+  run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.4:8080 2>&1)"; rc=$?
+echo "$out" | grep -q 'unit stopped+disabled: st-legacyd.service' && ok "M2 custom-named unit discovered by CONTENT and migrated" || bad "M2 content discovery failed: $(echo "$out" | grep -m1 migration || echo none)"
+echo "$out" | grep -q 'none adopted arbitrarily' && ok "M2 inactive legacy properties NOT adopted arbitrarily" || bad "M2 arbitrary adoption"
+grep -q 'OoklaServer.tcpPorts = 8080' "$M2P/opt/speedtestserver-node/OoklaServer.properties" \
+  && ok "M2 fresh project got the generated 8080-only properties" || bad "M2 project properties wrong"
+ls "$M2P/var/lib/speedtestserver-migration/properties-backups/"*.properties >/dev/null 2>&1 \
+  && ok "M2 legacy properties preserved as backup" || bad "M2 legacy properties lost"
+
+# M3 — multiple installations: one ACTIVE wrapper unit + one INACTIVE
+# custom unit; BOTH stopped+disabled; only the ACTIVE service's properties
+# are adopted; the inventory records both.
+M3P="$LAB/m3-prefix"; mkdir -p "$M3P/etc/systemd/system" "$M3P/opt/legacy-a" "$M3P/opt/legacy-b"
+printf 'OoklaServer.tcpPorts = 5060,8080\n' > "$M3P/opt/legacy-a/OoklaServer.properties"
+printf 'OoklaServer.tcpPorts = 8080\n' > "$M3P/opt/legacy-b/OoklaServer.properties"
+cat > "$M3P/etc/systemd/system/ooklaserver.service" <<UNIT
+[Unit]
+Description=Ookla Speedtest Server
+[Service]
+Type=forking
+WorkingDirectory=$M3P/opt/legacy-a
+ExecStart=$M3P/opt/legacy-a/ooklaserver.sh start
+PIDFile=$M3P/opt/legacy-a/OoklaServer.pid
+UNIT
+cat > "$M3P/etc/systemd/system/customspeed.service" <<UNIT
+[Unit]
+Description=legacy OoklaServer (custom unit)
+[Service]
+Type=simple
+WorkingDirectory=$M3P/opt/legacy-b
+ExecStart=$M3P/opt/legacy-b/OoklaServer
+UNIT
+sleep 300 & M3_SRVPID=$!
+echo "$M3_SRVPID" > "$(mig_shim_pidfile "$M3P" ooklaserver.service)"
+out="$(STS_INSTALLER_PREFIX="$M3P" STS_LAB_NO_ENROLL=1 \
+  run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.4:8080 2>&1)"; rc=$?
+echo "$out" | grep -q 'unit stopped+disabled: ooklaserver.service' && echo "$out" | grep -q 'unit stopped+disabled: customspeed.service' \
+  && ok "M3 BOTH legacy units stopped+disabled" || bad "M3 multi-unit migration incomplete"
+cmp -s "$M3P/opt/legacy-a/OoklaServer.properties" "$M3P/opt/speedtestserver-node/OoklaServer.properties" \
+  && ok "M3 ACTIVE service's properties adopted (not the inactive one)" || bad "M3 wrong adoption"
+[ -f "$M3P/opt/legacy-b/OoklaServer.properties" ] && ok "M3 inactive unit's properties preserved untouched" || bad "M3 legacy-b properties gone"
+python3 - "$M3P/var/lib/speedtestserver-migration/ookla-migration.json" <<'PY' && ok "M3 inventory lists both installations" || bad "M3 inventory incomplete"
+import json, sys
+m = json.load(open(sys.argv[1]))["migrations"][-1]
+assert sorted(u["unit"] for u in m["units"]) == ["customspeed.service", "ooklaserver.service"]
+assert len(m["properties"]) == 2
+PY
+
+# M4 — residual orphan process: an identity-VERIFIED orphan (exe basename
+# OoklaServer under the prefix) is TERM'd; a same-directory decoy process
+# that does NOT match the identity rules must SURVIVE (no substring kill).
+M4P="$LAB/m4-prefix"; mkdir -p "$M4P/etc/systemd/system" "$M4P/legacy"
+cp /bin/sleep "$M4P/legacy/OoklaServer"; chmod +x "$M4P/legacy/OoklaServer"
+cp /bin/sleep "$M4P/legacy/ookla-helper-decoy"; chmod +x "$M4P/legacy/ookla-helper-decoy"
+"$M4P/legacy/OoklaServer" 300 & M4_ORPHAN=$!
+"$M4P/legacy/ookla-helper-decoy" 300 & M4_DECOY=$!
+out="$(STS_INSTALLER_PREFIX="$M4P" STS_LAB_NO_ENROLL=1 \
+  run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.4:8080 2>&1)"; rc=$?
+echo "$out" | grep -q 'residual legacy process verified' && ok "M4 identity-verified orphan TERM'd" || bad "M4 orphan not handled: $(echo "$out" | grep -m1 residual || echo none)"
+kill -0 "$M4_ORPHAN" 2>/dev/null && bad "M4 verified orphan still alive" || ok "M4 verified orphan terminated"
+kill -0 "$M4_DECOY" 2>/dev/null && ok "M4 non-matching decoy SURVIVED (no broad substring kill)" || bad "M4 decoy was killed (substring kill!)"
+kill "$M4_DECOY" 2>/dev/null; kill -9 "$M4_ORPHAN" 2>/dev/null; true
+
+# M5 — idempotent rerun with the legacy unit still present (now disabled):
+# the project-owned properties are kept (backup-only), the migration
+# re-runs without breaking the install, and the inventory appends.
+out="$(STS_INSTALLER_PREFIX="$M1P" STS_LAB_NO_ENROLL=1 \
+  run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.4:8080 2>&1)"; rc=$?
+echo "$out" | grep -q 'project-owned properties already present' && ok "M5 rerun: legacy kept as backup only" || bad "M5 rerun adoption regression"
+echo "$out" | grep -q 'STATUS=ENROLLED' && ok "M5 rerun completed" || bad "M5 rerun status: $(echo "$out" | STATUS_OF <<< "$out")"
+python3 - "$M1P/var/lib/speedtestserver-migration/ookla-migration.json" <<'PY' && ok "M5 inventory appended (history kept)" || bad "M5 inventory lost history"
+import json, sys
+inv = json.load(open(sys.argv[1]))
+assert len(inv["migrations"]) >= 2
+assert inv["migrations"][-1]["adopted_properties"] == "kept-existing"
+PY
+
+
+# ============================================================================
 echo; echo "=========================================="
 if [ "$fail" = "0" ]; then
   echo "INSTALLER + UPDATER LAB: ALL PASS"

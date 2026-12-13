@@ -552,6 +552,300 @@ preflight_port() {
 preflight_port || fail_invalid "port 8080 conflict (see above)"
 
 # ============================================================================
+# STEP 3.5 — LEGACY OFFICIAL OOKLASERVER MIGRATION (V18 mandate Part 7)
+# ----------------------------------------------------------------------------
+# Discovers every existing official OoklaServer installation — standard unit
+# names, CUSTOM unit names, wrapper-script units, provider-image units — with
+# nothing hardcoded. Preserves the configuration byte-for-byte (sha256 +
+# timestamped backup), stops + disables the legacy services, cleans residual
+# processes (identity-verified ONLY, TERM-first with a bounded KILL
+# fallback), verifies port 8080 release, and records a durable, secret-free
+# migration inventory. Legacy unit files and binaries are NEVER deleted:
+# re-enabling them stays an explicit operator rollback action.
+#
+# A unit is a migration candidate when its FILE NAME or CONTENT references
+# OoklaServer (Description / ExecStart / WorkingDirectory / PIDFile) — this
+# covers `OoklaServer.service`, custom names like `st-legacy.service` running
+# the official binary, and wrapper units like `ooklaserver.sh`.
+#
+# A PROCESS is a target only when its executable identity is verified
+# (exe basename is OoklaServer* or its cmdline references an
+# OoklaServer.properties) AND it is not this project's own binary/executor.
+#
+# LAB hooks (tests/installer): $PREFIX isolates unit discovery to the prefix
+# unit dir; in PREFIX mode process discovery additionally requires the
+# prefix in exe/cmdline, so only lab fixture processes can ever match.
+# ============================================================================
+# Durable migration evidence root — deliberately OUTSIDE the role state dir
+# so an install rollback can never destroy migration records (Part 7.6/7.7:
+# the migration inventory must survive; rollback of the migration itself is
+# an explicit authorized operator action, never a side effect).
+MIGDIR="$PREFIX/var/lib/speedtestserver-migration"
+OOKLA_UNITS=""           # "unit<TAB>unitfile" lines
+OOKLA_PROPS_CAND=""      # newline list
+OOKLA_PROPS_ACTIVE=""    # properties of the unit that was ACTIVE
+
+ookla_unit_dirs() {
+  if [ -n "$PREFIX" ]; then
+    printf '%s\n' "$PREFIX/etc/systemd/system"
+    return 0
+  fi
+  printf '%s\n' /etc/systemd/system /lib/systemd/system /usr/lib/systemd/system /usr/local/lib/systemd/system
+}
+
+ookla_discover_units() {
+  local d u content match
+  while IFS= read -r d; do
+    [ -d "$d" ] || continue
+    for u in "$d"/*.service; do
+      [ -f "$u" ] || continue
+      # NEVER migrate this project's own units (any role): by name, and by
+      # content — our own ExecStart legitimately references the project's
+      # OoklaServer.properties file, which must not count as legacy evidence.
+      case "$(basename "$u")" in
+        speedtestserver*) continue ;;
+      esac
+      content="$(cat "$u" 2>/dev/null || true)"
+      case "$content" in
+        *"$BINDIR"*|*"$WORKDIR"*) continue ;;
+      esac
+      match=0
+      case "$(basename "$u")" in
+        *[Oo]okla*) match=1 ;;
+      esac
+      if [ "$match" = "0" ]; then
+        case "$content" in
+          *[Oo]okla[Ss]erver*) match=1 ;;
+        esac
+      fi
+      [ "$match" = "1" ] && printf '%s\t%s\n' "$(basename "$u")" "$u"
+    done
+  done < <(ookla_unit_dirs)
+}
+
+ookla_unit_props() { # $1=unitfile -> newline list of candidate properties
+  local uf="$1" wd es pid dir p
+  wd="$(grep -m1 '^WorkingDirectory=' "$uf" 2>/dev/null | cut -d= -f2-)"
+  es="$(grep -m1 '^ExecStart=' "$uf" 2>/dev/null | cut -d= -f2-)"
+  pid="$(grep -m1 '^PIDFile=' "$uf" 2>/dev/null | cut -d= -f2-)"
+  for dir in "$wd" "$(dirname "${es:-}" 2>/dev/null)" "$(dirname "${pid:-}" 2>/dev/null)"; do
+    [ -n "$dir" ] && [ -d "$dir" ] || continue
+    p="$dir/OoklaServer.properties"
+    [ -f "$p" ] && printf '%s\n' "$p"
+  done
+  if [ -n "$es" ]; then
+    while IFS= read -r p; do
+      [ -f "$p" ] && printf '%s\n' "$p"
+    done < <(printf '%s\n' "$es" | tr ' ' '\n' | grep -E 'OoklaServer\.properties$' || true)
+  fi
+}
+
+ookla_residual_processes() {
+  local pid exe cmd
+  for pid in /proc/[0-9]*; do
+    [ -d "$pid" ] || continue
+    pid="${pid#/proc/}"
+    exe="$(readlink "$pid/exe" 2>/dev/null || true)"
+    cmd="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)"
+    [ -n "$exe" ] || [ -n "$cmd" ] || continue
+    # never touch this project's own daemon/executor (their cmdlines reference
+    # OoklaServer.properties too — the config FILE NAME is not identity)
+    case "$exe" in "$BINDIR"/*) continue ;; esac
+    if [ -n "$PREFIX" ]; then
+      # lab: only fixture processes can match (prefix-bound identity)
+      case "$exe$cmd" in *"$PREFIX"*) ;; *) continue ;; esac
+    else
+      case "$cmd" in *"$WORKDIR"*) continue ;; esac
+    fi
+    case "$(basename "${exe:-x}")" in
+      OoklaServer|OoklaServer.*|ooklaserver*)
+        printf '%s\t%s\n' "$pid" "${exe:-$cmd}"
+        continue ;;
+    esac
+    case "$cmd" in
+      *OoklaServer.properties*)
+        printf '%s\t%s\n' "$pid" "${exe:-$cmd}" ;;
+    esac
+  done
+}
+
+ookla_migration_run() {
+  local u uf p was_active was_enabled stamp sha bkp stop_result
+  OOKLA_ADOPTED_OUTCOME="none-found"
+  OOKLA_UNITS="$(ookla_discover_units)"
+  if [ -z "$OOKLA_UNITS" ]; then
+    echo "migration(ookla): no legacy OoklaServer installation found"
+    return 0
+  fi
+  mkdir -p "$MIGDIR/properties-backups"
+  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+  : > "$MIGDIR/units-pre.tsv"
+  echo "migration(ookla): legacy installation(s) found:"
+  while IFS=$'\t' read -r u uf; do
+    [ -n "$u" ] || continue
+    if "$SYSTEMCTL" is-active --quiet "$u" 2>/dev/null; then was_active=1; else was_active=0; fi
+    if "$SYSTEMCTL" is-enabled "$u" >/dev/null 2>&1; then was_enabled=1; else was_enabled=0; fi
+    printf '  unit %s (file %s active=%s enabled=%s)\n' "$u" "$uf" "$was_active" "$was_enabled"
+    printf '%s\t%s\t%s\t%s\n' "$u" "$uf" "$was_active" "$was_enabled" >> "$MIGDIR/units-pre.tsv"
+    OOKLA_PROPS_CAND="${OOKLA_PROPS_CAND}$(ookla_unit_props "$uf")"
+    [ "$was_active" = "1" ] && [ -z "$OOKLA_PROPS_ACTIVE" ] && OOKLA_PROPS_ACTIVE="$(ookla_unit_props "$uf" | head -1)"
+  done < <(printf '%s\n' "$OOKLA_UNITS")
+  OOKLA_PROPS_CAND="$(printf '%s\n' "$OOKLA_PROPS_CAND" | awk 'NF' | awk '!seen[$0]++' || true)"
+
+  # 1) preserve every candidate properties byte-for-byte (sha256 + copy + cmp)
+  : > "$MIGDIR/properties-ledger.tsv"
+  while IFS= read -r p; do
+    [ -n "$p" ] || continue
+    sha="$(sha256sum "$p" | awk '{print $1}')"
+    bkp="$MIGDIR/properties-backups/$(basename "$p").$stamp.$(printf '%s' "$p" | sha256sum | cut -c1-8).properties"
+    cp -p "$p" "$bkp" || install_failed "cannot back up legacy properties $p"
+    cmp -s "$p" "$bkp" || install_failed "legacy properties backup is not byte-identical: $p"
+    printf '%s\t%s\t%s\n' "$p" "$sha" "$bkp" >> "$MIGDIR/properties-ledger.tsv"
+    echo "  properties preserved: $p (sha256 $sha)"
+  done < <(printf '%s\n' "$OOKLA_PROPS_CAND")
+
+  # 2) adopt the ACTIVE service's properties into the project ONLY when the
+  #    project does not own one yet; with several candidates and no
+  #    identifiable active service NOTHING is adopted silently (backups win)
+  OOKLA_ADOPTED_OUTCOME="kept-existing"
+  if [ ! -f "$PROPS_FILE" ]; then
+    if [ -n "$OOKLA_PROPS_ACTIVE" ]; then
+      cp -p "$OOKLA_PROPS_ACTIVE" "$PROPS_FILE" && CREATED_PROPS=1
+      cmp -s "$OOKLA_PROPS_ACTIVE" "$PROPS_FILE" || install_failed "properties adoption is not byte-identical"
+      OOKLA_ADOPTED_OUTCOME="adopted-active-legacy"
+      echo "  properties ADOPTED into the project: $OOKLA_PROPS_ACTIVE -> $PROPS_FILE"
+    else
+      echo "  note: no identifiable ACTIVE legacy properties — none adopted arbitrarily (all preserved as backups)"
+    fi
+  else
+    echo "  project-owned properties already present — legacy file kept as backup only"
+  fi
+
+  # 3) stop + disable every legacy unit (TERM via the service manager; unit
+  #    files and binaries are left in place for rollback)
+  : > "$MIGDIR/units-stop.tsv"
+  while IFS=$'\t' read -r u uf; do
+    [ -n "$u" ] || continue
+    "$SYSTEMCTL" stop "$u" 2>/dev/null || true
+    "$SYSTEMCTL" disable "$u" >/dev/null 2>&1 || true
+    if "$SYSTEMCTL" is-active --quiet "$u" 2>/dev/null; then
+      err "migration(ookla): unit $u still active after stop"
+      return 1
+    fi
+    printf '%s\tstopped+disabled\n' "$u" >> "$MIGDIR/units-stop.tsv"
+    echo "  unit stopped+disabled: $u"
+  done < <(printf '%s\n' "$OOKLA_UNITS")
+
+  # 4) residual legacy processes: identity-verified only; TERM first, then a
+  #    fresh re-scan and a bounded KILL for survivors
+  local pidp exe
+  while IFS=$'\t' read -r pidp exe; do
+    [ -n "$pidp" ] || continue
+    echo "  residual legacy process verified: pid $pidp ($exe) — TERM"
+    kill "$pidp" 2>/dev/null || true
+  done < <(ookla_residual_processes)
+  sleep 1
+  while IFS=$'\t' read -r pidp exe; do
+    [ -n "$pidp" ] || continue
+    kill -0 "$pidp" 2>/dev/null || continue
+    echo "  residual legacy process survived TERM: pid $pidp — KILL"
+    kill -9 "$pidp" 2>/dev/null || true
+  done < <(ookla_residual_processes)
+
+  # 5) verify port 8080 is free (or already owned by THIS project)
+  if [ -z "$PREFIX" ]; then
+    local owner8080
+    owner8080="$(ss -ltnp 2>/dev/null | awk '$4 ~ /:8080$/ {print $NF}' | head -1)"
+    case "$owner8080" in
+      ""|*speedtestserver*)
+        echo "  port 8080: released for the project" ;;
+      *)
+        err "migration(ookla): port 8080 still held by $owner8080 after legacy stop"
+        return 1 ;;
+    esac
+  fi
+
+  # 6) durable, SECRET-FREE migration inventory (no .env values, no tokens)
+  OOKLA_PORT_OK=0
+  if [ -z "$PREFIX" ]; then OOKLA_PORT_OK=1; fi
+  python3 - "$MIGDIR" "$stamp" "$ROLE_NAME" "$OOKLA_ADOPTED_OUTCOME" "$OOKLA_PORT_OK" <<'PYMIG' || true
+import json, sys, time, os, hashlib
+migdir, stamp, role, adopted, port_ok = sys.argv[1:6]
+
+def read_tsv(name):
+    rows = []
+    path = os.path.join(migdir, name)
+    if not os.path.exists(path):
+        return rows
+    for line in open(path):
+        line = line.rstrip("\n")
+        if line:
+            rows.append(line.split("\t"))
+    return rows
+
+units = []
+for u, uf, active, enabled in read_tsv("units-pre.tsv"):
+    stop = next((r[1] for r in read_tsv("units-stop.tsv") if r[0] == u), "not-stopped")
+    es = wd = pidf = ""
+    try:
+        for line in open(uf):
+            if line.startswith("ExecStart=") and not es:
+                es = line.split("=", 1)[1].strip()
+            elif line.startswith("WorkingDirectory=") and not wd:
+                wd = line.split("=", 1)[1].strip()
+            elif line.startswith("PIDFile=") and not pidf:
+                pidf = line.split("=", 1)[1].strip()
+    except OSError:
+        pass
+    units.append({
+        "unit": u, "unit_file": uf,
+        "was_active": active == "1", "was_enabled": enabled == "1",
+        "exec_start": es, "working_directory": wd, "pid_file": pidf,
+        "stop_result": stop,
+        "enabled_state_now": "disabled-by-migration",
+    })
+props = []
+for p, sha, bkp in read_tsv("properties-ledger.tsv"):
+    props.append({
+        "original_path": p,
+        "original_sha256": sha,
+        "backup_path": bkp,
+        "backup_sha256": hashlib.sha256(open(bkp, "rb").read()).hexdigest(),
+    })
+inv = {
+    "migration_id": "ookla-mig-" + stamp,
+    "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    "installer": "installer/install-core.sh (V18 mandate Part 7)",
+    "role": role,
+    "units": units,
+    "properties": props,
+    "adopted_properties": adopted,
+    "residual_processes": "identity-verified TERM; bounded KILL fallback",
+    "port_8080_release": "verified (real host)" if port_ok == "1" else "skipped (lab prefix)",
+    "env_preservation": "existing project .env never modified by migration",
+    "rollback": {
+        "procedure": "stop+disable the replacement service, restore the adopted/backup properties if needed, and re-enable the previous unit ONLY through an explicit authorized rollback action",
+        "unit_files_binary": "never deleted by the installer",
+    },
+    "completion": "completed",
+}
+out = os.path.join(migdir, "ookla-migration.json")
+hist = {"migrations": []}
+try:
+    hist = json.load(open(out))
+except Exception:
+    pass
+hist["migrations"].append(inv)
+json.dump(hist, open(out, "w"), indent=1)
+os.chmod(out, 0o644)
+PYMIG
+  echo "migration(ookla): inventory recorded: $MIGDIR/ookla-migration.json"
+  return 0
+}
+
+ookla_migration_run || install_failed "legacy OoklaServer migration failed (see the report above; this run is rolled back — the migration inventory and backups survive at $MIGDIR)"
+
+# ============================================================================
 # STEP 4 — configuration: preserve existing (byte-for-byte) or generate the
 # minimum valid config automatically; the Controller ALWAYS gets NodeActive=1.
 # ============================================================================
