@@ -561,7 +561,20 @@ fi
 # anchor bootstrap (covered by L4 + B-series); the controller is
 # deliberately dead here so a verified fetch is impossible by design.
 kill $CTRL_PID 2>/dev/null; sleep 1
-pkill -f "$PREFIX/opt/speedtestserver" 2>/dev/null; sleep 1
+# robust clear: kill EVERY lab daemon from any workspace (both roles) and
+# anything else still holding 8080 in this namespace, with hard-retry rounds
+for round in 1 2 3; do
+  pkill -f "$PREFIX/opt/speedtestserver" 2>/dev/null
+  pkill -f "$ASSETS/speedtestserver-linux" 2>/dev/null
+  sleep 0.5
+  if ! (exec 3<>/dev/tcp/127.0.0.1/8080) 2>/dev/null; then break; fi
+  pkill -9 -f "$PREFIX/opt/speedtestserver" 2>/dev/null
+  pkill -9 -f "$ASSETS/speedtestserver-linux" 2>/dev/null
+  sleep 0.5
+done
+if (exec 3<>/dev/tcp/127.0.0.1/8080) 2>/dev/null; then
+  bad "M-series: something still holds 8080 before the controller restart: $(pgrep -af speedtestserver | head -3 | tr '\n' ' ')"
+fi
 cat > "$WORKNODE/.env" <<'EOF'
 NodeName="Lab-Node-2"
 NodeAddress="Jl. Lab No. 2, Lumajang"
@@ -849,7 +862,20 @@ echo "M-series (V18 Part 7): legacy official OoklaServer migration"
 # U7 also leaves a controller-role daemon). Clear every daemon running
 # from the lab prefix workspaces first, then restart the controller from the SAME
 # durable state (same signer, same NetworkID).
-pkill -f "$PREFIX/opt/speedtestserver" 2>/dev/null; sleep 1
+# robust clear: kill EVERY lab daemon from any workspace (both roles) and
+# anything else still holding 8080 in this namespace, with hard-retry rounds
+for round in 1 2 3; do
+  pkill -f "$PREFIX/opt/speedtestserver" 2>/dev/null
+  pkill -f "$ASSETS/speedtestserver-linux" 2>/dev/null
+  sleep 0.5
+  if ! (exec 3<>/dev/tcp/127.0.0.1/8080) 2>/dev/null; then break; fi
+  pkill -9 -f "$PREFIX/opt/speedtestserver" 2>/dev/null
+  pkill -9 -f "$ASSETS/speedtestserver-linux" 2>/dev/null
+  sleep 0.5
+done
+if (exec 3<>/dev/tcp/127.0.0.1/8080) 2>/dev/null; then
+  bad "M-series: something still holds 8080 before the controller restart: $(pgrep -af speedtestserver | head -3 | tr '\n' ' ')"
+fi
 STS_EXECUTOR_SOCKET="$CTLSOCK" "$ASSETS/speedtestserver-linux-$ARCH_TAG" -executor-ping >/dev/null 2>&1 \
   || { "$ASSETS/speedtestserver-linux-$ARCH_TAG" -executor -exec-state "$CTLEXEC" \
        -node-state "$STATEC" -socket "$CTLSOCK" >>"$LAB/ctrl-exec.log" 2>&1 & CTRL_EXEC_PID=$!; }
@@ -866,7 +892,7 @@ done
 curl -fsS -m 2 http://127.0.0.1:8080/swarm/v1/health >/dev/null 2>&1 \
   && curl -fsS -m 5 http://127.0.0.1:8080/swarm/v1/discovery | grep -q "$LAB_ADMIN_PUB" \
   && ok "M-series: lab controller restarted (durable identity $LAB_NET_ID, signed discovery verified)" \
-  || bad "M-series: controller restart failed (health/discovery wrong)"
+  || { bad "M-series: controller restart failed: 8080=$(ss -ltnp 2>/dev/null | grep 8080 | head -2 | tr '\n' ' ') procs=$(pgrep -af speedtestserver | head -4 | tr '\n' ' ')"; tail -5 "$ctrl_log" >> "$LAB/m-restart-diag.log" 2>&1 || true; }
 
 mig_shim_pidfile() { # $1=prefix $2=unit
   printf '%s/shim/%s.%s.pid' "$LAB" "$(printf '%s' "$1" | sha256sum | cut -c1-6)" "$2"
