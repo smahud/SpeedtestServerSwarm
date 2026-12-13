@@ -54,6 +54,8 @@ func (s *Server) serveNetGauge(c net.Conn) {
 	defer s.releaseConn()
 
 	br := bufio.NewReaderSize(c, 64<<10)
+	cs := &connState{} // V17/V16-16: per-connection session attribution
+	s.emit(EventConnOpen, map[string]any{"ip": s.connIP(c), "port": s.connPort(c)})
 	var strikes int
 	for {
 		if err := c.SetDeadline(time.Now().Add(time.Duration(s.cfg.MaxConnectionSeconds) * time.Second)); err != nil {
@@ -73,7 +75,7 @@ func (s *Server) serveNetGauge(c net.Conn) {
 		if strings.HasSuffix(line, "\r") {
 			line = line[:len(line)-1]
 		}
-		reply, mute, close := s.dispatchCommand(c, br, line)
+		reply, mute, close := s.dispatchCommand(c, br, line, cs)
 		if mute {
 			return
 		}
@@ -100,6 +102,28 @@ func (s *Server) connIP(c net.Conn) string {
 		return normalizeIP(ra.String())
 	}
 	return ""
+}
+
+// connState carries per-connection session attribution (V17/V16-16): the
+// session UUID announced by "HI <uuid>" on THIS connection. Official
+// clients announce ONE UUID per session and re-use it on every
+// post-selection connection (NETGAUGE_SESSION_MAP), so this is the exact
+// attribution key for every measurement event of that connection.
+type connState struct {
+	uuid string
+}
+
+// connPort returns the client's source port for attribution events (V17/
+// V16-16: the 5-tuple's port disambiguates same-IP sessions).
+func (s *Server) connPort(c net.Conn) int {
+	if ra := c.RemoteAddr(); ra != nil {
+		if _, port, err := net.SplitHostPort(ra.String()); err == nil {
+			if p, perr := strconv.Atoi(port); perr == nil {
+				return p
+			}
+		}
+	}
+	return 0
 }
 
 // validJWTShape reports the three-segment base64url token shape (client
@@ -185,7 +209,10 @@ func validUUID(s string) bool {
 }
 
 // dispatchCommand executes one NetGauge command; returns (reply, mute, close).
-func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string) (reply []byte, mute bool, close bool) {
+func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *connState) (reply []byte, mute bool, close bool) {
+	if cs == nil {
+		cs = &connState{}
+	}
 	fields := strings.Fields(line)
 	if len(fields) == 0 {
 		return []byte("ERROR\n"), false, false
@@ -197,6 +224,7 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string) (rep
 		}
 		if len(fields) == 2 {
 			if validUUID(fields[1]) {
+				cs.uuid = fields[1] // V17/V16-16: per-connection session UUID
 				s.registerSession(fields[1], c.RemoteAddr())
 				return []byte("HELLO " + s.cfg.Version + "\n"), false, false
 			}
@@ -229,10 +257,24 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string) (rep
 		}
 		return []byte("PONG " + strconv.FormatInt(time.Now().UnixMilli(), 10) + "\n"), false, false
 	case "INITPLOSS":
-		s.touchSession(c.RemoteAddr())
+		// V17 (V16-02): arm the EXACT session this connection announced (the
+		// loss connection and the UDP flow share the UUID); the old
+		// latest-by-IP heuristic mis-attributed concurrent same-IP sessions.
+		if cs.uuid != "" {
+			s.armLossSession(cs.uuid, c.RemoteAddr())
+		} else {
+			s.touchSession(c.RemoteAddr())
+		}
+		s.emit(EventTcpInitPloss, map[string]any{"ip": s.connIP(c), "port": s.connPort(c), "uuid": cs.uuid})
 		return []byte("OK\n"), false, false
 	case "PLOSS":
-		cnt, dupes, maxSeq := s.latestLossStats()
+		var cnt, dupes, maxSeq int64
+		if cs.uuid != "" {
+			cnt, dupes, maxSeq = s.lossStatsFor(cs.uuid) // V16-02: exact session
+		} else {
+			cnt, dupes, maxSeq = s.latestLossStats()
+		}
+		s.emit(EventTcpPloss, map[string]any{"ip": s.connIP(c), "port": s.connPort(c), "uuid": cs.uuid, "count": cnt, "dupes": dupes, "max_seq": maxSeq})
 		return []byte(fmt.Sprintf("PLOSS %d %d %d\n", cnt, dupes, maxSeq)), false, false
 	case "UPLOAD_STATS":
 		return []byte("ERROR\n"), false, false // upstream daemon parity
@@ -246,7 +288,7 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string) (rep
 		}
 		ip := s.connIP(c)
 		s.ipStats.RecordTransfer(ip, n, 0)
-		s.emit(EventDownload, map[string]any{"ip": ip, "bytes": n})
+		s.emit(EventDownload, map[string]any{"ip": ip, "port": s.connPort(c), "uuid": cs.uuid, "bytes": n})
 		s.sendDownload(c, n)
 		return nil, false, false
 	case "UPLOAD":
@@ -269,7 +311,7 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string) (rep
 		}
 		ip := s.connIP(c)
 		s.ipStats.RecordTransfer(ip, 0, n)
-		s.emit(EventUpload, map[string]any{"ip": ip, "bytes": n})
+		s.emit(EventUpload, map[string]any{"ip": ip, "port": s.connPort(c), "uuid": cs.uuid, "bytes": n})
 		return []byte(fmt.Sprintf("OK %d %d\n", n, time.Now().UnixMilli())), false, false
 	case "QUIT":
 		return nil, false, true

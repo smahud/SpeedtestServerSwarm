@@ -289,6 +289,8 @@ func (s *Server) serveNetGaugeChunk(c net.Conn, head []byte) {
 // already consumed by the multiplexer are preserved).
 func (s *Server) serveNetGaugeReader(c net.Conn, br *bufio.Reader) {
 	defer c.Close()
+	cs := &connState{} // V17/V16-16: per-connection session attribution
+	s.emit(EventConnOpen, map[string]any{"ip": s.connIP(c), "port": s.connPort(c)})
 	var strikes int
 	for {
 		if err := c.SetDeadline(time.Now().Add(time.Duration(s.cfg.MaxConnectionSeconds) * time.Second)); err != nil {
@@ -305,7 +307,7 @@ func (s *Server) serveNetGaugeReader(c net.Conn, br *bufio.Reader) {
 		if strings.HasSuffix(line, "\r") {
 			line = line[:len(line)-1]
 		}
-		reply, mute, closeConn := s.dispatchCommand(c, br, line)
+		reply, mute, closeConn := s.dispatchCommand(c, br, line, cs)
 		if mute {
 			return
 		}

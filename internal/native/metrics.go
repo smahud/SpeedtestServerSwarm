@@ -102,4 +102,12 @@ const (
 	// V15 loss-channel attribution (mandate §12.1): which worker terminated
 	// the client's UDP loss channel — the per-node proof of loss coherence.
 	EventUdpLoss = "udp_loss"
+	// V17 (V16-02/V16-16) session-attribution events: every loss-channel
+	// and measurement event carries the session UUID and source port, so
+	// multi-worker evidence can attribute each session/flow to exactly one
+	// worker and distinguish same-IP sessions.
+	EventTcpInitPloss   = "tcp_initploss"    // INITPLOSS on the loss TCP connection
+	EventTcpPloss       = "tcp_ploss"        // PLOSS poll on the loss TCP connection
+	EventUdpRecv        = "udp_recv"         // RECV echo result (RECORDS the send outcome)
+	EventUdpLossInvalid = "udp_loss_invalid" // malformed/spoofed datagram (counted, never answered)
 )

@@ -1131,6 +1131,11 @@ func (a *APIServer) handleLeave(w http.ResponseWriter, r *http.Request) {
 	// P0-C: revocation stops admin-task delivery immediately; node-side
 	// task expiry bounds disconnected revocation latency (ToS §8).
 	a.revokeAdminTasksLocked(lr.NodeID)
+	// V17 (V16-14): the route scheduler record is dropped on leave/revocation
+	// (previously dead code: a revoked member can never heartbeat again, so
+	// its routes.json entry accumulated forever while its durable lease
+	// expired naturally at the node).
+	a.dropRouteLocked(lr.NodeID, "member left")
 	// a leaving member has no further directive delivery path (F28)
 	if p, ok := a.opsPending[lr.NodeID]; ok {
 		delete(a.opsPending, lr.NodeID)
@@ -1753,8 +1758,7 @@ func (a *APIServer) handleAdminOps(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		now := time.Now().Unix()
-		opID := a.opsNext
-		a.opsNext++
+		opID := a.nextOpIDLocked() // V16-23: the single-writer OpID path
 		d := swarm.MaintenanceDirective{
 			OpID:      opID,
 			NodeID:    req.NodeID,

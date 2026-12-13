@@ -311,6 +311,40 @@ Mandate: docs/context/MASTER_PROMPT_V14_FINAL_IMPLEMENTATION_DEPLOYMENT.md. Full
 Live-rollout defects found and fixed in-session: updater %s placeholder (U9), installer arch-specific manifest URL, legacy unbound-consent migration refusal (2 regression tests), getty@template preflight misclassification — commit 9ad3d1b; deployed hosts hand-corrected (documented). Stale keypair-#4 trust anchor on VPS-0 refreshed from two verified channels. The V14 final verdict on the mandate's own scale: FAIL (the no-relay final objective is not satisfiable on the current fleet; everything else PASS) — recorded without softening in the V14 report §8.
 
 
+## V17 — evidence-integrity & route-lifecycle corrections (2026-12-13)
+
+Baseline: V16 forensic audit findings V16-01..V16-24 at `2515926` (report/2026-12-13-v16-forensic-audit.md). Execution branch `v17/evidence-integrity-corrections`.
+
+| ID | Requirement (audit Part 9) | Implementation | Evidence | Label |
+|---|---|---|---|---|
+| V17-01 | read the official packetLoss field; missing figure never passes (V16-01) | anycast-lab.sh L1c + base/dist readers | CI v15-lab on the pushed head | TARGET (CI-gated) |
+| V17-02 | per-UUID loss coherence incl. same-IP session collisions (V16-02) | internal/native exact-UUID accounting + L1b checker + 3 unit regressions | go test ./internal/native green; L1b in CI | PASS_LAB (local) / TARGET (CI) |
+| V17-03 | VerifyLease object = single source of truth on restart (V16-03) | routeagent.go loadRouteLease adoption+correction | TestRouteLeaseLoadAdoptsVerifiedObject | PASS |
+| V17-04 | durable-intent-before-mutation + kernel compensation + controller full rollback (V16-04) | routeagent.go/agent.go/routescheduler.go | TestRouteSchedulerRollbackOnRoutesPersistFailure | PASS |
+| V17-05 | withdrawal retried and never acked before kernel-clean (V16-05) | routeagent.go withdrawKernelRoute + loop | TestRouteWithdrawFailsVisible | PASS |
+| V17-06 | executor allows del-only while disabled (V16-06) | executor/routelink.go | TestRouteLinkDisabledAllowsDelRefusesAdd | PASS |
+| V17-07 | fabric expiry sweeper + withdrawal-announce retries (V16-07) | fabric-agent.go probeLoop; routeagent.go postWithdrawal | TestRouteWithdrawAnnouncementRetries; machinery run | PASS_LAB |
+| V17-08 | G1 mid-session checks (V16-11) | anycast-lab.sh G1a/G1b/G1c | CI v15-lab on the pushed head | TARGET (CI-gated) |
+| V17-09 | tightened per-direction no-transit + east-west capture (V16-12) | anycast-lab.sh | CI v15-lab | TARGET (CI-gated) |
+| V17-10 | D1 route via fabric control, no manual ip route (V16-10) | fabric-agent.go /pin//unpin + self-healing; anycast-lab.sh A0/D1 | CI v15-lab; machinery run | PASS_LAB (machinery) |
+| V17-11 | conn_open-based conn counting + share quantification (V16-19) | node_bytes + share block | CI v15-lab | TARGET (CI-gated) |
+| V17-12 | lab session pinned to operator server 75239 (V16-20) | anycast-lab.sh defaults | selftest ALL PASS | PASS_LAB |
+| V17-13 | capacity weight min(DL,UL) (V16-13) | routeplan.NormalizeWeight | TestNormalizeWeight updated | PASS |
+| V17-14 | attribution events carry uuid+port (V16-16) | netgauge.go/metrics.go | TestInitPlossPlossEventsCarryUUID | PASS |
+| V17-15 | announce-time VIP-service probe, no route flap (V16-18) | fabric-agent.go policy-routing probe | NOCLI machinery run (3 announcements accepted) | PASS_LAB |
+| V17-16 | dropRouteLocked wired + stale-revoked cleanup (V16-14) | api.go handleLeave; routescheduler.go loadRoutes | TestRouteSchedulerRevokedRecordDroppedAtLoad | PASS |
+| V17-17 | reapply retry + re-announce (V16-15) | routeagent.go reapplyKernelRoute | TestRouteLeaseLoadValidReapplies | PASS |
+| V17-18 | single OpID writer (V16-23) | nextOpIDLocked | existing scheduler tests green | PASS |
+| V17-19 | shared idempotency table (V16-24) | routeplan.IdempotentAddrResult | TestIdempotentAddrResultSharedTable | PASS |
+| V17-20 | redundant revoked check removed (V16-22) | routescheduler.go eligibility | review + tests green | PASS |
+| V17-23 | anti-monopoly weight clamp (V17b: measured-throughput weights are self-fulfilling — live CI finding) | routeplan.MaxFleetWeightRatio=4 + scheduler clamp | TestRouteSchedulerWeightBoundedSkew, TestRouteSchedulerWeightConvergesWhenAllMeasured | PASS |
+| V17-24 | live L4-hash proof before acceptance (V17b) | anycast-lab.sh S1b probe | CI v15-lab on the pushed head | TARGET (CI-gated) |
+| V17-25 | byte-based east-west proof (V17b: packet counts false-positived control-plane chatter) | anycast-lab.sh capture analysis | CI v15-lab | TARGET (CI-gated) |
+| V17-26 | anti-churn weight reissue cooldown + idempotent reprogram (V17c) | WeightReissueCooldownSec; fabric reprogram guard | TestRouteSchedulerWeightChangeReissues (cooldown semantics); machinery run | PASS |
+| V17-27 | G1c route-change MEASUREMENT with the kernel finding recorded (V17c) | anycast-lab.sh G1c + /reweight endpoint | CI v15-lab on the pushed head | TARGET (CI-gated) |
+| V17-21 | production fabric integration (V16-08/09) | NOT IMPLEMENTED — operator commercial decision (audit Part 7.3) | — | OPERATOR-GATED |
+| V17-22 | physical pilot / VPS-2 deployment | NOT_RUN — gated on V17-21 + full CI lab green | — | OPERATOR-GATED |
+
 ## V15 — zero-relay data-plane session (2026-12-12)
 
 Mandate: docs/context/MASTER_PROMPT_V15_ZERO_RELAY_DATA_PLANE.md. Full evidence: [report/2026-12-12-v15-zero-relay-data-plane.md](2026-12-12-v15-zero-relay-data-plane.md).

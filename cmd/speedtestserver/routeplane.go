@@ -75,7 +75,9 @@ func buildRouteApplier() (func(vip string, prefixLen int, iface string, on bool)
 }
 
 // directRouteApply runs iproute2 directly (LAB ONLY — see buildRouteApplier).
-// Same strict validation + idempotency semantics as the executor op.
+// Same strict validation + idempotency semantics as the executor op
+// (V17/V16-24: the SAME shared routeplan.IdempotentAddrResult table — the
+// LAB and production paths are byte-identical on edge cases).
 func directRouteApply(vip string, prefixLen int, iface string, on bool) error {
 	if err := routeplan.ValidateVIP(vip, prefixLen); err != nil {
 		return err
@@ -88,11 +90,16 @@ func directRouteApply(vip string, prefixLen int, iface string, on bool) error {
 		action = "del"
 	}
 	out, err := exec.Command("ip", "addr", action, fmt.Sprintf("%s/%d", vip, prefixLen), "dev", iface).CombinedOutput()
+	exit := 0
 	if err != nil {
-		low := strings.ToLower(string(out))
-		idempotent := (action == "add" && strings.Contains(low, "file exists")) ||
-			(action == "del" && (strings.Contains(low, "cannot assign requested address") || strings.Contains(low, "no such process")))
-		if idempotent {
+		if ee, ok := err.(*exec.ExitError); ok {
+			exit = ee.ExitCode()
+		} else {
+			exit = 1
+		}
+	}
+	if err != nil {
+		if routeplan.IdempotentAddrResult(action, string(out), exit) {
 			return nil
 		}
 		return fmt.Errorf("ip addr %s %s/%d dev %s: %v: %s", action, vip, prefixLen, iface, err, strings.TrimSpace(string(out)))

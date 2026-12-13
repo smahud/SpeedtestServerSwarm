@@ -72,8 +72,15 @@ func TestRouteSchedulerIssuesCapacityWeightedLease(t *testing.T) {
 	if lease.VIP != "198.51.100.100" || lease.NodeID != "n-scheduler" || lease.Iface != "lo" {
 		t.Fatalf("lease = %+v", lease)
 	}
-	if lease.Weight != routeplan.NormalizeWeight(90, 40) {
-		t.Fatalf("weight = %d, want %d", lease.Weight, routeplan.NormalizeWeight(90, 40))
+	// V17b: the fleet clamp applies — a single-worker fleet clamps the
+	// capacity weight (NormalizeWeight(90,40)=5) to MaxFleetWeightRatio x the
+	// default floor (4x1) so a lone busy worker can never run away.
+	wantW := routeplan.NormalizeWeight(90, 40)
+	if maxW := routeplan.MaxFleetWeightRatio * routeplan.MinWeight; wantW > maxW {
+		wantW = maxW
+	}
+	if lease.Weight != wantW {
+		t.Fatalf("weight = %d, want %d", lease.Weight, wantW)
 	}
 	if lease.ExpiresAt != now+240 {
 		t.Fatalf("expiry = %d", lease.ExpiresAt)
@@ -222,18 +229,21 @@ func TestRouteSchedulerOpIdsMonotonic(t *testing.T) {
 func TestRouteSchedulerWeightChangeReissues(t *testing.T) {
 	a, _ := routeTestSetup(t, true, "198.51.100.100")
 	now := time.Now().Unix()
+	// V17c: the weight-change reissue must be past the anti-churn cooldown
 	a.mu.Lock()
-	a.routes["n-scheduler"] = routeIssue{VIP: "198.51.100.100", Rev: 1, Weight: 2, IssuedAt: now, ExpiresAt: now + 240}
+	a.routes["n-scheduler"] = routeIssue{VIP: "198.51.100.100", Rev: 1, Weight: 2, IssuedAt: now - WeightReissueCooldownSec - 5, ExpiresAt: now + 240}
 	a.mu.Unlock()
 	// capacity grew 90->500: weight moves >= 2 steps -> reissue
 	a.scheduleRouteLocked("n-scheduler", healthyWorker(500, 100), now)
 	if p, ok := pendingRoute(a, "n-scheduler"); !ok || p.Action != swarm.ActionRouteAnnounce {
 		t.Fatalf("weight-change reissue missing: %+v ok=%v", p, ok)
 	}
-	// a tiny change (below the 2-step threshold) must NOT churn the fabric
-	// NormalizeWeight(500,100)=51 and NormalizeWeight(505,100)=51: no delta
+	// a tiny change (below the 2-step threshold) must NOT churn the fabric.
+	// V17b: the recorded weight is the fleet-CLAMPED weight (single-worker
+	// fleet -> MaxFleetWeightRatio), and the 505-capacity re-clamp produces
+	// the same value: no delta, no churn.
 	a.mu.Lock()
-	a.routes["n-scheduler"] = routeIssue{VIP: "198.51.100.100", Rev: 2, Weight: routeplan.NormalizeWeight(500, 100), IssuedAt: now, ExpiresAt: now + 240}
+	a.routes["n-scheduler"] = routeIssue{VIP: "198.51.100.100", Rev: 2, Weight: routeplan.MaxFleetWeightRatio, IssuedAt: now - WeightReissueCooldownSec - 5, ExpiresAt: now + 240}
 	delete(a.opsPending, "n-scheduler")
 	a.mu.Unlock()
 	a.scheduleRouteLocked("n-scheduler", healthyWorker(505, 100), now)
@@ -291,5 +301,201 @@ func TestRouteSchedulerDurableAcrossRestart(t *testing.T) {
 	api2.mu.Unlock()
 	if iss.Rev != rev || iss.Weight == 0 {
 		t.Fatalf("scheduler state lost across restart: %+v", iss)
+	}
+}
+
+// TestRouteSchedulerRevokedRecordDroppedAtLoad (V16-14 regression): a
+// REVOKED member's scheduler record is cleaned up when routes.json is
+// loaded — it can never be re-issued and previously accumulated forever.
+// An absent-but-not-revoked entry is deliberately kept.
+func TestRouteSchedulerRevokedRecordDroppedAtLoad(t *testing.T) {
+	dir := t.TempDir()
+	_, signer, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// one healthy member, one revoked member, plus a route record for a
+	// member id that does not exist at all
+	mf := membersFile{Members: []swarm.Member{
+		{ID: "n-live", Role: "node", Health: "healthy", Reachable: true, LastSeen: time.Now()},
+		{ID: "n-gone", Role: "node", Health: "revoked", Reachable: false, LastSeen: time.Now()},
+	}}
+	mb, _ := json.Marshal(mf)
+	if err := os.WriteFile(filepath.Join(dir, "members.json"), mb, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	routes := map[string]routeIssue{
+		"n-live":    {VIP: "198.51.100.100", Rev: 1, Weight: 5, IssuedAt: time.Now().Unix(), ExpiresAt: time.Now().Unix() + 240},
+		"n-gone":    {VIP: "198.51.100.100", Rev: 3, Weight: 5, IssuedAt: time.Now().Unix(), ExpiresAt: time.Now().Unix() + 240},
+		"n-anomaly": {VIP: "198.51.100.100", Rev: 9, Weight: 5, IssuedAt: time.Now().Unix(), ExpiresAt: time.Now().Unix() + 240},
+	}
+	rb, _ := json.Marshal(routes)
+	if err := os.WriteFile(filepath.Join(dir, routesFile), rb, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	a, err := NewAPIServerState(nil, signer, swarm.ToSVersion, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := a.routes["n-gone"]; ok {
+		t.Fatal("revoked member's scheduler record survived the load (stale accumulation)")
+	}
+	if _, ok := a.routes["n-live"]; !ok {
+		t.Fatal("live member's scheduler record was wrongly dropped")
+	}
+	if _, ok := a.routes["n-anomaly"]; !ok {
+		t.Fatal("absent-but-not-revoked record was destroyed on an anomaly (kept deliberately)")
+	}
+	// the cleanup was persisted
+	b, _ := os.ReadFile(filepath.Join(dir, routesFile))
+	var persisted map[string]routeIssue
+	_ = json.Unmarshal(b, &persisted)
+	if _, ok := persisted["n-gone"]; ok {
+		t.Fatal("revoked member's record not removed from routes.json")
+	}
+}
+
+// TestRouteSchedulerRollbackOnRoutesPersistFailure (V16-04 regression):
+// when routes.json cannot be persisted after a directive was queued, BOTH
+// sides roll back — the routes entry AND the persisted pending directive —
+// so memory, routes.json and ops.json stay consistent.
+func TestRouteSchedulerRollbackOnRoutesPersistFailure(t *testing.T) {
+	a, _ := routeTestSetup(t, true, "198.51.100.100")
+	now := time.Now().Unix()
+	// first issue at the minimum weight (idle worker) so the V17b fleet
+	// clamp still leaves a >=2-step delta for the heavy re-issue below;
+	// age the record past the V17c weight-reissue cooldown so the delta is
+	// actually eligible to re-issue
+	a.scheduleRouteLocked("n-scheduler", healthyWorker(10, 5), now)
+	a.mu.Lock()
+	iss := a.routes["n-scheduler"]
+	iss.IssuedAt = now - WeightReissueCooldownSec - 5
+	a.routes["n-scheduler"] = iss
+	a.mu.Unlock()
+	issued := func() routeIssue {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return a.routes["n-scheduler"]
+	}
+	first := issued()
+	if first.Rev == 0 {
+		t.Fatal("precondition: first lease not issued")
+	}
+
+	// make routes.json unwritable in the server's REAL state dir: replace
+	// it with a directory so the atomic rename fails
+	routesPath := filepath.Join(a.stateDir, routesFile)
+	os.Remove(routesPath)
+	if err := os.Mkdir(routesPath, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(routesPath)
+
+	// trigger a re-issue (weight change >= 2 steps)
+	heavy := healthyWorker(90, 40)
+	heavy.CapacityDL, heavy.CapacityUL = 400, 400
+	a.scheduleRouteLocked("n-scheduler", heavy, now)
+
+	// the routes entry rolled back to the previous rev (not the new one)
+	got := issued()
+	if got.Rev != first.Rev {
+		t.Fatalf("routes entry not rolled back: rev %d, want %d", got.Rev, first.Rev)
+	}
+	// the pending directive was REMOVED and that removal persisted —
+	// ops.json must not carry the un-issued directive
+	if _, ok := pendingRoute(a, "n-scheduler"); ok {
+		t.Fatal("pending directive survived the routes-persist rollback (ops.json inconsistency)")
+	}
+}
+
+// TestRouteSchedulerWeightBoundedSkew (V17b regression): capacity-derived
+// weights are fleet-clamped to MaxFleetWeightRatio x the minimum issued
+// weight. The measured-throughput rule is self-fulfilling — the worker
+// that attracts the first traffic is the only one measuring capacity — so
+// an unbounded linear rule starves the peers (observed live in the V17 CI
+// lab: weight 256 vs 1 pinned every session onto one worker). With the
+// clamp the busy worker saturates at 4x the idle peers' weight, keeping a
+// ~20% flow share available to them so they can measure and converge.
+func TestRouteSchedulerWeightBoundedSkew(t *testing.T) {
+	a, signer := routeTestSetup(t, true, "198.51.100.100")
+	now := time.Now().Unix()
+	// two already-issued idle workers at weight 1
+	a.mu.Lock()
+	a.routes["n-idle1"] = routeIssue{VIP: "198.51.100.100", Rev: 1, Weight: 1, IssuedAt: now, ExpiresAt: now + 240}
+	a.routes["n-idle2"] = routeIssue{VIP: "198.51.100.100", Rev: 1, Weight: 1, IssuedAt: now, ExpiresAt: now + 240}
+	a.mu.Unlock()
+
+	// a busy worker reports 25 Gbps measured both directions — the
+	// unclamped min(DL,UL) weight would be 2501 -> clamped to MaxWeight 256
+	// -> fleet-clamped to 4x the idle minimum = 4.
+	busy := healthyWorker(25000, 25000)
+	busy.ID = "n-busy"
+	a.scheduleRouteLocked("n-busy", busy, now)
+
+	p, ok := pendingRoute(a, "n-busy")
+	if !ok {
+		t.Fatal("no lease queued for the busy worker")
+	}
+	var envSigned swarm.Signed
+	if err := json.Unmarshal(p.Env, &envSigned); err != nil {
+		t.Fatal(err)
+	}
+	var d swarm.MaintenanceDirective
+	if err := json.Unmarshal(envSigned.Payload, &d); err != nil {
+		t.Fatal(err)
+	}
+	lease, err := routeplan.VerifyLease(signer.Public().(ed25519.PublicKey), *d.Route)
+	if err != nil {
+		t.Fatalf("lease verification: %v", err)
+	}
+	if lease.Weight != routeplan.MaxFleetWeightRatio {
+		t.Fatalf("busy worker weight = %d, want the fleet-clamped %d (anti-monopoly)", lease.Weight, routeplan.MaxFleetWeightRatio)
+	}
+}
+
+// TestRouteSchedulerWeightConvergesWhenAllMeasured (V17b): when every
+// worker measures capacity, the fleet minimum rises with them, so the
+// clamp follows the fleet upward (bounded 4:1 proportional, not a fixed
+// ceiling).
+func TestRouteSchedulerWeightConvergesWhenAllMeasured(t *testing.T) {
+	a, signer := routeTestSetup(t, true, "198.51.100.100")
+	now := time.Now().Unix()
+	// all three workers already issued at weight 64 (all measured)
+	a.mu.Lock()
+	for _, id := range []string{"n-a", "n-b", "n-c"} {
+		a.routes[id] = routeIssue{VIP: "198.51.100.100", Rev: 1, Weight: 64, IssuedAt: now, ExpiresAt: now + 240}
+	}
+	a.mu.Unlock()
+	// n-a heartbeats with a big capacity: unclamped 256, fleet-clamped
+	// 4x64 = 256 — allowed (fleet min rose).
+	busy := healthyWorker(25000, 25000)
+	busy.ID = "n-a"
+	// force a re-issue via expiry proximity
+	a.mu.Lock()
+	iss := a.routes["n-a"]
+	iss.ExpiresAt = now + 10 // within refresh window
+	a.routes["n-a"] = iss
+	a.mu.Unlock()
+	a.scheduleRouteLocked("n-a", busy, now)
+
+	p, ok := pendingRoute(a, "n-a")
+	if !ok {
+		t.Fatal("no refresh lease queued")
+	}
+	var envSigned swarm.Signed
+	if err := json.Unmarshal(p.Env, &envSigned); err != nil {
+		t.Fatal(err)
+	}
+	var d swarm.MaintenanceDirective
+	if err := json.Unmarshal(envSigned.Payload, &d); err != nil {
+		t.Fatal(err)
+	}
+	lease, err := routeplan.VerifyLease(signer.Public().(ed25519.PublicKey), *d.Route)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lease.Weight != 256 {
+		t.Fatalf("fleet-converged weight = %d, want 256 (4x64 allowed)", lease.Weight)
 	}
 }

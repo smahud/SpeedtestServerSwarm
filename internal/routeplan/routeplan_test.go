@@ -137,14 +137,41 @@ func TestNormalizeWeight(t *testing.T) {
 	}{
 		{0, 0, 1},      // unknown capacity: minimum, never exclusion
 		{-1, 0, 1},     // bad telemetry: minimum
-		{5, 3, 1},      // below first step
-		{80, 90, 10},   // 90 Mbps -> step 10
-		{450, 140, 46}, // 450 -> 46
-		{5000, 0, 256}, // bound
+		{5, 3, 1},      // below first step (weaker direction 3)
+		{80, 90, 9},    // min(80,90)=80 Mbps -> step 9 (V17/V16-13: weaker direction)
+		{450, 140, 15}, // min=140 -> 15 (max() would have been 46)
+		{5000, 0, 1},   // UL unknown/zero: weaker direction -> minimum weight
+		{0, 5000, 1},   // DL unknown/zero: same
+		{1000, 1000, 101},
 	}
 	for _, c := range cases {
 		if got := NormalizeWeight(c.dl, c.ul); got != c.want {
 			t.Errorf("NormalizeWeight(%v,%v)=%d want %d", c.dl, c.ul, got, c.want)
+		}
+	}
+}
+
+func TestIdempotentAddrResultSharedTable(t *testing.T) {
+	// V16-24: ONE table for both appliers. The historical divergence:
+	// "no such process" was only accepted by the LAB direct applier,
+	// exit==2 only by the executor.
+	cases := []struct {
+		action, out string
+		exit        int
+		want        bool
+	}{
+		{"add", "RTNETLINK answers: File exists", 2, true},
+		{"add", "", 0, false},
+		{"del", "RTNETLINK answers: Cannot assign requested address", 2, true},
+		{"del", "Cannot find device \"lo\"", 2, true}, // exit==2 class
+		{"del", "RTNETLINK answers: No such process", 1, true},
+		{"del", "Operation not permitted", 1, false},
+		{"del", "", 0, false},
+		{"frob", "", 0, false}, // unknown action: never idempotent
+	}
+	for _, c := range cases {
+		if got := IdempotentAddrResult(c.action, c.out, c.exit); got != c.want {
+			t.Errorf("IdempotentAddrResult(%q,%q,%d)=%v want %v", c.action, c.out, c.exit, got, c.want)
 		}
 	}
 }
