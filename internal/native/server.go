@@ -44,6 +44,11 @@ type Server struct {
 	// metrics sink (optional; JSONL file in production)
 	sink MetricsSink
 
+	// uploadSessions attributes upload bytes to run GUIDs (UPLOAD_STATS).
+	uploadSessions *UploadSessionRegistry
+	// wsFrameLimit is the effective WS frame-size limit (default 5 MiB).
+	wsFrameLimit int
+
 	// dist is the V8 single-session distribution engine (nil = disabled;
 	// the classic single-node path is byte-identical). See distributor.go.
 	dist *distributor
@@ -51,8 +56,23 @@ type Server struct {
 
 // Config configures a native server instance.
 type Config struct {
-	// Ports to bind TCP+UDP (e.g. 8080 and optionally 5060).
+	// Ports to bind TCP (+ HTTP/WS muxing; e.g. 8080 and optionally
+	// 5060).
 	Ports []int
+	// UDPPorts is the independent OoklaServer.udpPorts listener set
+	// (official semantics: TCP and UDP bind their OWN lists; the
+	// historical project deviation bound UDP to the TCP list). Empty ->
+	// same set as Ports (the supported same-set configuration).
+	UDPPorts []int
+	// WSFrameLimitBytes mirrors OoklaServer.websocket.frameSizeLimitBytes
+	// (official default 5242880; a frame above it resets the TCP
+	// connection — verified). 0 -> default.
+	WSFrameLimitBytes int
+	// UploadSessions is the shared per-run-GUID upload byte registry
+	// (web-client UPLOAD_STATS lane). nil -> an internal default
+	// registry (single-node use); HTTP-attributed uploads need the SAME
+	// instance passed to the httpapi handler.
+	UploadSessions *UploadSessionRegistry
 	// BindHost restricts binding to one local address (multi-homed hosts,
 	// lab loopback aliases). Empty = all interfaces (":port", unchanged).
 	BindHost string
@@ -160,16 +180,24 @@ func NewServer(cfg Config) (*Server, error) {
 	if ipCfg.MaxConnPerIp <= 0 {
 		ipCfg = DefaultIpTracking()
 	}
+	if cfg.WSFrameLimitBytes <= 0 {
+		cfg.WSFrameLimitBytes = WSFrameLimitBytesDefault
+	}
 	s := &Server{
-		cfg:      cfg,
-		started:  time.Now(),
-		sessions: make(map[string]*lossSession),
-		perIP:    make(map[string]int64),
-		ipOrder:  make(map[string][]time.Time),
-		closed:   make(chan struct{}),
-		tlsConf:  cfg.TLSCert,
-		ipStats:  NewIpStatsManager(ipCfg),
-		sink:     cfg.MetricsSink,
+		cfg:            cfg,
+		started:        time.Now(),
+		sessions:       make(map[string]*lossSession),
+		perIP:          make(map[string]int64),
+		ipOrder:        make(map[string][]time.Time),
+		closed:         make(chan struct{}),
+		tlsConf:        cfg.TLSCert,
+		ipStats:        NewIpStatsManager(ipCfg),
+		sink:           cfg.MetricsSink,
+		uploadSessions: cfg.UploadSessions,
+		wsFrameLimit:   cfg.WSFrameLimitBytes,
+	}
+	if s.uploadSessions == nil {
+		s.uploadSessions = NewUploadSessionRegistry(0)
 	}
 	s.pool = makeDownloadPool()
 	if cfg.Distributor != nil {

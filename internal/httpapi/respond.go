@@ -89,9 +89,31 @@ func utcDate() string {
 }
 
 // writeParity404: same header order minus Content-Type/Length, no body,
-// no Content-Length, no chunked framing, Connection: Close.
-func writeParity404(c net.Conn) {
-	io.WriteString(c, "HTTP/1.1 404 Not Found\r\nDate: "+utcDate()+"\r\nConnection: Close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nStrict-Transport-Security: max-age=31536000; includeSubDomains\r\nContent-Security-Policy: "+cspFor("no-conn")+"\r\n\r\n")
+// no Content-Length, no chunked framing, Connection: Close. The CSP is the
+// SAME effective-domain value as the 2xx responses (verified header set;
+// previously a placeholder "connect-src no-conn" deviation).
+func writeParity404(c net.Conn, cors string) {
+	io.WriteString(c, "HTTP/1.1 404 Not Found\r\nDate: "+utcDate()+"\r\nConnection: Close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nStrict-Transport-Security: max-age=31536000; includeSubDomains\r\nContent-Security-Policy: "+currentCSP+"\r\n"+cors+"\r\n")
+}
+
+// writeUploadStats400 implements /upload-stats (verified 2026-11-27,
+// production OoklaServer 2.11.5/2.11.7): 400 Bad Request with an EMPTY
+// body — the web client measures uploads via the WebSocket UPLOAD_STATS
+// command instead.
+func writeUploadStats400(c net.Conn, cors string) {
+	io.WriteString(c, "HTTP/1.1 400 Bad Request\r\nDate: "+utcDate()+"\r\nConnection: Close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nStrict-Transport-Security: max-age=31536000; includeSubDomains\r\nContent-Security-Policy: "+currentCSP+"\r\n"+cors+"\r\n")
+}
+
+// corsHeaders returns the Access-Control-Allow-Origin + Vary lines when the
+// request Origin is reflected (verified F-23/F-37; the official web client
+// REQUIRES this reflection). Empty when not reflected. Appended AFTER the
+// security headers, before Content-Type.
+func corsHeaders(req *http.Request, domains []string) string {
+	origin := req.Header.Get("Origin")
+	if origin == "" || !originAllowed(origin, domains) {
+		return ""
+	}
+	return "Access-Control-Allow-Origin: " + origin + "\r\nVary: Origin\r\n"
 }
 
 func cspFor(domains string) string {
@@ -101,9 +123,10 @@ func cspFor(domains string) string {
 // respondBytes writes a 2xx with the exact upstream header order:
 // Date, Connection, Cache-Control, X-Content-Type-Options,
 // X-Frame-Options, Strict-Transport-Security, Content-Security-Policy,
-// Content-Type, Content-Length. HEAD advertises the real length with no
-// body; OPTIONS advertises Content-Length: 0.
-func respondBytes(c net.Conn, method, contentType string, body []byte, kind string) {
+// [Access-Control-Allow-Origin + Vary when reflected], Content-Type,
+// Content-Length. HEAD advertises the real length with no body; OPTIONS
+// advertises Content-Length: 0.
+func respondBytes(c net.Conn, method, contentType string, body []byte, kind string, cors string) {
 	// kind "keep" -> Connection: Keep-Alive (HTTP/1.1 default per upstream);
 	// anything else -> Close.
 	conn := "Close"
@@ -122,6 +145,7 @@ func respondBytes(c net.Conn, method, contentType string, body []byte, kind stri
 	sb.WriteString("X-Frame-Options: DENY\r\n")
 	sb.WriteString("Strict-Transport-Security: max-age=31536000; includeSubDomains\r\n")
 	sb.WriteString("Content-Security-Policy: " + currentCSP + "\r\n")
+	sb.WriteString(cors)
 	sb.WriteString("Content-Type: " + contentType + "\r\n")
 	sb.WriteString("Content-Length: " + strconv.Itoa(length) + "\r\n\r\n")
 	io.WriteString(c, sb.String())
@@ -138,14 +162,14 @@ func setEffectiveCSP(domains []string) { currentCSP = cspFor(strings.Join(domain
 
 // respondCrossdomain writes crossdomain.xml: one allow-access-from entry
 // per effective domain, to-ports = all configured TCP ports.
-func respondCrossdomain(c net.Conn, method string, domains []string, portsList string, kind string) {
+func respondCrossdomain(c net.Conn, method string, domains []string, portsList string, kind string, cors string) {
 	var sb strings.Builder
 	sb.WriteString("<?xml version=\"1.0\"?>\n<cross-domain-policy>\n")
 	for _, d := range domains {
 		sb.WriteString(fmt.Sprintf("<allow-access-from domain=\"%s\" to-ports=\"%s\"/>\n", d, portsList))
 	}
 	sb.WriteString("</cross-domain-policy>\n")
-	respondBytes(c, method, "text/xml", []byte(sb.String()), kind)
+	respondBytes(c, method, "text/xml", []byte(sb.String()), kind, cors)
 }
 
 func joinPorts(ports []int) string {
@@ -171,26 +195,26 @@ var imageSizes = map[int]int{
 var imageReqRe = regexp.MustCompile(`random(\d+)x(\d+)\.jpg$`)
 
 func serveImage(c net.Conn, method, path string, pool []byte) {
-	serveImageFrom(c, method, path, pool, "")
+	serveImageFrom(c, method, path, pool, "", "")
 }
 
 // serveImageFrom: when assetsDir is set and the official file exists, the
 // response is byte-exact (real JPEG incl. ff d8 magic); otherwise the
 // deterministic pool serves the verified size table.
-func serveImageFrom(c net.Conn, method, path string, pool []byte, assetsDir string) {
+func serveImageFrom(c net.Conn, method, path string, pool []byte, assetsDir string, cors string) {
 	m := imageReqRe.FindStringSubmatch(path)
 	if m == nil || m[1] != m[2] {
-		writeParity404(c)
+		writeParity404(c, cors)
 		return
 	}
 	n, err := strconv.Atoi(m[1])
 	if err != nil {
-		writeParity404(c)
+		writeParity404(c, cors)
 		return
 	}
 	size, ok := imageSizes[n]
 	if !ok {
-		writeParity404(c)
+		writeParity404(c, cors)
 		return
 	}
 	var fileData []byte
@@ -208,7 +232,7 @@ func serveImageFrom(c net.Conn, method, path string, pool []byte, assetsDir stri
 	var sb strings.Builder
 	sb.WriteString("HTTP/1.1 200 OK\r\nDate: " + utcDate() + "\r\n")
 	sb.WriteString("Connection: Close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\n")
-	sb.WriteString("Strict-Transport-Security: max-age=31536000; includeSubDomains\r\nContent-Security-Policy: " + currentCSP + "\r\n")
+	sb.WriteString("Strict-Transport-Security: max-age=31536000; includeSubDomains\r\nContent-Security-Policy: " + currentCSP + "\r\n" + cors)
 	sb.WriteString("Content-Type: image/jpeg\r\nContent-Length: " + strconv.Itoa(length) + "\r\n\r\n")
 	io.WriteString(c, sb.String())
 	if method == "GET" {
@@ -231,17 +255,27 @@ func serveImageFrom(c net.Conn, method, path string, pool []byte, assetsDir stri
 }
 
 // serveUpload implements POST upload.php: `size=<byte count>\n` reply.
-// GET/HEAD → 404; OPTIONS → 200 with Content-Length 0. Slow-upload early
-// answer per upstream rationale (answer size=Content-Length after the
-// window instead of holding the connection for the full body).
-func serveUpload(c net.Conn, req *http.Request, method string, slowMs int) {
+// GET/HEAD → 404; OPTIONS → 200 with Content-Length 0. The full-body path
+// honors keep-alive (verified); the slow-upload early answer replies with
+// the declared Content-Length and always closes (upstream rationale:
+// answer after the window instead of holding the connection for the full
+// body). Upload bodies tagged "?guid=<uuid>" are attributed to the native
+// UPLOAD_STATS session registry when UploadSessions is set.
+func serveUpload(c net.Conn, req *http.Request, method string, slowMs int, kk string, cors string, sessions UploadAttributer) bool {
 	if method == "OPTIONS" {
-		respondBytes(c, "OPTIONS", "text/plain; charset=UTF-8", nil, "")
-		return
+		respondBytes(c, "OPTIONS", "text/plain; charset=UTF-8", nil, kk, cors)
+		return kk == "keep"
 	}
 	if method != "POST" {
-		writeParity404(c)
-		return
+		writeParity404(c, cors)
+		return false
+	}
+	attribute := func(n int64) {
+		if sessions != nil {
+			if guid := strings.TrimSpace(req.URL.Query().Get("guid")); guid != "" {
+				sessions.AddUploadBytes(guid, n)
+			}
+		}
 	}
 	// Slow-upload early answer (upstream SLOW_UPLOAD_RESPONSE_MS = 2500):
 	// if the body has not fully arrived within the window, answer
@@ -257,27 +291,101 @@ func serveUpload(c net.Conn, req *http.Request, method string, slowMs int) {
 		}()
 		select {
 		case n := <-done:
-			replyUpload(c, n)
-			return
+			attribute(n)
+			replyUpload(c, n, kk, cors)
+			return kk == "keep"
 		case <-time.After(time.Duration(slowMs) * time.Millisecond):
-			replyUpload(c, declared)
-			go io.Copy(io.Discard, req.Body) // background drain
-			return
+			replyUpload(c, declared, "", cors) // early answer always closes
+			go func() {
+				n, _ := io.Copy(io.Discard, req.Body)
+				attribute(n)
+			}() // background drain
+			return false
 		}
 	}
 	n, _ := io.Copy(io.Discard, req.Body)
-	replyUpload(c, n)
+	attribute(n)
+	replyUpload(c, n, kk, cors)
+	return kk == "keep"
 }
 
-func replyUpload(c net.Conn, n int64) {
+func replyUpload(c net.Conn, n int64, kind string, cors string) {
 	body := fmt.Sprintf("size=%d\n", n)
+	conn := "Close"
+	if kind == "keep" {
+		conn = "Keep-Alive"
+	}
 	var sb strings.Builder
 	sb.WriteString("HTTP/1.1 200 OK\r\nDate: " + utcDate() + "\r\n")
-	sb.WriteString("Connection: Close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\n")
-	sb.WriteString("Strict-Transport-Security: max-age=31536000; includeSubDomains\r\nContent-Security-Policy: " + currentCSP + "\r\n")
+	sb.WriteString("Connection: " + conn + "\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\n")
+	sb.WriteString("Strict-Transport-Security: max-age=31536000; includeSubDomains\r\nContent-Security-Policy: " + currentCSP + "\r\n" + cors)
 	sb.WriteString("Content-Type: text/plain; charset=UTF-8\r\nContent-Length: " + strconv.Itoa(len(body)) + "\r\n\r\n")
 	io.WriteString(c, sb.String())
 	io.WriteString(c, body)
+}
+
+// serveDownloadEndpoint implements GET /download?size=N (verified
+// 2026-11-27 against production OoklaServer 2.11.5): exactly N bytes of
+// the deterministic pool as application/octet-stream with the exact
+// Content-Length. Missing/unparsable size -> Content-Length 0 (documented
+// safety deviation: the production daemon streams its 10 GiB default on
+// unparsable sizes, which this implementation refuses to do); a size
+// above the cap answers the minimal 500 (same deviation).
+func serveDownloadEndpoint(c net.Conn, req *http.Request, method string, pool []byte, kk string, cors string) {
+	sizeRaw := strings.TrimSpace(req.URL.Query().Get("size"))
+	var size int64
+	if isDigitsUpTo(sizeRaw, 15) {
+		if n, err := strconv.ParseInt(sizeRaw, 10, 64); err == nil && n >= 0 {
+			size = n
+		}
+	}
+	const maxDownloadBytes = 0x7fffffff
+	if size > maxDownloadBytes {
+		writeMinimal500(c)
+		return
+	}
+	length := size
+	if method == "OPTIONS" {
+		length = 0
+	}
+	conn := "Close"
+	if kk == "keep" {
+		conn = "Keep-Alive"
+	}
+	var sb strings.Builder
+	sb.WriteString("HTTP/1.1 200 OK\r\nDate: " + utcDate() + "\r\n")
+	sb.WriteString("Connection: " + conn + "\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\n")
+	sb.WriteString("Strict-Transport-Security: max-age=31536000; includeSubDomains\r\nContent-Security-Policy: " + currentCSP + "\r\n" + cors)
+	sb.WriteString("Content-Type: application/octet-stream\r\nContent-Length: " + strconv.FormatInt(length, 10) + "\r\n\r\n")
+	io.WriteString(c, sb.String())
+	if method != "GET" || size == 0 {
+		return
+	}
+	written := int64(0)
+	for written < size {
+		k := size - written
+		if k > int64(len(pool)) {
+			k = int64(len(pool))
+		}
+		if _, err := c.Write(pool[:k]); err != nil {
+			return
+		}
+		written += k
+	}
+}
+
+// isDigitsUpTo reports whether s is 1..max decimal digits (the verified
+// daemon size-query grammar).
+func isDigitsUpTo(s string, max int) bool {
+	if s == "" || len(s) > max {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // serveWSUpgrade performs the 101 handshake (valid Sec-WebSocket-Accept).

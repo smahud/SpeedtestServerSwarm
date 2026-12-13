@@ -108,4 +108,7 @@ const (
 	EventPloss         = "ploss"
 	EventDlInterrupted = "dl_interrupted"
 	EventUlInterrupted = "ul_interrupted"
+	// V20 web-client lane: the UPLOAD_STATS JSON stream completed its
+	// duration and closed the transport (verified production shape).
+	EventUploadStatsDone = "upload_stats_done"
 )

@@ -17,12 +17,16 @@ import (
 var ErrClosed = errors.New("native: server closed")
 
 // ListenAndServe binds all configured TCP ports (with the NetGauge/TLS/HTTP
-// multiplexer) and one UDP responder per TCP port, then serves until Close.
+// multiplexer) and the independent UDP responder set. TCP and UDP honor
+// their OWN port lists (official OoklaServer.tcpPorts/udpPorts semantics;
+// an empty UDPPorts falls back to the same set as TCP — the supported
+// same-set configuration). Fail-closed: any bind failure aborts startup.
 func (s *Server) ListenAndServe(ctx context.Context) error {
 	if err := s.initUUID(); err != nil {
 		return err
 	}
 	go s.lossGC()
+	go s.ipStatsGC()
 	for _, port := range s.cfg.Ports {
 		addr := fmt.Sprintf("%s:%d", s.cfg.BindHost, port)
 		l, err := net.Listen("tcp", addr)
@@ -31,6 +35,15 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 			return fmt.Errorf("tcp bind %s: %w", addr, err)
 		}
 		s.listeners = append(s.listeners, l)
+		s.wg.Add(1)
+		go s.acceptLoop(l)
+	}
+	udpPorts := s.cfg.UDPPorts
+	if len(udpPorts) == 0 {
+		udpPorts = s.cfg.Ports
+	}
+	for _, port := range udpPorts {
+		addr := fmt.Sprintf("%s:%d", s.cfg.BindHost, port)
 		uc, err := net.ListenPacket("udp", addr)
 		if err != nil {
 			s.closeAll()
@@ -38,8 +51,6 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		}
 		s.udps = append(s.udps, uc.(*net.UDPConn))
 		go s.ServeUDP(uc.(*net.UDPConn))
-		s.wg.Add(1)
-		go s.acceptLoop(l)
 	}
 	// all TCP+UDP listeners bound: the native plane is READY (F29 signal)
 	s.ready.Store(true)
@@ -70,6 +81,27 @@ func (s *Server) acceptLoop(l net.Listener) {
 			return
 		}
 		go s.muxConn(c)
+	}
+}
+
+// ipStatsGC prunes idle per-IP statistics at the configured
+// ipTracking.gcIntervalMinutes (official default 5 minutes). The property
+// was previously parsed and transported but the GC was never scheduled in
+// production (V20 finding; now operational parity).
+func (s *Server) ipStatsGC() {
+	interval := s.cfg.IpTracking.GcIntervalMinutes
+	if interval <= 0 {
+		interval = 5
+	}
+	t := time.NewTicker(time.Duration(interval) * time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-s.closed:
+			return
+		case <-t.C:
+			s.ipStats.GC()
+		}
 	}
 }
 

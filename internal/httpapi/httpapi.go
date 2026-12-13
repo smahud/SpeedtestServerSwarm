@@ -52,6 +52,11 @@ type Options struct {
 	// the deterministic pool is the fallback. OoklaServer property:
 	// OoklaServer.legacyAssetsDir.
 	LegacyAssetsDir string
+	// UploadSessions (optional): attributes POST upload bodies tagged
+	// "?guid=<uuid>" to the native UPLOAD_STATS session registry (the
+	// web client's remote upload measurement lane). nil disables
+	// attribution.
+	UploadSessions UploadAttributer
 	// ControlMux serves the isolated /swarm/v1 management namespace
 	// (http.ServeMux from internal/control). Nil disables the namespace.
 	ControlMux *http.ServeMux
@@ -115,10 +120,20 @@ func isFilteredUserAgent(ua string) bool {
 var jwtShapeRe = regexp.MustCompile(`^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$`)
 
 // effectiveDomains computes allowedDomains ∪ defaults (unless excluded).
+// Upstream-verified semantics (F-22): the wildcard entry COLLAPSES the whole
+// list to ["*"] (defaults are never appended next to a wildcard), and an
+// absent/empty list is the wildcard default.
 func effectiveDomains(cfg []string, excludeDefaults bool) []string {
 	out := append([]string(nil), cfg...)
-	if len(out) == 0 {
-		out = []string{"*"}
+	hasWildcard := false
+	for _, d := range out {
+		if d == "*" {
+			hasWildcard = true
+			break
+		}
+	}
+	if len(out) == 0 || hasWildcard {
+		return []string{"*"}
 	}
 	if !excludeDefaults {
 		for _, d := range []string{"*.ookla.com", "*.speedtest.net", "*.speedtestcustom.com"} {
@@ -136,6 +151,49 @@ func effectiveDomains(cfg []string, excludeDefaults bool) []string {
 	}
 	return out
 }
+
+// originAllowed reports whether the request Origin is reflected into
+// Access-Control-Allow-Origin (verified F-23/F-37, and REQUIRED by the
+// official web client). The origin's host must match the effective domain
+// list: "*.example.org" matches subdomains but NOT the bare domain; ports
+// are ignored; matching is case-insensitive; "null" never matches (not a
+// parseable URI).
+func originAllowed(origin string, domains []string) bool {
+	if origin == "" || origin == "null" {
+		return false
+	}
+	for _, d := range domains {
+		if d == "*" {
+			return true
+		}
+	}
+	m := originSchemeRe.FindStringSubmatch(origin)
+	if m == nil {
+		return false
+	}
+	host := strings.ToLower(m[1])
+	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+		host = host[1 : len(host)-1]
+	} else if colon := strings.LastIndex(host, ":"); colon != -1 && strings.Index(host, ":") == colon {
+		host = host[:colon] // strip :port (not an IPv6 literal)
+	}
+	for _, d := range domains {
+		p := strings.ToLower(d)
+		if p == "*" {
+			return true
+		}
+		if strings.HasPrefix(p, "*.") {
+			if strings.HasSuffix(host, p[1:]) { // ".domain" — subdomain only
+				return true
+			}
+		} else if host == p {
+			return true
+		}
+	}
+	return false
+}
+
+var originSchemeRe = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*://([^/?#]+)`)
 
 // hostMatches reports whether host (port stripped, lower-cased) matches the
 // allowed hosts list: exact match, or single-label wildcard `*.domain`
@@ -185,6 +243,10 @@ func New(opts *Options) func(net.Conn) {
 		version = Version
 	}
 	domains := effectiveDomains(opts.AllowedDomains, opts.ExcludeDefaultDomains)
+	// CSP connect-src reflects the EFFECTIVE domain list (verified F-22);
+	// previously the package default (connect-src *) was never replaced —
+	// a real parity deviation for any configured allowedDomains.
+	setEffectiveCSP(domains)
 	portsList := joinPorts(opts.Ports)
 	certHost := opts.CertPrimaryHost
 	if certHost == "" && len(opts.AllowedHosts) > 0 {
@@ -293,6 +355,11 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 		return false
 	}
 
+	// CORS Origin reflection (verified F-23/F-37): appended to every
+	// response that carries the security headers (2xx, the 404 and the
+	// 400), never to the minimal 500s or the 307.
+	cors := corsHeaders(req, domains)
+
 	method := req.Method
 	// Connection mode parity (upstream HttpApi): "Connection: close" (or
 	// HTTP/1.0 without keep-alive) -> Close; otherwise Keep-Alive.
@@ -303,27 +370,48 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 	}
 	switch {
 	case path == "/" && methodAllowed(method):
-		respondBytes(c, method, "text/html", []byte(indexBody), "text/html")
-	case path == "/hi" && methodAllowed(method):
-		respondBytes(c, method, "text/plain; charset=UTF-8", []byte("hello "+version+"\n"), kk)
+		respondBytes(c, method, "text/html", []byte(indexBody), kk, cors)
+	case (path == "/hi" || path == "/hello") && methodAllowed(method):
+		// /hello is a verified exact alias of /hi (PROTOCOL_CONTRACT).
+		respondBytes(c, method, "text/plain; charset=UTF-8", []byte("hello "+version+"\n"), kk, cors)
+	case path == "/getip" && methodAllowed(method):
+		// Verified 2026-11-27 (production 2.11.5/2.11.7): "<peer-ip>\n" —
+		// the XHR twin of the native GETIP command.
+		respondBytes(c, method, "text/plain; charset=UTF-8", []byte(remoteHost+"\n"), kk, cors)
+	case path == "/capabilities" && methodAllowed(method):
+		// Verified 2026-11-27 (production): lowercase "capabilities ...\n".
+		respondBytes(c, method, "text/plain; charset=UTF-8", []byte("capabilities SERVER_HOST_AUTH UPLOAD_STATS\n"), kk, cors)
+	case path == "/ping" && methodAllowed(method):
+		// Verified 2026-11-27 (production): lowercase "pong\n", 5 bytes —
+		// NOT the native PING/PONG <epoch-ms> form.
+		respondBytes(c, method, "text/plain; charset=UTF-8", []byte("pong\n"), kk, cors)
 	case (path == "/latency.txt" || path == "/speedtest/latency.txt") && methodAllowed(method):
-		respondBytes(c, method, "text/plain; charset=UTF-8", []byte("test=test\n"), kk)
+		respondBytes(c, method, "text/plain; charset=UTF-8", []byte("test=test\n"), kk, cors)
 	case strings.HasSuffix(path, "/crossdomain.xml") && methodAllowed(method):
-		respondCrossdomain(c, method, domains, portsList, kk)
+		respondCrossdomain(c, method, domains, portsList, kk, cors)
 	case isImageRequest(path) && methodAllowed(method):
-		serveImageFrom(c, method, path, pool, opts.LegacyAssetsDir)
-	case isUploadRequest(path):
-		serveUpload(c, req, method, opts.SlowUploadResponseMs)
-		// upload replies always carry Connection: Close (replyUpload);
-		// the connection loop must NOT read the next request while the
-		// slow-upload background drain still owns the reader (this closes
-		// the pre-existing read race between the drain goroutine and the
-		// keep-alive ReadRequest loop).
+		serveImageFrom(c, method, path, pool, opts.LegacyAssetsDir, cors)
+	case path == "/download" && methodAllowed(method):
+		// Official web-client XHR download lane (verified 2026-11-27,
+		// production 2.11.5): ?size=N -> exactly N bytes,
+		// application/octet-stream. The DIRECT EDGE lane above (307 to the
+		// worker) takes precedence when configured.
+		serveDownloadEndpoint(c, req, method, pool, kk, cors)
+	case path == "/upload-stats" && methodAllowed(method):
+		// Verified 2026-11-27 (production 2.11.5/2.11.7): 400 Bad Request,
+		// empty body — the web client measures uploads via the WebSocket
+		// UPLOAD_STATS command instead.
+		writeUploadStats400(c, cors)
 		return false
+	case isUploadRequest(path):
+		keepAfter := serveUpload(c, req, method, opts.SlowUploadResponseMs, kk, cors, opts.UploadSessions)
+		// upload replies: the full-body path honors keep-alive (verified);
+		// the slow-upload early answer always closes (replyUpload rationale).
+		return keepAfter
 	case isWsUpgrade(req, path):
 		serveWSUpgrade(c, req, remoteHost, version)
 	default:
-		writeParity404(c)
+		writeParity404(c, cors)
 		return false
 	}
 	// keep-alive: honor unless 404 (already closed above)
@@ -359,6 +447,12 @@ var imageRe = regexp.MustCompile(`random(\d+)x(\d+)\.jpg$`)
 
 func isWsUpgrade(req *http.Request, path string) bool {
 	return path == "/ws" && req.Header.Get("Upgrade") != ""
+}
+
+// UploadAttributer attributes upload body bytes to a run GUID (implemented
+// by native.UploadSessionRegistry; feeds the UPLOAD_STATS {"b"} counter).
+type UploadAttributer interface {
+	AddUploadBytes(guid string, n int64)
 }
 
 const indexBody = "<html><head><title>OoklaServer</title></head><body><h1>OoklaServer</h1><p>It worked!<br /></p></body></html>\n"

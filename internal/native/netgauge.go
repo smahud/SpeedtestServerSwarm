@@ -8,6 +8,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -48,6 +49,91 @@ func makeDownloadPool() []byte {
 // exact identity is known).
 type connState struct {
 	uuid string
+	// cancelStats stops an active UPLOAD_STATS stream when a second
+	// UPLOAD_STATS replaces it or the connection ends (verified replace
+	// semantics, production 2026-11-27). Only the owning read-loop goroutine
+	// touches this field.
+	cancelStats func()
+}
+
+// parseUploadStatsArgs parses "UPLOAD_STATS <durationMillis>
+// <intervalMillis> [<index>]" (verified production shape, 2026-11-27:
+// `UPLOAD_STATS 15000 50 0` streamed 1 ack + 301 lines then closed).
+func parseUploadStatsArgs(fields []string) (dur, interval, idx int64, ok bool) {
+	if len(fields) < 3 || len(fields) > 4 {
+		return 0, 0, 0, false
+	}
+	var err error
+	if dur, err = strconv.ParseInt(fields[1], 10, 64); err != nil || dur < 0 {
+		return 0, 0, 0, false
+	}
+	if interval, err = strconv.ParseInt(fields[2], 10, 64); err != nil || interval <= 0 {
+		return 0, 0, 0, false
+	}
+	idx = 0
+	if len(fields) == 4 {
+		if idx, err = strconv.ParseInt(fields[3], 10, 64); err != nil || idx < 0 {
+			return 0, 0, 0, false
+		}
+	}
+	return dur, interval, idx, true
+}
+
+// startUploadStats runs the verified UPLOAD_STATS stream: an immediate ack
+// `{"t":"u"}`, a first data line with e=0, then one line every interval
+// until durMs elapses, then the transport is closed (WS close code 1000,
+// verified). "b" is the session's cumulative upload byte delta since the
+// stream started (UploadSessionRegistry). A second UPLOAD_STATS on the same
+// connection replaces the active stream. writeLine/finish are per-transport
+// (TCP: raw lines + conn close; WS: text frames + close frame).
+func (s *Server) startUploadStats(cs *connState, uuid string, dur, interval, idx int64, writeLine func(string) bool, finish func()) bool {
+	if s.uploadSessions == nil || uuid == "" {
+		return false
+	}
+	if cs.cancelStats != nil {
+		cs.cancelStats() // verified: a second stream replaces the active one
+		cs.cancelStats = nil
+	}
+	baseline := s.uploadSessions.UploadBytes(uuid)
+	cancel := make(chan struct{})
+	var once sync.Once
+	cs.cancelStats = func() { once.Do(func() { close(cancel) }) }
+	i := int64(0)
+	emitLine := func() bool {
+		b := s.uploadSessions.UploadBytes(uuid) - baseline
+		if b < 0 {
+			b = 0
+		}
+		return writeLine(fmt.Sprintf(`{"b":%d,"e":%d,"i":%d,"t":"u"}`, b, i*interval, idx+i))
+	}
+	if !writeLine(`{"t":"u"}`) {
+		return true // started; transport already gone
+	}
+	if !emitLine() {
+		return true
+	}
+	startedAt := time.Now()
+	go func() {
+		t := time.NewTicker(time.Duration(interval) * time.Millisecond)
+		defer t.Stop()
+		for {
+			select {
+			case <-cancel:
+				return
+			case <-t.C:
+				i++
+				if !emitLine() {
+					return
+				}
+				if time.Since(startedAt) >= time.Duration(dur)*time.Millisecond {
+					s.emit(EventUploadStatsDone, map[string]any{"uuid": uuid, "duration_ms": dur, "interval_ms": interval, "lines": i + 1})
+					finish()
+					return
+				}
+			}
+		}
+	}()
+	return true
 }
 
 // serveNetGauge runs the plaintext line protocol on one connection.
@@ -294,7 +380,25 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 		})
 		return []byte(fmt.Sprintf("PLOSS %d %d %d\n", cnt, dupes, maxSeq)), false, false
 	case "UPLOAD_STATS":
-		return []byte("ERROR\n"), false, false // upstream daemon parity
+		// Argless form answers ERROR even with a session (verified
+		// 2026-11-27 on production 2.11.5 AND 2.11.7). The ARG form
+		// is the web-client remote upload measurement lane (verified
+		// against production and a real speedtest.net web run):
+		// immediate {"t":"u"} ack, one {"b","e","i","t":"u"} line
+		// per interval, transport closed after the duration. The WS
+		// lane intercepts this command BEFORE dispatch (framed
+		// transport + close code 1000), so this TCP path writes raw
+		// lines. REQUIRES a session ("HI <uuid>").
+		if f := strings.Fields(line); len(f) >= 3 {
+			if dur, interval, idx, ok := parseUploadStatsArgs(f); ok && cs.uuid != "" {
+				if s.startUploadStats(cs, cs.uuid, dur, interval, idx,
+					func(l string) bool { _, err := io.WriteString(c, l+"\n"); return err == nil },
+					func() { c.Close() }) {
+					return nil, false, false
+				}
+			}
+		}
+		return []byte("ERROR\n"), false, false
 	case "DOWNLOAD":
 		if len(fields) < 2 {
 			return []byte("ERROR\n"), false, false
@@ -341,6 +445,10 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 		read, derr := s.drainUpload(br, c, n-lineLen)
 		actual := lineLen + read
 		s.ipStats.RecordTransfer(ip, 0, actual)
+		// upload-session attribution (V20 web-client lane): the
+		// connection's announced GUID accumulates UPLOAD bytes for
+		// the UPLOAD_STATS {"b"} counter (upstream parity).
+		s.uploadSessions.AddUploadBytes(cs.uuid, actual)
 		if derr != nil {
 			// interrupted upload: reported, not swallowed (V17 §6)
 			s.emit(EventUlInterrupted, map[string]any{
@@ -368,6 +476,18 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 // requested count is not proof of transmission; partial writes on a
 // broken connection are reported, never assumed).
 func (s *Server) sendDownload(c net.Conn, n int64) int64 {
+	return s.sendDownloadTo(n, func(b []byte) bool {
+		_, err := c.Write(b)
+		return err == nil
+	})
+}
+
+// sendDownloadTo writes exactly n bytes: "DOWNLOAD " prefix, pool bytes, \n.
+// write is transport-specific (TCP socket; WS binary frames). It returns the
+// number of bytes ACTUALLY written (V17 §6 accounting: a requested count is
+// not proof of transmission; partial writes on a broken connection are
+// reported, never assumed).
+func (s *Server) sendDownloadTo(n int64, write func([]byte) bool) int64 {
 	const prefix = "DOWNLOAD "
 	var written int64
 	var remaining int64 = n
@@ -377,9 +497,9 @@ func (s *Server) sendDownload(c net.Conn, n int64) int64 {
 		if plen > remaining-1 {
 			plen = remaining - 1 // truncated prefix; last byte is \n
 		}
-		if w, err := c.Write([]byte(prefix[:plen])); err == nil {
-			written += int64(w)
-			remaining -= int64(w)
+		if write([]byte(prefix[:plen])) {
+			written += plen
+			remaining -= plen
 		} else {
 			return written
 		}
@@ -399,23 +519,22 @@ func (s *Server) sendDownload(c net.Conn, n int64) int64 {
 			if m > int64(len(s.pool)) {
 				m = int64(len(s.pool))
 			}
-			w, err := c.Write(s.pool[off : off+m])
-			written += int64(w)
-			atomic.AddInt64(&downloadBytes, int64(w))
-			if err != nil {
+			if !write(s.pool[off : off+m]) {
 				return written
 			}
-			off += int64(w)
+			written += m
+			atomic.AddInt64(&downloadBytes, m)
+			off += m
 		}
 		remaining -= k
 	}
 	if n > 0 {
-		if w, err := c.Write([]byte("\n")); err == nil {
-			written += int64(w)
+		if write([]byte("\n")) {
+			written++
 		}
 	} else if n == 0 {
-		if w, err := c.Write([]byte("\n")); err == nil {
-			written += int64(w)
+		if write([]byte("\n")) {
+			written++
 		}
 	}
 	return written

@@ -46,6 +46,7 @@ import (
 	"fmt"
 	"log"
 	"math/big"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -149,6 +150,7 @@ func main() {
 
 	// ---- ports (properties = single source) ----
 	var portList []int
+	var udpPortList []int
 	var props *configfile.Properties
 	if *ports != "" {
 		for _, p := range strings.Split(*ports, ",") {
@@ -163,6 +165,7 @@ func main() {
 			log.Printf("CONFIG_INVALID: port 8080 is mandatory (got %v)", portList)
 			os.Exit(exitConfigInvalid)
 		}
+		udpPortList = portList // -ports override: same set for both
 	} else {
 		p, err := configfile.Load(*propsPath)
 		if err != nil {
@@ -171,7 +174,46 @@ func main() {
 		}
 		props = p
 		portList = props.TCPPorts
+		// V20: UDP listeners bind the INDEPENDENT udpPorts list
+		// (official semantics; previously dead configuration).
+		udpPortList = props.UDPPorts
 		log.Printf("ports from %s: tcp=%v udp=%v http=%v", *propsPath, props.TCPPorts, props.UDPPorts, props.HTTPPorts)
+	}
+
+	// ---- address family + explicit addresses (V20) ----
+	// Official semantics (F-29 listener inventories): useIPv4/useIPv6
+	// select the family wildcard; `addresses` binds explicit addresses.
+	// The official daemon's `addresses` handling is a verified defect
+	// (F-28: listed IPv4 never bound) — this implementation accepts ONLY
+	// the default wildcard value and fails closed on anything else
+	// (never silently "supported").
+	bindHost := os.Getenv("STS_BIND_HOST")
+	if props != nil {
+		useV4, useV6 := true, true
+		if v := strings.TrimSpace(props.Raw["OoklaServer.useIPv4"]); v != "" {
+			useV4 = v == "true"
+		}
+		if v := strings.TrimSpace(props.Raw["OoklaServer.useIPv6"]); v != "" {
+			useV6 = v == "true"
+		}
+		if addr := strings.TrimSpace(props.Raw["OoklaServer.addresses"]); addr != "" && !isDefaultAddresses(addr) {
+			log.Printf("CONFIG_INVALID: OoklaServer.addresses = %q — explicit multi-address binding is not supported (the official daemon's handling of this key is a verified defect, F-28); use STS_BIND_HOST or the default wildcard", addr)
+			os.Exit(exitConfigInvalid)
+		}
+		if !useV4 && !useV6 {
+			log.Printf("CONFIG_INVALID: both OoklaServer.useIPv4 and OoklaServer.useIPv6 are false — no listener family remains")
+			os.Exit(exitConfigInvalid)
+		}
+		if bindHost == "" {
+			switch {
+			case useV4 && useV6:
+				// dual-stack wildcard (unchanged default)
+			case useV4:
+				bindHost = "0.0.0.0"
+			case useV6:
+				bindHost = "::"
+			}
+		}
 	}
 
 	// ---- geo/identity fields (exact names, T16) ----
@@ -229,12 +271,21 @@ func main() {
 	if len(certHosts) == 0 {
 		certHosts = allowedDomains
 	}
-
 	// ---- controller control plane (or node gossip plane) ----
 	// The controller runs the control API. With NodeActive absent/0 it is
 	// controller-ONLY: the native measurement plane is not started.
 	masterAPI := firstNonEmpty(os.Getenv("STS_MASTER_API"), envOr("SPEEDTESTSERVER_MASTER_API", "", ""), envOr("STS_DISCOVERY", "SPEEDTESTSERVER_DISCOVERY", ""))
 	advertise := firstNonEmpty(os.Getenv("STS_ADVERTISE_ENDPOINT"), envOr("SPEEDTESTSERVER_ADVERTISE_ENDPOINT", "", ""))
+	// V20 5.3: the advertised https hostname must be covered by the
+	// certificate SAN — otherwise every client fails TLS validation.
+	// Loud startup warning (the installer fails CLOSED pre-mutation; the
+	// runtime keeps serving the pair — official fallback parity, but
+	// never silently).
+	if tlsConf != nil && strings.HasPrefix(advertise, "https://") {
+		if host := endpointHost(advertise); host != "" && len(certHosts) > 0 && !hostCoveredByCert(host, certHosts) {
+			log.Printf("TLS WARNING: advertise endpoint host %q is NOT covered by the certificate SAN %v — clients will fail TLS validation (the installer preflight should have refused this configuration)", host, certHosts)
+		}
+	}
 
 	var ctrlMux *http.ServeMux
 	var ctrl *control.APIServer
@@ -453,6 +504,9 @@ func main() {
 		ctrlSurface = gossipMux // plain node: health + gossip
 	}
 
+	// V20: shared upload-session registry — the SAME instance feeds the
+	// native WS/TCP UPLOAD_STATS lane and the HTTP "?guid=" attribution.
+	uploadSessions := native.NewUploadSessionRegistry(0)
 	handler := httpapi.New(&httpapi.Options{
 		AllowedDomains:         allowedDomains,
 		ExcludeDefaultDomains:  strings.TrimSpace(propsRaw(props, "OoklaServer.excludeDefaultDomains")) == "true",
@@ -465,6 +519,7 @@ func main() {
 		EdgeHandoffURL:         edgeURL,
 		ControlMux:             ctrlSurface,
 		LegacyAssetsDir:        legacyAssets,
+		UploadSessions:         uploadSessions,
 	})
 
 	// OoklaServer.ipTracking.* (defaults: 500 / 5 / 35 / 5 / 20000)
@@ -504,14 +559,29 @@ func main() {
 		os.Exit(exitConfigInvalid)
 	}
 
+	// V20: OoklaServer.websocket.frameSizeLimitBytes (official default
+	// 5242880) — previously hard-coded; a non-default value is now honored
+	// (or refused when invalid), never silently ignored.
+	wsFrameLimit := 0
+	if v := propsInt(props, "OoklaServer.websocket.frameSizeLimitBytes"); v != 0 {
+		wsFrameLimit = int(v)
+	}
+	if wsFrameLimit < 0 {
+		log.Printf("CONFIG_INVALID: OoklaServer.websocket.frameSizeLimitBytes must be a positive integer (got %d)", wsFrameLimit)
+		os.Exit(exitConfigInvalid)
+	}
+
 	cfg := native.Config{
-		Ports:       portList,
-		BindHost:    os.Getenv("STS_BIND_HOST"), // optional: one address (multi-homed hosts / lab aliases)
-		HTTPHandler: handler,
-		TLSCert:     tlsConf,
-		IpTracking:  ipTrack,
-		MetricsSink: sink,
-		Distributor: distCfg,
+		Ports:             portList,
+		UDPPorts:          udpPortList,
+		WSFrameLimitBytes: wsFrameLimit,
+		UploadSessions:    uploadSessions,
+		BindHost:          bindHost, // STS_BIND_HOST or the useIPv4/useIPv6 family wildcard (V20)
+		HTTPHandler:       handler,
+		TLSCert:           tlsConf,
+		IpTracking:        ipTrack,
+		MetricsSink:       sink,
+		Distributor:       distCfg,
 		// V17 §5: metadata-only cross-worker PLOSS aggregation. The
 		// agent pointer is wired after the agent is built (the native
 		// server starts first); before that, lookups degrade to
@@ -1216,6 +1286,48 @@ func firstNonEmpty(vals ...string) string {
 	return ""
 }
 
+// isDefaultAddresses reports whether the OoklaServer.addresses value is
+// exactly the official default wildcard set ("0.0.0.0, ::" in any order
+// and spacing). Anything else is unsupported and fails closed (V20).
+func isDefaultAddresses(v string) bool {
+	seen := map[string]bool{}
+	for _, p := range strings.Split(v, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			seen[strings.ToLower(p)] = true
+		}
+	}
+	return len(seen) == 2 && seen["0.0.0.0"] && seen["::"]
+}
+
+// endpointHost extracts the host (no port, no path) from an endpoint URL.
+func endpointHost(ep string) string {
+	u := strings.TrimPrefix(strings.TrimPrefix(ep, "https://"), "http://")
+	if i := strings.IndexAny(u, "/?#"); i >= 0 {
+		u = u[:i]
+	}
+	if h, _, err := net.SplitHostPort(u); err == nil {
+		return h
+	}
+	return u
+}
+
+// hostCoveredByCert reports whether host is covered by the certificate
+// hosts (exact or single-label wildcard — the same semantics as the HTTP
+// Host validation).
+func hostCoveredByCert(host string, certHosts []string) bool {
+	host = strings.ToLower(host)
+	for _, a := range certHosts {
+		aa := strings.ToLower(a)
+		if aa == host {
+			return true
+		}
+		if strings.HasPrefix(aa, "*.") && strings.HasSuffix(host, aa[1:]) && len(host) > len(aa[1:]) {
+			return true
+		}
+	}
+	return false
+}
+
 // buildTLS assembles the TLS intent from properties (official binary
 // parity semantics — see the comment in the previous revision; unchanged
 // except minimumTLSProtocol, V19 Part 5.5).
@@ -1273,6 +1385,14 @@ func buildTLS(props *configfile.Properties, allowedDomains []string) (*tls.Confi
 					certHosts = append(certHosts, ip.String())
 				}
 				certPrimaryHost = leaf.Subject.CommonName
+				// V20 5.3: loud expiry diagnostics (the official daemon keeps
+				// serving a loaded-but-expired chain; the installer preflight is
+				// the fail-closed gate).
+				if time.Now().After(leaf.NotAfter) {
+					log.Printf("TLS WARNING: certificate '%s' EXPIRED at %s — clients will reject it (renew the pair)", certFile, leaf.NotAfter.UTC().Format(time.RFC3339))
+				} else if time.Until(leaf.NotAfter) < 7*24*time.Hour {
+					log.Printf("TLS WARNING: certificate '%s' expires in less than 7 days (%s)", certFile, leaf.NotAfter.UTC().Format(time.RFC3339))
+				}
 			}
 			n := len(cert.Certificate) - 1
 			log.Printf("Initializing TLS context with provided certificate '%s'", certFile)

@@ -32,7 +32,10 @@ var DefaultPorts = []int{5060, 8080}
 //  1. missing file -> defaults (5060,8080);
 //  2. empty tcpPorts/udpPorts key -> defaults;
 //  3. 8080 must be present in tcpPorts, udpPorts AND httpPorts;
-//  4. all values must be valid ports (1..65535), duplicates collapsed.
+//  4. all values must be valid ports (1..65535), duplicates collapsed;
+//  5. duplicate ACTIVE keys are ambiguous and REJECTED with both line
+//     numbers (V20 5.4: the official POCO parser silently keeps the last
+//     value — an operator-approved deviation; ambiguity is never accepted).
 func Load(path string) (*Properties, error) {
 	p := &Properties{Raw: map[string]string{}}
 	raw, err := os.ReadFile(path)
@@ -49,17 +52,23 @@ func Load(path string) (*Properties, error) {
 		}
 		return nil, fmt.Errorf("read %s: %w", path, err)
 	}
-	for _, line := range strings.Split(string(raw), "\n") {
+	seenLine := map[string]int{} // first active occurrence per key
+	for i, line := range strings.Split(string(raw), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
 		k, v, ok := strings.Cut(line, "=")
 		if !ok {
-			continue
+			continue // not a key=value assignment (commented/list residue)
 		}
 		k = strings.TrimSpace(k)
 		v = strings.TrimSpace(v)
+		if first, dup := seenLine[k]; dup {
+			return nil, fmt.Errorf("%s: duplicate active key %q (lines %d and %d) — ambiguous configuration is rejected (set the key exactly once)",
+				path, k, first, i+1)
+		}
+		seenLine[k] = i + 1
 		p.Raw[k] = v
 	}
 	var perr error

@@ -2,12 +2,14 @@ package native
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/sha1"
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
 	"io"
 	"net"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -15,14 +17,25 @@ import (
 // wsMagicGUID is the RFC 6455 handshake constant.
 const wsMagicGUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
-// WSFrameLimitBytes mirrors OoklaServer.websocket.frameSizeLimitBytes
-// (default 5 MiB; a frame above it resets the TCP connection — verified).
-const WSFrameLimitBytes = 5 * 1024 * 1024
+// WSFrameLimitBytesDefault mirrors OoklaServer.websocket.frameSizeLimitBytes
+// (official default 5242880; a frame above it resets the TCP connection —
+// verified). The EFFECTIVE limit is per-server (Config.WSFrameLimitBytes,
+// honored from the properties file since V20 — a configured non-default
+// value is no longer silently ignored).
+const WSFrameLimitBytesDefault = 5 * 1024 * 1024
+
+// rawUploadFramePrefix is the 7-byte ASCII prefix that marks a WebSocket
+// frame as RAW upload data ("UPLOAD "): counted by its full frame length,
+// answered `OK <frame-length> <epoch-ms>` (verified 2026-11-27 on
+// production OoklaServer 2.11.5/2.11.7 — the CLI size-command form does
+// not exist over WS; a 9-byte "UPLOAD 50" frame is answered OK 9 <epoch>).
+var rawUploadFramePrefix = []byte("UPLOAD ")
 
 // serveNetGaugeWS runs the NetGauge command protocol over WebSocket frames
 // after the HTTP upgrade (upstream parity: ONE command per frame — extra
 // lines in a frame are discarded; QUIT replies ERROR and keeps the session;
-// no three-strikes; oversized frame resets the connection).
+// no three-strikes; oversized frame resets the connection; V20 additions:
+// raw UPLOAD frames, framed binary DOWNLOAD, UPLOAD_STATS JSON stream).
 func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 	defer c.Close()
 	// minimal HTTP header parse for the upgrade request
@@ -62,23 +75,48 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 	s.emit(EventWsOpen, map[string]any{"ip": remoteIP})
 	defer s.ipStats.RecordClose(remoteIP)
 	cs := &connState{} // per-connection session identity (V17 exact correlation; V16-16 attribution)
+	defer func() {
+		// stop any active UPLOAD_STATS stream when the session ends
+		if cs.cancelStats != nil {
+			cs.cancelStats()
+		}
+	}()
 
 	for {
 		if err := c.SetDeadline(time.Now().Add(time.Duration(s.cfg.MaxConnectionSeconds) * time.Second)); err != nil {
 			return
 		}
-		payload, opcode, err := readWSFrame(c)
+		payload, opcode, err := readWSFrame(c, s.wsFrameLimit)
 		if err != nil {
 			if err == errFrameTooBig {
 				// verified: payload > frameSizeLimitBytes -> no reply, no close
 				// frame, the TCP connection is RESET (ECONNRESET client-side).
-				s.emit(EventWsOversize, map[string]any{"ip": remoteIP, "limit": WSFrameLimitBytes})
+				s.emit(EventWsOversize, map[string]any{"ip": remoteIP, "limit": s.wsFrameLimit})
 				resetConn(c)
 			}
 			return
 		}
 		_ = opcode
 		if len(payload) == 0 {
+			continue
+		}
+		// RAW UPLOAD FRAME (verified 2026-11-27, production): a frame whose
+		// payload begins with the 7-byte ASCII prefix "UPLOAD " is upload
+		// DATA counted by its full frame length — checked BEFORE the
+		// one-command-per-frame rule so the random payload is never parsed
+		// as a command line. The web client's WS upload lane sends exactly
+		// these frames (binary payload, no newline).
+		if bytes.HasPrefix(payload, rawUploadFramePrefix) {
+			n := int64(len(payload))
+			ip, sport := connAttribution(c)
+			s.uploadSessions.AddUploadBytes(cs.uuid, n)
+			s.emit(EventUpload, map[string]any{
+				"ip": ip, "port": sport, "uuid": cs.uuid,
+				"bytes": n, "lane": "ws-raw-frame",
+			})
+			if err := writeWSFrame(c, []byte(fmt.Sprintf("OK %d %d\n", n, time.Now().UnixMilli()))); err != nil {
+				return
+			}
 			continue
 		}
 		// one command per frame: take the FIRST line; frames without a
@@ -96,11 +134,66 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 			writeWSFrame(c, []byte("ERROR\n"))
 			continue
 		}
+		// DOWNLOAD over WS (V20): the payload is streamed as BINARY frames
+		// (never the unframed TCP byte stream) and `DOWNLOAD 0` answers
+		// ERROR instead of "\n" (verified 2026-11-27, production 2.11.5).
+		if cmd == "DOWNLOAD" || strings.HasPrefix(cmd, "DOWNLOAD ") {
+			if f := strings.Fields(cmd); len(f) == 2 {
+				if n, perr := strconv.ParseInt(f[1], 10, 64); perr == nil && n >= 0 && n <= s.cfg.MaxDownloadBytes {
+					if n == 0 {
+						writeWSFrame(c, []byte("ERROR\n"))
+						continue
+					}
+					t0 := time.Now()
+					written := s.sendDownloadTo(n, func(b []byte) bool {
+						return writeWSFrameBinary(c, b) == nil
+					})
+					ip, sport := connAttribution(c)
+					s.ipStats.RecordTransfer(ip, written, 0)
+					ev := map[string]any{
+						"ip": ip, "port": sport, "uuid": cs.uuid,
+						"bytes": written, "requested": n, "lane": "ws",
+						"elapsed_ms": time.Since(t0).Milliseconds(),
+					}
+					if written >= n {
+						s.emit(EventDownload, ev)
+					} else {
+						ev["error"] = true
+						s.emit(EventDlInterrupted, ev)
+					}
+					continue
+				}
+			}
+			writeWSFrame(c, []byte("ERROR\n"))
+			continue
+		}
+		// UPLOAD_STATS over WS (V20 web-client lane): the arg form streams
+		// JSON text frames and closes with code 1000 (verified production
+		// 2026-11-27); argless / no-session answers ERROR. Intercepted BEFORE
+		// dispatch so the stream is framed and the close is a WS close frame.
+		if cmd == "UPLOAD_STATS" || strings.HasPrefix(cmd, "UPLOAD_STATS ") {
+			if f := strings.Fields(cmd); len(f) >= 3 {
+				if dur, interval, idx, ok := parseUploadStatsArgs(f); ok && cs.uuid != "" {
+					if s.startUploadStats(cs, cs.uuid, dur, interval, idx,
+						func(l string) bool { return writeWSFrame(c, []byte(l+"\n")) == nil },
+						func() { writeWSClose(c, 1000) }) {
+						continue
+					}
+				}
+			}
+			writeWSFrame(c, []byte("ERROR\n"))
+			continue
+		}
 		reply, mute, _ := s.dispatchCommand(c, br, cmd, cs)
 		if mute {
 			return
 		}
 		if len(reply) > 0 {
+			if reply[len(reply)-1] == '\n' && strings.HasPrefix(string(reply), "HELLO ") {
+				// verified (upstream capture): the WS HELLO reply frame carries
+				// NO trailing newline (43 B); every other reply keeps it.
+				reply = reply[:len(reply)-1]
+			}
 			if err := writeWSFrame(c, reply); err != nil {
 				return
 			}
@@ -108,10 +201,10 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 	}
 }
 
-// errFrameTooBig marks a frame payload above WSFrameLimitBytes.
+// errFrameTooBig marks a frame payload above the effective frame limit.
 var errFrameTooBig = fmt.Errorf("websocket frame too big")
 
-func readWSFrame(c net.Conn) (payload []byte, opcode byte, err error) {
+func readWSFrame(c net.Conn, limit int) (payload []byte, opcode byte, err error) {
 	var hdr [2]byte
 	if _, err := io.ReadFull(c, hdr[:]); err != nil {
 		return nil, 0, err
@@ -135,7 +228,7 @@ func readWSFrame(c net.Conn) (payload []byte, opcode byte, err error) {
 		}
 		plen = int64(binary.BigEndian.Uint64(ext[:]))
 	}
-	if plen > WSFrameLimitBytes {
+	if plen > int64(limit) {
 		return nil, 0, errFrameTooBig
 	}
 	var mask [4]byte
@@ -159,7 +252,23 @@ func readWSFrame(c net.Conn) (payload []byte, opcode byte, err error) {
 }
 
 func writeWSFrame(c net.Conn, data []byte) error {
-	hdr := []byte{0x81} // FIN + text
+	return writeWSFrameOp(c, 0x1, data) // FIN + text
+}
+
+// writeWSFrameBinary writes one FIN BINARY frame (the DOWNLOAD payload lane
+// — the framed twin of the TCP byte stream; verified upstream framing).
+func writeWSFrameBinary(c net.Conn, data []byte) error {
+	return writeWSFrameOp(c, 0x2, data) // FIN + binary
+}
+
+// writeWSClose sends a WS close frame with the given status code (opcode
+// 0x8; UPLOAD_STATS streams close with code 1000 — verified production).
+func writeWSClose(c net.Conn, code int) error {
+	return writeWSFrameOp(c, 0x8, []byte{byte(code >> 8), byte(code)})
+}
+
+func writeWSFrameOp(c net.Conn, op byte, data []byte) error {
+	hdr := []byte{0x80 | op} // FIN + op
 	n := len(data)
 	switch {
 	case n < 126:
