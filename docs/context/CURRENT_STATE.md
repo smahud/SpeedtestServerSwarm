@@ -50,6 +50,11 @@ service mutations — the V19 scope required none; VPS-1 untouched). Evidence:
 - **Release:** unchanged (`v1.6.0-beta.1`, signer keypair #6). V19 pushes
   source+docs to main only; cutting the next signed release from a green
   V19 SHA is an operator ceremony (offline custody requirement unchanged).
+- **Pushed & verified:** commits `4dfdbe6` (code/tests/installer) →
+  `838bc20` (V19 docs) → `ea2113b` (CI YAML quoting fix — the first push
+  failed workflow validation) → `4610c9c` (lab-check fixes: transit-vs-
+  concentration) — **CI GREEN 4/4 on the final SHA** (build-test, scale-lab,
+  v9-lab, v15-lab, via the check-runs API).
 - **Verdict:** DEVELOPMENT_READY (NOT BETA_READY — the §0.7 zero-relay
   physical proof remains open).
 
