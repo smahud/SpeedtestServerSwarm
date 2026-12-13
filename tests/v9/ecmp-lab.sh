@@ -646,12 +646,22 @@ served1, served2, served3 = n1_dl + n1_ul, n2_dl + n2_ul, n3_dl + n3_ul
 total = served1 + served2 + served3
 nic1, nic2, nic3 = n1_rx + n1_tx, n2_rx + n2_tx, n3_rx + n3_tx
 ok = True
+# V19: the transit detector must measure TRANSIT (unexplained NIC volume),
+# not flow concentration. The old nic > 0.75*total rule fired on a healthy
+# run whose per-flow ECMP hash legitimately mapped ~75% of flows to one
+# node (each node's NIC stayed within ~0.5% of its OWN served bytes = zero
+# transit). A real relay carries nearly the WHOLE fleet's payload on its
+# NIC: nic > served + 0.9*(others). Concentration itself is now an honest
+# NOTE, not a failure.
 if total > 0:
     for i, (nic, served) in enumerate([(nic1, served1), (nic2, served2), (nic3, served3)], 1):
+        others = total - served
         if nic > served * 2 + 10_000_000:
             ok = False
-        if nic > total * 0.75:
+        if nic > served + 0.9 * others + 10_000_000:
             ok = False
+        if served > 0.7 * total:
+            print("  -- A5 note: node%d served %.1f%% of the session (per-flow ECMP hash concentration; no transit: nic/own = %.4f)" % (i, 100.0*served/total, nic/float(served)))
 print("  %s A5 no node transits the others' payload (node1 nic=%.1fMB own=%.1fMB; node2 nic=%.1fMB own=%.1fMB; node3 nic=%.1fMB own=%.1fMB)"
       % ("PASS" if ok else "FAIL", nic1/1e6, served1/1e6, nic2/1e6, served2/1e6, nic3/1e6, served3/1e6))
 sys.exit(0 if ok else 1)
