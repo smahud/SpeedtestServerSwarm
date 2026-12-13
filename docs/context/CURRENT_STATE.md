@@ -1,27 +1,62 @@
-# Current state — V17 evidence-integrity & route-lifecycle corrections IMPLEMENTED (audit V16 Part 9.1/9.2 executed); fabric decision + physical pilot remain operator-gated
+# Current state — V17 INTEGRATION: multi-network zero-relay fabric merged with the evidence-integrity corrections; V14 deployment (v1.5.0-beta.1) remains the LIVE fleet baseline
 
-## 2026-12-13 — V17 session checkpoint (evidence-integrity corrections)
+## 2026-12-13 — V17 integration checkpoint (two parallel sessions unified)
 
-The V16 independent forensic audit (report/2026-12-13-v16-forensic-audit.md) gated the main objective BLOCKED on (a) the operator fabric/provider decision and (b) evidence-integrity P0 defects in the V15 lab claims and route lifecycle. The operator authorized execution ("lanjutkan sampai selesai"); session V17 on branch `v17/evidence-integrity-corrections` implements the full correction set that does NOT depend on the provider decision (audit Part 9.1a/b/c, 9.2, 9.4):
+TWO parallel V17 executions answered the same V16 forensic audit:
+(1) `v17/evidence-integrity-corrections` (merged to main via PR #16, CI
+green twice) and (2) `v17/multi-network-zero-relay` (the operator's V17
+mandate per SSC-DEC-2026-12-13-ADDENDUM below). This branch
+(`v17/multi-network-integration`) unifies them: the multi-network
+implementation is the base (cross-worker loss metadata, transactional
+route lifecycle, deterministic ECMP, VPS-0 root-lab harness) and the
+evidence-integrity session's non-overlapping contributions (its execution
+report, executor regression test) are layered in. The full merged tree
+passes go build/vet/gofmt + the complete test suite locally.
 
-- **Harness (tests/v15/anycast-lab.sh):** reads the official `packetLoss` field (V16-01; missing figure = FAIL, the F8b class is rejected); per-UUID loss-channel coherence L1b with same-IP two-session collision coverage (V16-02); tightened per-direction no-transit bounds + tcpdump east-west packet capture (V16-12); A0/D1 route control via the fabric's own /pin//unpin + fabric route self-healing — no manual `ip route` in the acceptance path (V16-10); NEW G1 mid-session checks (controller kill, worker kill, route rehash — V16-11); conns counted from port-attributed conn_open events + per-worker share quantification (V16-19); lab server pinned to the operator's own registered ID 75239 (V16-20).
-- **Route lifecycle (internal/):** VerifyLease result is the single source of truth on restart with divergence correction (V16-03); durable-intent-before-mutation + kernel compensation on persist failure, controller-side full rollback (V16-04); bounded-retry withdrawal that is never acked before the kernel is clean (V16-05); executor `del` allowed while disabled (V16-06); fabric expiry sweeper + withdrawal-announcement retries (V16-07); dropRouteLocked wired to leave/revocation + stale-revoked cleanup at load (V16-14); reapply retry + re-announce (V16-15).
-- **Attribution (internal/native):** every measurement event carries {ip, port, uuid}; loss events tcp_initploss/tcp_ploss/udp_recv/udp_loss_invalid; exact-UUID loss accounting replaces latest-by-IP heuristics (V16-02/V16-16).
-- **P1:** capacity weight = min(DL,UL) (V16-13); fabric announce-time per-worker VIP-service probe via policy routing (V16-18); single OpID writer nextOpIDLocked (V16-23); shared idempotency table routeplan.IdempotentAddrResult (V16-24); redundant revoked check removed (V16-22).
-- **V17b (found by the CI iterations):** anti-monopoly fleet clamp `routeplan.MaxFleetWeightRatio=4` — the measured-throughput weight rule is SELF-FULFILLING (the pinned A0 baseline made worker1 the only capacity-measuring worker; its lease re-issued at weight 256 vs peers at 1 and D1 could never distribute); a worker's weight is now bounded to 4x the fleet's minimum issued weight so idle/new workers keep a ~20% flow share and converge. Harness: S1b proves the kernel's L4 per-flow hashing LIVE before the sessions depend on it; east-west proof is byte-based (control-plane chatter is kilobytes); per-attempt route+pin evidence; A0 pin failure fails fast; the set-u abort at L1c is fixed. V17c (next CI
-iteration): weight-only lease reissues are rate-limited (60s anti-churn
-cooldown — every weight reissue replaces the kernel route mid-flight);
-fabric reprogram is idempotent (identical route = no exec); G1c measures
-the route-change behavior and RECORDS the kernel finding (Azure 7.0
-rehashes established flows on ECMP replacement — clients abort; reweights
-belong between live sessions); G1b gates established-flow survival of the
-remaining workers with the client exit reported honestly.
-- **Evidence on the working head:** gofmt/build/vet clean; full go test suite green; V15_LAB_SELFTEST=1 (official CLI, non-publishing) ALL PASS; V15_LAB_NOCLI=1 machinery ALL CHECKS PASS with the NEW fabric agent (S1/C1/F1/RB; probe-src enabled). The FULL official-client revalidation runs in the CI v15-lab job on the pushed PR head (the merge gate).
-- **Verdict: IMPLEMENTED** (corrections complete with regression tests; no PASS_LAB→PASS_REAL conversion). Unchanged operator gates: production fabric (V16-08/09 — the commercial decision per audit Part 7.3), physical pilot VPS-0/VPS-1, VPS-2 deployment. The live fleet still runs v1.5.0-beta.1 (V14 P0) with the V8 ingress labeled INTERMEDIATE.
+## 2026-12-13 — V17 session checkpoint (multi-network zero-relay fabric; V16 remediation; three-node development cluster)
 
----
+The V17 operator mandate (supplied in-session; decisions recorded in
+[OPERATOR_DECISION_ADDENDUM_2026-12-13.md](OPERATOR_DECISION_ADDENDUM_2026-12-13.md))
+supersedes V15/V16 as the current execution mandate. Work happens on branch
+`v17/multi-network-zero-relay` from `main @ 2515926` (the V16 audit HEAD).
 
-# Current state — V15 zero-relay control plane IMPLEMENTED (machinery PASS_LAB; physical pilot operator-gated); V14 deployment remains the LIVE fleet baseline
+- **Why:** the V16 forensic audit (24 findings) proved the V15 evidence
+  surface had integrity defects (vacuous loss PASS on `packetloss` field
+  misreading, heuristic PLOSS correlation, loose no-transit bounds, manual
+  route programming in the acceptance path, no established-flow testing)
+  and that the production fabric remains a provider capability gap.
+- **Implemented in V17 (source):** exact-session loss correlation (INITPLOSS/
+  PLOSS bind the connection's own `HI <uuid>`), cross-worker loss-metadata
+  aggregation over the signed heartbeat (controller index + node-key-signed
+  `/swarm/v1/loss` merge for PLOSS), UUID+port+actual-byte attribution on
+  every measurement event, actual-byte DOWNLOAD/UPLOAD accounting with
+  interrupted-transfer events, transactional route lifecycle (verified-lease
+  object as restart truth, kernel compensation on persist failure,
+  fail-visible withdrawal retry, del-while-disabled executor cleanup,
+  controller-side full rollback, leave-driven route cleanup), direction-
+  independent conservative capacity weights with signed per-direction
+  evidence, honest capacity telemetry floor.
+- **Fabric (LAB) flow stability:** the fabric agent's ECMP reprogramming is
+  now deterministic and idempotent — a shuffled nexthop order previously
+  rehashed every established TCP flow mid-session (reproduced as an RST
+  storm under the V17 L2 impaired-distributed test; fixed).
+- **Harness:** v15-lab reads `packetLoss`; missing loss = FAIL; L1 is
+  per-flow-affinity + RECV-from-flow-worker + exact-correlation evidence;
+  D1/A0 run on the AUTOMATIC fabric route only (no manual `ip route`);
+  no-transit is per-direction; new L2 (netem 8% deliberate loss vs impaired
+  single-node baseline), M1 (mid-session worker SIGKILL) and M2 (mid-session
+  controller kill) tests; the CLI alias prefers the operator's own 75239
+  registration with honest recorded fallback.
+- **Live fleet (unchanged during V17 development until deployment phase):**
+  V14 `v1.5.0-beta.1` — VPS-0 controller+node, VPS-1 official F-Node
+  (Server ID 75239, V8 relay INTERMEDIATE). VPS-2 (kudus.an-group.my.id)
+  runs a pre-existing OoklaServer + mixed workloads and is NOT yet a Swarm
+  member; V17 authorizes its enrollment as the third development F-Node.
+- **Fabric decision (still operator/commercial):** VPS-0 and VPS-2 are
+  provider-NAT-fronted (V14 Test D); the zero-relay multi-worker payload
+  objective on the public endpoint requires a provider fabric (BYOIP+BGP
+  or provider anycast) — the V16 Part 7 decision package remains current.
+
 
 ## 2026-12-12 — V15 session checkpoint (zero-relay data plane)
 

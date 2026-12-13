@@ -155,6 +155,18 @@ type AgentConfig struct {
 	// empty (wire-compatible with older nodes).
 	NativeStats func() (dlMbps, ulMbps float64)
 
+	// NativeLossSummaries (V17 §5, metadata-only coordination) reports
+	// this node's per-session server-side loss accounting snapshots to
+	// the controller inside the signed heartbeat. The controller
+	// aggregates them READ-ONLY so the worker holding a session's
+	// PLOSS connection can answer with fleet-wide, per-UUID stats —
+	// METADATA ONLY: no measurement payload ever moves through this
+	// channel, and a controller outage merely degrades the PLOSS
+	// aggregate to local stats (the client-visible loss figure comes
+	// from the per-flow RECV echoes each worker answers directly).
+	// nil keeps the heartbeat wire-compatible with older nodes.
+	NativeLossSummaries func() []LossSessionReport
+
 	// RouteApply (V15 §28) applies or removes the lease-authorized serving
 	// VIP through the local privileged path. Production wires it to the
 	// root-owned executor's typed "routelink" op (internal/executor); the
@@ -227,6 +239,10 @@ type Agent struct {
 	routeMu        sync.Mutex
 	routeLease     routeplan.LeaseRecord
 	lastRouteEvent string
+	// V17 §5 loss metadata: per-UUID peer aggregate cache (TTL-bounded;
+	// see lossmeta.go). lossMu guards only this map.
+	lossMu    sync.Mutex
+	lossCache map[string]lossCacheEntry
 }
 
 // NewAgent provisions the durable identity (state dir) and restores the
@@ -908,6 +924,14 @@ func (a *Agent) heartbeatOnce(ctx context.Context, client *http.Client) error {
 		// signing — the values are covered by the Binder.
 		hb.CapacityDL, hb.CapacityUL = a.cfg.NativeStats()
 	}
+	if a.cfg.NativeLossSummaries != nil {
+		// V17 §5: bounded per-session loss accounting metadata. The
+		// digest is signed inside the Binder; the controller recomputes
+		// it over the received array and drops the payload (not the
+		// heartbeat) on mismatch.
+		hb.LossSessions = a.cfg.NativeLossSummaries()
+		hb.LossDigest = lossSessionsDigest(hb.LossSessions)
+	}
 	hb.Sig = ed25519.Sign(a.id.Priv, []byte(hb.Binder()))
 	if a.cfg.OnHeartbeat != nil {
 		a.cfg.OnHeartbeat(hb)
@@ -1192,9 +1216,10 @@ func (a *Agent) applyDirectiveOp(env *Signed) {
 	// bind, apply or persist NEVER advances the ack watermark (the
 	// directive stays pending and the controller retries).
 	var prevRoute routeplan.LeaseRecord
+	var compensate func() // V16-04: kernel/announcement compensation on persist failure
 	if RouteAction(d.Action) {
 		prevRoute = a.routeLease
-		rec, err := a.applyRouteDirective(d, prevRoute)
+		rec, err := a.applyRouteDirective(d)
 		if err != nil {
 			a.opHigh, a.appliedOp, a.draining = prevOpHigh, prevApplied, prevDraining
 			a.mu.Unlock()
@@ -1202,48 +1227,67 @@ func (a *Agent) applyDirectiveOp(env *Signed) {
 			return
 		}
 		a.setRouteLease(rec)
+		if d.Action == ActionRouteAnnounce {
+			// the kernel now serves the VIP: a failed persist must UNDO it
+			// (kernel and durable state never diverge silently)
+			compensate = func() {
+				if a.cfg.RouteApply != nil {
+					if cerr := a.cfg.RouteApply(rec.Lease.VIP, rec.Lease.PrefixLen, rec.Lease.Iface, false); cerr != nil {
+						a.routeEvent("route_compensate_error", map[string]any{"vip": rec.Lease.VIP, "error": cerr.Error()})
+					} else {
+						a.routeEvent("route_compensated", map[string]any{"vip": rec.Lease.VIP, "phase": "announce-persist-failed"})
+					}
+				}
+				a.withdrawAnnouncement(rec.Lease.VIP)
+			}
+		} else {
+			// the kernel no longer serves the VIP: a failed persist restores
+			// the PREVIOUS authorized state when its lease is still valid
+			// (an expired/invalid prior lease leaves the kernel clean — the
+			// fail-closed outcome). The pending directive is re-delivered.
+			compensate = func() {
+				if prevRoute.Applied && !prevRoute.Lease.Expired(time.Now().Unix()) && a.cfg.RouteApply != nil {
+					if cerr := a.cfg.RouteApply(prevRoute.Lease.VIP, prevRoute.Lease.PrefixLen, prevRoute.Lease.Iface, true); cerr != nil {
+						a.routeEvent("route_compensate_error", map[string]any{"vip": prevRoute.Lease.VIP, "error": cerr.Error()})
+					} else {
+						a.routeEvent("route_compensated", map[string]any{"vip": prevRoute.Lease.VIP, "phase": "withdraw-persist-failed"})
+						a.announceLease(prevRoute)
+					}
+				} else if prevRoute.Applied {
+					a.routeEvent("route_compensate_skipped", map[string]any{"vip": prevRoute.Lease.VIP, "reason": "prior lease no longer valid (fail-closed)"})
+				}
+			}
+		}
 	}
 	a.mu.Unlock()
 	if err := a.persistMaintenance(); err != nil {
 		// rollback: NOT applied, NOT acked (fail-visible; the
-		// controller re-delivers on the next heartbeat)
+		// controller re-delivers on the next heartbeat). V16-04: the
+		// KERNEL mutation is compensated so kernel/durable/memory agree.
+		if compensate != nil {
+			compensate()
+		}
 		a.mu.Lock()
 		a.draining, a.opHigh, a.appliedOp = prevDraining, prevOpHigh, prevApplied
 		if RouteAction(d.Action) {
 			a.setRouteLease(prevRoute)
 		}
 		a.mu.Unlock()
-		// V17 (V16-04): compensate the KERNEL too — a persisted-memory
-		// rollback without kernel compensation previously left the just-
-		// added VIP in the kernel with no durable record (an orphan an
-		// unauthorized announcement that no restart sweep could find).
-		// Only the address the new lease added is removed: a refresh of the
-		// same VIP under a still-applied previous lease must NOT be torn down.
-		if d.Action == ActionRouteAnnounce && a.cfg.RouteApply != nil {
-			if !prevRoute.Applied || prevRoute.Lease.VIP != curRouteVIP(d) {
-				_ = a.withdrawKernelRoute(curRouteVIP(d), curRoutePrefix(d), curRouteIface(d))
-			}
-		}
 		a.setState(a.State(), fmt.Errorf("directive refused: durable application failed (OpID %d): %v", d.OpID, err))
 		return
 	}
 	// V15: the route-lease state persists with the SAME durability
 	// guarantee (failure rolls the whole application back — the directive
-	// is never acked un-durably).
+	// is never acked un-durably). V16-04: kernel compensation included.
 	if RouteAction(d.Action) {
 		if err := a.persistRouteLease(); err != nil {
-			cur := a.routeLeaseCopy()
+			if compensate != nil {
+				compensate()
+			}
 			a.mu.Lock()
 			a.draining, a.opHigh, a.appliedOp = prevDraining, prevOpHigh, prevApplied
 			a.mu.Unlock()
 			a.setRouteLease(prevRoute)
-			// V17 (V16-04): kernel compensation on the durable-write failure
-			// (see persistMaintenance above).
-			if d.Action == ActionRouteAnnounce && a.cfg.RouteApply != nil {
-				if !prevRoute.Applied || prevRoute.Lease.VIP != cur.Lease.VIP {
-					_ = a.withdrawKernelRoute(cur.Lease.VIP, cur.Lease.PrefixLen, cur.Lease.Iface)
-				}
-			}
 			a.setState(a.State(), fmt.Errorf("directive refused: durable route-lease write failed (OpID %d): %v", d.OpID, err))
 			return
 		}
@@ -1760,7 +1804,25 @@ type HeartbeatRequest struct {
 	LocatorRev int64   `json:"locator_rev,omitempty"` // F30/T19: applied locator revision ack (signed)
 	CapacityDL float64 `json:"capacity_dl,omitempty"`
 	CapacityUL float64 `json:"capacity_ul,omitempty"`
-	Sig        []byte  `json:"sig"` // over Binder()
+	// V17 §5: per-session loss accounting metadata (bounded; digest
+	// signed via Binder). Advisory metadata — membership semantics never
+	// depend on it.
+	LossSessions []LossSessionReport `json:"loss_sessions,omitempty"`
+	LossDigest   string              `json:"loss_digest,omitempty"` // sha256 hex over canonical JSON of LossSessions
+	Sig          []byte              `json:"sig"`                   // over Binder()
+}
+
+// LossSessionReport is one session's loss accounting as reported by one
+// worker (the native plane's per-UUID snapshot; json shape identical to
+// native.LossSummary by design).
+type LossSessionReport struct {
+	UUID   string `json:"uuid"`
+	IP     string `json:"ip"`
+	Count  int64  `json:"count"`
+	Dupes  int64  `json:"dupes"`
+	MaxSeq int64  `json:"max_seq"`
+	Armed  bool   `json:"armed"`
+	Last   int64  `json:"last"`
 }
 
 // Binder is the canonical heartbeat proof message. "|" is rejected in
@@ -1770,6 +1832,7 @@ func (h HeartbeatRequest) Binder() string {
 		h.NodeID, h.Endpoint, h.Health, h.Version,
 		fmtInt(h.At), fmtInt(h.Seq), fmtInt(h.AppliedOp), fmtInt(h.LocatorRev),
 		fmtF64(h.CapacityDL), fmtF64(h.CapacityUL),
+		h.LossDigest,
 	}, "|")
 }
 

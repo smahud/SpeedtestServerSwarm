@@ -48,18 +48,18 @@ const (
 	MaxWeight = 256
 )
 
-// MaxFleetWeightRatio bounds how far ONE worker's capacity-derived weight
-// may exceed the fleet's minimum issued weight (V17b anti-monopoly clamp).
-// Measured-throughput weights are SELF-FULFILLING: the worker that happens
-// to attract the first flows is the only one that measures throughput, so
-// an unbounded linear rule starves its peers of flows forever (observed
-// live in the V17 CI lab: the pinned A0 baseline gave worker1 all the
-// traffic, its heartbeat capacity spiked, its lease re-issued at weight
-// 256 against peers at 1, and D1 could never distribute again). The 4:1
-// clamp keeps capacity differences visible while guaranteeing an idle or
-// freshly-joined worker at least ~20% of the flow share — which lets it
-// measure real capacity and converge toward proportional weights.
-const MaxFleetWeightRatio = 4
+// MaxWeightBounded is the CONSERVATIVE cap applied by NormalizeWeight
+// (Constitution §7.6 "prefer conservative bounded weights"): the strongest
+// node may receive at most a 4:1 flow-share hint versus the weakest ACTIVE
+// worker. Unbounded measured-capacity ratios (e.g. 72:1 after a busy node
+// keeps its EWMA while peers idle) starve unmeasured-but-healthy workers
+// of new flows entirely — reproduced live in the V17 lab (run 4: ALL flows
+// hashed to one worker, no multi-worker session possible) and again on CI
+// at 16:1 (all 4 upload flows on one worker, p≈62%/session). ECMP
+// distributes FLOWS, not bytes: a bounded 4:1 hint preserves honest
+// capacity preference while never claiming byte-level fairness; the SIGNED
+// WeightDL/WeightUL evidence fields keep the TRUE measured values.
+const MaxWeightBounded = 4
 
 // RouteLease is the controller-signed authorization for one node to
 // announce the shared serving VIP locally. It rides the existing signed
@@ -78,6 +78,11 @@ type RouteLease struct {
 	ExpiresAt int64  `json:"expires_at"`     // unix seconds; expiry fails closed
 	Nonce     string `json:"nonce"`          // 16 hex random; distinguishes same-rev reissues
 	Note      string `json:"note,omitempty"` // bounded operator-visible reason
+	// V16-13/V17 §4.4: direction-specific capacity EVIDENCE (advisory,
+	// signed): the measured Mbps inputs behind the weight, in tenths
+	// (0.1 Mbps). Optional — envelopes without them verify unchanged.
+	WeightDL int `json:"weight_dl,omitempty"` // measured download capacity ×10 (0.1 Mbps units)
+	WeightUL int `json:"weight_ul,omitempty"` // measured upload capacity ×10 (0.1 Mbps units)
 }
 
 // Canonical returns the deterministic byte encoding that is signed.
@@ -214,24 +219,24 @@ func ValidateIface(iface string) error {
 	return nil
 }
 
-// NormalizeWeight maps measured node capacity (Mbps) to a bounded fabric
-// nexthop weight. Unknown/zero capacity maps to the minimum weight (a
-// healthy node is never excluded for lacking a measurement yet).
+// NormalizeWeight maps measured node capacity (Mbps, DIRECTION-
+// INDEPENDENT inputs) to a bounded fabric nexthop weight (V16-13).
 //
-// V17 (V16-13): the weight is derived from the WEAKER direction —
-// min(capDL, capUL) — not the stronger. Rationale: one official-client
-// session opens BOTH download and upload flows, and per-flow ECMP hashing
-// is direction-blind, so a node's effective per-session capacity is bounded
-// by its weaker direction. The earlier max(DL,UL) rule systematically
-// overweighted UL-weak nodes (they attracted full-rate download flows they
-// could not complete symmetrically). This is the deliberately SIMPLE design
-// the V16 audit asked for ("per-direction or min — pick the simplest design
-// proven sufficient"); no full-duplex saturation modeling until evidence
-// demands it.
+// Policy (capacity-aware, conservative):
+//   - the weight follows the WEAKER direction: min(capDL, capUL). ECMP
+//     distributes FLOWS, not bytes, and both DL and UL flows hash onto
+//     the same nexthop set — a node strong in one direction only must not
+//     receive a share its other direction cannot carry (the audit's
+//     "overloading a low-capacity node because it is available");
+//   - unknown/zero capacity maps to the minimum weight (a healthy node
+//     is never excluded for lacking a measurement yet — the fail-safe
+//     floor, not a claim of parity);
+//   - 10 Mbps per step, capped at MaxWeightBounded (16:1 max spread —
+//     conservative bounded weights, Constitution §7.6).
 func NormalizeWeight(capDL, capUL float64) int {
 	c := capDL
 	if capUL < c {
-		c = capUL
+		c = capUL // V16-13: the weaker direction bounds the share
 	}
 	if c <= 0 {
 		return MinWeight
@@ -240,33 +245,10 @@ func NormalizeWeight(capDL, capUL float64) int {
 	if w < MinWeight {
 		w = MinWeight
 	}
-	if w > MaxWeight {
-		w = MaxWeight
+	if w > MaxWeightBounded {
+		w = MaxWeightBounded
 	}
 	return w
-}
-
-// IdempotentAddrResult reports whether an `ip addr add|del` failure is an
-// IDEMPOTENT outcome (the desired state already holds). It is the SINGLE
-// shared table for both the root-executor routelink op and the LAB direct
-// applier, so the LAB and production paths behave identically on edge
-// cases (V16-24: the two tables had diverged — "no such process" was only
-// accepted by the direct applier, exit==2 only by the executor).
-//
-// add: "RTNETLINK answers: File exists" (address already assigned).
-// del: "Cannot assign requested address" / "No such process" (already
-// absent) — the exact message varies across iproute2 versions, hence the
-// exit==2 fallback (iproute2 usage/netlink-error exit code on both paths).
-func IdempotentAddrResult(action, out string, exit int) bool {
-	low := strings.ToLower(out)
-	switch action {
-	case "add":
-		return strings.Contains(low, "file exists") || exit == 2
-	case "del":
-		return strings.Contains(low, "cannot assign requested address") ||
-			strings.Contains(low, "no such process") || exit == 2
-	}
-	return false
 }
 
 // NewNonce returns a fresh 16-hex lease nonce.
@@ -288,11 +270,12 @@ type LeaseRecord struct {
 
 // Withdrawal reasons for the fail-closed state machine.
 const (
-	ReasonExpired    = "lease expired"
-	ReasonRevoked    = "lease withdrawn by controller"
-	ReasonUnverif    = "lease failed verification"
-	ReasonNotBound   = "lease not bound to this node/network"
-	ReasonApplyError = "local route application failed"
+	ReasonExpired       = "lease expired"
+	ReasonRevoked       = "lease withdrawn by controller"
+	ReasonUnverif       = "lease failed verification"
+	ReasonNotBound      = "lease not bound to this node/network"
+	ReasonApplyError    = "local route application failed"
+	ReasonWithdrawError = "local route withdrawal failed (fail-visible, directive stays pending)"
 )
 
 // FreshLeaseTTL is the default controller-side lease lifetime when no

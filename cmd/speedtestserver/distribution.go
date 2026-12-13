@@ -297,10 +297,16 @@ func (t *capacityTracker) rates() (dlMbps, ulMbps float64) {
 		t.ul += alpha * (instUL - t.ul)
 		t.lastDL, t.lastUL, t.lastT = curDL, curUL, now
 	}
-	if t.dl < 0 {
+	// V17 §4.4 honesty floor: sub-noise rates (control-plane bytes drifting
+	// through the serving counters — heartbeats, probes, announcements)
+	// collapse to exactly 0 instead of decaying forever as microscopic
+	// residues like 3e-13 Mbps. A real serving session is orders of
+	// magnitude above this floor; an idle node reports 0, never noise.
+	const noiseFloor = 0.05 // Mbps
+	if t.dl < noiseFloor {
 		t.dl = 0
 	}
-	if t.ul < 0 {
+	if t.ul < noiseFloor {
 		t.ul = 0
 	}
 	return t.dl, t.ul

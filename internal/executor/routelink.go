@@ -53,17 +53,14 @@ func (s *Server) opRouteLink(req *RouteLink) *Response {
 		return &Response{OK: false, Error: err.Error()}
 	}
 	if reason, dis := s.disabledReason(); dis {
-		// V17 (V16-06): a DISABLED (revoked/left) node may still REMOVE the
-		// lease-authorized VIP — safety cleanup, never extension. The old
-		// blanket refusal stripped a revoked node of the ability to clean
-		// its own kernel state, leaving the VIP installed until reboot.
-		// "add" remains refused: a disabled node must never acquire or
-		// extend an announcement.
 		if req.Action != "del" {
-			s.journal("routelink_rejected", map[string]any{"reason": "acceptance disabled (" + reason + ")"})
 			return &Response{OK: false, Error: "route link refused: acceptance disabled (" + reason + ")"}
 		}
-		s.journal("routelink_cleanup_while_disabled", map[string]any{"vip": req.VIP, "reason": reason})
+		// V16-06: `del` is the SAFETY CLEANUP direction — a revoked node
+		// must still be able to REMOVE a serving VIP it no longer may
+		// hold. Removing requires no new privilege and cannot extend
+		// serving authority; journaling marks the context.
+		s.journal("routelink_del_while_disabled", map[string]any{"reason": reason, "vip": req.VIP})
 	}
 	// argv is CONSTRUCTED from validated fields only — never passed through.
 	addr := fmt.Sprintf("%s/%d", net.ParseIP(strings.TrimSpace(req.VIP)).String(), req.PrefixLen)
@@ -83,15 +80,28 @@ func (s *Server) opRouteLink(req *RouteLink) *Response {
 		"out": strings.TrimSpace(string(out)),
 	})
 	if err != nil {
-		// V17 (V16-24): the SHARED idempotency table (routeplan) — identical
-		// edge-case behavior for the executor and the LAB direct applier.
-		if routeplan.IdempotentAddrResult(req.Action, string(out), exit) {
+		if addrIdempotent(req.Action, string(out)) || exit == 2 {
 			return &Response{OK: true, Reason: "idempotent: " + strings.TrimSpace(string(out))}
 		}
 		return &Response{OK: false, Error: fmt.Sprintf("ip addr %s %s dev %s: %v: %s",
 			req.Action, addr, req.Iface, err, strings.TrimSpace(string(out)))}
 	}
 	return &Response{OK: true}
+}
+
+// addrIdempotent reports whether an `ip addr` failure is a benign
+// convergence case: add-with-present or del-with-absent (V16-24: ONE
+// shared table — the executor op and the direct LAB applier must agree;
+// covers classic and modern iproute2 wordings).
+func addrIdempotent(action, out string) bool {
+	low := strings.ToLower(out)
+	if action == "add" {
+		return strings.Contains(low, "file exists") ||
+			strings.Contains(low, "address already assigned")
+	}
+	return strings.Contains(low, "cannot assign requested address") ||
+		strings.Contains(low, "no such process") ||
+		strings.Contains(low, "address is not assigned")
 }
 
 // ipBinary locates iproute2 (PATH first, then standard locations) — the

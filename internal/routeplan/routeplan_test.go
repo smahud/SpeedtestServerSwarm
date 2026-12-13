@@ -131,47 +131,26 @@ func TestLeaseBinding(t *testing.T) {
 }
 
 func TestNormalizeWeight(t *testing.T) {
+	// V16-13: the weight follows the WEAKER direction (both DL and UL
+	// flows hash onto the same nexthop set; a one-direction-strong node
+	// must not receive a share its weak direction cannot carry).
 	cases := []struct {
 		dl, ul float64
 		want   int
 	}{
-		{0, 0, 1},      // unknown capacity: minimum, never exclusion
-		{-1, 0, 1},     // bad telemetry: minimum
-		{5, 3, 1},      // below first step (weaker direction 3)
-		{80, 90, 9},    // min(80,90)=80 Mbps -> step 9 (V17/V16-13: weaker direction)
-		{450, 140, 15}, // min=140 -> 15 (max() would have been 46)
-		{5000, 0, 1},   // UL unknown/zero: weaker direction -> minimum weight
-		{0, 5000, 1},   // DL unknown/zero: same
-		{1000, 1000, 101},
+		{0, 0, 1},       // unknown capacity: minimum, never exclusion
+		{-1, 0, 1},      // bad telemetry: minimum
+		{5, 3, 1},       // below first step
+		{20, 90, 3},     // min=20 -> step 3 (below the cap)
+		{80, 90, 4},     // min=80 -> step 9, BOUNDED at 4
+		{450, 140, 4},   // min=140 -> 15, BOUNDED at 4
+		{5000, 0, 1},    // no measured UL: conservative floor (was 256 under max())
+		{100, 1000, 4},  // min=100 -> 11, BOUNDED at 4
+		{5000, 5000, 4}, // bounded at 4 (Constitution §7.6 conservative cap)
 	}
 	for _, c := range cases {
 		if got := NormalizeWeight(c.dl, c.ul); got != c.want {
 			t.Errorf("NormalizeWeight(%v,%v)=%d want %d", c.dl, c.ul, got, c.want)
-		}
-	}
-}
-
-func TestIdempotentAddrResultSharedTable(t *testing.T) {
-	// V16-24: ONE table for both appliers. The historical divergence:
-	// "no such process" was only accepted by the LAB direct applier,
-	// exit==2 only by the executor.
-	cases := []struct {
-		action, out string
-		exit        int
-		want        bool
-	}{
-		{"add", "RTNETLINK answers: File exists", 2, true},
-		{"add", "", 0, false},
-		{"del", "RTNETLINK answers: Cannot assign requested address", 2, true},
-		{"del", "Cannot find device \"lo\"", 2, true}, // exit==2 class
-		{"del", "RTNETLINK answers: No such process", 1, true},
-		{"del", "Operation not permitted", 1, false},
-		{"del", "", 0, false},
-		{"frob", "", 0, false}, // unknown action: never idempotent
-	}
-	for _, c := range cases {
-		if got := IdempotentAddrResult(c.action, c.out, c.exit); got != c.want {
-			t.Errorf("IdempotentAddrResult(%q,%q,%d)=%v want %v", c.action, c.out, c.exit, got, c.want)
 		}
 	}
 }

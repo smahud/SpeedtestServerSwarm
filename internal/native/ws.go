@@ -61,8 +61,7 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 	}
 	s.emit(EventWsOpen, map[string]any{"ip": remoteIP})
 	defer s.ipStats.RecordClose(remoteIP)
-
-	cs := &connState{} // V17/V16-16: per-connection session attribution
+	cs := &connState{} // per-connection session identity (V17 exact correlation; V16-16 attribution)
 
 	for {
 		if err := c.SetDeadline(time.Now().Add(time.Duration(s.cfg.MaxConnectionSeconds) * time.Second)); err != nil {

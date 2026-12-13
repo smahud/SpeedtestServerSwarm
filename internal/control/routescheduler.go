@@ -26,6 +26,7 @@ package control
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"time"
@@ -107,53 +108,20 @@ func (a *APIServer) scheduleRouteLocked(nodeID string, m swarm.Member, now int64
 			return
 		}
 	}
-	// V17 (V16-22): the revoked check was redundant — health "healthy" and
-	// health "revoked" are mutually exclusive; eligibility is exactly
-	// healthy ∧ reachable ∧ worker-capable.
+	// (V16-22: the separate `m.Health != "revoked"` conjunct was redundant
+	// with `m.Health == "healthy"` — removed.)
 	eligible := m.Health == "healthy" && m.Reachable && workerCapable(m.Role)
 	issued, has := a.routes[nodeID]
-	prev, hadRoute := issued, has
 	if eligible {
 		weight := routeplan.NormalizeWeight(m.CapacityDL, m.CapacityUL)
-		// V17c anti-churn: a WEIGHT-ONLY reissue is rate-limited. Every
-		// weight reissue forces the fabric to replace the kernel ECMP route
-		// mid-flight; measurement noise (EWMA drift, the fleet clamp
-		// following the minimum) must not flap routes under live sessions
-		// (live-observed: weight oscillated 4->16->4 within 18s and the
-		// mid-session acceptance sessions died on the rehashed flows).
-		// Expiry refreshes are NEVER rate-limited.
-		// V17b anti-monopoly fleet clamp (routeplan.MaxFleetWeightRatio):
-		// a capacity-derived weight may not exceed 4x the fleet's minimum
-		// issued weight. Without the clamp the measured-throughput rule is
-		// self-fulfilling — the worker that attracts the first traffic
-		// measures high capacity, its weight spikes, and the peers starve
-		// (live-observed in the V17 CI lab: weight 256 vs 1 pinned every
-		// session onto one worker; the peers never measured any capacity).
-		minW := 0 // sentinel: the fleet's true minimum issued weight
-		for id, iss := range a.routes {
-			if id == nodeID || iss.Withdrawn || iss.Weight <= 0 {
-				continue
-			}
-			if minW == 0 || iss.Weight < minW {
-				minW = iss.Weight
-			}
-		}
-		if minW == 0 {
-			minW = routeplan.MinWeight // no other issued workers: default floor
-		}
-		if maxW := routeplan.MaxFleetWeightRatio * minW; weight > maxW {
-			weight = maxW
-		}
 		needIssue := !has || issued.Withdrawn
 		if !needIssue {
-			// refresh when less than half the TTL remains (never rate-limited),
-			// or on a material weight change (>=2 steps) that is past the
-			// anti-churn cooldown (V17c)
-			expiryDue := issued.ExpiresAt-now < routeplan.RefreshWithin(cfg.TTL)
-			weightChanged := abs64(int64(weight)-int64(issued.Weight)) >= 2
-			if expiryDue {
+			// refresh when less than half the TTL remains, or on a
+			// material weight change (>=2 steps keeps the fabric stable)
+			if issued.ExpiresAt-now < routeplan.RefreshWithin(cfg.TTL) {
 				needIssue = true
-			} else if weightChanged && now-issued.IssuedAt >= WeightReissueCooldownSec {
+			}
+			if abs64(int64(weight)-int64(issued.Weight)) >= 2 {
 				needIssue = true
 			}
 		}
@@ -176,19 +144,20 @@ func (a *APIServer) scheduleRouteLocked(nodeID string, m swarm.Member, now int64
 			IssuedAt:  now,
 			ExpiresAt: now + cfg.TTL,
 			Nonce:     routeplan.NewNonce(),
-			Note:      "auto: healthy reachable worker (capacity-weighted)",
+			Note:      "auto: healthy reachable worker (capacity-weighted, weaker-direction)",
+			// V16-13/V17 §4.4: per-direction measured capacity evidence
+			// (0.1 Mbps units, signed) — the audit trail behind the weight.
+			WeightDL: capacityTenths(m.CapacityDL),
+			WeightUL: capacityTenths(m.CapacityUL),
 		}
 		env, err := routeplan.SignLease(a.signer, lease)
 		if err != nil {
 			a.appendAuditLocked("route_sign_failed", nodeID, fmt.Sprint("rev ", rev), 0)
 			return
 		}
+		opID := a.nextOpIDLocked() // V16-23: the ONE OpID writer (was an inline a.opsNext++ here)
 		d := swarm.MaintenanceDirective{
-			// V17 (V16-23): the single-writer OpID contract lives in ONE
-			// function (nextOpIDLocked) shared by the scheduler and the
-			// admin API — the two call sites previously each assigned AND
-			// incremented opsNext independently (regression-prone).
-			OpID:      a.nextOpIDLocked(),
+			OpID:      opID,
 			NodeID:    nodeID,
 			Action:    swarm.ActionRouteAnnounce,
 			IssuedAt:  now,
@@ -200,22 +169,31 @@ func (a *APIServer) scheduleRouteLocked(nodeID string, m swarm.Member, now int64
 			a.appendAuditLocked("route_queue_failed", nodeID, swarm.ActionRouteAnnounce, d.OpID)
 			return
 		}
+		prevIssue, hadIssue := a.routes[nodeID]
 		a.routes[nodeID] = routeIssue{VIP: cfg.VIP, Rev: rev, Weight: weight, IssuedAt: now, ExpiresAt: lease.ExpiresAt}
 		if serr := a.saveRoutesLocked(); serr != nil {
-			// V17 (V16-04): roll BOTH sides back — the routes entry AND the
-			// just-queued pending directive (persisted) — so memory, routes.json
-			// and ops.json cannot disagree; the scheduler genuinely retries on
-			// the next heartbeat (the old in-memory-only delete left ops.json
-			// carrying a directive the controller believed it had not queued).
-			a.rollbackRouteDirectiveLocked(nodeID, prev, hadRoute, swarm.ActionRouteAnnounce, d.OpID)
+			// V16-04 (controller): FULL rollback — the routes entry returns
+			// to its pre-issue state (so the scheduler re-issues instead of
+			// being blocked by a phantom has=true record) and the pending
+			// directive (already durably queued in ops.json) STAYS in
+			// memory to match the disk: kernel of the truth is the node's
+			// ack, and the supersede path replaces the pending entry on the
+			// next heartbeat.
+			if hadIssue {
+				a.routes[nodeID] = prevIssue
+			} else {
+				delete(a.routes, nodeID)
+			}
+			a.appendAuditLocked("route_state_persist_failed", nodeID, swarm.ActionRouteAnnounce, d.OpID)
 			return
 		}
 		a.appendAuditLocked("route_lease_issued", nodeID, swarm.ActionRouteAnnounce, d.OpID)
 	} else if has && !issued.Withdrawn {
 		// the member lost eligibility: withdraw (delivered while it still
 		// heartbeats; expiry bounds the disconnected case)
+		wopID := a.nextOpIDLocked() // V16-23: the ONE OpID writer
 		d := swarm.MaintenanceDirective{
-			OpID:      a.nextOpIDLocked(), // V16-23: single-writer contract
+			OpID:      wopID,
 			NodeID:    nodeID,
 			Action:    swarm.ActionRouteWithdraw,
 			IssuedAt:  now,
@@ -226,52 +204,38 @@ func (a *APIServer) scheduleRouteLocked(nodeID string, m swarm.Member, now int64
 			a.appendAuditLocked("route_queue_failed", nodeID, swarm.ActionRouteWithdraw, d.OpID)
 			return
 		}
+		prevIssue := issued
 		issued.Withdrawn = true
 		a.routes[nodeID] = issued
 		if serr := a.saveRoutesLocked(); serr != nil {
-			a.rollbackRouteDirectiveLocked(nodeID, prev, hadRoute, swarm.ActionRouteWithdraw, d.OpID)
+			// V16-04 (controller): symmetric rollback — the withdrawn flag
+			// is restored so the scheduler retries the withdrawal, and the
+			// durably-queued pending directive stays (matches ops.json).
+			a.routes[nodeID] = prevIssue
+			a.appendAuditLocked("route_state_persist_failed", nodeID, swarm.ActionRouteWithdraw, d.OpID)
 			return
 		}
 		a.appendAuditLocked("route_withdrawn", nodeID, swarm.ActionRouteWithdraw, d.OpID)
 	}
 }
 
-// WeightReissueCooldownSec rate-limits WEIGHT-ONLY lease re-issues (V17c
-// anti-churn): the fabric replaces the kernel ECMP route on every weight
-// change, so measurement noise must not translate into route flaps under
-// live sessions. Expiry refreshes are exempt.
-const WeightReissueCooldownSec = 60
+// capacityTenths converts a measured Mbps value into signed 0.1-Mbps
+// lease evidence units (bounded; negative/NaN/Inf collapse to 0).
+func capacityTenths(mbps float64) int {
+	if mbps <= 0 || mbps > 1e6 || math.IsNaN(mbps) || math.IsInf(mbps, 0) {
+		return 0
+	}
+	return int(mbps * 10)
+}
 
-// nextOpIDLocked is the SINGLE writer of the directive OpID counter (V17,
-// V16-23): it assigns and advances a.opsNext in one place. Both the
-// automatic scheduler and the admin API MUST route through it — the
-// single-writer contract is what the node-side F22 replay guard depends on.
+// nextOpIDLocked is the SINGLE OpID writer (V16-23): every controller
+// directive — admin path and automatic scheduler — draws its OpID here,
+// under a.mu, so the "assign AND increment" contract can never regress
+// into two divergent inline increments.
 func (a *APIServer) nextOpIDLocked() int64 {
 	id := a.opsNext
 	a.opsNext++
 	return id
-}
-
-// rollbackRouteDirectiveLocked (V17, V16-04): undoes a just-queued route
-// directive whose routes.json persistence failed. The routes entry rolls
-// back to its previous state, the pending directive is removed AND that
-// removal is persisted (a failed saveOpsLocked keeps the in-memory pending
-// entry and records the inconsistency — the audit event is the fail-visible
-// surface). After the rollback the scheduler truly retries on the next
-// heartbeat (previously has=true masked the retry forever).
-func (a *APIServer) rollbackRouteDirectiveLocked(nodeID string, prev routeIssue, hadRoute bool, action string, opID int64) {
-	if hadRoute {
-		a.routes[nodeID] = prev
-	} else {
-		delete(a.routes, nodeID)
-	}
-	if p, ok := a.opsPending[nodeID]; ok {
-		delete(a.opsPending, nodeID)
-		if oerr := a.saveOpsLocked(); oerr != nil {
-			a.opsPending[nodeID] = p // ops.json could not be updated; keep memory aligned with the durable file
-		}
-	}
-	a.appendAuditLocked("route_state_persist_failed", nodeID, action, opID)
 }
 
 // queueDirectiveLocked is the shared F28 queue path (single writer, one
@@ -310,10 +274,6 @@ func (a *APIServer) dropRouteLocked(nodeID, reason string) {
 }
 
 // loadRoutes restores the durable scheduler state (NewAPIServerState path).
-// V17 (V16-14): stale records — members that have left or been revoked —
-// are dropped at load: they could never be re-issued (a revoked member
-// cannot heartbeat, so the scheduler never runs for them again) and
-// previously accumulated in routes.json forever.
 func (a *APIServer) loadRoutes() error {
 	b, err := os.ReadFile(filepath.Join(a.stateDir, routesFile))
 	if err != nil {
@@ -326,23 +286,21 @@ func (a *APIServer) loadRoutes() error {
 	if err := json.Unmarshal(b, &m); err != nil {
 		return fmt.Errorf("corrupt routes.json: %w", err)
 	}
-	a.routes = m
-	// V17 (V16-14): drop REVOKED members' scheduler records at load — a
-	// revoked member can never heartbeat again, so its entry could never be
-	// re-issued and previously accumulated forever. Absent-but-not-revoked
-	// IDs are deliberately KEPT (members.json is append/tombstone-only; an
-	// absent entry means a data anomaly, and destroying scheduler state on
-	// an anomaly is worse than carrying it).
-	stale := false
-	for id := range a.routes {
-		if m, ok := a.members[id]; ok && m.Health == "revoked" {
-			delete(a.routes, id)
-			stale = true
+	// V16-14: stale scheduler records for members that left/were revoked
+	// (their routes could never be dropped because the drop path was
+	// never wired) are cleaned at load — the durable state converges to
+	// the registry.
+	stale := 0
+	for id := range m {
+		if _, ok := a.members[id]; !ok {
+			delete(m, id)
+			stale++
 		}
 	}
-	if stale {
-		if err := a.saveRoutesLocked(); err != nil {
-			return fmt.Errorf("routes.json stale-cleanup persist: %w", err)
+	a.routes = m
+	if stale > 0 {
+		if err := a.saveRoutesLocked(); err == nil {
+			a.appendAuditLocked("route_stale_swept", "", fmt.Sprintf("%d stale route record(s) removed at load", stale), 0)
 		}
 	}
 	return nil
