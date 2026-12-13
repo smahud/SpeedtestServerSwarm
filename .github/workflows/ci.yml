@@ -30,7 +30,7 @@ jobs:
             exit 1
           fi
           echo "coherent: $v"
-      - name: Gofmt (V19 Part 12: gofmt is a required gate)
+      - name: "Gofmt (V19 Part 12 — gofmt is a required gate)"
         run: |
           out="$(gofmt -l cmd internal)"
           if [ -n "$out" ]; then
@@ -38,7 +38,7 @@ jobs:
             echo "$out" >&2
             exit 1
           fi
-      - name: Configuration parity (V19 Part 4.4/12 — reference vs deployment profile)
+      - name: "Configuration parity (V19 Part 4.4/12 — reference vs deployment profile)"
         run: |
           bash tests/config/parity.sh
       - name: Vet
