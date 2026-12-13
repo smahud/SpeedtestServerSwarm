@@ -58,12 +58,16 @@ if [ -n "$CONSENT" ] && [ "$DRY" = "0" ]; then
   chmod 0644 "$CONSENT_FILE"
 fi
 
-# OoklaServer.properties = single port source (default 5060,8080; 8080 mandatory)
+# NOTE (V18 port policy): this legacy local-build installer is retained for
+# development use. The P0 production path is install-controller.sh /
+# install-node.sh + installer/install-core.sh (one invocation, ToS, trust
+# bootstrap, automatic enrollment). Port policy everywhere in this project:
+# 8080 is the ONLY public serving port (V18 mandate Part 9); no 5060.
 if [ ! -f "$PREFIX/OoklaServer.properties" ]; then
   cat > /tmp/ookla.props <<'PROPS'
 # OoklaServer.properties — SpeedtestServerSwarm (single port source)
-OoklaServer.tcpPorts = 5060,8080
-OoklaServer.udpPorts = 5060,8080
+OoklaServer.tcpPorts = 8080
+OoklaServer.udpPorts = 8080
 OoklaServer.httpPorts = 8080
 PROPS
   run install -m 0644 /tmp/ookla.props "$PREFIX/OoklaServer.properties"
@@ -100,10 +104,10 @@ if [ "$START" = "1" ] && [ "$DRY" = "0" ]; then
   systemctl start speedtestserver
   sleep 2
   if systemctl is-active --quiet speedtestserver; then
-    echo "started and active (ports from OoklaServer.properties: 5060,8080)"
+    echo "started and active (port from OoklaServer.properties: 8080)"
   else
     echo "start failed — check journalctl -u speedtestserver"; exit 1
   fi
 fi
 echo "installed. start with: systemctl start speedtestserver (or re-run with --start)"
-echo "NOTE for official Ookla hosting parity also open/serve 5060: set ports=8080,5060"
+echo "NOTE: the P0 production installers are install-controller.sh / install-node.sh (one invocation)."
