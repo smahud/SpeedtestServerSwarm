@@ -184,7 +184,11 @@ func TestUDPPortsIndependentBinding(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go srv.ListenAndServe(ctx)
-	deadline := time.Now().Add(3 * time.Second)
+	// readiness deadline widened (V21 CI race flake, run 49380210839): under
+	// -race with all internal packages running in parallel the listener
+	// binds can starve past 3 s on the shared runner — the e2e battery
+	// uses the same bounded-retry pattern (its flake fix, CI 48838245965).
+	deadline := time.Now().Add(30 * time.Second)
 	for !srv.Ready() && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}

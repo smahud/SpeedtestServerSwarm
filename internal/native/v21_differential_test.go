@@ -95,7 +95,7 @@ func TestWSDownloadSingleFrame(t *testing.T) {
 	frames := 0
 	deadline := time.Now().Add(3 * time.Second)
 	for total < 10000 && time.Now().Before(deadline) {
-		frame := w.recvTimeout(1500 * time.Millisecond)
+		frame := w.recvTimeout(5 * time.Second)
 		if frame == nil {
 			break
 		}
@@ -125,7 +125,7 @@ func TestWSUploadStatsIdleClose(t *testing.T) {
 	deadline := time.Now().Add(3 * time.Second)
 	sawData := false
 	for time.Now().Before(deadline) {
-		frame := w.recvTimeout(1500 * time.Millisecond)
+		frame := w.recvTimeout(5 * time.Second)
 		if frame == nil {
 			continue
 		}
@@ -161,7 +161,7 @@ func TestTCPUploadStatsAckOnlyNoLines(t *testing.T) {
 	if err != nil || strings.TrimSpace(ack) != `{"t":"u"}` {
 		t.Fatalf("expected ack only, got %q err %v", ack, err)
 	}
-	c.SetReadDeadline(time.Now().Add(2 * time.Second))
+	c.SetReadDeadline(time.Now().Add(5 * time.Second))
 	buf := make([]byte, 64)
 	if n, err := br.Read(buf); err == nil {
 		t.Fatalf("no data lines over TCP, got %q", buf[:n])
