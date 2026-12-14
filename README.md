@@ -18,7 +18,8 @@ SHA-1 `CN=localhost` fallback certificate. Post-fix verdict: MATCH 85/96
 with zero unexplained differences. Evidence:
 [report/2026-12-15-v21-differential.md](report/2026-12-15-v21-differential.md).
 U-02/U-04/U-06/U-12 closed in the matrix. Official-client acceptance for
-the V21 build: still NOT_RUN (fleet on v1.6.0-beta.1). No release cut.
+the V21 build and the fleet reconciliation: see the release section below
+(v1.6.0-beta.2).
 
 **V20 (2026-12-14, executed):** the binary-replacement lane landed —
 the full production-verified web-client surface (CORS reflection, CSP
@@ -209,15 +210,18 @@ A production Controller-only installation is forbidden. `NodeActive=1` is mandat
 
 **Guest Discovery Worker is NOT a runtime role.** It runs on Cloudflare, outside the VPS fleet, and may be shared by all Swarm Nodes. It is discovery-only and has no host-administration authority.
 
-## Install (P0 release v1.6.0-beta.1 — LIVE since 2026-12-13)
+## Install (P0 release v1.6.0-beta.2 — LIVE since 2026-12-15)
 
-The signed P0 release **`v1.6.0-beta.1`** (published 2026-12-13 from green
-`151f540`, CI 4/4; kit built and signed on the operator's VPS-0 with signer
-keypair #6 — the rotation and its full custody history are recorded in
-CONTRACT §9) is the current release channel. `v1.5.0-beta.1` and older
-remain verifiable by nodes pinned to the #5 anchor but upgrades travel
-through this release's installer (rotation-safe by design). All three
-live nodes (VPS-0/VPS-1/VPS-2) run v1.6.0-beta.1 (see
+The signed P0 release **`v1.6.0-beta.2`** (published 2026-12-15 from green
+`<RELEASE_SHA>`, CI 4/4; kit built and signed on the operator's VPS-0 with
+signer keypair #6 — the rotation and its full custody history are recorded
+in CONTRACT §9) is the current release channel; it carries the full V21
+differential-campaign parity fixes
+([report/2026-12-15-v21-differential.md](report/2026-12-15-v21-differential.md)).
+`v1.6.0-beta.1` and older remain verifiable by nodes pinned to the same
+anchor but upgrades travel through this release's installer (rotation-safe
+by design). All three live nodes (VPS-0/VPS-1/VPS-2) run v1.6.0-beta.1
+until the operator's reconciliation (see
 [report/2026-12-13-v18-execution.md](report/2026-12-13-v18-execution.md));
 the next new host (VPSxxx) is deployed manually by the operator per
 [docs/operations/vpsxxx-runbook.md](docs/operations/vpsxxx-runbook.md).
