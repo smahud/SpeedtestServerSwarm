@@ -59,23 +59,46 @@ func roundtrip(t *testing.T, opts *Options, raw string) string {
 }
 
 func baseOpts() *Options {
+	// V21 differential (2026-12-15): the official validates the Host header
+	// ONLY with a custom certificate pair — the tests exercise the
+	// cert-bearing validation lane (HasCustomCert: true).
 	return &Options{
 		AllowedHosts:   []string{"speedtest.lumajangnetworks.my.id", "localhost"},
 		AllowedDomains: []string{"*.lumajangnetworks.my.id"},
 		Ports:          []int{5060, 8080},
+		HasCustomCert:  true,
 	}
 }
 
-func TestMissingHostRedirect307(t *testing.T) {
-	// no Host header at all: upstream hostMatches(undefined) is false, so
-	// the daemon answers with the 307 redirect (NOT a 500 — the minimal-500
-	// form belongs to malformed requests the reference never reaches here).
+func TestMissingHostCert500(t *testing.T) {
+	// V21 differential (F1d/F9, 2026-12-15, official 2.11.7 with a real
+	// pair): a missing Host header answers the MINIMAL 500 — not a 307.
 	res := roundtrip(t, baseOpts(), "GET /hi HTTP/1.1\r\nUser-Agent: x\r\n\r\n")
-	if !strings.HasPrefix(res, "HTTP/1.1 307 Temporary Redirect") {
-		t.Fatalf("missing Host must redirect 307: %q", res[:min(len(res), 120)])
+	if !strings.HasPrefix(res, "HTTP/1.1 500 Internal Server Error\r\nConnection: Close\r\n\r\n") {
+		t.Fatalf("missing Host with a custom cert must answer the minimal 500: %q", res[:min(len(res), 120)])
 	}
-	if !strings.Contains(res, "Location: https://") {
-		t.Fatalf("307 without Location: %q", res[:min(len(res), 200)])
+}
+
+func TestMissingHostCertlessServes(t *testing.T) {
+	// V21 differential (2026-12-15, official 2.11.5.2 lab — cert-less
+	// fallback): NO host validation at all; even a missing Host serves the
+	// normal response.
+	opts := baseOpts()
+	opts.HasCustomCert = false
+	res := roundtrip(t, opts, "GET /hi HTTP/1.1\r\nUser-Agent: x\r\n\r\n")
+	if !strings.Contains(res, "200 OK") || !strings.Contains(res, "hello 2.11") {
+		t.Fatalf("cert-less daemon must serve a missing-Host request: %q", res[:min(len(res), 200)])
+	}
+}
+
+func TestHostMismatchCertlessServes(t *testing.T) {
+	// V21 differential (F-series, 2026-12-15): the cert-less official serves
+	// EVERY Host (127.0.0.1, evil.com — anything) with the normal response.
+	opts := baseOpts()
+	opts.HasCustomCert = false
+	res := roundtrip(t, opts, "GET /hi HTTP/1.1\r\nHost: evil.example.org\r\nUser-Agent: probe\r\n\r\n")
+	if !strings.Contains(res, "200 OK") || !strings.Contains(res, "hello 2.11") {
+		t.Fatalf("cert-less daemon must serve a mismatched Host: %q", res[:min(len(res), 200)])
 	}
 }
 
@@ -125,6 +148,11 @@ func TestHostMismatch307(t *testing.T) {
 	if !strings.Contains(res, "Content-Length: 0") {
 		t.Fatalf("307 must have Content-Length: 0")
 	}
+	// V21 differential (2.11.7, 2026-12-15): the official 307 answers with
+	// Connection: Keep-Alive (the pre-V21 Close form was the D-10 deviation).
+	if !strings.Contains(res, "Connection: Keep-Alive") {
+		t.Fatalf("307 must keep the connection alive: %q", res[:min(len(res), 300)])
+	}
 }
 
 func TestHostWildcardMatchServes(t *testing.T) {
@@ -133,6 +161,7 @@ func TestHostWildcardMatchServes(t *testing.T) {
 		AllowedHosts:   []string{"*.lumajangnetworks.my.id"},
 		AllowedDomains: []string{"*.lumajangnetworks.my.id"},
 		Ports:          []int{8080},
+		HasCustomCert:  true,
 	}
 	res := roundtrip(t, opts, "GET /hi HTTP/1.1\r\nHost: speedtest.lumajangnetworks.my.id\r\nUser-Agent: probe\r\n\r\n")
 	if !strings.Contains(res, "200 OK") || !strings.Contains(res, "hello 2.11") {
@@ -184,10 +213,20 @@ func TestBearerNonJWT500(t *testing.T) {
 	if !strings.HasPrefix(res, "HTTP/1.1 500") {
 		t.Fatalf("non-JWT bearer must be minimal 500: %q", res[:min(len(res), 100)])
 	}
-	// JWT-shaped passes
-	res = roundtrip(t, baseOpts(), "GET /hi HTTP/1.1\r\nHost: localhost\r\nUser-Agent: x\r\nAuthorization: Bearer aa.bb.cc\r\n\r\n")
+	// V21 differential (HEP-21, 2026-12-15, official 2.11.5.2): the official
+	// PARSES the token — `Bearer garbage.token.value` and `Bearer aa.bb.cc`
+	// (three-dot shape but non-JSON base64 segments) answer the minimal 500.
+	for _, bad := range []string{"garbage.token.value", "aa.bb.cc"} {
+		res = roundtrip(t, baseOpts(), "GET /hi HTTP/1.1\r\nHost: localhost\r\nUser-Agent: x\r\nAuthorization: Bearer "+bad+"\r\n\r\n")
+		if !strings.HasPrefix(res, "HTTP/1.1 500 Internal Server Error\r\nConnection: Close\r\n\r\n") {
+			t.Fatalf("structurally-invalid JWT %q must be minimal 500: %q", bad, res[:min(len(res), 120)])
+		}
+	}
+	// a structurally valid JWT (base64url JSON header + payload) passes.
+	// header {"alg":"HS256","typ":"JWT"} · payload {"sub":"x"} · sig "c2ln"
+	res = roundtrip(t, baseOpts(), "GET /hi HTTP/1.1\r\nHost: localhost\r\nUser-Agent: x\r\nAuthorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ4In0.c2ln\r\n\r\n")
 	if !strings.Contains(res, "200 OK") {
-		t.Fatalf("JWT-shaped bearer must pass: %q", res[:min(len(res), 150)])
+		t.Fatalf("structurally valid JWT bearer must pass: %q", res[:min(len(res), 150)])
 	}
 }
 
@@ -324,15 +363,29 @@ func TestPathNormalization(t *testing.T) {
 }
 
 func TestSecurityHeadersOrder(t *testing.T) {
-	res := roundtrip(t, baseOpts(), "GET /hi HTTP/1.1\r\nHost: localhost\r\nUser-Agent: x\r\n\r\n")
+	// V21 differential (2026-12-15): HSTS + the CSP upgrade-insecure-requests
+	// suffix are CERT-GATED; the max-age is DYNAMIC (seconds to cert expiry).
+	opts := baseOpts()
+	opts.CertNotAfter = time.Now().Add(50 * 24 * time.Hour)
+	res := roundtrip(t, opts, "GET /hi HTTP/1.1\r\nHost: localhost\r\nUser-Agent: x\r\n\r\n")
 	iDate := strings.Index(res, "Date:")
 	// HTTP/1.1 without "Connection: close" keeps the socket alive (upstream parity)
 	iConn := strings.Index(res, "Connection: Keep-Alive")
 	iCache := strings.Index(res, "Cache-Control: no-store")
 	iXCTO := strings.Index(res, "X-Content-Type-Options: nosniff")
 	iXFO := strings.Index(res, "X-Frame-Options: DENY")
-	iHSTS := strings.Index(res, "Strict-Transport-Security: max-age=31536000; includeSubDomains")
+	iHSTS := strings.Index(res, "Strict-Transport-Security: max-age=")
+	if !strings.Contains(res, "; includeSubDomains") {
+		t.Fatalf("HSTS must carry includeSubDomains: %s", res[:min(len(res), 250)])
+	}
+	// the max-age must be ~50 days (4.32e6 s), NOT the old fixed 31536000
+	if !strings.Contains(res, "max-age=43") {
+		t.Fatalf("HSTS max-age must be dynamic (seconds to expiry), got: %s", res[:min(len(res), 250)])
+	}
 	iCSP := strings.Index(res, "Content-Security-Policy:")
+	if !strings.Contains(res, "; upgrade-insecure-requests") {
+		t.Fatalf("cert-bearing CSP must end with upgrade-insecure-requests: %s", res[:min(len(res), 300)])
+	}
 	iCT := strings.Index(res, "Content-Type:")
 	iCL := strings.Index(res, "Content-Length:")
 	for name, idx := range map[string]int{"Date": iDate, "Connection": iConn, "Cache-Control": iCache,
@@ -343,6 +396,25 @@ func TestSecurityHeadersOrder(t *testing.T) {
 	}
 	if !(iDate < iConn && iConn < iCache && iCache < iXCTO && iXCTO < iXFO && iXFO < iHSTS && iHSTS < iCSP && iCSP < iCT && iCT < iCL) {
 		t.Fatalf("header order mismatch in:\n%s", res[:min(len(res), 400)])
+	}
+}
+
+func TestCertlessHeadersNoHSTSPlainCSP(t *testing.T) {
+	// V21 differential (2026-12-15, official 2.11.5.2 lab — cert-less): NO
+	// Strict-Transport-Security header at all and the CSP carries NO
+	// upgrade-insecure-requests suffix (and the official double-space after
+	// object-src 'none'; is preserved byte-exactly).
+	opts := baseOpts()
+	opts.HasCustomCert = false
+	res := roundtrip(t, opts, "GET /hi HTTP/1.1\r\nHost: localhost\r\nUser-Agent: x\r\n\r\n")
+	if strings.Contains(res, "Strict-Transport-Security") {
+		t.Fatalf("cert-less responses must NOT carry HSTS: %s", res[:min(len(res), 250)])
+	}
+	if strings.Contains(res, "upgrade-insecure-requests") {
+		t.Fatalf("cert-less CSP must NOT carry upgrade-insecure-requests: %s", res[:min(len(res), 250)])
+	}
+	if !strings.Contains(res, "object-src 'none';  connect-src") {
+		t.Fatalf("CSP must preserve the official double-space byte-shape: %s", res[:min(len(res), 300)])
 	}
 }
 

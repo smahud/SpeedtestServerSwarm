@@ -79,14 +79,25 @@ func parseUploadStatsArgs(fields []string) (dur, interval, idx int64, ok bool) {
 	return dur, interval, idx, true
 }
 
-// startUploadStats runs the verified UPLOAD_STATS stream: an immediate ack
-// `{"t":"u"}`, a first data line with e=0, then one line every interval
-// until durMs elapses, then the transport is closed (WS close code 1000,
-// verified). "b" is the session's cumulative upload byte delta since the
-// stream started (UploadSessionRegistry). A second UPLOAD_STATS on the same
-// connection replaces the active stream. writeLine/finish are per-transport
-// (TCP: raw lines + conn close; WS: text frames + close frame).
-func (s *Server) startUploadStats(cs *connState, uuid string, dur, interval, idx int64, writeLine func(string) bool, finish func()) bool {
+// startUploadStatsWS runs the official WS-lane UPLOAD_STATS stream (V21
+// differential, 2026-12-15 — F2c + the production capture 2026-11-26 + F2/F2b):
+//
+//   - immediate ack {"t":"u"}
+//   - NO immediate data line: the FIRST line is emitted at the first TICK
+//     (interval ms after the ack) ONLY IF upload bytes were attributed to the
+//     session by then; it carries e=0 and i=idx, and the elapsed clock starts
+//     AT that first line (production capture: first line {"b":8192,"e":0,...})
+//   - one line per tick afterwards: {"b":<cumulative-delta>,"e":<ms since
+//     first line>,"i":idx+k,...} (production capture: e=50,100,...,15027)
+//   - the transport closes (WS close code 1000) dur ms after the FIRST line
+//   - if no bytes were attributed by the first tick, the stream closes
+//     silently right there (F2c-2117 differential evidence)
+//
+// "b" is the session's cumulative upload byte delta since the stream started
+// (UploadSessionRegistry: HTTP POST /upload?guid= attribution + the raw WS
+// upload frames; official never attributes TCP UPLOAD-command bytes — F1).
+// A second UPLOAD_STATS on the same connection replaces the active stream.
+func (s *Server) startUploadStatsWS(cs *connState, uuid string, dur, interval, idx int64, writeLine func(string) bool, finish func()) bool {
 	if s.uploadSessions == nil || uuid == "" {
 		return false
 	}
@@ -94,10 +105,9 @@ func (s *Server) startUploadStats(cs *connState, uuid string, dur, interval, idx
 		cs.cancelStats() // verified: a second stream replaces the active one
 		cs.cancelStats = nil
 	}
-	// sessionBytes = LOCAL registry + merged PEER share (V20: the official
-	// CLI measures uploads remotely via this stream; behind a multi-worker
-	// fabric the peers' shares arrive as heartbeat metadata through the
-	// controller. Metadata only — never payload, never a relay).
+	// sessionBytes = LOCAL registry + merged PEER share (behind a
+	// multi-worker fabric the peers' shares arrive as heartbeat metadata
+	// through the controller. Metadata only — never payload, never a relay).
 	sessionBytes := func() int64 {
 		n := s.uploadSessions.UploadBytes(uuid)
 		if s.cfg.RemoteUploadLookup != nil {
@@ -107,39 +117,129 @@ func (s *Server) startUploadStats(cs *connState, uuid string, dur, interval, idx
 		}
 		return n
 	}
-	baseline := sessionBytes()
+	// V21 differential (production capture 2026-11-26): the first line's
+	// b=8192 carries the bytes attributed BEFORE the stats command — "b" is
+	// the ABSOLUTE session byte count (local registry + merged peer share),
+	// NOT a delta from a stream-start baseline.
 	cancel := make(chan struct{})
 	var once sync.Once
 	cs.cancelStats = func() { once.Do(func() { close(cancel) }) }
-	i := int64(0)
-	emitLine := func() bool {
-		b := sessionBytes() - baseline
-		if b < 0 {
-			b = 0
-		}
-		return writeLine(fmt.Sprintf(`{"b":%d,"e":%d,"i":%d,"t":"u"}`, b, i*interval, idx+i))
-	}
 	if !writeLine(`{"t":"u"}`) {
 		return true // started; transport already gone
 	}
-	if !emitLine() {
-		return true
-	}
-	startedAt := time.Now()
 	go func() {
 		t := time.NewTicker(time.Duration(interval) * time.Millisecond)
 		defer t.Stop()
+		k := int64(0)
+		firstLineAt := time.Time{}
 		for {
 			select {
 			case <-cancel:
 				return
 			case <-t.C:
-				i++
-				if !emitLine() {
+				b := sessionBytes()
+				if b < 0 {
+					b = 0
+				}
+				if firstLineAt.IsZero() {
+					if b == 0 {
+						// F2/F2b/F2c-2117: no bytes at the first tick — close
+						// silently (no data line was ever emitted).
+						s.emit(EventUploadStatsDone, map[string]any{"uuid": uuid, "duration_ms": dur, "interval_ms": interval, "lines": 0, "reason": "idle-first-tick"})
+						finish()
+						return
+					}
+					firstLineAt = time.Now()
+					if !writeLine(fmt.Sprintf(`{"b":%d,"e":0,"i":%d,"t":"u"}`, b, idx)) {
+						return
+					}
+					k = 1
+					continue
+				}
+				e := time.Since(firstLineAt).Milliseconds()
+				if !writeLine(fmt.Sprintf(`{"b":%d,"e":%d,"i":%d,"t":"u"}`, b, e, idx+k)) {
 					return
 				}
-				if time.Since(startedAt) >= time.Duration(dur)*time.Millisecond {
-					s.emit(EventUploadStatsDone, map[string]any{"uuid": uuid, "duration_ms": dur, "interval_ms": interval, "lines": i + 1})
+				k++
+				if time.Since(firstLineAt) >= time.Duration(dur)*time.Millisecond {
+					s.emit(EventUploadStatsDone, map[string]any{"uuid": uuid, "duration_ms": dur, "interval_ms": interval, "lines": k})
+					finish()
+					return
+				}
+			}
+		}
+	}()
+	return true
+}
+
+// startUploadStatsTCP runs the official TCP-lane UPLOAD_STATS behavior (V21
+// differential, 2026-12-15 — F1/F2/F2b/F2d evidence): an immediate ack
+// {"t":"u"} and then NO data lines ever (the official never streams stats
+// lines over TCP — the web client's remote measurement runs on WS). The
+// connection closes when the session's attributed upload traffic goes quiet:
+// after one interval with no bytes at all (F2/F2b), or one interval after
+// the last byte growth (F1/F2d — the close lands on upload completion).
+func (s *Server) startUploadStatsTCP(cs *connState, uuid string, dur, interval, idx int64, writeLine func(string) bool, finish func()) bool {
+	if s.uploadSessions == nil || uuid == "" {
+		return false
+	}
+	if cs.cancelStats != nil {
+		cs.cancelStats() // a second stream replaces the active one
+		cs.cancelStats = nil
+	}
+	sessionBytes := func() int64 {
+		n := s.uploadSessions.UploadBytes(uuid)
+		if s.cfg.RemoteUploadLookup != nil {
+			if remote, ok := s.cfg.RemoteUploadLookup(uuid); ok {
+				n += remote
+			}
+		}
+		return n
+	}
+	prev := sessionBytes()
+	cancel := make(chan struct{})
+	var once sync.Once
+	cs.cancelStats = func() { once.Do(func() { close(cancel) }) }
+	if !writeLine(`{"t":"u"}`) {
+		return true // started; transport already gone
+	}
+	pollEvery := time.Duration(interval) * time.Millisecond / 4
+	if pollEvery < 10*time.Millisecond {
+		pollEvery = 10 * time.Millisecond
+	}
+	started := time.Now()
+	go func() {
+		t := time.NewTicker(pollEvery)
+		defer t.Stop()
+		lastGrowth := started
+		saw := prev > 0
+		for {
+			select {
+			case <-cancel:
+				return
+			case <-t.C:
+				b := sessionBytes()
+				if b > prev {
+					prev = b
+					saw = true
+					lastGrowth = time.Now()
+					continue
+				}
+				quietFor := time.Since(lastGrowth)
+				if !saw {
+					// F2/F2b: no attributed bytes at all — close after one
+					// interval of quiet.
+					if quietFor >= time.Duration(interval)*time.Millisecond {
+						s.emit(EventUploadStatsDone, map[string]any{"uuid": uuid, "duration_ms": dur, "interval_ms": interval, "lines": 0, "reason": "tcp-idle"})
+						finish()
+						return
+					}
+					continue
+				}
+				// F1/F2d: bytes flowed, then went quiet — close one
+				// interval after the last growth.
+				if quietFor >= time.Duration(interval)*time.Millisecond {
+					s.emit(EventUploadStatsDone, map[string]any{"uuid": uuid, "duration_ms": dur, "interval_ms": interval, "lines": 0, "reason": "tcp-quiescent"})
 					finish()
 					return
 				}
@@ -359,16 +459,18 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 		}
 		return []byte("PONG " + strconv.FormatInt(time.Now().UnixMilli(), 10) + "\n"), false, false
 	case "INITPLOSS":
-		// Exact correlation (V17 §5): arm the session this connection
-		// itself announced. The legacy latest-by-IP touch remains only as
-		// a labeled fallback for UUID-less connections.
-		if cs.uuid != "" {
-			s.bindLossAnchor(cs.uuid, c.RemoteAddr())
-			s.emit(EventInitploss, map[string]any{"ip": ip, "port": sport, "uuid": cs.uuid, "mode": "exact"})
-		} else {
-			s.touchSession(c.RemoteAddr())
-			s.emit(EventInitploss, map[string]any{"ip": ip, "port": sport, "uuid": "", "mode": "ip-latest-fallback"})
+		// V21 differential (2026-12-15, official 2.11.5.2 + 2.11.7, F3/F3b
+		// evidence): the official daemon requires a HI-with-UUID session on
+		// THIS connection — without one it answers ERROR for every INITPLOSS
+		// variant (bare, 1/2/3-arg, garbage); WITH a session every variant
+		// answers OK (the arguments are not shape-validated). The former
+		// latest-by-IP fallback arm was a divergence and is removed.
+		if cs.uuid == "" {
+			s.emit(EventInitploss, map[string]any{"ip": ip, "port": sport, "uuid": "", "mode": "no-session-error"})
+			return []byte("ERROR\n"), false, false
 		}
+		s.bindLossAnchor(cs.uuid, c.RemoteAddr())
+		s.emit(EventInitploss, map[string]any{"ip": ip, "port": sport, "uuid": cs.uuid, "mode": "exact"})
 		return []byte("OK\n"), false, false
 	case "PLOSS":
 		// Exact session stats merged with the peer workers' summaries for
@@ -404,7 +506,7 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 		// lines. REQUIRES a session ("HI <uuid>").
 		if f := strings.Fields(line); len(f) >= 3 {
 			if dur, interval, idx, ok := parseUploadStatsArgs(f); ok && cs.uuid != "" {
-				if s.startUploadStats(cs, cs.uuid, dur, interval, idx,
+				if s.startUploadStatsTCP(cs, cs.uuid, dur, interval, idx,
 					func(l string) bool { _, err := io.WriteString(c, l+"\n"); return err == nil },
 					func() { c.Close() }) {
 					return nil, false, false

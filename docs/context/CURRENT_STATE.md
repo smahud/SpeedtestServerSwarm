@@ -1,4 +1,45 @@
-# Current state — V20 EXECUTED (binary-replacement lane + V19 remediation; official-client acceptance NOT_RUN); zero-relay fabric BLOCKED (operator network assets)
+# Current state — V21 EXECUTED (differential campaign U-12 CLOSED: 21 divergences found and remediated, PASS_DIFF applied to the matrix); official-client acceptance for V21 NOT_RUN; zero-relay fabric BLOCKED (operator network assets)
+
+## 2026-12-15 — V21 differential campaign checkpoint (the U-12 P0)
+
+The V20 P0 blocker — the differential campaign against the reference
+binary — is **EXECUTED and CLOSED**. The pinned reference artifact
+(2.11.5.2, `f19e5ed2…`) was verified on the operator's VPS-2 and run as an
+isolated lab instance; the live official 2.11.7 production daemon was
+probed read-only. The campaign ran 96 wire-battery probes + 59 refinement
+probes against BOTH daemons with identical harnesses, found **21 real
+behavioral divergences** (D-1..D-21 in
+[report/2026-12-15-v21-differential.md](../../report/2026-12-15-v21-differential.md)),
+and remediated all remediable ones in this tree:
+
+- INITPLOSS session gate; cert-gated Host validation (cert-less serves
+  every Host — the pre-V21 `allowedDomains` fallback was a divergence);
+  307 Keep-Alive + continue-serving (D-10 closed); WS reply framing
+  (CAPABILITIES/SERVERID/UPTIME strip the newline); WS frame `
+`-glue
+  semantics; WS DOWNLOAD single binary frame; UPLOAD_STATS official
+  semantics (WS first-line-at-first-tick with ABSOLUTE `b`, close 1000 at
+  dur; TCP ack-only + quiescence close — the pre-V21 TCP data lines were
+  an unfounded extrapolation); **per-header-value 8192** enforcement with
+  the minimal 400 (U-02: the `maxHeadersSize` key is INERT upstream);
+  cert-gated HSTS/CSP with a DYNAMIC max-age (seconds to cert expiry) and
+  the official double-space CSP byte-shape; structural JWT gate
+  (garbage.token.value → minimal 500); HEAD-404 keep-alive; HTTP/1.0
+  status-line echo; chunked-upload hold (HEP-30); **no ALPN** (official
+  parity; the old config aborted h2-only clients); and the
+  **official-parity fallback certificate** (X509v1, serial 1,
+  sha1WithRSA, C=US/O=OoklaServer/CN=localhost, RSA-2048, 2-year
+  validity, no SAN — hand-assembled DER, Go's x509 cannot emit v1).
+
+Post-remediation closed loop: **MATCH 85/96**, every remaining diff
+accounted for (comparator artifacts + the registered NGP-14/NGP-31
+deviations). HEP-33's registered deviation is DISSOLVED (the official
+counts raw urlencoded bytes — Go was already correct; the legacy Σ(k+v+3)
+formula was a misread). Local gate matrix ALL GREEN (gofmt/vet/unit/
+e2e/race/crossbuild/parity/installer lab). Official-client acceptance for
+the V21 build remains NOT_RUN (the live fleet still runs v1.6.0-beta.1);
+U-02/U-04/U-06 resolved; U-03 and the encrypted engine remain open; the
+zero-relay fabric remains BLOCKED (operator assets).
 
 ## 2026-12-14 — V20 final checkpoint (full OoklaServer binary behavioral replacement)
 

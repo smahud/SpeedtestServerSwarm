@@ -13,11 +13,14 @@ package httpapi
 
 import (
 	"bufio"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // Version mirrors the native daemon version string.
@@ -44,9 +47,20 @@ type Options struct {
 	// SlowUploadResponseMs: early-answer window for slow POST uploads
 	// (0 = strict full-body parity). See upstream HttpApi.ts rationale.
 	SlowUploadResponseMs int
-	// MaxHeadersSize bounds the HTTP header block (OoklaServer
-	// maxHeadersSize default 65536; larger blocks are dropped).
+	// MaxHeadersSize carries the parsed OoklaServer.http.maxHeadersSize
+	// value (documentation/observability only). V21 differential F4d: the
+	// key is INERT in the official binary — the enforced bound is the fixed
+	// official per-header-value constant (see officialMaxHeaderValueBytes).
 	MaxHeadersSize int
+	// HasCustomCert marks that a custom TLS pair is loaded: the official
+	// daemon gates its Host-header validation on the certificate (V21
+	// differential — cert-less serves every Host; cert-bearing validates
+	// and 307s mismatches). HTTP host validation only runs when true.
+	HasCustomCert bool
+	// CertNotAfter is the loaded custom certificate's expiry — the official
+	// derives the HSTS max-age from it (seconds to expiry; observed
+	// max-age=4356446 ≈ 50.4 days before expiry on 2.11.7).
+	CertNotAfter time.Time
 	// LegacyAssetsDir serves the official http_legacy_fallback images
 	// byte-exact (random{N}x{N}.jpg under <dir>/speedtest/) when set;
 	// the deterministic pool is the fallback. OoklaServer property:
@@ -118,6 +132,32 @@ func isFilteredUserAgent(ua string) bool {
 
 // jwtShapeRe approximates the three-dot JWT shape check (base64 segments).
 var jwtShapeRe = regexp.MustCompile(`^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$`)
+
+// jwtStructurallyValid implements the V21 differential (2026-12-15, HEP-21,
+// official 2.11.5.2 lab): the official's clientAuthToken gate PARSES the
+// token — a three-dot shape alone is NOT enough; `Bearer garbage.token.value`
+// answers the minimal 500 (shape-only would pass it). The observable
+// contract: segments 1 and 2 must base64url-DECODE and each parse as a JSON
+// object (the JWT header/payload). Cryptographic validation remains vendor
+// infrastructure (documented deviation CFG-19) — this is the structural
+// boundary the official enforces before serving.
+func jwtStructurallyValid(token string) bool {
+	if !jwtShapeRe.MatchString(token) {
+		return false
+	}
+	parts := strings.Split(token, ".")
+	for _, seg := range parts[:2] {
+		raw, err := base64.RawURLEncoding.DecodeString(seg)
+		if err != nil || len(raw) == 0 {
+			return false
+		}
+		var obj map[string]any
+		if err := json.Unmarshal(raw, &obj); err != nil || len(obj) == 0 {
+			return false
+		}
+	}
+	return true
+}
 
 // effectiveDomains computes allowedDomains ∪ defaults (unless excluded).
 // Upstream-verified semantics (F-22): the wildcard entry COLLAPSES the whole
@@ -246,7 +286,8 @@ func New(opts *Options) func(net.Conn) {
 	// CSP connect-src reflects the EFFECTIVE domain list (verified F-22);
 	// previously the package default (connect-src *) was never replaced —
 	// a real parity deviation for any configured allowedDomains.
-	setEffectiveCSP(domains)
+	setEffectiveCSP(domains, opts.HasCustomCert)
+	setHSTS(opts.HasCustomCert, opts.CertNotAfter)
 	portsList := joinPorts(opts.Ports)
 	certHost := opts.CertPrimaryHost
 	if certHost == "" && len(opts.AllowedHosts) > 0 {
@@ -270,9 +311,6 @@ func New(opts *Options) func(net.Conn) {
 		} else {
 			br = bufio.NewReaderSize(c, 64<<10)
 		}
-		// header-block bound: the first ReadRequest must not consume more
-		// than MaxHeadersSize bytes before the terminator line (65536
-		// default parity); oversized header blocks are dropped silently.
 		for {
 			if !serveOneHTTP(c, br, opts, domains, portsList, certHost, pool, version) {
 				return
@@ -281,29 +319,86 @@ func New(opts *Options) func(net.Conn) {
 	}
 }
 
+// protoConn rewrites the leading "HTTP/1.1" of the FIRST response write to
+// the REQUEST's own HTTP version (V21 differential HEP-26b, 2026-12-15,
+// official 2.11.5.2: an HTTP/1.0 request is answered "HTTP/1.0 200 OK" —
+// the official echoes the request version in the status line).
+type protoConn struct {
+	net.Conn
+	proto string
+	done  bool
+}
+
+func (p *protoConn) Write(b []byte) (int, error) {
+	if !p.done {
+		p.done = true
+		if len(b) >= 8 && string(b[:8]) == "HTTP/1.1" && p.proto != "" && p.proto != "HTTP/1.1" {
+			rep := make([]byte, len(b))
+			copy(rep, b)
+			copy(rep, []byte(p.proto))
+			if len(p.proto) < 8 {
+				// shift the remainder left to keep the byte count
+				copy(rep[len(p.proto):], b[8:])
+				rep = rep[:len(b)-(8-len(p.proto))]
+			}
+			return p.Conn.Write(rep)
+		}
+	}
+	return p.Conn.Write(b)
+}
+
 // serveOneHTTP processes one request; returns false to end the connection.
 func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string, portsList, certHost string, pool []byte, version string) bool {
-	// header-block bound (OoklaServer maxHeadersSize, default 64 KiB):
-	// a header block larger than the limit is dropped (connection closed).
 	req, err := http.ReadRequest(br)
 	if err != nil {
 		return false
 	}
+	// V21 differential HEP-26b: echo the request's HTTP version in the
+	// response status line (official parity).
+	c = &protoConn{Conn: c, proto: req.Proto}
 	remoteHost := connRemoteHost(c)
 
-	// 1. Host check: HTTP/1.0 without Host gets the same 307 redirect as a
-	// mismatched Host (upstream: hostMatches(undefined) -> redirect; the
-	// minimal-500 form is reserved for genuine malformed requests).
+	// V21 differential (U-02/HEP-31, 2026-12-15, official 2.11.5.2 + 2.11.7):
+	// the official enforces a PER-HEADER-VALUE bound of 8192 bytes and answers
+	// the minimal `400 Bad Request\r\nConnection: Close\r\n\r\n` (47 B) for
+	// any single header value above it — two 5 KB headers pass (F4e), one
+	// 8193-byte value does not (F4b). The OoklaServer.http.maxHeadersSize key
+	// is INERT in the official binary (F4d: 65536 configured, 16 KB still
+	// rejected) — the enforcement limit is the official constant.
+	for _, vals := range req.Header {
+		for _, v := range vals {
+			if len(v) > officialMaxHeaderValueBytes {
+				writeBadRequest400(c)
+				return false
+			}
+		}
+	}
+
+	// 1. Host check — V21 differential (F-series, 2026-12-15): the official
+	// daemon validates the Host header ONLY when a custom certificate pair
+	// is loaded (2.11.7 with a real pair: any mismatched Host, including IP
+	// hosts, answers 307 to https://<CN>:<port><target> with
+	// Connection: Keep-Alive — and a MISSING Host answers the minimal 500).
+	// A cert-less daemon (self-signed fallback) serves EVERY Host normally
+	// (2.11.5.2 lab: 200 for 127.0.0.1, evil.com and even the missing Host).
 	// EXCEPTION — the /swarm/ management namespace: the control plane is
 	// authenticated by the mux itself (bearer, fail-closed) and must be
 	// reachable from loopback/IP tooling regardless of the speedtest Host
-	// allowlist; without this carve-out a cert-less lab node 307-redirects
-	// its own control API to https://localhost and enrollment never lands.
+	// allowlist.
 	path := normalizedPath(req)
-	if !strings.HasPrefix(path, "/swarm/") {
-		if !hostMatches(req.Host, opts.AllowedHosts) {
-			writeRedirect307(c, certHost, localPort(c), reqTarget(req))
+	if opts.HasCustomCert && !strings.HasPrefix(path, "/swarm/") {
+		if req.Host == "" {
+			// official-with-cert: missing Host header -> minimal 500 (F1d/F9
+			// differential; the pre-V21 307-for-missing-Host was wrong).
+			writeMinimal500(c)
 			return false
+		}
+		if !hostMatches(req.Host, opts.AllowedHosts) {
+			// official-with-cert: 307 Keep-Alive (2.11.7 differential —
+			// D-10 closed), and the connection CONTINUES serving (HEP-32:
+			// the official answers the pipelined next request too).
+			writeRedirect307(c, certHost, localPort(c), reqTarget(req))
+			return true
 		}
 	}
 	// 3. User-Agent required (empty value counts as present).
@@ -324,7 +419,7 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 	// control-plane authentication.
 	if authz := req.Header.Get("Authorization"); strings.HasPrefix(authz, "Bearer ") && !strings.HasPrefix(path, "/swarm/") {
 		token := strings.TrimSpace(authz[7:])
-		if !jwtShapeRe.MatchString(token) {
+		if !jwtStructurallyValid(token) {
 			writeMinimal500(c)
 			return false
 		}
@@ -411,6 +506,12 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 	case isWsUpgrade(req, path):
 		serveWSUpgrade(c, req, remoteHost, version)
 	default:
+		// V21 differential (2026-12-15, official 2.11.5.2): a 404 answering a
+		// HEAD request keeps the connection alive; other methods close.
+		if method == "HEAD" {
+			writeParity404Keep(c, cors)
+			return true
+		}
 		writeParity404(c, cors)
 		return false
 	}

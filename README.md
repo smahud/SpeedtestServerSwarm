@@ -2,6 +2,24 @@
 
 Native, cooperative speedtest server infrastructure in Go. One project fleet and one NetworkID cover VPS-0, VPS-1, VPS-2 and every future project VPS. Each project host is dedicated; the Master Controller has full root-level administration authority over every project VPS, including itself. 8080 is the only mandatory inbound Swarm port.
 
+**V21 (2026-12-15, executed):** the V20 P0 differential campaign ran —
+the pinned reference binary (2.11.5.2, `f19e5ed2…`, verified on the
+operator's VPS-2) and the live 2.11.7 daemon were probed with identical
+harnesses (96-battery + 59 refinement probes). 21 real divergences were
+found and remediated: INITPLOSS session gating, cert-gated Host
+validation, 307 Keep-Alive, WS reply framing + `
+`-glue rules,
+single-frame WS DOWNLOAD, official UPLOAD_STATS semantics (absolute `b`,
+TCP no-lines), per-header-value 8192 enforcement (the `maxHeadersSize`
+key is inert upstream), cert-gated HSTS/CSP with dynamic max-age,
+structural JWT gate, HEAD-404 keep-alive, HTTP/1.0 status echo,
+chunked-upload hold, no-ALPN parity, and the official-parity X509v1/
+SHA-1 `CN=localhost` fallback certificate. Post-fix verdict: MATCH 85/96
+with zero unexplained differences. Evidence:
+[report/2026-12-15-v21-differential.md](report/2026-12-15-v21-differential.md).
+U-02/U-04/U-06/U-12 closed in the matrix. Official-client acceptance for
+the V21 build: still NOT_RUN (fleet on v1.6.0-beta.1). No release cut.
+
 **V20 (2026-12-14, executed):** the binary-replacement lane landed —
 the full production-verified web-client surface (CORS reflection, CSP
 effective domains, `/hello`, `/getip`, `/ping`, `/capabilities`,

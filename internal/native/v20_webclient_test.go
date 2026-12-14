@@ -45,6 +45,12 @@ func TestUploadStatsNoSessionError(t *testing.T) {
 }
 
 func TestUploadStatsStreamTCP(t *testing.T) {
+	// V21 differential (F1/F2/F2b/F2d, 2026-12-15 — official 2.11.5.2): the
+	// official TCP-lane UPLOAD_STATS answers the ack and then streams NO
+	// data lines ever (the web client's remote measurement runs on WS).
+	// The connection closes on upload-traffic quiescence: one interval
+	// after the last byte growth (F1/F2d), or one interval with no bytes at
+	// all (F2/F2b).
 	port, srv, stop := serveOne(t, nil)
 	defer stop()
 	uuid := "11111111-2222-4333-8444-555555555555"
@@ -54,63 +60,59 @@ func TestUploadStatsStreamTCP(t *testing.T) {
 	if got := roundTrip(t, c, "HI "+uuid+"\n"); !strings.HasPrefix(got, "HELLO ") {
 		t.Fatalf("HI -> %q", got)
 	}
-	// feed session bytes BEFORE the stream so the stream starts from a
-	// non-zero baseline (the delta must still begin at 0).
-	srv.uploadSessions.AddUploadBytes(uuid, 1234)
+	// simulate attributed HTTP-POST upload traffic growing across the window
 	if _, err := c.Write([]byte("UPLOAD_STATS 450 100 0\n")); err != nil {
 		t.Fatal(err)
 	}
 	br := bufio.NewReader(c)
-	readLine := func() string {
-		line, err := br.ReadString('\n')
-		if err != nil {
-			return ""
-		}
-		return strings.TrimSpace(line)
+	ack, err := br.ReadString('\n')
+	if err != nil || strings.TrimSpace(ack) != `{"t":"u"}` {
+		t.Fatalf("expected the bare ack, got %q err %v", ack, err)
 	}
-	var lines []string
-	// ack + first data line arrive immediately.
-	lines = append(lines, readLine(), readLine())
-	// bytes arriving AFTER the stream started accumulate into b (the
-	// baseline is snapshotted at stream start — verified semantics).
-	srv.uploadSessions.AddUploadBytes(uuid, 500)
-	deadline := time.Now().Add(2 * time.Second)
+	// keep the attributed bytes growing for ~250ms (a few poll windows)
+	for i := 0; i < 5; i++ {
+		srv.uploadSessions.AddUploadBytes(uuid, 100)
+		time.Sleep(50 * time.Millisecond)
+	}
+	// after the growth stops the daemon must close within ~1 interval
+	// (bounded by the poll cadence) WITHOUT any data line.
 	closed := false
+	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		line := readLine()
-		if line == "" {
-			closed = true // transport closed after the duration (verified)
+		if _, err := br.ReadByte(); err != nil {
+			closed = true
 			break
 		}
-		lines = append(lines, line)
-		if len(lines) > 10 {
-			break
-		}
-	}
-	if len(lines) < 3 {
-		t.Fatalf("expected ack + first line + interval lines, got %v", lines)
-	}
-	if lines[0] != `{"t":"u"}` {
-		t.Fatalf("first line must be the bare ack, got %q", lines[0])
-	}
-	if lines[1] != `{"b":0,"e":0,"i":0,"t":"u"}` {
-		t.Fatalf("first data line shape: %q", lines[1])
-	}
-	var sawBytes bool
-	for _, l := range lines[2:] {
-		if strings.Contains(l, `"b":500`) {
-			sawBytes = true
-		}
-	}
-	if !sawBytes {
-		t.Fatalf("interval lines must reflect the session byte delta: %v", lines)
-	}
-	// the interval lines advance i and e (100ms cadence).
-	if !strings.Contains(lines[2], `"e":100`) || !strings.Contains(lines[2], `"i":1`) {
-		t.Fatalf("second data line: %q", lines[2])
+		t.Fatalf("TCP lane must never emit data lines after the ack")
 	}
 	if !closed {
-		t.Fatalf("transport must be closed after the stream duration")
+		t.Fatalf("transport must close on upload quiescence")
+	}
+}
+
+func TestUploadStatsTCPIdleClose(t *testing.T) {
+	// F2/F2b: no attributed bytes at all — the ack is answered and the
+	// connection closes about one interval later (no data lines).
+	port, _, stop := serveOne(t, nil)
+	defer stop()
+	uuid := "22222222-3333-4444-8555-555555555555"
+	c := dialTo(t, port)
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(5 * time.Second))
+	if got := roundTrip(t, c, "HI "+uuid+"\n"); !strings.HasPrefix(got, "HELLO ") {
+		t.Fatalf("HI -> %q", got)
+	}
+	if _, err := c.Write([]byte("UPLOAD_STATS 5000 100 0\n")); err != nil {
+		t.Fatal(err)
+	}
+	br := bufio.NewReader(c)
+	if ack, err := br.ReadString('\n'); err != nil || strings.TrimSpace(ack) != `{"t":"u"}` {
+		t.Fatalf("expected the bare ack, got %q err %v", ack, err)
+	}
+	c.SetReadDeadline(time.Now().Add(3 * time.Second))
+	buf := make([]byte, 64)
+	if n, err := br.Read(buf); err == nil {
+		t.Fatalf("expected close without data lines, got %q", buf[:n])
 	}
 }
 
@@ -221,11 +223,24 @@ func TestWSHelloFrameNoNewline(t *testing.T) {
 	if len(reply) != len(want) || string(reply) != want {
 		t.Fatalf("WS HELLO frame must be %d bytes without newline, got %d: %q", len(want), len(reply), reply)
 	}
-	// every OTHER reply keeps its newline.
-	w.send([]byte("CAPABILITIES\n"))
-	reply = w.recv()
-	if string(reply) != "CAPABILITIES SERVER_HOST_AUTH UPLOAD_STATS\n" {
-		t.Fatalf("other replies keep the newline: %q", reply)
+	// V21 differential (F1d, 2026-12-15): CAPABILITIES, SERVERID and UPTIME
+	// also carry NO trailing newline over WS (official 2.11.5.2 + 2.11.7);
+	// PONG/YOURIP/ERROR/OK keep theirs.
+	w.send([]byte("CAPABILITIES"))
+	if reply = w.recv(); string(reply) != "CAPABILITIES SERVER_HOST_AUTH UPLOAD_STATS" {
+		t.Fatalf("WS CAPABILITIES reply must have no newline: %q", reply)
+	}
+	w.send([]byte("SERVERID"))
+	if reply = w.recv(); !strings.HasPrefix(string(reply), "SERVERID ") || strings.HasSuffix(string(reply), "\n") {
+		t.Fatalf("WS SERVERID reply must have no newline: %q", reply)
+	}
+	w.send([]byte("UPTIME"))
+	if reply = w.recv(); !strings.HasPrefix(string(reply), "UPTIME ") || strings.HasSuffix(string(reply), "\n") {
+		t.Fatalf("WS UPTIME reply must have no newline: %q", reply)
+	}
+	w.send([]byte("PING 1"))
+	if reply = w.recv(); !strings.HasPrefix(string(reply), "PONG ") || !strings.HasSuffix(string(reply), "\n") {
+		t.Fatalf("WS PONG reply keeps its newline: %q", reply)
 	}
 }
 
@@ -255,56 +270,53 @@ func TestWSDownloadFramedBinary(t *testing.T) {
 }
 
 func TestUploadStatsRemoteMerge(t *testing.T) {
-	// V20 cross-worker coherence: the {"b"} counter merges the PEER
-	// workers' upload bytes (RemoteUploadLookup — heartbeat metadata
-	// through the controller) with the local registry. A not-ok lookup
-	// degrades to local-only.
+	// V20 cross-worker coherence, V21 WS-lane semantics: the {"b"} counter
+	// merges the PEER workers' upload bytes (RemoteUploadLookup — heartbeat
+	// metadata through the controller) with the local registry, measured on
+	// the WS lane (the official never streams stats lines over TCP — F1).
+	// Official stream rules (F2c + production capture): the FIRST data line
+	// lands on the first tick with bytes attributed (e=0, clock starts
+	// there), one line per tick afterwards, close code 1000 at dur.
 	var remote int64
-	port, _, stop := serveOne(t, func(c *Config) {
+	port, srv, stop := serveOne(t, func(c *Config) {
 		c.RemoteUploadLookup = func(uuid string) (int64, bool) {
 			return atomic.LoadInt64(&remote), true
 		}
 	})
 	defer stop()
 	uuid := "99999999-8888-4333-8444-555555555555"
-	c := dialTo(t, port)
-	defer c.Close()
-	c.SetDeadline(time.Now().Add(5 * time.Second))
-	if got := roundTrip(t, c, "HI "+uuid+"\n"); !strings.HasPrefix(got, "HELLO ") {
-		t.Fatalf("HI -> %q", got)
+	w := dialWS(t, fmt.Sprintf("127.0.0.1:%d", port))
+	w.send([]byte("HI " + uuid))
+	if reply := w.recv(); !strings.HasPrefix(string(reply), "HELLO") {
+		t.Fatalf("WS HI -> %q", reply)
 	}
-	if _, err := c.Write([]byte("UPLOAD_STATS 450 100 0\n")); err != nil {
-		t.Fatal(err)
+	// attribute local bytes BEFORE the stream so the first tick sees b>0
+	srv.uploadSessions.AddUploadBytes(uuid, 200)
+	w.send([]byte("UPLOAD_STATS 600 100 0"))
+	if ack := w.recv(); string(ack) != "{\"t\":\"u\"}\n" {
+		t.Fatalf("expected the bare ack frame, got %q", ack)
 	}
-	br := bufio.NewReader(c)
-	readLine := func() string {
-		line, err := br.ReadString('\n')
-		if err != nil {
-			return ""
-		}
-		return strings.TrimSpace(line)
+	// first data line at the FIRST tick (100ms), e=0, carrying the local
+	// share
+	first := w.recvTimeout(1500 * time.Millisecond)
+	if !strings.Contains(string(first), `"b":200`) || !strings.Contains(string(first), `"e":0`) || !strings.Contains(string(first), `"i":0`) {
+		t.Fatalf("first data line must carry the local share at e=0: %q", first)
 	}
-	var lines []string
-	lines = append(lines, readLine(), readLine())
-	if lines[1] != `{"b":0,"e":0,"i":0,"t":"u"}` {
-		t.Fatalf("first data line must start from a zero delta: %q", lines[1])
-	}
-	// the PEER share grows mid-stream; the delta must follow.
+	// the PEER share grows mid-stream; the merged delta must follow
 	atomic.StoreInt64(&remote, 1000)
 	sawMerged := false
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		if line := readLine(); line == "" {
+		line := w.recvTimeout(1500 * time.Millisecond)
+		if line == nil {
 			break
-		} else {
-			lines = append(lines, line)
-			if strings.Contains(line, `"b":1000`) {
-				sawMerged = true
-				break
-			}
+		}
+		if strings.Contains(string(line), `"b":1200`) {
+			sawMerged = true
+			break
 		}
 	}
 	if !sawMerged {
-		t.Fatalf("interval lines must merge local+remote: %v", lines)
+		t.Fatalf("interval lines must merge local+remote: %q", first)
 	}
 }

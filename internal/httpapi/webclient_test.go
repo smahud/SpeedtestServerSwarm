@@ -110,14 +110,17 @@ func TestCorsReflection(t *testing.T) {
 }
 
 func TestCSPReflectsEffectiveDomains(t *testing.T) {
+	// V21 differential: cert-gated CSP suffix + the official double-space
+	// byte-shape ("object-src 'none';  connect-src"); the effective domain
+	// list is reflected after it (F-22 semantics unchanged).
 	res := get(t, baseOpts(), "GET /hi HTTP/1.1\r\nHost: localhost\r\nUser-Agent: probe\r\nConnection: close\r\n\r\n")
-	want := "connect-src *.lumajangnetworks.my.id *.ookla.com *.speedtest.net *.speedtestcustom.com;"
+	want := "object-src 'none';  connect-src *.lumajangnetworks.my.id *.ookla.com *.speedtest.net *.speedtestcustom.com; upgrade-insecure-requests"
 	if !strings.Contains(res, want) {
-		t.Fatalf("CSP must reflect the effective domain list: %.260q", res)
+		t.Fatalf("CSP must reflect the effective domain list: %.300q", res)
 	}
 	// wildcard collapse: a list containing "*" is exactly ["*"] (F-22).
 	res = get(t, &Options{AllowedHosts: []string{"localhost"}, AllowedDomains: []string{"*", "foo.com"}}, "GET /hi HTTP/1.1\r\nHost: localhost\r\nUser-Agent: probe\r\nConnection: close\r\n\r\n")
-	if !strings.Contains(res, "connect-src *;") || strings.Contains(res, "foo.com") {
+	if !strings.Contains(res, "connect-src *") || strings.Contains(res, "foo.com") {
 		t.Fatalf("wildcard must collapse the effective list: %.260q", res)
 	}
 }

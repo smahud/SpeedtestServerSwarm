@@ -29,13 +29,35 @@ func writeFilteredUA500(c net.Conn) {
 	io.WriteString(c, "HTTP/1.1 500 Internal Server Error\r\nDate: "+utcDate()+"\r\n\r\n")
 }
 
-// writeRedirect307 writes the exact redirect: Date, Connection: Close,
-// Content-Length: 0, Location https://<certCN>:<port><target>.
+// writeRedirect307 writes the exact redirect: Date, Connection: Keep-Alive,
+// Content-Length: 0, Location https://<certCN>:<port><target> — and the
+// connection CONTINUES serving afterwards (V21 differential 2026-12-15,
+// official 2.11.7 with a real pair: the 307 is Keep-Alive and a pipelined
+// next request is answered too; the pre-V21 Close variant was D-10).
 func writeRedirect307(c net.Conn, certHost string, port int, target string) {
 	if port == 0 {
 		port = 8080
 	}
-	io.WriteString(c, "HTTP/1.1 307 Temporary Redirect\r\nDate: "+utcDate()+"\r\nConnection: Close\r\nContent-Length: 0\r\nLocation: https://"+certHost+":"+strconv.Itoa(port)+target+"\r\n\r\n")
+	io.WriteString(c, "HTTP/1.1 307 Temporary Redirect\r\nDate: "+utcDate()+"\r\nConnection: Keep-Alive\r\nContent-Length: 0\r\nLocation: https://"+certHost+":"+strconv.Itoa(port)+target+"\r\n\r\n")
+}
+
+// maxHoldDuration bounds the HEP-30 chunked-upload hold (the official
+// holds until the client gives up; the daemon caps the hold at one hour —
+// the documented maxConnectionSeconds class).
+const maxHoldDuration = time.Hour
+
+// officialMaxHeaderValueBytes is the official per-header-value bound (V21
+// differential U-02/HEP-31, 2026-12-15: value 8192 accepted, 8193 rejected
+// — and two 5 KB header values pass, so the bound is PER HEADER VALUE, not
+// the total block; the documented OoklaServer.http.maxHeadersSize key is
+// INERT in the binary — configured 65536 still rejects at the same point).
+const officialMaxHeaderValueBytes = 8192
+
+// writeBadRequest400 answers the exact official oversize-header shape
+// (47 bytes, no Date, no security headers): `400 Bad Request\r\n
+// Connection: Close\r\n\r\n` — then the connection closes.
+func writeBadRequest400(c net.Conn) {
+	io.WriteString(c, "HTTP/1.1 400 Bad Request\r\nConnection: Close\r\n\r\n")
 }
 
 // writeEdgeRedirect307 answers the DIRECT EDGE handoff: same header shape,
@@ -93,7 +115,14 @@ func utcDate() string {
 // SAME effective-domain value as the 2xx responses (verified header set;
 // previously a placeholder "connect-src no-conn" deviation).
 func writeParity404(c net.Conn, cors string) {
-	io.WriteString(c, "HTTP/1.1 404 Not Found\r\nDate: "+utcDate()+"\r\nConnection: Close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nStrict-Transport-Security: max-age=31536000; includeSubDomains\r\nContent-Security-Policy: "+currentCSP+"\r\n"+cors+"\r\n")
+	io.WriteString(c, "HTTP/1.1 404 Not Found\r\nDate: "+utcDate()+"\r\nConnection: Close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\n"+currentHSTS+"Content-Security-Policy: "+currentCSP+"\r\n"+cors+"\r\n")
+}
+
+// writeParity404Keep answers the 404 with Connection: Keep-Alive (V21
+// differential 2026-12-15, official 2.11.5.2 — the official keeps the
+// connection alive after a HEAD request's 404; GET/POST 404s close).
+func writeParity404Keep(c net.Conn, cors string) {
+	io.WriteString(c, "HTTP/1.1 404 Not Found\r\nDate: "+utcDate()+"\r\nConnection: Keep-Alive\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\n"+currentHSTS+"Content-Security-Policy: "+currentCSP+"\r\n"+cors+"\r\n")
 }
 
 // writeUploadStats400 implements /upload-stats (verified 2026-11-27,
@@ -101,7 +130,7 @@ func writeParity404(c net.Conn, cors string) {
 // body — the web client measures uploads via the WebSocket UPLOAD_STATS
 // command instead.
 func writeUploadStats400(c net.Conn, cors string) {
-	io.WriteString(c, "HTTP/1.1 400 Bad Request\r\nDate: "+utcDate()+"\r\nConnection: Close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nStrict-Transport-Security: max-age=31536000; includeSubDomains\r\nContent-Security-Policy: "+currentCSP+"\r\n"+cors+"\r\n")
+	io.WriteString(c, "HTTP/1.1 400 Bad Request\r\nDate: "+utcDate()+"\r\nConnection: Close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\n"+currentHSTS+"Content-Security-Policy: "+currentCSP+"\r\n"+cors+"\r\n")
 }
 
 // corsHeaders returns the Access-Control-Allow-Origin + Vary lines when the
@@ -116,8 +145,16 @@ func corsHeaders(req *http.Request, domains []string) string {
 	return "Access-Control-Allow-Origin: " + origin + "\r\nVary: Origin\r\n"
 }
 
-func cspFor(domains string) string {
-	return "default-src 'none'; frame-ancestors 'none'; script-src 'none'; object-src 'none'; connect-src " + domains + "; upgrade-insecure-requests"
+// cspFor builds the official CSP byte-shape (V21 differential 2026-12-15:
+// the official emits `object-src 'none';  connect-src` with a DOUBLE space;
+// the `; upgrade-insecure-requests` suffix appears ONLY on a cert-bearing
+// daemon - the cert-less 2.11.5.2 lab serves the CSP without it).
+func cspFor(domains string, cert bool) string {
+	base := "default-src 'none'; frame-ancestors 'none'; script-src 'none'; object-src 'none';  connect-src " + domains
+	if cert {
+		return base + "; upgrade-insecure-requests"
+	}
+	return base
 }
 
 // respondBytes writes a 2xx with the exact upstream header order:
@@ -143,7 +180,7 @@ func respondBytes(c net.Conn, method, contentType string, body []byte, kind stri
 	sb.WriteString("Cache-Control: no-store\r\n")
 	sb.WriteString("X-Content-Type-Options: nosniff\r\n")
 	sb.WriteString("X-Frame-Options: DENY\r\n")
-	sb.WriteString("Strict-Transport-Security: max-age=31536000; includeSubDomains\r\n")
+	sb.WriteString(currentHSTS)
 	sb.WriteString("Content-Security-Policy: " + currentCSP + "\r\n")
 	sb.WriteString(cors)
 	sb.WriteString("Content-Type: " + contentType + "\r\n")
@@ -156,9 +193,31 @@ func respondBytes(c net.Conn, method, contentType string, body []byte, kind stri
 
 // currentCSP is set per-request by the caller (allowedDomains differ per
 // server instance); a package-level default keeps single-instance use safe.
-var currentCSP = cspFor("*")
+var currentCSP = cspFor("*", false)
 
-func setEffectiveCSP(domains []string) { currentCSP = cspFor(strings.Join(domains, " ")) }
+func setEffectiveCSP(domains []string, cert bool) {
+	currentCSP = cspFor(strings.Join(domains, " "), cert)
+}
+
+// currentHSTS is the (possibly empty) Strict-Transport-Security header
+// line. V21 differential (2026-12-15, official 2.11.7 with a real pair):
+// the official emits HSTS ONLY on the cert-bearing lane, with a DYNAMIC
+// max-age - the seconds remaining until the certificate expires (observed
+// max-age=4356446 for a pair ~50.4 days from expiry). The cert-less lab
+// (2.11.5.2) never sends the header at all.
+var currentHSTS = ""
+
+func setHSTS(cert bool, notAfter time.Time) {
+	if !cert || notAfter.IsZero() {
+		currentHSTS = ""
+		return
+	}
+	s := int64(time.Until(notAfter).Seconds())
+	if s < 0 {
+		s = 0
+	}
+	currentHSTS = "Strict-Transport-Security: max-age=" + strconv.FormatInt(s, 10) + "; includeSubDomains\r\n"
+}
 
 // respondCrossdomain writes crossdomain.xml: one allow-access-from entry
 // per effective domain, to-ports = all configured TCP ports.
@@ -202,19 +261,26 @@ func serveImage(c net.Conn, method, path string, pool []byte) {
 // response is byte-exact (real JPEG incl. ff d8 magic); otherwise the
 // deterministic pool serves the verified size table.
 func serveImageFrom(c net.Conn, method, path string, pool []byte, assetsDir string, cors string) {
+	write404 := func() {
+		if method == "HEAD" {
+			writeParity404Keep(c, cors)
+			return
+		}
+		writeParity404(c, cors)
+	}
 	m := imageReqRe.FindStringSubmatch(path)
 	if m == nil || m[1] != m[2] {
-		writeParity404(c, cors)
+		write404()
 		return
 	}
 	n, err := strconv.Atoi(m[1])
 	if err != nil {
-		writeParity404(c, cors)
+		write404()
 		return
 	}
 	size, ok := imageSizes[n]
 	if !ok {
-		writeParity404(c, cors)
+		write404()
 		return
 	}
 	var fileData []byte
@@ -232,7 +298,7 @@ func serveImageFrom(c net.Conn, method, path string, pool []byte, assetsDir stri
 	var sb strings.Builder
 	sb.WriteString("HTTP/1.1 200 OK\r\nDate: " + utcDate() + "\r\n")
 	sb.WriteString("Connection: Close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\n")
-	sb.WriteString("Strict-Transport-Security: max-age=31536000; includeSubDomains\r\nContent-Security-Policy: " + currentCSP + "\r\n" + cors)
+	sb.WriteString(currentHSTS + "Content-Security-Policy: " + currentCSP + "\r\n" + cors)
 	sb.WriteString("Content-Type: image/jpeg\r\nContent-Length: " + strconv.Itoa(length) + "\r\n\r\n")
 	io.WriteString(c, sb.String())
 	if method == "GET" {
@@ -267,6 +333,11 @@ func serveUpload(c net.Conn, req *http.Request, method string, slowMs int, kk st
 		return kk == "keep"
 	}
 	if method != "POST" {
+		// V21 differential: HEAD 404s keep the connection alive (official).
+		if method == "HEAD" {
+			writeParity404Keep(c, cors)
+			return true
+		}
 		writeParity404(c, cors)
 		return false
 	}
@@ -274,6 +345,28 @@ func serveUpload(c net.Conn, req *http.Request, method string, slowMs int, kk st
 		if sessions != nil {
 			if guid := strings.TrimSpace(req.URL.Query().Get("guid")); guid != "" {
 				sessions.AddUploadBytes(guid, n)
+			}
+		}
+	}
+	// HEP-30 differential (2026-12-15, official 2.11.5.2): a chunked upload
+	// body (Transfer-Encoding: chunked — ContentLength < 0) NEVER gets a
+	// response: the official holds the connection silently until the client
+	// gives up (the registered hold, now byte-verified — empty reply, no
+	// error, no size line; the official was still holding at the probe's
+	// 6 s give-up). Drain the body, then HOLD the connection reading
+	// (bounded by the server's connection deadline) without answering.
+	if req.ContentLength < 0 {
+		attribute(int64(0))
+		io.Copy(io.Discard, req.Body)
+		// hold: keep consuming whatever arrives until the client closes or
+		// the connection deadline expires — never a byte of response.
+		if rc, ok := c.(interface{ SetReadDeadline(time.Time) error }); ok {
+			rc.SetReadDeadline(time.Now().Add(maxHoldDuration))
+		}
+		buf := make([]byte, 32<<10)
+		for {
+			if _, err := c.Read(buf); err != nil {
+				return false
 			}
 		}
 	}
@@ -318,7 +411,7 @@ func replyUpload(c net.Conn, n int64, kind string, cors string) {
 	var sb strings.Builder
 	sb.WriteString("HTTP/1.1 200 OK\r\nDate: " + utcDate() + "\r\n")
 	sb.WriteString("Connection: " + conn + "\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\n")
-	sb.WriteString("Strict-Transport-Security: max-age=31536000; includeSubDomains\r\nContent-Security-Policy: " + currentCSP + "\r\n" + cors)
+	sb.WriteString(currentHSTS + "Content-Security-Policy: " + currentCSP + "\r\n" + cors)
 	sb.WriteString("Content-Type: text/plain; charset=UTF-8\r\nContent-Length: " + strconv.Itoa(len(body)) + "\r\n\r\n")
 	io.WriteString(c, sb.String())
 	io.WriteString(c, body)
@@ -355,7 +448,7 @@ func serveDownloadEndpoint(c net.Conn, req *http.Request, method string, pool []
 	var sb strings.Builder
 	sb.WriteString("HTTP/1.1 200 OK\r\nDate: " + utcDate() + "\r\n")
 	sb.WriteString("Connection: " + conn + "\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\n")
-	sb.WriteString("Strict-Transport-Security: max-age=31536000; includeSubDomains\r\nContent-Security-Policy: " + currentCSP + "\r\n" + cors)
+	sb.WriteString(currentHSTS + "Content-Security-Policy: " + currentCSP + "\r\n" + cors)
 	sb.WriteString("Content-Type: application/octet-stream\r\nContent-Length: " + strconv.FormatInt(length, 10) + "\r\n\r\n")
 	io.WriteString(c, sb.String())
 	if method != "GET" || size == 0 {

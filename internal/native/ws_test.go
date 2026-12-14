@@ -94,6 +94,13 @@ func (w *wsClient) recv() []byte {
 	return buf
 }
 
+// recvTimeout reads one frame with a bounded wait (nil on timeout/close).
+func (w *wsClient) recvTimeout(d time.Duration) []byte {
+	w.c.SetReadDeadline(time.Now().Add(d))
+	defer w.c.SetReadDeadline(time.Time{})
+	return w.recv()
+}
+
 func wsReadFull(c net.Conn, b []byte) (int, error) {
 	total := 0
 	for total < len(b) {

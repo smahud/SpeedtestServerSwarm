@@ -1,19 +1,25 @@
 # REA — Unknown / Unresolved Behavior Register
 
-**Document ID:** SSC-REA-UNKNOWN-V20
-**Date:** 2026-12-14
+**Document ID:** SSC-REA-UNKNOWN-V21
+**Date:** 2026-12-15 (V21 differential campaign update)
 **Status:** operative. Behaviors that are NOT verified for the Go implementation, with the exact blocker for each. Nothing here may be claimed as parity.
 
-## 1. Blocked by artifact availability (REA + reference binary not in the V20 environment)
+## 1. Resolved or executed by the V21 differential campaign (2026-12-15)
+
+| ID | Resolution |
+|---|---|
+| U-02 | **RESOLVED** — the official enforces a PER-HEADER-VALUE bound of 8192 bytes, answering the minimal 47-byte `400 Bad Request\r\nConnection: Close\r\n\r\n`; the `maxHeadersSize` key is INERT in the binary. Implemented exactly (HEP-31/CFG-17). |
+| U-04 | **RESOLVED** — the official stays silent for unannounced-UUID 5-field LOSS packets (no auto-register). The Go auto-register (NGP-31/D-3) is a REGISTERED deviation retained for the plaintext-fallback lane. |
+| U-06 | **RESOLVED** — the official 307 is `Connection: Keep-Alive` and the connection CONTINUES serving (pipelined next request answered). D-10 closed; implemented. |
+| U-12 | **EXECUTED** — the differential campaign ran against the pinned reference (2.11.5.2, f19e5ed2, verified on the operator's VPS-2 lab) + the live 2.11.7. Full evidence: `report/2026-12-15-v21-differential.md`. |
+
+## 2. Still open
 
 | ID | Unknown | Why it matters | Blocker |
 |---|---|---|---|
-| U-01 | Full internal function/symbol inventory of the reference daemon (Manager/Ward IPC, thread pool, shared-memory layout) | confirms no observable subsystem is missed | requires the reference binary in an authorized REA environment |
-| U-02 | Runtime behavior on `maxHeadersSize` overflow (exact response/close semantics) | HEP-31/CFG-17 enforcement without guessing official behavior | differential observation needed |
-| U-03 | Official behavior with an EXPIRED but well-formed loaded certificate pair | runtime policy (keep serving vs fallback) | ssl-props evidence covers load-failure modes, not expiry-on-load |
-| U-04 | Official UDP session registration exactness (announcement vs auto-register) | D-3 deviation accuracy | runtime observation of daemon behavior with unannounced UUIDs |
+| U-01 | Full internal function/symbol inventory of the reference daemon (Manager/Ward IPC, thread pool, shared-memory layout) | confirms no observable subsystem is missed | deep binary RE in an authorized REA environment (runtime-observable architecture was differentially observed: Manager + 2 Ward processes) |
+| U-03 | Official behavior with an EXPIRED but well-formed loaded certificate pair | runtime policy (keep serving vs fallback) | needs an expired-pair lab run; the installer gate + runtime loud warnings remain the operative protections |
 | U-05 | Encrypted-binary engine protocol details (key exchange, anti-replay) | NGP-20 remains NOT_IMPLEMENTED; per-connection AES engine documented only by class names + fallback behavior | deep binary RE of the crypto path (vendor protocol; no public contract) |
-| U-06 | 307 keep-alive on pipelined first request (D-10) precise scope | minor wire deviation | differential re-probe |
 
 ## 2. Blocked by vendor-controlled contracts (no public API)
 

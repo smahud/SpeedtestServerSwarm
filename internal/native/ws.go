@@ -119,16 +119,48 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 			}
 			continue
 		}
-		// one command per frame: take the FIRST line; frames without a
-		// newline are complete commands by themselves (verified rev 4).
-		cmd := string(payload)
-		if i := strings.IndexByte(cmd, '\n'); i >= 0 {
-			cmd = cmd[:i]
+		// V21 differential (F1d/F1c, 2026-12-15, official 2.11.5.2 + 2.11.7):
+		// frame payload to command line with the OFFICIAL line rules:
+		//   - first line only ("GETIP\nJUNK" -> GETIP)
+		//   - a single-token command frame with one trailing \n strips it
+		//     ("GETIP\n" -> GETIP; "CAPABILITIES\n" -> CAPABILITIES)
+		//   - a multi-token frame keeps the trailing \n GLUED to the last
+		//     argument token: the official's strict arg parsers (the HI
+		//     uuid gate, the UPLOAD_STATS integers) reject it with ERROR
+		//     ("HI <uuid>\n" -> ERROR, "UPLOAD_STATS 600 100\n" -> ERROR);
+		//     its tolerant parsers (DOWNLOAD size, PING value) accept it.
+		payloadLine := string(payload)
+		glue := false
+		if i := strings.IndexByte(payloadLine, '\n'); i >= 0 {
+			if i == len(payloadLine)-1 {
+				first := payloadLine[:i]
+				if !strings.ContainsAny(first, " \t") {
+					payloadLine = first // single-token: strip the newline
+				} else {
+					glue = true // trailing \n stays glued to the last arg
+				}
+			} else {
+				payloadLine = payloadLine[:i] // first line only
+			}
 		}
-		cmd = strings.TrimSuffix(cmd, "\r")
-		if cmd == "" {
+		payloadLine = strings.TrimSuffix(payloadLine, "\r")
+		if payloadLine == "" {
+			// F1d: an empty command line ("\n" frame) answers ERROR - the
+			// official does not silently ignore it.
+			if err := writeWSFrame(c, []byte("ERROR\n")); err != nil {
+				return
+			}
 			continue
 		}
+		if glue && (payloadLine == "UPLOAD_STATS" || strings.HasPrefix(payloadLine, "UPLOAD_STATS ") || payloadLine == "HI" || strings.HasPrefix(payloadLine, "HI ")) {
+			// F1c: the official's strict argument parsers reject the
+			// newline-glued last token with a plain ERROR (bad-arg class).
+			if err := writeWSFrame(c, []byte("ERROR\n")); err != nil {
+				return
+			}
+			continue
+		}
+		cmd := payloadLine
 		// QUIT over WS: reply ERROR, session stays open (verified rev 4).
 		if cmd == "QUIT" {
 			writeWSFrame(c, []byte("ERROR\n"))
@@ -145,9 +177,28 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 						continue
 					}
 					t0 := time.Now()
-					written := s.sendDownloadTo(n, func(b []byte) bool {
-						return writeWSFrameBinary(c, b) == nil
-					})
+					var written int64
+					if n <= wsSingleFrameMax {
+						// V21 differential (F1e, 2026-12-15): the official streams the
+						// WHOLE DOWNLOAD payload as ONE binary frame (observed single
+						// frames for 10 KB / 300 KB / 1 MB). Above the bound the
+						// payload is frame-split (official >1 MiB framing unobserved -
+						// bounded memory, documented deviation).
+						one := make([]byte, 0, n)
+						written = s.sendDownloadTo(n, func(b []byte) bool {
+							one = append(one, b...)
+							return true
+						})
+						if written >= n {
+							if err := writeWSFrameBinary(c, one); err != nil {
+								return
+							}
+						}
+					} else {
+						written = s.sendDownloadTo(n, func(b []byte) bool {
+							return writeWSFrameBinary(c, b) == nil
+						})
+					}
 					ip, sport := connAttribution(c)
 					s.ipStats.RecordTransfer(ip, written, 0)
 					ev := map[string]any{
@@ -174,7 +225,7 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 		if cmd == "UPLOAD_STATS" || strings.HasPrefix(cmd, "UPLOAD_STATS ") {
 			if f := strings.Fields(cmd); len(f) >= 3 {
 				if dur, interval, idx, ok := parseUploadStatsArgs(f); ok && cs.uuid != "" {
-					if s.startUploadStats(cs, cs.uuid, dur, interval, idx,
+					if s.startUploadStatsWS(cs, cs.uuid, dur, interval, idx,
 						func(l string) bool { return writeWSFrame(c, []byte(l+"\n")) == nil },
 						func() { writeWSClose(c, 1000) }) {
 						continue
@@ -189,10 +240,19 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 			return
 		}
 		if len(reply) > 0 {
-			if reply[len(reply)-1] == '\n' && strings.HasPrefix(string(reply), "HELLO ") {
-				// verified (upstream capture): the WS HELLO reply frame carries
-				// NO trailing newline (43 B); every other reply keeps it.
-				reply = reply[:len(reply)-1]
+			if reply[len(reply)-1] == '\n' {
+				// V21 differential (F1d, 2026-12-15): the official's WS reply
+				// frames strip the trailing newline for HELLO, CAPABILITIES,
+				// SERVERID and UPTIME; PONG/YOURIP/ERROR/OK and the
+				// UPLOAD_STATS JSON lines keep it (F1d + production
+				// transcripts 2026-11-26).
+				r := string(reply)
+				if strings.HasPrefix(r, "HELLO ") ||
+					strings.HasPrefix(r, "CAPABILITIES") ||
+					strings.HasPrefix(r, "SERVERID ") ||
+					strings.HasPrefix(r, "UPTIME ") {
+					reply = reply[:len(reply)-1]
+				}
 			}
 			if err := writeWSFrame(c, reply); err != nil {
 				return
@@ -203,6 +263,11 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 
 // errFrameTooBig marks a frame payload above the effective frame limit.
 var errFrameTooBig = fmt.Errorf("websocket frame too big")
+
+// wsSingleFrameMax bounds the single-frame WS DOWNLOAD assembly (V21 F1e:
+// the official emits the whole payload as ONE binary frame - observed
+// 10 KB/300 KB/1 MB single frames).
+const wsSingleFrameMax = 16 << 20
 
 func readWSFrame(c net.Conn, limit int) (payload []byte, opcode byte, err error) {
 	var hdr [2]byte

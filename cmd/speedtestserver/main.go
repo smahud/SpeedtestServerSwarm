@@ -267,10 +267,13 @@ func main() {
 		}
 		uaFilter = strings.TrimSpace(props.Raw["OoklaServer.userAgentFilterEnabled"]) == "true"
 	}
-	tlsConf, certHosts, certPrimaryHost := buildTLS(props, allowedDomains)
-	if len(certHosts) == 0 {
-		certHosts = allowedDomains
-	}
+	tlsConf, certHosts, certPrimaryHost, hasCustomCert, certNotAfter := buildTLS(props, allowedDomains)
+	// V21 differential (F-series, 2026-12-15): the official gates HTTP Host
+	// validation on the certificate. A cert-less (self-signed fallback)
+	// daemon serves EVERY Host header; only a custom-pair daemon validates.
+	// The pre-V21 fallback (certHosts = allowedDomains) validated without a
+	// cert and 307-redirected IP/mismatched hosts — a client-visible
+	// divergence the official never does in the fallback configuration.
 	// ---- controller control plane (or node gossip plane) ----
 	// The controller runs the control API. With NodeActive absent/0 it is
 	// controller-ONLY: the native measurement plane is not started.
@@ -513,13 +516,17 @@ func main() {
 		UserAgentFilterEnabled: uaFilter,
 		Ports:                  portList,
 		AllowedHosts:           certHosts,
-		CertPrimaryHost:        certPrimaryHost,
-		MaxHeadersSize:         int(propsIntAny(props, "OoklaServer.http.maxHeadersSize", "OoklaServer.maxHeadersSize")),
-		SlowUploadResponseMs:   int(propsInt(props, "OoklaServer.slowUploadResponseMs")),
-		EdgeHandoffURL:         edgeURL,
-		ControlMux:             ctrlSurface,
-		LegacyAssetsDir:        legacyAssets,
-		UploadSessions:         uploadSessions,
+		// V21 differential: HTTP Host validation ONLY with a custom cert pair
+		// (official cert-less fallback serves every Host).
+		HasCustomCert:        hasCustomCert,
+		CertNotAfter:         certNotAfter,
+		CertPrimaryHost:      certPrimaryHost,
+		MaxHeadersSize:       int(propsIntAny(props, "OoklaServer.http.maxHeadersSize", "OoklaServer.maxHeadersSize")),
+		SlowUploadResponseMs: int(propsInt(props, "OoklaServer.slowUploadResponseMs")),
+		EdgeHandoffURL:       edgeURL,
+		ControlMux:           ctrlSurface,
+		LegacyAssetsDir:      legacyAssets,
+		UploadSessions:       uploadSessions,
 	})
 
 	// OoklaServer.ipTracking.* (defaults: 500 / 5 / 35 / 5 / 20000)
@@ -1360,7 +1367,7 @@ func hostCoveredByCert(host string, certHosts []string) bool {
 // buildTLS assembles the TLS intent from properties (official binary
 // parity semantics — see the comment in the previous revision; unchanged
 // except minimumTLSProtocol, V19 Part 5.5).
-func buildTLS(props *configfile.Properties, allowedDomains []string) (*tls.Config, []string, string) {
+func buildTLS(props *configfile.Properties, allowedDomains []string) (*tls.Config, []string, string, bool, time.Time) {
 	certFile := propsRaw(props, "openSSL.server.certificateFile")
 	keyFile := propsRaw(props, "openSSL.server.privateKeyFile")
 	useLE := strings.TrimSpace(propsRaw(props, "OoklaServer.ssl.useLetsEncrypt"))
@@ -1373,25 +1380,32 @@ func buildTLS(props *configfile.Properties, allowedDomains []string) (*tls.Confi
 	var tlsConf *tls.Config
 	var certHosts []string
 	var certPrimaryHost string
+	var customPairLoaded bool
+	var certNotAfter time.Time
 
 	selfSignedFallback := func(reason string) {
-		host := "localhost"
-		if len(allowedDomains) > 0 && allowedDomains[0] != "" {
-			host = allowedDomains[0]
-		}
+		// V21 differential (F6/F6b, 2026-12-15): the official fallback cert is
+		// X509v1 / sha1WithRSA / serial 1 / C=US,O=OoklaServer,CN=localhost /
+		// 2-year validity / no SAN — NOT a CN=<allowedDomain> v3 cert.
 		log.Printf("TLS: generating self-signed certificate (%s) — official binary fallback parity; NOT publicly trusted", reason)
-		cert, key, err := selfSignedCert(host)
+		der, key, err := officialFallbackCert()
 		if err != nil {
 			log.Fatalf("self-signed certificate generation failed: %v", err)
 		}
+		cert := tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
 		tlsConf = &tls.Config{
 			Certificates: []tls.Certificate{cert},
 			MinVersion:   tlsMin(),
-			NextProtos:   []string{"http/1.1"},
+			// V21 differential (F7/TLS-06, 2026-12-15): the official does NOT
+			// negotiate ALPN at all (no ALPN extension in its ServerHello; an
+			// h2-only client still completes the handshake and falls back to
+			// HTTP/1.1). Setting NextProtos would both advertise ALPN and make
+			// Go abort h2-only handshakes (no_application_protocol) — both
+			// client-visible divergences.
+			CipherSuites: officialCipherPreference(),
 		}
-		certHosts = []string{host}
-		certPrimaryHost = host
-		_ = key
+		certHosts = nil
+		certPrimaryHost = "localhost"
 	}
 
 	switch {
@@ -1401,10 +1415,13 @@ func buildTLS(props *configfile.Properties, allowedDomains []string) (*tls.Confi
 			log.Printf("Failed to initialize TLS context: %v", err)
 			selfSignedFallback(fmt.Sprintf("custom pair %s+%s failed to load", certFile, keyFile))
 		} else {
+			customPairLoaded = true
 			tlsConf = &tls.Config{
 				Certificates: []tls.Certificate{cert},
 				MinVersion:   tlsMin(),
-				NextProtos:   []string{"http/1.1"},
+				// V21 differential (F7/TLS-06): no ALPN on the custom-pair lane
+				// either (official parity: no ALPN extension, no h2 abort).
+				CipherSuites: officialCipherPreference(),
 			}
 			if leaf, err := x509.ParseCertificate(cert.Certificate[0]); err == nil {
 				for _, dn := range leaf.DNSNames {
@@ -1414,6 +1431,7 @@ func buildTLS(props *configfile.Properties, allowedDomains []string) (*tls.Confi
 					certHosts = append(certHosts, ip.String())
 				}
 				certPrimaryHost = leaf.Subject.CommonName
+				certNotAfter = leaf.NotAfter
 				// V20 5.3: loud expiry diagnostics (the official daemon keeps
 				// serving a loaded-but-expired chain; the installer preflight is
 				// the fail-closed gate).
@@ -1441,7 +1459,25 @@ func buildTLS(props *configfile.Properties, allowedDomains []string) (*tls.Confi
 		log.Printf("TLS: no custom pair and useLetsEncrypt not disabled — generating self-signed certificate (official default parity; internal LE issuer unavailable in this daemon)")
 		selfSignedFallback("no custom pair configured")
 	}
-	return tlsConf, certHosts, certPrimaryHost
+	return tlsConf, certHosts, certPrimaryHost, customPairLoaded, certNotAfter
+}
+
+// officialCipherPreference matches the observed official TLS cipher
+// selection (V21 differential TLS-07, 2026-12-15: with a client offering
+// both, the official picks TLS_AES_256_GCM_SHA384; the pre-V21 Go default
+// picked AES_128_GCM first). TLS 1.3 suites first (256-GCM leading), then
+// the ECDHE-RSA 1.2 set.
+func officialCipherPreference() []uint16 {
+	return []uint16{
+		tls.TLS_AES_256_GCM_SHA384,
+		tls.TLS_CHACHA20_POLY1305_SHA256,
+		tls.TLS_AES_128_GCM_SHA256,
+		tls.TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
+		tls.TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
+		tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
+		tls.TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA,
+		tls.TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA,
+	}
 }
 
 // selfSignedCert mirrors the official binary's self-signed fallback: a
