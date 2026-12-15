@@ -454,7 +454,14 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 		up := int64(time.Since(s.started) / time.Second)
 		return []byte("UPTIME " + strconv.FormatInt(up, 10) + "\n"), false, false
 	case "PING":
-		if len(fields) == 1 {
+		// V24 differential (2026-12-15, official 2.11.5.2 lab, U-14 web-client
+		// campaign): the official PING parser splits on SPACE ONLY and answers
+		// PONG whenever at least one space follows the verb — the argument may
+		// be EMPTY ("PING " is the official web client's exact opening latency
+		// packet; "PING  " and the WS-glued "PING <ms>\n" are PONG too) — and
+		// ERROR only for the spaceless "PING" (a lone TAB is NOT a separator:
+		// "PING\t123" -> ERROR).
+		if !strings.HasPrefix(line, "PING ") {
 			return []byte("ERROR\n"), false, false
 		}
 		return []byte("PONG " + strconv.FormatInt(time.Now().UnixMilli(), 10) + "\n"), false, false

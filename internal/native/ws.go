@@ -60,6 +60,14 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 	if !strings.EqualFold(headers["upgrade"], "websocket") {
 		return // plain GET /ws: silent drop (parity)
 	}
+	// V24 differential (2026-12-15, official 2.11.5.2 lab, U-14 web-client
+	// campaign): a WS upgrade WITHOUT a User-Agent header is dropped during
+	// the handshake — no 101, the socket just closes (the client sees a
+	// hangup). A header present with ANY value (including empty) is
+	// accepted, and the Origin header is NOT validated on this lane.
+	if _, ok := headers["user-agent"]; !ok {
+		return
+	}
 	key := headers["sec-websocket-key"]
 	accept := wsAcceptHash(key)
 	fmt.Fprintf(c, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: %s\r\n\r\n", accept)
@@ -205,7 +213,7 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 						"ip": ip, "port": sport, "uuid": cs.uuid,
 						"bytes": written, "requested": n, "lane": "ws",
 						"elapsed_ms": time.Since(t0).Milliseconds(),
-					}
+						}
 					if written >= n {
 						s.emit(EventDownload, ev)
 					} else {
