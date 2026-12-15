@@ -20,12 +20,12 @@
 
 | Item | Owner | Blocker |
 |---|---|---|
-| Official-client acceptance for the V21 build (U-13/U-14: CLI + web client; U-15 Host Tester) | operator ceremony | the live fleet still runs v1.6.0-beta.1; needs the V21 release + deployment (or an operator-authorized lab endpoint) |
+| Official web-client acceptance (U-14) and official Host-Tester verification (U-15) | operator ceremony | the CLI lane (U-13) is CLOSED PASS_REAL — V22 session 2026-12-15: two EXIT=0 unmodified-CLI sessions against registered server 75239 on the reconciled v1.6.0-beta.2 fleet ([V22 report](2026-12-15-v22-fleet-reconciliation-and-acceptance.md) §2); U-14/U-15 remain operator ceremonies |
 | U-03 expired-cert-on-load | lab | an expired-pair lab run |
 | U-01/U-05 (internal inventory; encrypted engine NGP-20) | REA + vendor | deep binary RE in an authorized environment |
 | Operator ratification of the remaining registered deviations (NGP-14, NGP-31, HEP-09-content, HEP-13, CFG-05, CFG-17-inert-key, CFG-19, TLS-1.3-cipher-order, WS-DOWNLOAD >16 MiB, LIF-02/03/04/08) | operator | decision |
 | Zero-relay fabric (U-16, Objective B) | operator | network assets (unchanged decision package) |
-| Release ceremony for the V21 tree (re-run `tools/release-pin.sh`, tag) | operator | V20 addendum §3 excluded releases from that session; the V21 tree is release-ready pending the ceremony |
+| ~~Release ceremony for the V21 tree~~ | operator | **DONE (V22 era, 2026-12-14/15)** — `v1.6.0-beta.2` published (release id 482327163) from green `main` `41b5ad9` (release-prep `4833c56` + channel follow-up `41b5ad9`); the live fleet runs the byte-identical published binaries (verified in the V22 report §1) |
 
 ## 3. Verdict line
 
@@ -34,6 +34,9 @@ daemon is differentially equivalent to the pinned reference across the full
 probed surface — **PASS_DIFF applied to 56 matrix rows**, three UNKNOWNs
 resolved, one registered deviation dissolved (HEP-33), two closed
 (HEP-30/HEP-32), and zero unexplained differences remain. The 100%
-replacement objective's remaining open items are exactly: official-client
-acceptance runs against this build, the U-03 lab, the encrypted engine, the
-operator's deviation ratifications, and the vendor-blocked rows.
+replacement objective's remaining open items are exactly: the official
+web-client (U-14) and Host-Tester (U-15) acceptance ceremonies, the U-03
+lab, the encrypted engine, the operator's deviation ratifications, and the
+vendor-blocked rows. (The official-CLI acceptance lane U-13 and the release
+ceremony were closed by the V22 session, 2026-12-15 —
+[2026-12-15-v22-fleet-reconciliation-and-acceptance.md](2026-12-15-v22-fleet-reconciliation-and-acceptance.md).)

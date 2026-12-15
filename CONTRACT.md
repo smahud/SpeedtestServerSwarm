@@ -602,7 +602,13 @@ Measurement results are never manipulated.
   deployment is never proof of a valid trust anchor or valid discovery
   without recorded verification.
 - Official-client fresh-run evidence and the authorized VPS-0/VPS-1/VPS-2
-  real-world gates (operator-gated; see §0.4).
+  real-world gates (operator-gated; see §0.4). **Update (V22,
+  2026-12-15):** the official-CLI fresh-run lane is now evidenced — two
+  consecutive unmodified-CLI EXIT=0 sessions against the registered
+  endpoint on the reconciled v1.6.0-beta.2 fleet
+  ([report/2026-12-15-v22-fleet-reconciliation-and-acceptance.md](report/2026-12-15-v22-fleet-reconciliation-and-acceptance.md));
+  the official web-client (U-14) and Host-Tester (U-15) acceptance and
+  the VPSxxx deployment gates remain open.
 - Hybrid (direct-edge) migration: FROZEN by decision; legacy experiments
   preserved, not activated.
 

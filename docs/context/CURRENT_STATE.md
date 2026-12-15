@@ -1,4 +1,59 @@
-# Current state — V21 EXECUTED (differential campaign U-12 CLOSED: 21 divergences found and remediated, PASS_DIFF applied to the matrix); official-client acceptance for V21 NOT_RUN; zero-relay fabric BLOCKED (operator network assets)
+# Current state — V22 EXECUTED (fleet reconciliation to v1.6.0-beta.2 VERIFIED on all three nodes; V21 official-client acceptance U-13 CLOSED PASS_REAL: two EXIT=0 official-CLI sessions); U-14/U-15, U-03, encrypted engine, deviation ratifications, fabric decision and VPSxxx deployment remain open
+
+## 2026-12-15 — V22 checkpoint (fleet reconciliation verified + V21 official-client acceptance)
+
+Two standing V21 close-out items are **EXECUTED and CLOSED**
+([report/2026-12-15-v22-fleet-reconciliation-and-acceptance.md](../../report/2026-12-15-v22-fleet-reconciliation-and-acceptance.md)):
+
+- **Fleet reconciliation to `v1.6.0-beta.2` — EXECUTED and verified** on
+  all three live nodes (operator-upgraded binaries installed 2026-12-14
+  21:34–21:36 UTC, services restarted 2026-12-14 21:36 UTC / 2026-12-15
+  04:17–04:26 UTC): byte-identical published release binaries (sha256
+  `2e0ddb46…` == the release asset digest) on VPS-0
+  (`n-878cd6ff…`, controller+node, TLS locator), VPS-1
+  (`n-41c463c2…`, official F-Node, registered Ookla ID 75239 intact,
+  5060+8080 registered-host policy) and VPS-2 (`n-d9da0edc…`);
+  controller registry all-healthy at revision 386, `locator_rev 5`
+  acked by both non-controller nodes, signed discovery live
+  (`node_count: 3`), zero error-priority journal entries since the
+  upgrade. The V19-C9 leftover duplicate on VPS-2 (old beta.1 binary,
+  not running) is unchanged, recorded for operator cleanup.
+- **Official-client acceptance for the V21 build — U-13 CLOSED
+  PASS_REAL**: two consecutive sessions of the unmodified, SHA-pinned
+  official Ookla CLI `1.2.0.84` from an external vantage against
+  registered server **75239** with real DNS
+  (`speedtest.lumajangnetworks.my.id:8080`), both **EXIT=0**
+  (≈410.2/403.1 Mbps DL, 81.8/123.9 Mbps UL, packetLoss 4.19%/0.37%),
+  with full client↔server session-UUID coherence in VPS-1 metrics,
+  live V21 remediation behavior (INITPLOSS session gate, UPLOAD_STATS
+  TCP-idle semantics) and the §0.6 INTERMEDIATE distribution serving
+  both sessions across VPS-1 (ingress+local) and VPS-0 (backend,
+  with honest failover on 3 backend dial timeouts). Genuine tests
+  against the intended registered endpoint use the official results
+  normally (CONTRACT §0.1); result IDs recorded in the report.
+- **DNS configuration verified** via the Cloudflare API: the three
+  fleet records (`speedtest.lumajangnetworks.my.id` → 45.126.249.250,
+  `controller.lumajangnetworks.my.id` → 125.164.211.195,
+  `kudus.an-group.my.id` → 157.20.207.213) are present and DNS-only.
+  One corrective cleanup: the invalid IPv4-mapped AAAA
+  (`::ffff:157.20.207.213`) on `kudus.an-group.my.id` was deleted
+  (RFC 4291 violation; A record unchanged).
+- **V21 release ceremony — DONE**: `v1.6.0-beta.2` published (release
+  id 482327163) from green `main` `41b5ad9`, and the live fleet
+  binaries match the published asset digests byte-for-byte.
+
+**Still open (honest, unchanged posture):** U-14 (official web-client
+acceptance) and U-15 (Host Tester, operator involvement per §0.1);
+U-03 (expired-cert lab); U-01/U-05 (REA/encrypted engine, vendor);
+operator ratification of the remaining registered deviations; the
+§0.7 zero-relay fabric decision (network assets); the offline
+release-signer rotation ceremony before PRODUCTION_FINAL; and the
+manual VPSxxx Production Beta deployment (BETA_DEPLOYED per §0.4
+starts there — runbook current, installer channel `v1.6.0-beta.2`).
+
+---
+
+# V21 checkpoint (historical, superseded by V22 above as the current state)
 
 ## 2026-12-15 — V21 differential campaign checkpoint (the U-12 P0)
 

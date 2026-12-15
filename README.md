@@ -2,6 +2,20 @@
 
 Native, cooperative speedtest server infrastructure in Go. One project fleet and one NetworkID cover VPS-0, VPS-1, VPS-2 and every future project VPS. Each project host is dedicated; the Master Controller has full root-level administration authority over every project VPS, including itself. 8080 is the only mandatory inbound Swarm port.
 
+**V22 (2026-12-15, executed):** the fleet reconciliation to
+`v1.6.0-beta.2` is EXECUTED and verified on all three live nodes
+(byte-identical published binaries, controller registry all-healthy at
+revision 386, locator_rev 5 acked, no error-priority journal entries),
+and the official-client acceptance for the V21 build ran live: two
+consecutive unmodified-CLI sessions against registered server 75239,
+both EXIT=0 (≈410/403 Mbps DL, 82/124 Mbps UL, loss 4.19%/0.37%), with
+client↔server session-UUID coherence and the §0.6 INTERMEDIATE
+distribution serving both sessions across VPS-1 (ingress+local) and
+VPS-0 (backend). U-13 CLOSED PASS_REAL. Evidence:
+[report/2026-12-15-v22-fleet-reconciliation-and-acceptance.md](report/2026-12-15-v22-fleet-reconciliation-and-acceptance.md).
+U-14/U-15 (web client, Host Tester), the fabric decision and the VPSxxx
+beta deployment remain honestly open.
+
 **V21 (2026-12-15, executed):** the V20 P0 differential campaign ran —
 the pinned reference binary (2.11.5.2, `f19e5ed2…`, verified on the
 operator's VPS-2) and the live 2.11.7 daemon were probed with identical
@@ -18,8 +32,9 @@ SHA-1 `CN=localhost` fallback certificate. Post-fix verdict: MATCH 85/96
 with zero unexplained differences. Evidence:
 [report/2026-12-15-v21-differential.md](report/2026-12-15-v21-differential.md).
 U-02/U-04/U-06/U-12 closed in the matrix. Official-client acceptance for
-the V21 build and the fleet reconciliation: see the release section below
-(v1.6.0-beta.2).
+the V21 build (CLI lane, U-13) and the fleet reconciliation are DONE —
+see V22 above and
+[report/2026-12-15-v22-fleet-reconciliation-and-acceptance.md](report/2026-12-15-v22-fleet-reconciliation-and-acceptance.md).
 
 **V20 (2026-12-14, executed):** the binary-replacement lane landed —
 the full production-verified web-client surface (CORS reflection, CSP
@@ -213,16 +228,16 @@ A production Controller-only installation is forbidden. `NodeActive=1` is mandat
 ## Install (P0 release v1.6.0-beta.2 — LIVE since 2026-12-15)
 
 The signed P0 release **`v1.6.0-beta.2`** (published 2026-12-15 from green
-`<RELEASE_SHA>`, CI 4/4; kit built and signed on the operator's VPS-0 with
+`41b5ad9`, CI 4/4; kit built and signed on the operator's VPS-0 with
 signer keypair #6 — the rotation and its full custody history are recorded
 in CONTRACT §9) is the current release channel; it carries the full V21
 differential-campaign parity fixes
 ([report/2026-12-15-v21-differential.md](report/2026-12-15-v21-differential.md)).
 `v1.6.0-beta.1` and older remain verifiable by nodes pinned to the same
 anchor but upgrades travel through this release's installer (rotation-safe
-by design). All three live nodes (VPS-0/VPS-1/VPS-2) run v1.6.0-beta.1
-until the operator's reconciliation (see
-[report/2026-12-13-v18-execution.md](report/2026-12-13-v18-execution.md));
+by design). The fleet reconciliation to v1.6.0-beta.2 is EXECUTED and
+verified on all three live nodes (VPS-0/VPS-1/VPS-2, 2026-12-15 — see
+[report/2026-12-15-v22-fleet-reconciliation-and-acceptance.md](report/2026-12-15-v22-fleet-reconciliation-and-acceptance.md));
 the next new host (VPSxxx) is deployed manually by the operator per
 [docs/operations/vpsxxx-runbook.md](docs/operations/vpsxxx-runbook.md).
 
@@ -235,7 +250,7 @@ The required install experience is one invocation:
 
 There is no optional enrollment, no config-first second run, no separate `--admin-authorized` flag and no per-command owner prompt. VPS-0 and VPS-1 are the only existing project hosts and are already deemed to have accepted `tos-2026-12-10` by the operator's 2026-12-10 decision; the implementation must persist that acceptance for their existing identities without another prompt. VPS-2 and all future installs explicitly accept in the same installer invocation.
 
-Use only the exact URL/tag published in a verified P0 signed release (currently `v1.6.0-beta.1`). Do not copy historical beta.3 URLs as current deployment commands. The four live-rollout defects found during the 2026-12-12 migration are fixed at `9ad3d1b` and ship in the NEXT release; the deployed hosts' configs were corrected in place (see the V14 report §3–§4).
+Use only the exact URL/tag published in a verified P0 signed release (currently `v1.6.0-beta.2`). Do not copy historical beta.3 URLs as current deployment commands. The four live-rollout defects found during the 2026-12-12 migration are fixed at `9ad3d1b` and ship in the NEXT release; the deployed hosts' configs were corrected in place (see the V14 report §3–§4).
 
 ## Controller membership role
 
