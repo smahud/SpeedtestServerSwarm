@@ -328,6 +328,14 @@ func serveImageFrom(c net.Conn, method, path string, pool []byte, assetsDir stri
 // body). Upload bodies tagged "?guid=<uuid>" are attributed to the native
 // UPLOAD_STATS session registry when UploadSessions is set.
 func serveUpload(c net.Conn, req *http.Request, method string, slowMs int, kk string, cors string, sessions UploadAttributer) bool {
+	// V24 differential (2026-12-15, official 2.11.5.2 lab, U-14 campaign):
+	// the ?guid= gate applies to the whole upload family (OPTIONS and POST,
+	// /upload and the legacy upload.php paths): a PRESENT but non-UUID guid
+	// answers the guid-400 shape before anything else.
+	if gvals := req.URL.Query()["guid"]; len(gvals) > 0 && !isUUIDShape(gvals[0]) {
+		writeGuid400(c)
+		return false
+	}
 	if method == "OPTIONS" {
 		respondBytes(c, "OPTIONS", "text/plain; charset=UTF-8", nil, kk, cors)
 		return kk == "keep"
@@ -481,9 +489,76 @@ func isDigitsUpTo(s string, max int) bool {
 	return true
 }
 
+// isUUIDShape mirrors the native lane's validUUID (36 chars, dashes at
+// 8/13/18/23, alphanumerics elsewhere) for the /hello guid gate.
+func isUUIDShape(s string) bool {
+	if len(s) != 36 {
+		return false
+	}
+	for i, ch := range s {
+		switch i {
+		case 8, 13, 18, 23:
+			if ch != '-' {
+				return false
+			}
+		default:
+			if !((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// writeGuid400 answers the official's guid-validation 400 shape (the
+// /hi, /hello and the whole upload family share it): status line + Date +
+// Connection: Close, no body, no security headers, no CORS (verified
+// against 2.11.5.2 in the lab, 2026-12-15 — a distinct byte shape from the
+// 47-byte minimal 400 of the oversize-header gate).
+func writeGuid400(c net.Conn) {
+	io.WriteString(c, "HTTP/1.1 400 Bad Request\r\nDate: "+time.Now().UTC().Format(http.TimeFormat)+"\r\nConnection: Close\r\n\r\n")
+}
+
+// preflightHeaders builds the OPTIONS-preflight acknowledgement lines
+// (V24 differential, 2026-12-15, official 2.11.5.2 lab, U-14 campaign):
+// when Access-Control-Request-Method is present the answer carries
+// Access-Control-Allow-Methods "OPTIONS, <the path's own method>" (the
+// upload lane answers POST, the GET lanes answer GET — the requested
+// method is NOT echoed); when Access-Control-Request-Headers is present
+// Access-Control-Allow-Headers ECHOES its value VERBATIM (any value,
+// including empty and comma lists, case preserved). The lines precede the
+// reflected Origin block and appear even without an Origin header.
+// Without this the real web client's upload POST is refused by the
+// browser preflight check (net::ERR_FAILED
+// HeaderDisallowedByPreflightResponse — the exact U-14 upload failure).
+func preflightHeaders(req *http.Request, path string) string {
+	if req.Method != "OPTIONS" {
+		return ""
+	}
+	var b strings.Builder
+	if req.Header.Get("Access-Control-Request-Method") != "" {
+		own := "GET"
+		if isUploadRequest(path) {
+			own = "POST"
+		}
+		b.WriteString("Access-Control-Allow-Methods: OPTIONS, " + own + "\r\n")
+	}
+	if _, ok := req.Header["Access-Control-Request-Headers"]; ok {
+		b.WriteString("Access-Control-Allow-Headers: " + req.Header.Get("Access-Control-Request-Headers") + "\r\n")
+	}
+	return b.String()
+}
+
 // serveWSUpgrade performs the 101 handshake (valid Sec-WebSocket-Accept).
 // The NetGauge-over-WS engine itself is handled by the native layer.
 func serveWSUpgrade(c net.Conn, req *http.Request, remoteHost, version string) {
+	// V24 differential (2026-12-15, official 2.11.5.2 lab, U-14 campaign):
+	// a WS upgrade WITHOUT a User-Agent header is dropped during the
+	// handshake (no 101); present with any value — including empty — is
+	// accepted.
+	if len(req.Header["User-Agent"]) == 0 {
+		return
+	}
 	key := req.Header.Get("Sec-WebSocket-Key")
 	accept := wsAccept(key)
 	io.WriteString(c, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "+accept+"\r\n\r\n")
