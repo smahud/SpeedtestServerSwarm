@@ -12,13 +12,14 @@
 | U-04 | **RESOLVED** — the official stays silent for unannounced-UUID 5-field LOSS packets (no auto-register). The Go auto-register (NGP-31/D-3) is a REGISTERED deviation retained for the plaintext-fallback lane. |
 | U-06 | **RESOLVED** — the official 307 is `Connection: Keep-Alive` and the connection CONTINUES serving (pipelined next request answered). D-10 closed; implemented. |
 | U-12 | **EXECUTED** — the differential campaign ran against the pinned reference (2.11.5.2, f19e5ed2, verified on the operator's VPS-2 lab) + the live 2.11.7. Full evidence: `report/2026-12-15-v21-differential.md`. |
+| U-03 | **RESOLVED (V24, 2026-12-15)** — the official 2.11.5.2 LOADS and KEEPS SERVING a well-formed but EXPIRED pair: identical served fingerprint on the wire, no self-signed fallback, no refusal, no expiry log line (plaintext NetGauge multiplexed on the same port). The Go daemon is wire-identical; its loud V20 5.3 warning is log-only (additive). Regression: `TestSSLExpiredPairKeepsServing`; evidence: `report/evidence/v24-u03-expired-cert-lab/`. |
+| U-14 | **CLOSED at code level (V24, 2026-12-15)** — the real official web client ran two full sessions against the V24-fixed build with persisted results (IDs 20029240626, 20029247201); four web-lane divergences found and remediated (bare-PING, WS no-UA gate, OPTIONS preflight acknowledgement, ?guid= UUID gate). The LIVE registered endpoint still runs the pre-fix v1.6.0-beta.2 — the live-lane rerun follows the next release + fleet reconciliation. Evidence: `report/evidence/v24-u14-webclient/`. |
 
 ## 2. Still open
 
 | ID | Unknown | Why it matters | Blocker |
 |---|---|---|---|
 | U-01 | Full internal function/symbol inventory of the reference daemon (Manager/Ward IPC, thread pool, shared-memory layout) | confirms no observable subsystem is missed | deep binary RE in an authorized REA environment (runtime-observable architecture was differentially observed: Manager + 2 Ward processes) |
-| U-03 | Official behavior with an EXPIRED but well-formed loaded certificate pair | runtime policy (keep serving vs fallback) | needs an expired-pair lab run; the installer gate + runtime loud warnings remain the operative protections |
 | U-05 | Encrypted-binary engine protocol details (key exchange, anti-replay) | NGP-20 remains NOT_IMPLEMENTED; per-connection AES engine documented only by class names + fallback behavior | deep binary RE of the crypto path (vendor protocol; no public contract) |
 
 ## 2. Blocked by vendor-controlled contracts (no public API)
@@ -37,7 +38,6 @@
 |---|---|---|
 | U-12 | Differential campaign: reference daemon vs the V20 Go daemon under equivalent stimuli | reference binary + authorized lab |
 | U-13 | Official CLI runs against the V20 Go daemon | operator's authorized environment + Ookla rate-limit window |
-| U-14 | Official web-client run against the V20 Go daemon (the web-client lane is now implemented: CORS, XHR endpoints, UPLOAD_STATS stream, raw upload frames — but never exercised by the real client) | same as U-13 |
 | U-15 | Host Tester (z.ai) against the V20 Go daemon | same |
 | U-16 | Zero-relay multi-node payload distribution (Objective B) | fabric assets (ASN/prefix/BGP) — live-proven BLOCKED; decision package in `report/2026-12-13-v19-production-fabric-feasibility.md` |
 
