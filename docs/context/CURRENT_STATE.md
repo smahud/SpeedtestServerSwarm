@@ -1,4 +1,55 @@
-# Current state — V22 EXECUTED (fleet reconciliation to v1.6.0-beta.2 VERIFIED on all three nodes; V21 official-client acceptance U-13 CLOSED PASS_REAL: two EXIT=0 official-CLI sessions); U-14/U-15, U-03, encrypted engine, deviation ratifications, fabric decision and VPSxxx deployment remain open
+# Current state — V23 EXECUTED (P0 correctness closure: IPv6 listener construction + non-blocking loss/upload aggregation; official-client RE dossier with fresh external evidence; canonical zero-relay fabric architecture); §0.7 physical zero-relay remains NO-GO — BLOCKED on the operator fabric decision
+
+## 2026-12-15 — V23 checkpoint (P0 closure + client dossier + fabric architecture)
+
+Executed against the re-fetched baseline `main @ 6305f876a19c` (identical
+to the mandate's audit baseline; no newer commits existed) on branch
+`v23/zero-relay-closure` → PR → CI 4/4 GREEN → merged. Full record:
+[report/2026-12-15-v23-execution.md](../../report/2026-12-15-v23-execution.md) ·
+[baseline matrix](../../report/2026-12-15-v23-baseline-matrix.md) ·
+[traceability V23](../../report/REQUIREMENT_TRACEABILITY_V23.md).
+
+- **P0 defects closed at source (both regression-proven, race-green):**
+  1. `internal/native/mux.go` constructed TCP and UDP listener addresses
+     with `fmt.Sprintf("%s:%d"` — every IPv6 literal bind host failed at
+     bind. Now `net.JoinHostPort` on both listener sets; new IPv6
+     loopback-literal and wildcard dual-stack tests.
+  2. `internal/swarm/lossmeta.go` performed the controller
+     loss/upload-aggregate query SYNCHRONOUSLY on cache-miss inside the
+     PLOSS / UPLOAD_STATS / UDP-loss handler paths (up to 5–10 s stalls
+     under controller outage). Now: cache-served (fresh 1 s, stale-serve
+     ≤30 s), single-flight per-UUID async refresh, process-wide in-flight
+     bound (8), 15 s failure backoff, bounded 4096 cache — the measurement
+     hot paths never touch remote I/O. Five new tests (slow-controller,
+     single-flight, stale-serve, failure-backoff, upload merge).
+  - Verified already-closed (no change needed): strict fail-closed
+    config, ToS `tos-2026-12-10` end-to-end, the sealed signed audited
+    root authority (live on all three nodes), the 4:1 route-weight clamp.
+- **Official-client dossier (V23 §4):**
+  [docs/research/official-client-zero-relay-reverse-engineering.md](../research/official-client-zero-relay-reverse-engineering.md)
+  — the parent diversion lab, V16–V18 wire observations, the V21
+  differential battery, the V22 live session streams AND a new independent
+  external-vantage capture (unmodified CLI 1.2.0.84, EXIT=0 against
+  registered server 75239: 42 TCP flows, peak 34 concurrent ESTAB, all to
+  the one pinned endpoint, result persisted; evidence under
+  `report/evidence/v23-official-client-capture/`).
+- **Fabric architecture (V23 §5):**
+  [docs/architecture/zero-relay-physical-fabric.md](../architecture/zero-relay-physical-fabric.md)
+  — Class A1 (own /24+ASN+BGP) and the NEW A2 (provider pass-through L4:
+  AWS NLB / GCP regional passthrough NLB, citations included) decision
+  matrix, failure model and the operator decision package. The live
+  BLOCKED verdict on the current NAT-fronted hosts is unchanged and
+  restated honestly.
+- **Honest limits of this session:** no VPS was mutated (VPS-1's registered
+  service only observed by one genuine official test); no §9 artifact
+  downloads (operator-authorized token session required); no release cut
+  (channel stays v1.6.0-beta.2); §0.7 physical acceptance, U-14/U-15,
+  U-03/U-01/U-05, deviation ratifications, the offline signer ceremony and
+  the VPSxxx deployment all remain open exactly as recorded in V22.
+
+---
+
+# V22 checkpoint (historical, superseded by V23 above as the current state)
 
 ## 2026-12-15 — V22 checkpoint (fleet reconciliation verified + V21 official-client acceptance)
 

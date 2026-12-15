@@ -2,6 +2,28 @@
 
 Native, cooperative speedtest server infrastructure in Go. One project fleet and one NetworkID cover VPS-0, VPS-1, VPS-2 and every future project VPS. Each project host is dedicated; the Master Controller has full root-level administration authority over every project VPS, including itself. 8080 is the only mandatory inbound Swarm port.
 
+**V23 (2026-12-15, executed):** P0 correctness closure + the official-client
+reverse-engineering dossier + the canonical zero-relay physical-fabric
+architecture. Two real defects found at HEAD are closed: the IPv6-unsafe
+listener construction (`mux.go` now uses `net.JoinHostPort` on both TCP and
+UDP sets) and the synchronous controller lookup inside the UPLOAD_STATS/
+PLOSS hot paths (loss/upload peer aggregation is now a non-blocking,
+single-flight, bounded async refresh — a controller outage can no longer
+stall a session). The other V23-named areas (strict config, ToS
+`tos-2026-12-10`, sealed root authority, the 4:1 route-weight clamp) were
+re-verified as already closed. A fresh unmodified-CLI session (1.2.0.84,
+EXIT=0) against registered server 75239 captured the client model from a
+new external vantage — 42 TCP flows, peak 34 concurrent, one pinned
+endpoint — consolidating the
+[dossier](docs/research/official-client-zero-relay-reverse-engineering.md)
+and the
+[fabric architecture](docs/architecture/zero-relay-physical-fabric.md)
+with its operator decision package (BYOIP+BGP or a provider pass-through
+L4). The §0.7 zero-relay physical target remains honestly NO-GO — blocked
+on the operator fabric decision; V8 stays the labeled INTERMEDIATE.
+Evidence: [report/2026-12-15-v23-execution.md](report/2026-12-15-v23-execution.md) ·
+[baseline matrix](report/2026-12-15-v23-baseline-matrix.md).
+
 **V22 (2026-12-15, executed):** the fleet reconciliation to
 `v1.6.0-beta.2` is EXECUTED and verified on all three live nodes
 (byte-identical published binaries, controller registry all-healthy at
