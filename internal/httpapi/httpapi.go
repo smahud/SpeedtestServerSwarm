@@ -404,6 +404,13 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 	// 3. User-Agent required (empty value counts as present).
 	ua := req.Header.Get("User-Agent")
 	if _, ok := req.Header["User-Agent"]; !ok {
+		// V24 differential (2026-12-15, official 2.11.5.2 lab, U-14
+		// campaign): a WS UPGRADE without a User-Agent is dropped during
+		// the handshake (no response at all) — it never reaches the
+		// minimal-500 answer that every other no-UA request gets.
+		if isWsUpgrade(req, path) {
+			return false
+		}
 		writeMinimal500(c)
 		return false
 	}
@@ -454,6 +461,10 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 	// response that carries the security headers (2xx, the 404 and the
 	// 400), never to the minimal 500s or the 307.
 	cors := corsHeaders(req, domains)
+	// V24 differential (2026-12-15, official 2.11.5.2 lab, U-14
+	// campaign): every OPTIONS preflight answer acknowledges the
+	// requested method and headers BEFORE the reflected Origin block.
+	cors = preflightHeaders(req, path) + cors
 
 	method := req.Method
 	// Connection mode parity (upstream HttpApi): "Connection: close" (or
@@ -467,6 +478,15 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 	case path == "/" && methodAllowed(method):
 		respondBytes(c, method, "text/html", []byte(indexBody), kk, cors)
 	case (path == "/hi" || path == "/hello") && methodAllowed(method):
+		// V24 differential (2026-12-15, official 2.11.5.2 lab, U-14
+		// campaign): a PRESENT but non-UUID-shaped ?guid= answers 400
+		// Bad Request (Date + Connection: Close, no body — a distinct
+		// shape from the minimal 400). nocache is NOT validated and
+		// absent params are fine.
+		if gvals := req.URL.Query()["guid"]; len(gvals) > 0 && !isUUIDShape(gvals[0]) {
+			writeGuid400(c)
+			return false
+		}
 		// /hello is a verified exact alias of /hi (PROTOCOL_CONTRACT).
 		respondBytes(c, method, "text/plain; charset=UTF-8", []byte("hello "+version+"\n"), kk, cors)
 	case path == "/getip" && methodAllowed(method):
