@@ -1,0 +1,4 @@
+poller_pid=8830
+start=2026-12-15T07:48:04Z
+45.126.249.250  speedtest.lumajangnetworks.my.id
+end=2026-12-15T07:48:30Z

@@ -28,7 +28,11 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	go s.lossGC()
 	go s.ipStatsGC()
 	for _, port := range s.cfg.Ports {
-		addr := fmt.Sprintf("%s:%d", s.cfg.BindHost, port)
+		// V23 §3.1: net.JoinHostPort is the ONLY correct construction —
+		// fmt.Sprintf("%s:%d") produced malformed addresses for every
+		// IPv6 literal ("::1:8080" is unparseable; explicit literals
+		// and the useIPv6 wildcard both failed closed at bind time).
+		addr := net.JoinHostPort(s.cfg.BindHost, strconv.Itoa(port))
 		l, err := net.Listen("tcp", addr)
 		if err != nil {
 			s.closeAll()
@@ -43,7 +47,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		udpPorts = s.cfg.Ports
 	}
 	for _, port := range udpPorts {
-		addr := fmt.Sprintf("%s:%d", s.cfg.BindHost, port)
+		addr := net.JoinHostPort(s.cfg.BindHost, strconv.Itoa(port)) // V23 §3.1 (see the TCP loop above)
 		uc, err := net.ListenPacket("udp", addr)
 		if err != nil {
 			s.closeAll()

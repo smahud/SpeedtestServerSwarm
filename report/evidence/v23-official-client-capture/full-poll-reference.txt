@@ -1,0 +1,7 @@
+Full 100 ms socket poll of the session (450457 bytes, 4256 lines)
+sha256: b6eb447b594547ebb3a370b638ca2b2cb445e6b618ce5eb81ab034734fa6543c
+Not committed to Git (§9 evidence-size discipline): preserved with the
+2026-12-15 V23 session deliverables; archive externally if a durable
+record is required. The committed poll-sample.log carries the connection
+establishment window; analysis.json carries the full-flow model derived
+from the complete poll.
