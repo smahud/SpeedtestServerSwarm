@@ -213,7 +213,7 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 						"ip": ip, "port": sport, "uuid": cs.uuid,
 						"bytes": written, "requested": n, "lane": "ws",
 						"elapsed_ms": time.Since(t0).Milliseconds(),
-						}
+					}
 					if written >= n {
 						s.emit(EventDownload, ev)
 					} else {
