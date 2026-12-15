@@ -110,10 +110,10 @@ func lossSessionsDigest(reps []LossSessionReport) string {
 // one session UUID (same durable-sequence discipline as SyncRequest).
 type LossQueryRequest struct {
 	NodeID string `json:"node_id"`
-	At    int64  `json:"at"`
-	Seq   int64  `json:"seq"`
-	UUID  string `json:"uuid"`
-	Sig   []byte `json:"sig"` // over Binder()
+	At     int64  `json:"at"`
+	Seq    int64  `json:"seq"`
+	UUID   string `json:"uuid"`
+	Sig    []byte `json:"sig"` // over Binder()
 }
 
 // Binder is the canonical loss-query proof message.
@@ -134,11 +134,11 @@ type LossQueryResult struct {
 }
 
 type lossCacheEntry struct {
-	at         time.Time       // last refresh attempt COMPLETION (success or failure)
-	ok         bool            // the last refresh SUCCEEDED and result is servable
-	lastOK     time.Time       // last successful refresh (zero = never)
+	at         time.Time // last refresh attempt COMPLETION (success or failure)
+	ok         bool      // the last refresh SUCCEEDED and result is servable
+	lastOK     time.Time // last successful refresh (zero = never)
 	result     LossQueryResult
-	refreshing bool            // single-flight flag: a background refresh is running
+	refreshing bool // single-flight flag: a background refresh is running
 }
 
 // LossPeers returns the merged per-UUID loss stats reported by OTHER

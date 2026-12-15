@@ -237,7 +237,7 @@ The §0.7 acceptance protocol, per contract and the CI-proven lab harnesses
    every attempt recorded including one-sided ones.
 3. Per-node: metrics JSONL + independent NIC counters + socket ownership;
    client totals equal per-node sums (attribution ~100%).
-4. No-transit: every node's NIC bytes bounded by its OWN serving share; on
+4. No-transit: every node's NIC bytes bounded by its OWN served share; on
    workers `ip_forward` off, no tunnels, no NAT chains; controller carries
    metadata only.
 5. Loss coherence within the honest baseline band; L1 harness green.
