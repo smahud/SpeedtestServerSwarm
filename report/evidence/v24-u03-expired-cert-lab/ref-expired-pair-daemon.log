@@ -1,0 +1,27 @@
+Loaded config file: /home/z/my-project/v24/lab/u03/ref-exp/OoklaServer.properties
+2026-12-15 12:03:34 [2126 - 0] [Information] OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+2026-12-15 12:03:34 [2126 - 0] [Information] OoklaServer instance ID 41a4f646-2d20-4546-a78a-cdc1a935d076
+Loaded config file: /home/z/my-project/v24/lab/u03/ref-exp/OoklaServer.properties
+2026-12-15 12:03:35 [2133 - 0] [Information] OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+2026-12-15 12:03:35 [2133 - 0] [Information] OoklaServer instance ID 41a4f646-2d20-4546-a78a-cdc1a935d076
+2026-12-15 12:03:35 [2133 - 0] [Information] Generating 2097152 bytes of download data
+2026-12-15 12:03:35 [2133 - 0] [Information] Listening on TCP socket: 0.0.0.0:15061
+2026-12-15 12:03:35 [2133 - 1] [Information] Listening on UDP socket: 0.0.0.0:15061
+2026-12-15 12:03:35 [2133 - 0] [Information] TCP port: 15061 - current: 0, queued: 0, blocked: 0, queueFull: 0, concurrent: 0, currentThreads: 0
+2026-12-15 12:03:35 [2133 - 0] [Information] Server updates were disabled.
+2026-12-15 12:03:35 [2133 - 2] [Information] Initializing TLS context with provided certificate '/home/z/my-project/v24/lab/u03/expired.crt'
+2026-12-15 12:03:35 [2133 - 2] [Information] Successfully loaded certificate chain with 0 intermediate certificate(s)
+2026-12-15 12:03:35 [2133 - 2] [Information] Initializing TLS context with provided key '/home/z/my-project/v24/lab/u03/expired.key'
+2026-12-15 12:03:35 [2133 - 42] [Information] CA bundle is empty; skipping
+2026-12-15 12:03:35 [2133 - 2] [Information] No configuration setting for minimumTLSProtocol found. Defaulting to 1.2
+2026-12-15 12:03:35 [2133 - 2] [Information] Server is configured to require minimum TLS version of 1.2
+2026-12-15 12:03:35 [2133 - 2] [Information] CA bundle is empty; skipping
+2026-12-15 12:03:35 [2133 - 2] [Information] TLS context initialized using user-defined certificate <20:54:cc:a7:a1:a3:b7:49:fd:00:7e:06:0b:70:44:f7:c4:76:1e:e0>
+2026-12-15 12:03:51 [2133 - 43] [Information] TCP uptime: 16 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 1
+2026-12-15 12:04:18 [2133 - 43] [Information] TCP uptime: 43 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-15 12:05:04 [2133 - 0] [Information] Shutdown Requested.
+2026-12-15 12:05:04 [2133 - 0] [Information] Waiting for UDP threads to exit.
+2026-12-15 12:05:04 [2133 - 0] [Information] Waiting for traceroute threads to exit.
+2026-12-15 12:05:04 [2133 - 0] [Information] Traceroute threads have exited.
+2026-12-15 12:05:05 [2126 - 0] [Information] Shutdown Requested.
+exit=124

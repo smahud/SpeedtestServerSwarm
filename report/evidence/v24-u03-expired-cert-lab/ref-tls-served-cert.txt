@@ -1,0 +1,50 @@
+CONNECTED(00000003)
+---
+Certificate chain
+ 0 s:CN=lab-expired.example
+   i:CN=lab-expired.example
+   a:PKEY: RSA, 2048 (bit); sigalg: sha256WithRSAEncryption
+   v:NotBefore: Nov  1 00:00:00 2024 GMT; NotAfter: Jun  1 00:00:00 2025 GMT
+---
+Server certificate
+-----BEGIN CERTIFICATE-----
+MIIDPTCCAiWgAwIBAgIUXbPf5SDCM4zHDW7++lKpbMNT5nowDQYJKoZIhvcNAQEL
+BQAwHjEcMBoGA1UEAwwTbGFiLWV4cGlyZWQuZXhhbXBsZTAeFw0yNDExMDEwMDAw
+MDBaFw0yNTA2MDEwMDAwMDBaMB4xHDAaBgNVBAMME2xhYi1leHBpcmVkLmV4YW1w
+bGUwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQCzBKgLjT8n6MKfFtiW
+VUxp2ERH07yqDAohfOKBFmVfgD80F0WEgso0sIUG2tVWyZVDn/fzn1S2fdDqg+3m
+oVxMFnmCCcaodT6Dr01wT4xWaKcjY4QdmNxJw8Bj5UhVJ9Y/B4Q3JSNmZhlMvV4f
+KQM+vuaJMsWNYcnGc4GiLdCOmyJSxn2pNdI+AH7JyNXek1UzpcGynDS/LdL68sPb
+R4TlHAaf0CGzrBTtZV2PXJepDnqyagqJiXaqTaJISTVY3LLpqoNu7hzsRP7bvPyf
+Tt//N9vQG6FIeHumLeRHC9i5gWFs2Ei68iJXYFv7uX9YkkwsF/0iEiR/dSx9HA7M
+nyAjAgMBAAGjczBxMB0GA1UdDgQWBBSaeWh8nii74x7yg3XoXpv1kqCtvDAfBgNV
+HSMEGDAWgBSaeWh8nii74x7yg3XoXpv1kqCtvDAPBgNVHRMBAf8EBTADAQH/MB4G
+A1UdEQQXMBWCE2xhYi1leHBpcmVkLmV4YW1wbGUwDQYJKoZIhvcNAQELBQADggEB
+ACFG0/EopsyHm79drvOqKdM6/qy8IvLdayNelTtXcekh1CKoPaKP/B/AbYMQHh6v
+wsqSyDdu3WDNImbVQXwJsFr5SKBl4dh/npMECymNDEuTSPdn4sW9fCPPE9rmFoPv
+kCFg95yBbTZ05UYfpX3CffY2+YaPGtklXqrpBFrYpVz2oOQxFUBs59TxwctZHqTn
+idtJbK5VvxEgqHEdpcWFQmX0VmTdOMJ7rDcsd3MAQqO6K26oamVcNypapSwt+qq0
+GdzbCzuJ/dsu61EGvaABDzIM23tf6pZUJ0z+RqLFygr0XELdR8P9mJe81YT1UHht
+51mg+9zFjGq3USmdDR06IsM=
+-----END CERTIFICATE-----
+subject=CN=lab-expired.example
+issuer=CN=lab-expired.example
+---
+No client certificate CA names sent
+Peer signing digest: SHA256
+Peer signature type: rsa_pss_rsae_sha256
+Peer Temp Key: X25519, 253 bits
+---
+SSL handshake has read 1405 bytes and written 1613 bytes
+Verification error: certificate has expired
+---
+New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384
+Protocol: TLSv1.3
+Server public key is 2048 bit
+This TLS version forbids renegotiation.
+Compression: NONE
+Expansion: NONE
+No ALPN negotiated
+Early data was not sent
+Verify return code: 10 (certificate has expired)
+---

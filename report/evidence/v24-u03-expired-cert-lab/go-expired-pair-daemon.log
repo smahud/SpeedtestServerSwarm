@@ -1,0 +1,8 @@
+2026/12/15 12:04:27 ports from /home/z/my-project/v24/lab/u03/go-exp/OoklaServer.properties: tcp=[8080] udp=[8080] http=[8080]
+2026/12/15 12:04:27 TLS WARNING: certificate '/home/z/my-project/v24/lab/u03/expired.crt' EXPIRED at 2025-06-01T00:00:00Z — clients will reject it (renew the pair)
+2026/12/15 12:04:27 Initializing TLS context with provided certificate '/home/z/my-project/v24/lab/u03/expired.crt'
+2026/12/15 12:04:27 Successfully loaded certificate chain with 0 intermediate certificate(s)
+2026/12/15 12:04:27 TLS context initialized using user-defined certificate (NetGauge-in-TLS + HTTPS on all ports)
+2026/12/15 12:04:27 swarm agent: standalone (no STS_MASTER_API configured; native service unaffected)
+2026/12/15 12:04:27 speedtestserver 1.6.0-beta.2 starting: role=node nodeActive=false ports=[8080]
+exit=0
