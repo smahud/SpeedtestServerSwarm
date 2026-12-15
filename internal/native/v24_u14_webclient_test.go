@@ -5,8 +5,8 @@ package native
 // live v1.6.0-beta.2 node and FAILED in the latency stage — the engine's
 // exact opening packet sequence over WSS is
 //
-//      HI <guid> -> GETIP -> CAPABILITIES -> "PING " (BARE, one trailing
-//      space, NO argument) -> 5x "PING <ms>"
+//	HI <guid> -> GETIP -> CAPABILITIES -> "PING " (BARE, one trailing
+//	space, NO argument) -> 5x "PING <ms>"
 //
 // and the daemon answered ERROR to the bare "PING " (the pre-V24 parser
 // required a non-empty Fields argument). The pinned reference OoklaServer
