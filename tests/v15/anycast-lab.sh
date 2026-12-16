@@ -225,11 +225,18 @@ with f:
         except Exception:
             continue
         u = e.get("uuid")
-        if want_uuid and u != want_uuid:
+        if want_uuid and u is not None and u != want_uuid:
             continue
-        if u is not None:
-            uuids.add(u)
         ev = e.get("event")
+        # V24-R4 follow-up (CI run 49789669877, 2026-12-16): only
+        # PAYLOAD-carrying events with a NON-EMPTY session uuid define
+        # attribution identity. Control/loss events legitimately emit
+        # uuid:"" (initploss no-session-error, udp_loss dropped-invalid-uuid,
+        # conn_open carries no uuid at all) — counting "" as a distinct
+        # uuid fabricated ambiguity and rejected every real lab session
+        # whose payload events shared ONE session uuid.
+        if ev in ("dl_done", "ul_done", "dl_interrupted", "ul_interrupted") and u:
+            uuids.add(u)
         if ev == "conn_open":
             conns += 1
         elif ev == "dl_done":
@@ -1578,7 +1585,7 @@ done
 # outage session is still an official client session, so the per-direction
 # minimum applies (both survivors serve DL AND UL; the dead worker serves
 # NOTHING in either direction after the verified withdrawal above).
-if [ "$f_exit" = "0" ] && [ "$f2_dl" -lt 1000000 ] && [ "$f2_ul" -lt 1000000 ] \
+if [ "$f_exit" = "0" ] && [ "$f2_dl" -lt 1000000 ] && [ "$f2_ul" -lt 1000000 ] && [ "$f_ambig" = "0" ] \
    && judge_distribution_min2 "$f1_dl" "$f1_ul" "$f2_dl" "$f2_ul" "$f3_dl" "$f3_ul"; then
   ok "F1: session survived the outage with BOTH survivors serving BOTH directions (dead worker served nothing after the verified withdrawal)"
 else

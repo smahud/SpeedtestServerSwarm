@@ -103,3 +103,34 @@ credentials supplied by the operator were NOT used and are never stored in
 Git/logs/reports). Code changes were committed and pushed to `main` only, per
 the disposable-PAT authorization (expires 2027-01-06). No release, no signing,
 no deployment, no VPSxxx action.
+
+## 6. Follow-up (same session) — CI-observed over-rejection closed
+
+The first CI run of `b94c09a` (run `49789669877`) finished `build-test`,
+`v9-lab` and `scale-lab` GREEN but `v15-lab` FAILED. Log analysis (job
+153393712249) showed the failure was NOT a distribution verdict: the sessions
+themselves met the per-direction minimum (C1 attempt 1 recorded
+`dl_workers=2 ul_workers=2`; D1's last attempt carried dl 34.9 GB + 13.3 GB
+across two workers and ul on three; F1's survivors served both directions),
+but EVERY session attempt was rejected by the new mixed-UUID check.
+
+Root cause: control/loss events legitimately carry an EMPTY uuid
+(`initploss` "no-session-error", `udp_loss` "dropped-invalid-uuid", and
+`conn_open` carries no uuid at all). The `mixed` flag counted `""` as a
+distinct session uuid, so a window holding one real payload UUID plus
+empty-uuid control events was falsely flagged "multi-UUID ambiguous" —
+over-rejection, not honest red. Fix (this commit):
+
+- `node_bytes`: `mixed` is now computed ONLY over payload-carrying events
+  (`dl_done`, `ul_done`, `dl_interrupted`, `ul_interrupted`) with a NON-EMPTY
+  uuid; empty/absent uuids on control events no longer fabricate ambiguity.
+  The optional uuid filter no longer drops uuid-less events (conn_open).
+- F1's final gate now also refuses ambiguous windows (consistent with C1).
+- `r15_regression.sh` adds case R4c: a window with one payload session uuid
+  plus empty-uuid control events must NOT flag mixed — the exact CI
+  false-rejection is now a permanent regression case.
+
+All local gates re-verified (bash -n 18 files, parity, semver 42/42, R15
+regression all-rejections-hold including R4c). The corrected judges were
+pushed to `main` as the follow-up commit; CI on the new head is the
+authoritative confirmation of the honest green.

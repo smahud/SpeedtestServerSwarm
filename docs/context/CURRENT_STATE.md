@@ -12,12 +12,20 @@ gate for D1/C1/F1 (union gate removed as a pass condition), invalid-client-total
 attribution rejection, per-UUID/`intr`/`mixed`/`MISSING` evidence handling in
 `node_bytes`, missing-evidence guards at every judge site, and the standalone
 `tests/v15/r15_regression.sh` (all counterexample rejections hold, positive
-controls pass) wired into CI together with per-file `bash -n`. Honest
-consequence: the v15-lab job may now legitimately fail when a session
-concentrates one direction on a single worker — that is the mandated gate, not
-a regression. Evidence-integrity re-check (F12): U14 README + mid-digest
-engine-probe mismatches and the absent network-transcript stay recorded; V23
-manifest matches 8/8. No locked document touched; no host/DNS/Cloudflare/VPS
+controls pass) wired into CI together with per-file `bash -n`. First CI run
+of b94c09a (49789669877): build-test/v9-lab/scale-lab GREEN; v15-lab FAILED —
+not as a distribution verdict but because the new mixed-UUID flag counted
+the EMPTY uuid of control events (initploss no-session-error, udp_loss
+invalid-uuid) as a second session, rejecting sessions that actually met the
+per-direction minimum (C1 attempt 1: dl_workers=2 ul_workers=2). The
+follow-up commit fixes `mixed` to consider only payload events with a
+non-empty uuid, aligns F1's final gate with the ambiguity rule, and adds
+case R4c to `r15_regression.sh` so the CI-observed false rejection stays a
+permanent regression. Honest consequence remains: a session that truly
+concentrates one direction on a single worker still fails the lab — that is
+the mandated gate, not a regression. Evidence-integrity re-check (F12): U14
+README + mid-digest engine-probe mismatches and the absent network-transcript
+stay recorded; V23 manifest matches 8/8. No locked document touched; no host/DNS/Cloudflare/VPS
 mutation; no release/signing/deployment. Full record:
 [report/2026-12-16-phase1-evaluator-integrity.md](../../report/2026-12-16-phase1-evaluator-integrity.md).
 All remaining audit P0 items (F01–F05, F06–F08 acceptance, self-VPS0 parity,

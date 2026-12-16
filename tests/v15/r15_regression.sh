@@ -95,6 +95,28 @@ else
   r_bad "R4b: uuid filter broken (dl=$r4a_dl ul=$r4a_ul intr=$r4a_intr)"
 fi
 
+# R4c (observed on CI run 49789669877, first run of b94c09a): control
+# events legitimately carry an EMPTY uuid (initploss no-session-error,
+# udp_loss dropped-invalid-uuid) or no uuid at all (conn_open). Counting
+# "" as a distinct uuid fabricated ambiguity and rejected every real lab
+# session whose payload events shared ONE session uuid — that
+# over-rejection is part of what this regression must prevent.
+cat > "$WORK/ctrl-uuidless.jsonl" <<'EOF'
+{"event":"conn_open","ip":"10.99.0.2","port":40000}
+{"event":"initploss","ip":"10.99.0.2","port":40000,"uuid":"","mode":"no-session-error"}
+{"event":"udp_loss","ip":"10.99.0.2","port":40000,"uuid":"","seq":1,"recv":"dropped-invalid-uuid"}
+{"event":"dl_done","ip":"10.99.0.2","port":40000,"uuid":"S1","bytes":2000001}
+{"event":"ul_done","ip":"10.99.0.2","port":40000,"uuid":"S1","bytes":2000001}
+{"event":"dl_interrupted","ip":"10.99.0.2","port":40001,"uuid":"S1","bytes":100}
+EOF
+r4c="$(node_bytes "$WORK/ctrl-uuidless.jsonl" 0)"
+read -r _ _ _ _ _ _ r4c_mixed <<< "$r4c"
+if [ "$r4c_mixed" = "0" ]; then
+  r_ok "R4c: empty/absent-uuid control events do NOT fabricate ambiguity (CI false-rejection closed)"
+else
+  r_bad "R4c: control events with empty uuid still flag mixed ($r4c)"
+fi
+
 # ---- R5: absent evidence is MISSING, not a measured zero ---------------
 r5_out="$(node_bytes "$WORK/absent.jsonl" 0)"; r5_rc=$?
 say "R5 node_bytes output: $r5_out (exit=$r5_rc)"
