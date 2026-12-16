@@ -1,0 +1,45 @@
+{
+ "F_upload_during_stream": {
+  "hello": "HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d",
+  "ack": "{\"t\":\"u\"}",
+  "close_kind": "eof",
+  "ended_at_s": 1.001,
+  "line_total": 0,
+  "lines": [
+   "..."
+  ]
+ },
+ "G_quiet_int100": {
+  "interval": 100,
+  "close_kind": null,
+  "close_after_s": 12.023
+ },
+ "G_quiet_int200": {
+  "interval": 200,
+  "close_kind": null,
+  "close_after_s": 12.023
+ },
+ "G_quiet_int500": {
+  "interval": 500,
+  "close_kind": null,
+  "close_after_s": 12.022
+ },
+ "H_idx7": {
+  "idx_arg": 7,
+  "first_lines": [
+   "{\"b\":134498,\"e\":700,\"i\":7,\"t\":\"u\"}",
+   "{\"b\":134498,\"e\":800,\"i\":8,\"t\":\"u\"}",
+   "{\"b\":134498,\"e\":900,\"i\":9,\"t\":\"u\"}",
+   "{\"b\":134498,\"e\":1000,\"i\":10,\"t\":\"u\"}"
+  ]
+ },
+ "H_idx0": {
+  "idx_arg": 0,
+  "first_lines": [
+   "{\"b\":134498,\"e\":0,\"i\":0,\"t\":\"u\"}",
+   "{\"b\":134498,\"e\":100,\"i\":1,\"t\":\"u\"}",
+   "{\"b\":134498,\"e\":200,\"i\":2,\"t\":\"u\"}",
+   "{\"b\":134498,\"e\":300,\"i\":3,\"t\":\"u\"}"
+  ]
+ }
+}

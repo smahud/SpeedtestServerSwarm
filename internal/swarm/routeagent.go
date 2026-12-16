@@ -487,6 +487,20 @@ func (a *Agent) RouteLastEvent() string {
 	return a.lastRouteEvent
 }
 
+// ServingEligible reports whether THIS node currently holds an active
+// fabric route lease (F02 serving gate signal): a lease record that is
+// applied AND unexpired (read under routeMu through routeLeaseCopy — the
+// same state machine that applies/withdraws the VIP). false when no lease
+// is applied, or the applied lease already expired (the 15 s routeLeaseLoop
+// withdraws expired leases; the live expiry check here fails closed in the
+// window before that sweep) — the caller must fail closed, never silently
+// serve alone. In the daemon wiring a nil agent (no route agent
+// configured) is the same answer: not eligible.
+func (a *Agent) ServingEligible() bool {
+	rec := a.routeLeaseCopy()
+	return rec.Applied && !rec.Lease.Expired(time.Now().Unix())
+}
+
 // knownNetworkID returns this agent's fleet NetworkID (from the registry/
 // snapshot state; falling back to the consent-bound value).
 func (a *Agent) knownNetworkID() string {

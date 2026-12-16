@@ -295,17 +295,15 @@ ingress-relay implementation per CONTRACT §0.7; runbook in
 
 | Key | Role | Meaning |
 |---|---|---|
-| `STS_DISTRIBUTOR_BACKENDS` | node / controller+node | comma list `[name@]host:port[:weight]` (weight default 1; at most 8). Any Ookla-compatible server works, e.g. the untouched production F-Node on VPS-1 |
-| `STS_DISTRIBUTOR_LOCAL_WEIGHT` | node / controller+node | local engine share (default 1; 0 = control/loss only — still the terminal fallback) |
-| `STS_DISTRIBUTOR_FROM_SWARM` | node / controller+node | `1` = add healthy, controller-reachable members from the VERIFIED signed snapshot (capacity-weighted) |
-| `STS_DISTRIBUTOR_PROBE_BYTES` | node / controller+node | per-backend capacity probe DOWNLOAD size (default 4194304; 0 = health-only) |
+| `STS_DISTRIBUTOR_BACKENDS` / `STS_DISTRIBUTOR_FROM_SWARM` / `STS_DISTRIBUTOR_LOCAL_WEIGHT` / `STS_DISTRIBUTOR_PROBE_BYTES` | — | REMOVED (V25, zero-relay mandate F01): the V8 ingress-relay no longer exists in the product; setting any of these keys is CONFIG_INVALID (exit 78) at startup. |
 
-Nodes now also report REAL measured DL/UL throughput in their signed
+Nodes still report REAL measured DL/UL throughput in their signed
 heartbeats (`capacity_dl`/`capacity_ul`), which the controller persists
-into member records and the distributor uses for swarm-derived backend
-weights. Aggregate session throughput is bounded by the ingress node's
-port capacity (relayed backend traffic transits the ingress) — a
-documented topology property, not a hidden limitation.
+into member records — the capacity measurement (ThroughputTotals) was
+PRESERVED through the V25 relay removal, as mandated. The V8 ingress-relay
+topology property (relayed backend traffic transiting the ingress, session
+throughput bounded by the ingress port capacity) no longer applies: no
+relay path exists in the current codebase.
 
 Active templates: `templates/env.controller`, `templates/env.node`,
 `templates/OoklaServer.properties`. `.env.example` carries the legacy-key

@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"net"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -59,9 +58,11 @@ func roundtrip(t *testing.T, opts *Options, raw string) string {
 }
 
 func baseOpts() *Options {
-	// V21 differential (2026-12-15): the official validates the Host header
-	// ONLY with a custom certificate pair — the tests exercise the
-	// cert-bearing validation lane (HasCustomCert: true).
+	// HasCustomCert: true exercises the cert-bearing surface (HSTS, CSP
+	// suffix). REVERIFIED 2026-12-16 (HEP-18, pinned 2.11.5.2): the cert no
+	// longer gates Host validation — the pinned reference serves every Host
+	// even with a custom pair loaded, so these options no longer imply a
+	// Host allowlist gate.
 	return &Options{
 		AllowedHosts:   []string{"speedtest.lumajangnetworks.my.id", "localhost"},
 		AllowedDomains: []string{"*.lumajangnetworks.my.id"},
@@ -70,12 +71,13 @@ func baseOpts() *Options {
 	}
 }
 
-func TestMissingHostCert500(t *testing.T) {
-	// V21 differential (F1d/F9, 2026-12-15, official 2.11.7 with a real
-	// pair): a missing Host header answers the MINIMAL 500 — not a 307.
+func TestMissingHostCertServes(t *testing.T) {
+	// REVERIFIED differential (2026-12-16, pinned 2.11.5.2 with a loaded
+	// custom pair): a missing Host header is SERVED the normal response —
+	// the former minimal-500 was 2.11.7 behavior (version-qualified).
 	res := roundtrip(t, baseOpts(), "GET /hi HTTP/1.1\r\nUser-Agent: x\r\n\r\n")
-	if !strings.HasPrefix(res, "HTTP/1.1 500 Internal Server Error\r\nConnection: Close\r\n\r\n") {
-		t.Fatalf("missing Host with a custom cert must answer the minimal 500: %q", res[:min(len(res), 120)])
+	if !strings.Contains(res, "200 OK") || !strings.Contains(res, "hello 2.11") {
+		t.Fatalf("pinned reference serves a missing-Host request even with a custom cert: %q", res[:min(len(res), 200)])
 	}
 }
 
@@ -102,61 +104,22 @@ func TestHostMismatchCertlessServes(t *testing.T) {
 	}
 }
 
-func TestHostMismatch307(t *testing.T) {
-	opts := baseOpts()
-	opts.CertPrimaryHost = "cnhost.local"
-	// bind a listener on a known port to assert the redirect port parity
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := l.Addr().(*net.TCPAddr).Port
-	handler := New(opts)
-	go func() {
-		c, err := l.Accept()
-		if err != nil {
-			return
-		}
-		handler(c)
-		l.Close()
-	}()
-	c, err := net.Dial("tcp", l.Addr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer c.Close()
-	c.SetDeadline(time.Now().Add(3 * time.Second))
-	c.Write([]byte("GET /hi HTTP/1.1\r\nHost: foo.example.org\r\nUser-Agent: probe\r\n\r\n"))
-	br := bufio.NewReader(c)
-	var sb strings.Builder
-	c.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
-	for {
-		b := make([]byte, 4096)
-		n, err := br.Read(b)
-		sb.Write(b[:n])
-		if err != nil || n == 0 {
-			break
-		}
-	}
-	res := sb.String()
-	if !strings.Contains(res, "307 Temporary Redirect") {
-		t.Fatalf("expected 307, got: %q", res[:min(len(res), 150)])
-	}
-	if !strings.Contains(res, "Location: https://cnhost.local:"+strconv.Itoa(port)+"/hi") {
-		t.Fatalf("Location must use cert CN + listening port %d: %q", port, res[:min(len(res), 300)])
-	}
-	if !strings.Contains(res, "Content-Length: 0") {
-		t.Fatalf("307 must have Content-Length: 0")
-	}
-	// V21 differential (2.11.7, 2026-12-15): the official 307 answers with
-	// Connection: Keep-Alive (the pre-V21 Close form was the D-10 deviation).
-	if !strings.Contains(res, "Connection: Keep-Alive") {
-		t.Fatalf("307 must keep the connection alive: %q", res[:min(len(res), 300)])
+func TestHostMismatchCertServes(t *testing.T) {
+	// REVERIFIED differential (2026-12-16, pinned 2.11.5.2, custom pair
+	// loaded): a mismatched Host is SERVED — no 307. The 307 lane was a
+	// 2.11.7 observation (registered version-qualified deviation).
+	res := roundtrip(t, baseOpts(), "GET /hi HTTP/1.1\r\nHost: evil.example.org\r\nUser-Agent: probe\r\n\r\n")
+	if !strings.Contains(res, "200 OK") || !strings.Contains(res, "hello 2.11") {
+		t.Fatalf("pinned reference serves a mismatched Host even with a custom cert: %q", res[:min(len(res), 200)])
 	}
 }
 
-func TestHostWildcardMatchServes(t *testing.T) {
-	// wildcard allowedDomains-style host list: foo.lumajangnetworks.my.id allowed
+func TestHostWildcardBareDomainServes(t *testing.T) {
+	// REVERIFIED differential (2026-12-16, pinned 2.11.5.2, custom pair
+	// loaded): the pinned daemon serves EVERY Host — a wildcard
+	// AllowedHosts entry no longer implies a Host gate, so both the
+	// subdomain AND the bare domain (which a *.domain wildcard would not
+	// match) are served 200 OK.
 	opts := &Options{
 		AllowedHosts:   []string{"*.lumajangnetworks.my.id"},
 		AllowedDomains: []string{"*.lumajangnetworks.my.id"},
@@ -167,10 +130,10 @@ func TestHostWildcardMatchServes(t *testing.T) {
 	if !strings.Contains(res, "200 OK") || !strings.Contains(res, "hello 2.11") {
 		t.Fatalf("wildcard host must serve /hi: %q", res[:min(len(res), 200)])
 	}
-	// bare domain must NOT match the wildcard
+	// the bare domain is SERVED too — the pinned reference does not gate
 	res = roundtrip(t, opts, "GET /hi HTTP/1.1\r\nHost: lumajangnetworks.my.id\r\nUser-Agent: probe\r\n\r\n")
-	if !strings.Contains(res, "307 Temporary Redirect") {
-		t.Fatalf("bare domain must not match *.domain: %q", res[:min(len(res), 150)])
+	if !strings.Contains(res, "200 OK") || !strings.Contains(res, "hello 2.11") {
+		t.Fatalf("pinned reference must serve the bare domain (no Host gate): %q", res[:min(len(res), 200)])
 	}
 }
 

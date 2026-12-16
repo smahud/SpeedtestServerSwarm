@@ -1,7 +1,6 @@
 // Package httpapi implements the HTTP surface parity of the upstream
 // OoklaServer 2.11.5.2 daemon, byte-for-byte where verified: the request
-// validation chain (missing Host → minimal 500; Host not in allowed hosts →
-// 307 to cert CN; missing User-Agent → minimal 500; optional 11-pattern
+// validation chain (missing User-Agent → minimal 500; optional 11-pattern
 // bad-UA blocklist → 500 with Date; non-JWT Bearer token → minimal 500),
 // the endpoint matrix (/, /hi, /latency.txt, crossdomain.xml, random{N}x{N}.jpg,
 // upload.php POST-only, OPTIONS/HEAD semantics, 404 close), and the
@@ -9,13 +8,19 @@
 // Origin reflection). Served on the same ports as NetGauge via the
 // multiplexer. See validation/PROTOCOL_CONTRACT.md §4 in the pinned
 // upstream reference for the observed facts.
+//
+// REVERIFIED DIFFERENTIAL (2026-12-16, pinned reference 2.11.5.2 f19e5ed2,
+// HEP-18): the pinned daemon serves EVERY Host header — missing Host,
+// mismatched DNS, IP literals, SNI mismatches, all 200 OK over both plain
+// HTTP and TLS, in BOTH cert-less and cert-bearing modes. NO Host
+// validation runs here; the former cert-gated 307 / missing-Host-500 lane
+// was live 2.11.7 production behavior (version-qualified deviation).
 package httpapi
 
 import (
 	"bufio"
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"net"
 	"net/http"
 	"regexp"
@@ -39,11 +44,11 @@ type Options struct {
 	UserAgentFilterEnabled bool
 	// Ports is the served TCP port list (crossdomain.xml to-ports).
 	Ports []int
-	// AllowedHosts: certificate SAN-style host list for the Host check.
-	// Empty -> single-label wildcard fallback (see hostMatches).
+	// AllowedHosts: certificate SAN-style host list. RETAINED for
+	// configuration/observability only — the pinned reference 2.11.5.2
+	// serves every Host (HEP-18 REVERIFIED 2026-12-16), so no entry here
+	// gates serving anymore.
 	AllowedHosts []string
-	// CertPrimaryHost: certificate CN used as 307 redirect target host.
-	CertPrimaryHost string
 	// SlowUploadResponseMs: early-answer window for slow POST uploads
 	// (0 = strict full-body parity). See upstream HttpApi.ts rationale.
 	SlowUploadResponseMs int
@@ -52,10 +57,11 @@ type Options struct {
 	// key is INERT in the official binary — the enforced bound is the fixed
 	// official per-header-value constant (see officialMaxHeaderValueBytes).
 	MaxHeadersSize int
-	// HasCustomCert marks that a custom TLS pair is loaded: the official
-	// daemon gates its Host-header validation on the certificate (V21
-	// differential — cert-less serves every Host; cert-bearing validates
-	// and 307s mismatches). HTTP host validation only runs when true.
+	// HasCustomCert marks that a custom TLS pair is loaded. It gates the
+	// CERT-BEARING surface deltas only (HSTS max-age derivation and the
+	// CSP upgrade-insecure-requests suffix). REVERIFIED 2026-12-16 (HEP-18,
+	// pinned 2.11.5.2): it does NOT gate Host validation — the pinned
+	// reference serves every Host even with a custom pair loaded.
 	HasCustomCert bool
 	// CertNotAfter is the loaded custom certificate's expiry — the official
 	// derives the HSTS max-age from it (seconds to expiry; observed
@@ -74,11 +80,6 @@ type Options struct {
 	// ControlMux serves the isolated /swarm/v1 management namespace
 	// (http.ServeMux from internal/control). Nil disables the namespace.
 	ControlMux *http.ServeMux
-	// EdgeHandoffURL enables the DIRECT EDGE lane for the official web
-	// client: GET /download?size=N and POST /upload answer with a 307 to
-	// this base URL (worker __down/__up). The node NEVER relays payload
-	// bytes (LARANGAN RELAY contract). Empty disables the handoff.
-	EdgeHandoffURL string
 }
 
 // defaultPool mirrors the native 2 MiB deterministic printable pool.
@@ -235,43 +236,6 @@ func originAllowed(origin string, domains []string) bool {
 
 var originSchemeRe = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*://([^/?#]+)`)
 
-// hostMatches reports whether host (port stripped, lower-cased) matches the
-// allowed hosts list: exact match, or single-label wildcard `*.domain`
-// covering `foo.domain` (NOT the bare domain — upstream verified semantics).
-func hostMatches(host string, allowed []string) bool {
-	if h, _, err := splitHostPort(host); err == nil {
-		host = h // ignore port when present
-	}
-	host = strings.ToLower(host)
-	for _, a := range allowed {
-		aa := strings.ToLower(a)
-		if aa == host {
-			return true
-		}
-		if strings.HasPrefix(aa, "*.") {
-			suffix := aa[1:] // ".domain"
-			if strings.HasSuffix(host, suffix) && len(host) > len(suffix) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func splitHostPort(hostport string) (string, string, error) {
-	// handle [v6]:port and host:port; no port -> error
-	if i := strings.LastIndex(hostport, ":"); i > 0 {
-		if hostport[0] == '[' {
-			if j := strings.Index(hostport, "]"); j >= 0 && i > j {
-				return strings.ToLower(hostport[1:j]), hostport[j+2:], nil
-			}
-		} else if strings.Count(hostport, ":") == 1 {
-			return strings.ToLower(hostport[:i]), hostport[i+1:], nil
-		}
-	}
-	return "", "", fmt.Errorf("no port")
-}
-
 // New builds the parity HTTP handler implementing the full validation
 // chain + endpoint matrix on a raw connection basis.
 func New(opts *Options) func(net.Conn) {
@@ -289,12 +253,6 @@ func New(opts *Options) func(net.Conn) {
 	setEffectiveCSP(domains, opts.HasCustomCert)
 	setHSTS(opts.HasCustomCert, opts.CertNotAfter)
 	portsList := joinPorts(opts.Ports)
-	certHost := opts.CertPrimaryHost
-	if certHost == "" && len(opts.AllowedHosts) > 0 {
-		certHost = opts.AllowedHosts[0]
-	} else if certHost == "" {
-		certHost = "localhost"
-	}
 	pool := defaultPool()
 
 	return func(c net.Conn) {
@@ -312,7 +270,7 @@ func New(opts *Options) func(net.Conn) {
 			br = bufio.NewReaderSize(c, 64<<10)
 		}
 		for {
-			if !serveOneHTTP(c, br, opts, domains, portsList, certHost, pool, version) {
+			if !serveOneHTTP(c, br, opts, domains, portsList, pool, version) {
 				return
 			}
 		}
@@ -348,7 +306,7 @@ func (p *protoConn) Write(b []byte) (int, error) {
 }
 
 // serveOneHTTP processes one request; returns false to end the connection.
-func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string, portsList, certHost string, pool []byte, version string) bool {
+func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string, portsList string, pool []byte, version string) bool {
 	req, err := http.ReadRequest(br)
 	if err != nil {
 		return false
@@ -374,33 +332,17 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 		}
 	}
 
-	// 1. Host check — V21 differential (F-series, 2026-12-15): the official
-	// daemon validates the Host header ONLY when a custom certificate pair
-	// is loaded (2.11.7 with a real pair: any mismatched Host, including IP
-	// hosts, answers 307 to https://<CN>:<port><target> with
-	// Connection: Keep-Alive — and a MISSING Host answers the minimal 500).
-	// A cert-less daemon (self-signed fallback) serves EVERY Host normally
-	// (2.11.5.2 lab: 200 for 127.0.0.1, evil.com and even the missing Host).
-	// EXCEPTION — the /swarm/ management namespace: the control plane is
-	// authenticated by the mux itself (bearer, fail-closed) and must be
-	// reachable from loopback/IP tooling regardless of the speedtest Host
-	// allowlist.
+	// 1. Host check — REVERIFIED DIFFERENTIAL (2026-12-16, pinned reference
+	// 2.11.5.2 f19e5ed2, custom cert pair loaded and verified): the pinned
+	// daemon serves EVERY Host header — missing Host, mismatched DNS, IP
+	// literals and SNI mismatches all answered 200 OK over both plain HTTP
+	// and TLS, in BOTH cert-less and cert-bearing modes. The former
+	// 307/missing-Host-500 behavior was a 2.11.7 production observation
+	// (version-qualified), not the pinned reference; per the V20 parity
+	// mandate the pinned binary is authoritative, so NO Host validation
+	// runs here. REGISTERED DEVIATION vs 2.11.7 — revisit if the operator
+	// re-pins a >=2.11.7 reference or Host Tester (U-15) evidence requires.
 	path := normalizedPath(req)
-	if opts.HasCustomCert && !strings.HasPrefix(path, "/swarm/") {
-		if req.Host == "" {
-			// official-with-cert: missing Host header -> minimal 500 (F1d/F9
-			// differential; the pre-V21 307-for-missing-Host was wrong).
-			writeMinimal500(c)
-			return false
-		}
-		if !hostMatches(req.Host, opts.AllowedHosts) {
-			// official-with-cert: 307 Keep-Alive (2.11.7 differential —
-			// D-10 closed), and the connection CONTINUES serving (HEP-32:
-			// the official answers the pipelined next request too).
-			writeRedirect307(c, certHost, localPort(c), reqTarget(req))
-			return true
-		}
-	}
 	// 3. User-Agent required (empty value counts as present).
 	ua := req.Header.Get("User-Agent")
 	if _, ok := req.Header["User-Agent"]; !ok {
@@ -436,20 +378,6 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 		return false
 	}
 
-	// DIRECT EDGE handoff (official web client XHR lanes): the node answers
-	// 307 to the worker; the payload then flows client <-> CF edge directly.
-	if opts.EdgeHandoffURL != "" {
-		method := req.Method
-		if method == "GET" && (path == "/download" || strings.HasPrefix(path, "/download?")) {
-			writeEdgeRedirect307(c, opts.EdgeHandoffURL+"/__down"+queryOf(req))
-			return false
-		}
-		if method == "POST" && (path == "/upload" || strings.HasPrefix(path, "/upload?")) {
-			writeEdgeRedirect307(c, opts.EdgeHandoffURL+"/__up"+queryOf(req))
-			return false
-		}
-	}
-
 	// management namespace: /swarm/v1/* goes to the control mux (isolated
 	// from the speedtest surface; auth is enforced inside the mux).
 	if strings.HasPrefix(path, "/swarm/") && opts.ControlMux != nil {
@@ -459,7 +387,7 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 
 	// CORS Origin reflection (verified F-23/F-37): appended to every
 	// response that carries the security headers (2xx, the 404 and the
-	// 400), never to the minimal 500s or the 307.
+	// 400), never to the minimal 500s (the 307 lane is gone — HEP-18).
 	cors := corsHeaders(req, domains)
 	// V24 differential (2026-12-15, official 2.11.5.2 lab, U-14
 	// campaign): every OPTIONS preflight answer acknowledges the
@@ -509,8 +437,9 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 	case path == "/download" && methodAllowed(method):
 		// Official web-client XHR download lane (verified 2026-11-27,
 		// production 2.11.5): ?size=N -> exactly N bytes,
-		// application/octet-stream. The DIRECT EDGE lane above (307 to the
-		// worker) takes precedence when configured.
+		// application/octet-stream. The DIRECT EDGE 307 handoff lane was
+		// REMOVED (F01 zero-relay mandate) — this endpoint always serves
+		// locally.
 		serveDownloadEndpoint(c, req, method, pool, kk, cors)
 	case path == "/upload-stats" && methodAllowed(method):
 		// Verified 2026-11-27 (production 2.11.5/2.11.7): 400 Bad Request,
@@ -541,19 +470,6 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 
 func methodAllowed(m string) bool {
 	return m == "GET" || m == "HEAD" || m == "OPTIONS"
-}
-
-func queryOf(req *http.Request) string {
-	if req.URL.RawQuery != "" {
-		return "?" + req.URL.RawQuery
-	}
-	return ""
-}
-
-func edgeHost(base string) string {
-	u := strings.TrimPrefix(strings.TrimSuffix(base, "/"), "https://")
-	u = strings.TrimPrefix(u, "http://")
-	return u
 }
 
 func isUploadRequest(path string) bool {

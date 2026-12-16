@@ -60,10 +60,14 @@ func (s *Server) touchSession(remote net.Addr) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var latest *lossSession
+	var latestLast time.Time
 	for _, sess := range s.sessions {
 		if sess.ip == ip {
-			if latest == nil || sess.last.After(latest.last) {
-				latest = sess
+			sess.mu.Lock()
+			last := sess.last
+			sess.mu.Unlock()
+			if latest == nil || last.After(latestLast) {
+				latest, latestLast = sess, last
 			}
 		}
 	}
@@ -114,9 +118,13 @@ func (s *Server) latestLossStats() (int64, int64, int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var latest *lossSession
+	var latestLast time.Time
 	for _, sess := range s.sessions {
-		if latest == nil || sess.last.After(latest.last) {
-			latest = sess
+		sess.mu.Lock()
+		last := sess.last
+		sess.mu.Unlock()
+		if latest == nil || last.After(latestLast) {
+			latest, latestLast = sess, last
 		}
 	}
 	if latest == nil {
@@ -141,15 +149,24 @@ func (s *Server) LossSummaries(limit int) []LossSummary {
 		list = append(list, sess)
 	}
 	s.mu.Unlock()
+	// F06 (audit 2026-12-16): snapshot `last` under the session's own
+	// mutex — the previous sort read it unlocked while udpCount writes
+	// it under sess.mu (race).
+	lasts := make([]time.Time, len(list))
+	for i, sess := range list {
+		sess.mu.Lock()
+		lasts[i] = sess.last
+		sess.mu.Unlock()
+	}
 	// most recent first (insertion sort; the session set is bounded)
 	for i := 1; i < len(list); i++ {
-		cur := list[i]
+		cur, curLast := list[i], lasts[i]
 		j := i - 1
-		for j >= 0 && list[j].last.Before(cur.last) {
-			list[j+1] = list[j]
+		for j >= 0 && lasts[j].Before(curLast) {
+			list[j+1], lasts[j+1] = list[j], lasts[j]
 			j--
 		}
-		list[j+1] = cur
+		list[j+1], lasts[j+1] = cur, curLast
 	}
 	if len(list) > limit {
 		list = list[:limit]
@@ -176,8 +193,11 @@ func (s *Server) evictOldestLocked() {
 	var oldest time.Time
 	first := true
 	for k, sess := range s.sessions {
-		if first || sess.last.Before(oldest) {
-			oldestKey, oldest, first = k, sess.last, false
+		sess.mu.Lock()
+		last := sess.last
+		sess.mu.Unlock()
+		if first || last.Before(oldest) {
+			oldestKey, oldest, first = k, last, false
 		}
 	}
 	if oldestKey != "" {
@@ -232,6 +252,11 @@ func (s *Server) ServeUDP(conn *net.UDPConn) {
 		}
 		if n <= 0 || n > udpMaxDatagram {
 			continue
+		}
+		if s.gate != nil {
+			if ok, _ := s.gate(); !ok {
+				continue // F02: drop measurement datagrams while gated
+			}
 		}
 		line := strings.TrimRight(string(buf[:n]), "\n")
 		fields := strings.Fields(line)
@@ -326,7 +351,12 @@ func (s *Server) lossGC() {
 		s.mu.Lock()
 		now := time.Now()
 		for uuid, sess := range s.sessions {
-			if now.Sub(sess.last) > lossGCAfter {
+			// F06 (audit 2026-12-16): read sess.last under the session's
+			// own mutex (udpCount writes it under sess.mu).
+			sess.mu.Lock()
+			last := sess.last
+			sess.mu.Unlock()
+			if now.Sub(last) > lossGCAfter {
 				delete(s.sessions, uuid)
 				if s.perIP[sess.ip] > 0 {
 					s.perIP[sess.ip]--

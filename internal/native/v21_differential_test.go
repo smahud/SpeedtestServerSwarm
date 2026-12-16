@@ -7,7 +7,10 @@ package native
 
 import (
 	"bufio"
+	"encoding/json"
 	"fmt"
+	"io"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -142,9 +145,11 @@ func TestWSUploadStatsIdleClose(t *testing.T) {
 	}
 }
 
-func TestTCPUploadStatsAckOnlyNoLines(t *testing.T) {
-	// F1 differential: the official NEVER streams stats data lines over
-	// TCP — ack only, then the quiescence/idle close.
+func TestTCPUploadStatsQuietNoLinesNoClose(t *testing.T) {
+	// REVERIFIED differential (2026-12-16, pinned 2.11.5.2): a quiet
+	// session (no attributed bytes) gets the ack, NO data lines and NO
+	// close — the old test accepted ANY read error as "closed", which
+	// let a read TIMEOUT pass as closure (audit R-class finding).
 	port, _, stop := serveOne(t, nil)
 	defer stop()
 	c := dialTo(t, port)
@@ -161,9 +166,215 @@ func TestTCPUploadStatsAckOnlyNoLines(t *testing.T) {
 	if err != nil || strings.TrimSpace(ack) != `{"t":"u"}` {
 		t.Fatalf("expected ack only, got %q err %v", ack, err)
 	}
-	c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	// A read TIMEOUT is now the EXPECTED state (the pinned reference
+	// does NOT close a quiet stats connection); an EOF/RST here would be
+	// the divergence.
+	c.SetReadDeadline(time.Now().Add(1200 * time.Millisecond))
 	buf := make([]byte, 64)
-	if n, err := br.Read(buf); err == nil {
-		t.Fatalf("no data lines over TCP, got %q", buf[:n])
+	n, err := br.Read(buf)
+	if err == nil {
+		t.Fatalf("no data lines over TCP without attributed bytes, got %q", buf[:n])
+	}
+	if ne, ok := err.(net.Error); ok && ne.Timeout() {
+		// correct: still open, no lines
+	} else {
+		t.Fatalf("quiet stats connection must stay OPEN (timeout expected), got close error %v", err)
+	}
+}
+
+func TestTCPUploadStatsStreamsLinesWhenBytesAttributed(t *testing.T) {
+	// REVERIFIED differential (2026-12-16, pinned 2.11.5.2): with
+	// attributed session bytes the TCP lane STREAMS 100 ms lines
+	// {"b":N,"e":i*100,"i":i,...} — never stopping at dur.
+	port, srv, stop := serveOne(t, nil)
+	defer stop()
+	uuid := "77777777-8888-4999-8aaa-555555555555"
+	c := dialTo(t, port)
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(10 * time.Second))
+	if got := roundTrip(t, c, "HI "+uuid+"\n"); !strings.HasPrefix(got, "HELLO ") {
+		t.Fatalf("HI -> %q", got)
+	}
+	// attribute bytes to the session before the stream starts
+	srv.uploadSessions.AddUploadBytes(uuid, 100000)
+	if _, err := c.Write([]byte("UPLOAD_STATS 2500 100 0\n")); err != nil {
+		t.Fatal(err)
+	}
+	br := bufio.NewReader(c)
+	ack, err := br.ReadString('\n')
+	if err != nil || strings.TrimSpace(ack) != `{"t":"u"}` {
+		t.Fatalf("expected the ack line, got %q err %v", ack, err)
+	}
+	readLine := func() map[string]any {
+		t.Helper()
+		line, err := br.ReadString('\n')
+		if err != nil {
+			t.Fatalf("expected a stats line, got err %v (line %q)", err, line)
+		}
+		var m map[string]any
+		if err := json.Unmarshal([]byte(strings.TrimSpace(line)), &m); err != nil {
+			t.Fatalf("stats line is not JSON: %q (%v)", line, err)
+		}
+		return m
+	}
+	// first line: t=u, e=0, i=0, b >= attributed
+	first := readLine()
+	if first["t"] != "u" {
+		t.Fatalf("first line t=%v, want u", first["t"])
+	}
+	if e, _ := first["e"].(float64); e != 0 {
+		t.Fatalf("first line e=%v, want 0", first["e"])
+	}
+	if i, _ := first["i"].(float64); i != 0 {
+		t.Fatalf("first line i=%v, want 0", first["i"])
+	}
+	if b, _ := first["b"].(float64); b < 100000 {
+		t.Fatalf("first line b=%v, want >= 100000", first["b"])
+	}
+	// within 1.5 s: at least 3 more lines, e stepping by 100, i incrementing
+	start := time.Now()
+	var prevE, prevI float64
+	lines := 0
+	for lines < 3 && time.Since(start) < 1500*time.Millisecond {
+		m := readLine()
+		e, _ := m["e"].(float64)
+		i, _ := m["i"].(float64)
+		if e != prevE+100 || i != prevI+1 {
+			t.Fatalf("line %d e/i must step by 100/1: got e=%v i=%v (prev %v/%v)", lines+2, e, i, prevE, prevI)
+		}
+		prevE, prevI = e, i
+		lines++
+	}
+	if lines < 3 {
+		t.Fatalf("expected >= 3 more lines within 1.5 s, got %d", lines)
+	}
+	// the stream must NOT stop at dur (2500 ms): lines keep arriving past
+	// it, and the connection is NEVER closed (no EOF; reads return lines
+	// until the deadline, never a close error).
+	pastDur := time.Now().Add(4 * time.Second)
+	sawPastDur := false
+	for time.Now().Before(pastDur) {
+		line, err := br.ReadString('\n')
+		if err != nil {
+			t.Fatalf("stream must not stop or close before/at dur: err %v after %q", err, line)
+		}
+		var m map[string]any
+		if err := json.Unmarshal([]byte(strings.TrimSpace(line)), &m); err != nil {
+			t.Fatalf("stats line is not JSON: %q (%v)", line, err)
+		}
+		if e, _ := m["e"].(float64); e >= 2500 {
+			sawPastDur = true
+		}
+		if sawPastDur {
+			break // a line with e >= dur (2500) proves no dur-stop
+		}
+	}
+	if !sawPastDur {
+		t.Fatal("no line with e >= dur observed — the stream stopped at/ before dur (divergence)")
+	}
+	// still open: one more read must return a line (or at worst a
+	// deadline hit), never a close error.
+	c.SetReadDeadline(time.Now().Add(700 * time.Millisecond))
+	line, err := br.ReadString('\n')
+	if err != nil {
+		if ne, ok := err.(net.Error); !ok || !ne.Timeout() {
+			t.Fatalf("connection must NOT be closed while streaming: %v", err)
+		}
+	} else {
+		var m map[string]any
+		if jerr := json.Unmarshal([]byte(strings.TrimSpace(line)), &m); jerr != nil {
+			t.Fatalf("post-dur line is not JSON: %q (%v)", line, jerr)
+		}
+	}
+}
+
+func TestTCPUploadStatsIdxAnchors(t *testing.T) {
+	// first streamed line carries e=idx*100 and i=idx (pinned reference:
+	// UPLOAD_STATS 1500 100 7 -> first line {"b":...,"e":700,"i":7,...}).
+	port, srv, stop := serveOne(t, nil)
+	defer stop()
+	uuid := "88888888-9999-4aaa-8bbb-555555555555"
+	c := dialTo(t, port)
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(6 * time.Second))
+	if got := roundTrip(t, c, "HI "+uuid+"\n"); !strings.HasPrefix(got, "HELLO ") {
+		t.Fatalf("HI -> %q", got)
+	}
+	srv.uploadSessions.AddUploadBytes(uuid, 4096)
+	if _, err := c.Write([]byte("UPLOAD_STATS 1500 100 7\n")); err != nil {
+		t.Fatal(err)
+	}
+	br := bufio.NewReader(c)
+	ack, err := br.ReadString('\n')
+	if err != nil || strings.TrimSpace(ack) != `{"t":"u"}` {
+		t.Fatalf("expected the ack line, got %q err %v", ack, err)
+	}
+	line, err := br.ReadString('\n')
+	if err != nil {
+		t.Fatalf("expected the first stats line, got %v", err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal([]byte(strings.TrimSpace(line)), &m); err != nil {
+		t.Fatalf("first stats line is not JSON: %q (%v)", line, err)
+	}
+	if e, _ := m["e"].(float64); e != 700 {
+		t.Fatalf("first line e=%v, want 700 (idx 7 * 100)", m["e"])
+	}
+	if i, _ := m["i"].(float64); i != 7 {
+		t.Fatalf("first line i=%v, want 7", m["i"])
+	}
+}
+
+func TestTCPUploadStatsCommandDuringStreamCloses(t *testing.T) {
+	// REVERIFIED: any other command during an active stream closes the
+	// connection cleanly. Attribute bytes, start UPLOAD_STATS, read ack +
+	// first line, then send "PING 1\n": the next read must be a CLEAN EOF
+	// (io.EOF — not a timeout).
+	port, srv, stop := serveOne(t, nil)
+	defer stop()
+	uuid := "99999999-aaaa-4bbb-8ccc-555555555555"
+	c := dialTo(t, port)
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(6 * time.Second))
+	if got := roundTrip(t, c, "HI "+uuid+"\n"); !strings.HasPrefix(got, "HELLO ") {
+		t.Fatalf("HI -> %q", got)
+	}
+	srv.uploadSessions.AddUploadBytes(uuid, 50000)
+	if _, err := c.Write([]byte("UPLOAD_STATS 5000 100 0\n")); err != nil {
+		t.Fatal(err)
+	}
+	br := bufio.NewReader(c)
+	ack, err := br.ReadString('\n')
+	if err != nil || strings.TrimSpace(ack) != `{"t":"u"}` {
+		t.Fatalf("expected the ack line, got %q err %v", ack, err)
+	}
+	first, err := br.ReadString('\n')
+	if err != nil {
+		t.Fatalf("expected the first stats line, got %v", err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal([]byte(strings.TrimSpace(first)), &m); err != nil || m["t"] != "u" {
+		t.Fatalf("first stats line must be a t=u JSON line, got %q (%v)", first, err)
+	}
+	// any other command now closes the connection cleanly (EOF)
+	if _, err := c.Write([]byte("PING 1\n")); err != nil {
+		t.Fatal(err)
+	}
+	// drain any in-flight stats lines, then the read must end in io.EOF
+	// (a clean FIN) — never a timeout and never an RST.
+	c.SetReadDeadline(time.Now().Add(3 * time.Second))
+	var final error
+	for {
+		var line string
+		line, final = br.ReadString('\n')
+		if final != nil {
+			break
+		}
+		_ = line // in-flight stats line before the server processed PING
+	}
+	if final == nil || final == io.EOF {
+		// clean EOF — the pinned-reference close
+	} else {
+		t.Fatalf("command during an active stream must close CLEANLY (io.EOF), got %v", final)
 	}
 }

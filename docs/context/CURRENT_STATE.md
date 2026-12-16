@@ -1,5 +1,54 @@
 # Current state — Phase 1 EVALUATOR-INTEGRITY closure EXECUTED (audit 2026-12-16: baseline re-verified, R1–R5 judge hardening + CI per-file syntax + R15 regression on main); §0.7 physical zero-relay remains NO-GO — BLOCKED on the operator fabric decision
 
+## 2026-12-16 — V25 checkpoint (pinned-ref differential + relay removal + session evaluator + fail-closed gate)
+
+Executed against the re-verified baseline `main @ 48041ea`. Full record
+(Indonesian, per the 2026-12-16 master-prompt mandate):
+[report/2026-12-16-v25-execution.md](../../report/2026-12-16-v25-execution.md) ·
+evidence: [report/evidence/v25-differential-pinned-ref/](../../report/evidence/v25-differential-pinned-ref/)
+(16 files + SHA256SUMS; reference digests re-verified).
+
+- **First-hand differential vs the PINNED reference (2.11.5.2,
+  f19e5ed2, digest re-verified):** HEP-18 — the pinned daemon serves EVERY
+  Host (missing/mismatched/IP/SNI, cert AND cert-less, allowedDomains set
+  and unset): the implemented 307/missing-Host-500 was a 2.11.7
+  version-qualified observation (now registered U-17); the Go host
+  validation is REMOVED to match the pin (3 parity tests rewritten).
+  NGP-12 TCP lane — with attributed bytes the official streams 100 ms
+  lines (e=idx*100, i from idx), no dur close, no idle close, any other
+  command closes cleanly; quiet sessions stay open; the official's ~64 KiB
+  first-read b-swallow / i=0 lag / dead-stream races are registered U-16
+  and NOT replicated. startUploadStatsTCP rewritten + 4 new tests
+  (the old test accepted a read timeout as "closed" — fixed).
+- **F01 CLOSED AT SOURCE:** the V8 distributor engine is deleted from the
+  product (distributor.go/−851, distributor_test.go/−507); every legacy
+  relay key (STS_DISTRIBUTOR_*, STS_DATAPLANE_MODE=ingress-relay,
+  SPEEDTESTSERVER_EDGE_URL) is CONFIG_INVALID before bind on every path
+  (incl. the controller-only hatch); ThroughputTotals preserved
+  (internal/native/capacity.go).
+- **F02 IMPLEMENTED (opt-in):** STS_SERVING_GATE=1 fail-closed serving
+  gate — TCP/TLS/HTTP/WS refused at accept before reading client bytes,
+  UDP datagrams dropped, until the swarm route agent reports an ACTIVE
+  fabric lease (Agent.ServingEligible); no agent ⇒ stays closed. Unit +
+  e2e negative/positive proofs. Production templates do NOT mandate it
+  yet (F05 fabric decision open).
+- **F06 FIXED:** every sess.last access now under sess.mu (5 sites incl.
+  the LossSummaries sort — previously unlocked); concurrent race test
+  green under -race. **F07 BUG FIXED:** bounded report merge is now
+  map-order independent (existing sessions always updated; the 16 cap
+  applies to new upload-only entries only); 300-iteration regression.
+- **R1–R11 evaluator:** new typed production evaluator
+  (internal/sessioneval + cmd/sessioneval: `judge` + `nodebytes`) wired
+  into tests/v15/anycast-lab.sh D1/C1/F1 (per-attempt JSON evidence
+  `.v15-lab/eval/*.json`; F1 passes the real withdraw offset) and into
+  the rewritten tests/v15/r15_regression.sh (calls the binary; no logic
+  copy). CI: unit+race now include ./cmd/... (F13).
+- No locked document touched; K §§7.6–7.7 + Guest reconciliation
+  proposal: [docs/context/RECONCILIATION_PROPOSAL_2026-12-16.md](RECONCILIATION_PROPOSAL_2026-12-16.md).
+  No host/DNS/Cloudflare/VPS mutation; no release/signing/deployment.
+  Still open P0: F03 (self-VPS0 parity), F04 runtime per-session
+  enforcement, F05 fabric decision.
+
 ## 2026-12-16 — Phase 1 checkpoint (audit R1–R5 evaluator-integrity closure)
 
 Executed against the re-verified baseline `main @ a387ee3` (HEAD identical to

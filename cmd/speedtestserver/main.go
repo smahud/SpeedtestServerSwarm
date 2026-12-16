@@ -254,6 +254,17 @@ func main() {
 		}
 	}
 
+	// ---- F01 zero-relay guard (batch-A audit: moved up from the native
+	// plane setup, right after the role/NodeActive parsing): every legacy
+	// relay key is rejected BEFORE any bind or TLS/properties work —
+	// the controller-only early-return branch below binds its HTTP
+	// server too, so the guard must run before EVERY path; the V8
+	// ingress-relay no longer exists in the product. ----
+	if relayErr := validateNoRelayConfig(); relayErr != nil {
+		log.Printf("CONFIG_INVALID: %v", relayErr)
+		os.Exit(exitConfigInvalid)
+	}
+
 	// ---- TLS intent from properties (unchanged official parity) ----
 	var allowedDomains []string
 	uaFilter := false
@@ -267,13 +278,13 @@ func main() {
 		}
 		uaFilter = strings.TrimSpace(props.Raw["OoklaServer.userAgentFilterEnabled"]) == "true"
 	}
-	tlsConf, certHosts, certPrimaryHost, hasCustomCert, certNotAfter := buildTLS(props, allowedDomains)
-	// V21 differential (F-series, 2026-12-15): the official gates HTTP Host
-	// validation on the certificate. A cert-less (self-signed fallback)
-	// daemon serves EVERY Host header; only a custom-pair daemon validates.
-	// The pre-V21 fallback (certHosts = allowedDomains) validated without a
-	// cert and 307-redirected IP/mismatched hosts — a client-visible
-	// divergence the official never does in the fallback configuration.
+	tlsConf, certHosts, _, hasCustomCert, certNotAfter := buildTLS(props, allowedDomains)
+	// REVERIFIED DIFFERENTIAL (2026-12-16, HEP-18, pinned 2.11.5.2): the
+	// pinned daemon serves EVERY Host header in BOTH cert-less and
+	// cert-bearing modes — no HTTP Host validation is wired at all (the
+	// former cert-gated 307/missing-Host-500 lane was live 2.11.7
+	// behavior, version-qualified). certHosts remains in use only for
+	// the advertise-endpoint SAN coverage WARNING below.
 	// ---- controller control plane (or node gossip plane) ----
 	// The controller runs the control API. With NodeActive absent/0 it is
 	// controller-ONLY: the native measurement plane is not started.
@@ -451,13 +462,9 @@ func main() {
 
 	// ---- node (or controller+node): native data plane + control/gossip
 	// surface muxed on the same ports ----
-	var edgeURL, legacyAssets string
+	var legacyAssets string
 	if props != nil {
-		edgeURL = strings.TrimSpace(props.Raw["OoklaServer.edgeHandoffUrl"])
 		legacyAssets = strings.TrimSpace(props.Raw["OoklaServer.legacyAssetsDir"])
-	}
-	if v := os.Getenv("SPEEDTESTSERVER_EDGE_URL"); v != "" {
-		edgeURL = v
 	}
 	if v := os.Getenv("SPEEDTESTSERVER_LEGACY_ASSETS"); v != "" {
 		legacyAssets = v
@@ -516,14 +523,13 @@ func main() {
 		UserAgentFilterEnabled: uaFilter,
 		Ports:                  portList,
 		AllowedHosts:           certHosts,
-		// V21 differential: HTTP Host validation ONLY with a custom cert pair
-		// (official cert-less fallback serves every Host).
+		// REVERIFIED 2026-12-16 (HEP-18, pinned 2.11.5.2): HasCustomCert
+		// gates ONLY the cert-bearing surface deltas (HSTS/CSP suffix) —
+		// the pinned reference serves every Host even with a pair loaded.
 		HasCustomCert:        hasCustomCert,
 		CertNotAfter:         certNotAfter,
-		CertPrimaryHost:      certPrimaryHost,
 		MaxHeadersSize:       int(propsIntAny(props, "OoklaServer.http.maxHeadersSize", "OoklaServer.maxHeadersSize")),
 		SlowUploadResponseMs: int(propsInt(props, "OoklaServer.slowUploadResponseMs")),
-		EdgeHandoffURL:       edgeURL,
 		ControlMux:           ctrlSurface,
 		LegacyAssetsDir:      legacyAssets,
 		UploadSessions:       uploadSessions,
@@ -559,12 +565,9 @@ func main() {
 		}
 	}
 
-	// ---- V8 single-session distribution (opt-in; nil = classic path) ----
-	distCfg, distErr := buildDistribution(role, nodeActive, nodeAgent, ctrl)
-	if distErr != nil {
-		log.Printf("CONFIG_INVALID: %v", distErr)
-		os.Exit(exitConfigInvalid)
-	}
+	// ---- F01 zero-relay guard: moved up, right after the role/NodeActive
+	// parsing, so EVERY path (including the controller-only lab hatch)
+	// enforces the rejection BEFORE any bind. ----
 
 	// V20: OoklaServer.websocket.frameSizeLimitBytes (official default
 	// 5242880) — previously hard-coded; a non-default value is now honored
@@ -578,6 +581,23 @@ func main() {
 		os.Exit(exitConfigInvalid)
 	}
 
+	// F02 fail-closed serving gate (opt-in; the fabric decision F05 is
+	// open, so this is NOT yet a production template default): with
+	// STS_SERVING_GATE=1 the measurement plane refuses all traffic until
+	// the swarm route agent reports an ACTIVE fabric lease. Without an
+	// enrolled agent the gate stays CLOSED — a node that cannot prove
+	// serving eligibility never silently serves alone.
+	var servingGate func() (bool, string)
+	if strings.TrimSpace(os.Getenv("STS_SERVING_GATE")) == "1" {
+		servingGate = func() (bool, string) {
+			if ag := nodeAgentPtr.Load(); ag != nil && ag.ServingEligible() {
+				return true, "fabric-lease-active"
+			}
+			return false, "no-active-fabric-lease"
+		}
+		log.Printf("serving gate: ENABLED (fail-closed; measurement refused until an active fabric route lease exists)")
+	}
+
 	cfg := native.Config{
 		Ports:             portList,
 		UDPPorts:          udpPortList,
@@ -588,7 +608,6 @@ func main() {
 		TLSCert:           tlsConf,
 		IpTracking:        ipTrack,
 		MetricsSink:       sink,
-		Distributor:       distCfg,
 		// V17 §5: metadata-only cross-worker PLOSS aggregation. The
 		// agent pointer is wired after the agent is built (the native
 		// server starts first); before that, lookups degrade to
@@ -609,6 +628,11 @@ func main() {
 			}
 			return 0, false
 		},
+		// F02 fail-closed serving gate (nil when STS_SERVING_GATE is not
+		// set — default dev behavior unchanged). The server starts BEFORE
+		// nodeAgent.Run is launched: the closure reads the atomic pointer
+		// live, exactly like RemoteLossLookup above.
+		ServingGate: servingGate,
 	}
 	if *version != "" {
 		cfg.Version = *version
@@ -636,9 +660,9 @@ func main() {
 		})
 	}
 	if ctrl != nil && role == "controller" && nodeActive {
-		// V8 §7: the controller+node ingress has no agent heartbeat
-		// loop for its own record — a bounded ticker refreshes its
-		// member capacity from the same REAL native counters.
+		// the controller+node daemon has no agent heartbeat loop for
+		// its own record — a bounded ticker refreshes its member
+		// capacity from the same REAL native counters.
 		selfStats := newCapacityTracker(func() (int64, int64) {
 			if srv := nativeSrvPtr.Load(); srv != nil {
 				return srv.ThroughputTotals()
@@ -661,9 +685,6 @@ func main() {
 	}
 
 	log.Printf("speedtestserver %s starting: role=%s nodeActive=%v ports=%v", daemonVersion, role, nodeActive, portList)
-	if distCfg != nil {
-		log.Printf("distribution: enabled (local_weight=%d, static_backends=%d, swarm_derived=%v)", distCfg.LocalWeight, len(distCfg.Backends), distCfg.SwarmProvider != nil)
-	}
 	if err := srv.ListenAndServe(ctx); err != nil && err != context.Canceled {
 		log.Fatal(err)
 	}
@@ -799,9 +820,8 @@ func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string
 		return nil, fmt.Errorf("consent: no explicit ToS acceptance on record")
 	}
 	execClient := executor.NewClient(os.Getenv("STS_EXECUTOR_SOCKET"))
-	// V8 §7: REAL measured throughput (EWMA over the native plane's
-	// cumulative byte counters, including distributor-relayed traffic)
-	// populates the heartbeat capacity fields.
+	// REAL measured throughput (EWMA over the native plane's cumulative
+	// byte counters) populates the heartbeat capacity fields.
 	capacityStats := newCapacityTracker(func() (int64, int64) {
 		if srv := nativeSrvPtr.Load(); srv != nil {
 			return srv.ThroughputTotals()
@@ -842,10 +862,9 @@ func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string
 		// intentional systemctl stop remains respected by systemd).
 		NativeHealthy: nativeReadyHook,
 		SelfRestart:   selfRestart,
-		// V8 §7: REAL measured throughput (EWMA over the native
-		// plane's cumulative byte counters, including distributor-
-		// relayed traffic) populates the heartbeat capacity fields
-		// (audit finding: previously never populated).
+		// REAL measured throughput (EWMA over the native
+		// plane's cumulative byte counters) populates the heartbeat
+		// capacity fields (audit finding: previously never populated).
 		NativeStats: capacityStats.rates,
 		// V17 §5: bounded per-session loss accounting snapshots ride the
 		// SIGNED heartbeat as digest-covered metadata (controller
@@ -855,33 +874,15 @@ func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string
 			if srv := nativeSrvPtr.Load(); srv != nil {
 				reps := srv.LossSummaries(16)
 				out := make([]swarm.LossSessionReport, 0, len(reps))
-				seen := map[string]int{}
-				for i, r := range reps {
+				for _, r := range reps {
 					out = append(out, swarm.LossSessionReport{
 						UUID: r.UUID, IP: r.IP, Count: r.Count,
 						Dupes: r.Dupes, MaxSeq: r.MaxSeq, Armed: r.Armed, Last: r.Last,
 					})
-					seen[r.UUID] = i
 				}
-				// V20: merge the per-UUID UPLOAD byte shares into the same
-				// session reports (UPLOAD_STATS {"b"} cross-worker coherence);
-				// upload-only sessions append their own bounded report.
-				if ups := srv.UploadSummaries(); len(ups) > 0 {
-					now := time.Now().Unix()
-					for uuid, n := range ups {
-						if i, ok := seen[uuid]; ok {
-							out[i].UploadBytes = n
-							continue
-						}
-						if len(out) >= 16 {
-							break
-						}
-						out = append(out, swarm.LossSessionReport{
-							UUID: uuid, Last: now, UploadBytes: n,
-						})
-					}
-				}
-				return out
+				// F07: bounded merge — existing sessions are ALWAYS
+				// updated; only new upload-only entries respect the 16 cap.
+				return swarm.MergeUploadBytesIntoReports(out, srv.UploadSummaries(), 16)
 			}
 			return nil
 		},

@@ -1,260 +1,62 @@
 package main
 
-// distribution.go — V8 single-session multi-node distribution wiring
-// (opt-in). Absent configuration keeps the classic single-node path
-// byte-identical.
+// distribution.go — F01 zero-relay guard + the capacity tracker.
 //
-// Environment keys (documented in .env.example; NEVER in the default
-// installer templates — the same opt-in discipline as NodeActive):
+// The V8 ingress-relay (single-session multi-node distribution) was REMOVED
+// from the product by the 2026-12-16 master prompt (CONTRACT §0.7 final
+// target: the zero-relay fabric is the only data plane). Every legacy relay
+// configuration key is now REJECTED before bind — honoring any of them
+// would re-open payload transit. What remains in this file is:
 //
-//	STS_DISTRIBUTOR_BACKENDS      comma list, each entry
-//	                              [name@]host:port[:weight]
-//	                              (weight default 1; at most 8 entries)
-//	STS_DISTRIBUTOR_LOCAL_WEIGHT  local engine share (default 1; 0 = local
-//	                              serves control/loss only — still the
-//	                              terminal fallback when all remotes fail)
-//	STS_DISTRIBUTOR_FROM_SWARM    1 = derive ADDITIONAL backends from the
-//	                              VERIFIED controller-signed membership
-//	                              snapshot (healthy + reachable native
-//	                              members), capacity-weighted when they
-//	                              report measured DL capacity
-//	STS_DISTRIBUTOR_PROBE_BYTES   per-backend capacity probe DOWNLOAD size
-//	                              (default 4194304; 0 = health-only)
-//
-// The distributor rides the NATIVE plane, so it requires role=node or a
-// controller with NodeActive=1. Configuring distribution on a
-// controller-only daemon is CONFIG_INVALID (fail closed, exit 78).
+//   - validateNoRelayConfig: the fail-closed rejection matrix (CONFIG_INVALID
+//     exit) for STS_DISTRIBUTOR_*, STS_DATAPLANE_MODE=ingress-relay and the
+//     cross-endpoint SPEEDTESTSERVER_EDGE_URL handoff;
+//   - capacityTracker: REAL measured throughput (EWMA over the native
+//     plane's cumulative byte counters) for the heartbeat capacity fields.
 
 import (
 	"fmt"
-	"log"
-	"net"
-	"net/url"
 	"os"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/smahud/SpeedtestServerSwarm/internal/control"
-	"github.com/smahud/SpeedtestServerSwarm/internal/native"
-	"github.com/smahud/SpeedtestServerSwarm/internal/swarm"
 )
 
-// validPort reports whether p is a numeric TCP/UDP port in 1..65535.
-func validPort(p string) bool {
-	n, err := strconv.Atoi(p)
-	return err == nil && n >= 1 && n <= 65535
-}
-
-// STS_DATAPLANE_MODE selects and LOUDLY LABELS the data-plane architecture
-// (V15 §29.2: the V8 ingress distributor and the V15 anycast-ecmp final
-// mode are DISTINCT operating modes; they may never be silently combined):
-//
-//	""                (unset)          classic single-node path
-//	ingress-relay     V8 INTERMEDIATE  the ingress terminates and relays
-//	                                  remote payload (honest labeling;
-//	                                  rollback/compatibility baseline)
-//	anycast-ecmp      V15 FINAL        per-flow fabric distribution; every
-//	                                  worker serves its own connections
-//	                                  DIRECTLY (no relay by construction)
-//
-// Fail-closed rule: configuring the V8 distributor under the final mode is
-// CONFIG_INVALID (exit 78) — a relay can never masquerade as the final
-// architecture, and the final mode refuses to start with relay backends.
-func dataPlaneMode() string {
-	switch strings.TrimSpace(os.Getenv("STS_DATAPLANE_MODE")) {
+// validateNoRelayConfig rejects every legacy V8 ingress-relay configuration
+// key BEFORE bind (F01, zero-relay mandate — CONTRACT §0.7 final target; the
+// 2026-12-16 master prompt removes the V8 relay from the product): honoring
+// any of these keys would re-open payload transit, so configuring them is
+// CONFIG_INVALID, never a warning and never a silent fallback to local.
+func validateNoRelayConfig() error {
+	for _, k := range []string{
+		"STS_DISTRIBUTOR_BACKENDS",
+		"STS_DISTRIBUTOR_FROM_SWARM",
+		"STS_DISTRIBUTOR_LOCAL_WEIGHT",
+		"STS_DISTRIBUTOR_PROBE_BYTES",
+	} {
+		if strings.TrimSpace(os.Getenv(k)) != "" {
+			return fmt.Errorf("%s: the V8 ingress-relay is REMOVED from the product (zero-relay mandate, CONTRACT §0.7); this key is rejected — serve locally or deploy the zero-relay fabric (A1/A2)", k)
+		}
+	}
+	switch m := strings.TrimSpace(os.Getenv("STS_DATAPLANE_MODE")); m {
 	case "":
-		return ""
-	case "ingress-relay":
-		return "ingress-relay"
+		// unset: classic single-host local service (the operator's
+		// pre-fabric migration path; no relay machinery exists anymore)
 	case "anycast-ecmp":
-		return "anycast-ecmp"
+		// the zero-relay fabric label (routeplane); accepted
+	case "ingress-relay":
+		return fmt.Errorf("STS_DATAPLANE_MODE=ingress-relay: the V8 relay is REMOVED from the product (zero-relay mandate)")
 	default:
-		return "invalid"
+		return fmt.Errorf("STS_DATAPLANE_MODE must be anycast-ecmp (got %q)", m)
 	}
-}
-
-// buildDistribution resolves the distributor configuration. (nil, nil)
-// when no distribution key is set (classic path).
-func buildDistribution(role string, nodeActive bool, nodeAgent *swarm.Agent, ctrl *control.APIServer) (*native.DistributorConfig, error) {
-	raw := strings.TrimSpace(os.Getenv("STS_DISTRIBUTOR_BACKENDS"))
-	fromSwarm := strings.TrimSpace(os.Getenv("STS_DISTRIBUTOR_FROM_SWARM")) == "1"
-	mode := dataPlaneMode()
-	if mode == "invalid" {
-		return nil, fmt.Errorf("STS_DATAPLANE_MODE must be ingress-relay or anycast-ecmp (got %q)", strings.TrimSpace(os.Getenv("STS_DATAPLANE_MODE")))
+	if v := strings.TrimSpace(os.Getenv("SPEEDTESTSERVER_EDGE_URL")); v != "" {
+		return fmt.Errorf("SPEEDTESTSERVER_EDGE_URL: the cross-endpoint edge handoff is REMOVED from the product (zero-relay mandate, F01); the daemon serves its own endpoint only")
 	}
-	if mode == "anycast-ecmp" && (raw != "" || fromSwarm) {
-		return nil, fmt.Errorf("STS_DATAPLANE_MODE=anycast-ecmp (V15 FINAL, zero-relay) refuses V8 ingress-relay configuration (STS_DISTRIBUTOR_BACKENDS/FROM_SWARM): the relay is prohibited in the final mode")
-	}
-	if raw == "" && !fromSwarm {
-		return nil, nil
-	}
-	// honest labeling: an explicitly configured distributor IS the V8
-	// INTERMEDIATE (ingress-relay) data plane — never the §0.7 final.
-	if mode == "ingress-relay" || mode == "" {
-		log.Printf("DATAPLANE: V8 ingress-relay INTERMEDIATE mode (STS_DATAPLANE_MODE=%q): remote payload TRANSITS this ingress — this is the CONTRACT §0.6 intermediate, NOT the §0.7 final", mode)
-	}
-	if role == "controller" && !nodeActive {
-		return nil, fmt.Errorf("distribution requires the native plane: use STS_ROLE=node or set NodeActive=1 (controller+node)")
-	}
-	cfg := &native.DistributorConfig{}
-	if raw != "" {
-		var err error
-		if cfg.Backends, err = parseBackendList(raw); err != nil {
-			return nil, err
-		}
-	}
-	if v := strings.TrimSpace(os.Getenv("STS_DISTRIBUTOR_LOCAL_WEIGHT")); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 0 {
-			return nil, fmt.Errorf("STS_DISTRIBUTOR_LOCAL_WEIGHT must be a non-negative integer (got %q)", v)
-		}
-		cfg.LocalWeight = n
-	} else {
-		cfg.LocalWeight = 1
-	}
-	if v := strings.TrimSpace(os.Getenv("STS_DISTRIBUTOR_PROBE_BYTES")); v != "" {
-		n, err := strconv.ParseInt(v, 10, 64)
-		if err != nil || n < 0 {
-			return nil, fmt.Errorf("STS_DISTRIBUTOR_PROBE_BYTES must be a non-negative integer (got %q)", v)
-		}
-		cfg.ProbeBytes = n
-	} else {
-		cfg.ProbeBytes = 4 << 20 // 4 MiB default capacity probe
-	}
-	if fromSwarm {
-		switch {
-		case role == "node" && nodeAgent != nil:
-			self := nodeAgent.NodeID()
-			reg := nodeAgent.Registry()
-			cfg.SwarmProvider = func() []native.BackendSpec {
-				return swarmBackendSpecs(reg.All(), string(self))
-			}
-		case ctrl != nil && nodeActive:
-			self := ctrl.SelfID()
-			cfg.SwarmProvider = func() []native.BackendSpec {
-				return swarmBackendSpecs(ctrl.MembersList(), self)
-			}
-		default:
-			return nil, fmt.Errorf("STS_DISTRIBUTOR_FROM_SWARM=1 requires an enrolled node agent (STS_MASTER_API) or a controller+node ingress")
-		}
-	}
-	return cfg, nil
-}
-
-// parseBackendList parses "[name@]host:port[:weight]" comma entries. The
-// weight (when present) is split off the LAST colon so IPv6 literals
-// ("[2001:db8::1]:8080:2") parse correctly; a plain host:port that already
-// validates is never treated as carrying a weight.
-func parseBackendList(raw string) ([]native.BackendSpec, error) {
-	var out []native.BackendSpec
-	for _, ent := range strings.Split(raw, ",") {
-		ent = strings.TrimSpace(ent)
-		if ent == "" {
-			continue
-		}
-		name := ""
-		if i := strings.IndexByte(ent, '@'); i >= 0 {
-			name = strings.TrimSpace(ent[:i])
-			ent = strings.TrimSpace(ent[i+1:])
-			if name == "" || len(name) > 64 {
-				return nil, fmt.Errorf("distribution backend %q: invalid name", name)
-			}
-		}
-		weight := 1
-		if _, _, err := net.SplitHostPort(ent); err != nil {
-			// not a plain host:port: try host:port:weight (weight = last colon segment)
-			last := strings.LastIndexByte(ent, ':')
-			if last < 0 {
-				return nil, fmt.Errorf("distribution backend %q: want [name@]host:port[:weight]", ent)
-			}
-			w, werr := strconv.Atoi(ent[last+1:])
-			if werr != nil || w < 1 {
-				return nil, fmt.Errorf("distribution backend %q: want [name@]host:port[:weight] (weight >= 1)", ent)
-			}
-			weight = w
-			ent = ent[:last]
-			if _, _, err := net.SplitHostPort(ent); err != nil {
-				return nil, fmt.Errorf("distribution backend %q: bad host:port (%v)", ent, err)
-			}
-		}
-		if _, port, err := net.SplitHostPort(ent); err != nil || !validPort(port) {
-			return nil, fmt.Errorf("distribution backend %q: port must be 1..65535", ent)
-		}
-		if len(out) >= 8 {
-			return nil, fmt.Errorf("distribution: at most 8 static backends")
-		}
-		out = append(out, native.BackendSpec{Name: name, Addr: ent, Weight: weight})
-	}
-	if len(out) == 0 {
-		return nil, fmt.Errorf("STS_DISTRIBUTOR_BACKENDS: no valid entries")
-	}
-	return out, nil
-}
-
-// swarmBackendSpecs derives distribution backends from VERIFIED
-// controller-signed member records: healthy, controller-reachable native
-// members (node / controller+node), excluding this daemon itself.
-// Weights come from each member's REPORTED measured DL capacity when
-// present (100 Mbps == +1 share, bounded 1..20), otherwise 1.
-func swarmBackendSpecs(members []swarm.Member, self string) []native.BackendSpec {
-	var out []native.BackendSpec
-	for _, m := range members {
-		if string(m.ID) == self || m.Endpoint == "" {
-			continue
-		}
-		if m.Role == "controller" { // controller-only members run no native plane
-			continue
-		}
-		if m.Health != "healthy" && m.Health != "" { // draining/suspect/offline/revoked excluded
-			continue
-		}
-		if !m.Reachable {
-			continue
-		}
-		addr, err := endpointDialAddr(m.Endpoint)
-		if err != nil {
-			continue
-		}
-		out = append(out, native.BackendSpec{Name: string(m.ID), Addr: addr, Weight: capacityWeight(m.CapacityDL)})
-	}
-	return out
-}
-
-// endpointDialAddr converts a member's advertised swarm endpoint
-// (http(s)://host:port) into the native-plane dial address. The swarm
-// surface and the native plane share the same multiplexed port, so the
-// endpoint address IS the backend address.
-func endpointDialAddr(endpoint string) (string, error) {
-	u, err := url.Parse(endpoint)
-	if err != nil || u.Hostname() == "" {
-		return "", fmt.Errorf("bad endpoint %q", endpoint)
-	}
-	port := u.Port()
-	if port == "" {
-		port = "8080"
-	}
-	return net.JoinHostPort(u.Hostname(), port), nil
-}
-
-// capacityWeight maps reported DL capacity (Mbps) to a connection share.
-func capacityWeight(capDL float64) int {
-	if capDL <= 0 {
-		return 1
-	}
-	w := int(capDL / 100)
-	if w < 1 {
-		w = 1
-	}
-	if w > 20 {
-		w = 20
-	}
-	return w
+	return nil
 }
 
 // capacityTracker converts cumulative byte counters into an EWMA Mbps
-// rate pair (V8 §7: REAL measured throughput for the heartbeat capacity
+// rate pair (REAL measured throughput for the heartbeat capacity
 // fields — never a fabricated number).
 type capacityTracker struct {
 	mu     sync.Mutex

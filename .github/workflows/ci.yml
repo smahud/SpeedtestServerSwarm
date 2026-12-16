@@ -49,12 +49,15 @@ jobs:
           bash tests/v15/r15_regression.sh
       - name: Vet
         run: go vet ./...
-      - name: Unit tests (full)
-        run: go test ./internal/... -count=1
+      - name: Unit tests (full, internal + cmd)
+        # F13: cmd/ coverage — the CLI fronts (sessioneval, speedtestserver)
+        # are part of the tested surface, not just built.
+        run: go test ./internal/... ./cmd/... -count=1
       - name: E2E tests (daemon-level, harness-built binary)
         run: go test ./tests/e2e/ -count=1 -v
-      - name: Race (full internal suite)
-        run: go test ./internal/... -race -count=1
+      - name: Race (full internal + cmd suite)
+        # F13: cmd/ coverage under the race detector as well.
+        run: go test ./internal/... ./cmd/... -race -count=1
       - name: Cross-build (release configuration)
         run: |
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /dev/null ./cmd/speedtestserver

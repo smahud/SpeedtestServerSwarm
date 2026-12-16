@@ -1,0 +1,193 @@
+{
+ "label": "ref",
+ "mode": "cert",
+ "port": 18080,
+ "cases": {
+  "hep18_missing_host": {
+   "close": "eof",
+   "status_line": "HTTP/1.1 200 OK",
+   "headers": {
+    "date": "Wed, 16 Dec 2026 13:39:10 GMT",
+    "connection": "Close",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "content-security-policy": "default-src 'none'; frame-ancestors 'none'; script-src 'none'; object-src 'none';  connect-src *.speedtest.lumajangnetworks.my.id *.ookla.com *.speedtest.net *.speedtestcustom.com",
+    "content-type": "text/plain; charset=UTF-8",
+    "content-length": "10"
+   },
+   "body": "127.0.0.1\n"
+  },
+  "hep18_mismatched_host": {
+   "close": "eof",
+   "status_line": "HTTP/1.1 200 OK",
+   "headers": {
+    "date": "Wed, 16 Dec 2026 13:39:10 GMT",
+    "connection": "Close",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "content-security-policy": "default-src 'none'; frame-ancestors 'none'; script-src 'none'; object-src 'none';  connect-src *.speedtest.lumajangnetworks.my.id *.ookla.com *.speedtest.net *.speedtestcustom.com",
+    "content-type": "text/plain; charset=UTF-8",
+    "content-length": "10"
+   },
+   "body": "127.0.0.1\n"
+  },
+  "hep18_matching_host": {
+   "close": "eof",
+   "status_line": "HTTP/1.1 200 OK",
+   "headers": {
+    "date": "Wed, 16 Dec 2026 13:39:10 GMT",
+    "connection": "Close",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "content-security-policy": "default-src 'none'; frame-ancestors 'none'; script-src 'none'; object-src 'none';  connect-src *.speedtest.lumajangnetworks.my.id *.ookla.com *.speedtest.net *.speedtestcustom.com",
+    "content-type": "text/plain; charset=UTF-8",
+    "content-length": "10"
+   },
+   "body": "127.0.0.1\n"
+  },
+  "hep18_missing_host_no_ua": {
+   "close": "eof",
+   "status_line": "HTTP/1.1 500 Internal Server Error",
+   "headers": {
+    "connection": "Close"
+   },
+   "body": ""
+  },
+  "hep18_mismatched_host_tls": {
+   "close": "eof",
+   "status_line": "HTTP/1.1 200 OK",
+   "headers": {
+    "date": "Wed, 16 Dec 2026 13:39:10 GMT",
+    "connection": "Close",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "content-security-policy": "default-src 'none'; frame-ancestors 'none'; script-src 'none'; object-src 'none';  connect-src *.speedtest.lumajangnetworks.my.id *.ookla.com *.speedtest.net *.speedtestcustom.com",
+    "content-type": "text/plain; charset=UTF-8",
+    "content-length": "10"
+   },
+   "body": "127.0.0.1\n"
+  },
+  "ngp12_tcp_session_quiet": {
+   "hello": "HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d",
+   "ack": "{\"t\":\"u\"}",
+   "lines": [],
+   "line_count": 0,
+   "first_line_after_s": null,
+   "close_kind": "eof",
+   "close_after_s": 0.5
+  },
+  "ngp12_tcp_session_upload": {
+   "hello": "HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d",
+   "upload_reply": "OK 200000 1797428350654",
+   "ack": "{\"t\":\"u\"}",
+   "lines": [
+    "{\"b\":0,\"e\":0,\"i\":0,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":100,\"i\":1,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":200,\"i\":2,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":300,\"i\":3,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":400,\"i\":4,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":500,\"i\":5,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":600,\"i\":6,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":700,\"i\":7,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":800,\"i\":8,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":900,\"i\":9,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":1000,\"i\":10,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":1100,\"i\":11,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":1200,\"i\":12,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":1301,\"i\":13,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":1401,\"i\":14,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":1501,\"i\":15,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":1601,\"i\":16,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":1701,\"i\":17,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":1801,\"i\":18,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":1901,\"i\":19,\"t\":\"u\"}"
+   ],
+   "line_count": 61,
+   "first_line_after_s": 0.0,
+   "close_kind": null,
+   "close_after_s": 6.005,
+   "post_probe": "data:{\"b\":134498,\"e\":6104,\"i\":61,\"t\":\"u\"}\n"
+  },
+  "ngp12_tcp_no_session": {
+   "ack": "ERROR",
+   "lines": [],
+   "line_count": 0,
+   "first_line_after_s": null,
+   "close_kind": null,
+   "close_after_s": 5.005,
+   "post_probe": "still-open-timeout"
+  },
+  "ngp12_tcp_argless": {
+   "hello": "HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d",
+   "reply": "ERROR"
+  },
+  "ngp12_tcp_session_quiet_short": {
+   "hello": "HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d",
+   "ack": "{\"t\":\"u\"}",
+   "lines": [
+    "{\"b\":0,\"e\":0,\"i\":0,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":100,\"i\":1,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":200,\"i\":2,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":300,\"i\":3,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":400,\"i\":4,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":500,\"i\":5,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":600,\"i\":6,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":700,\"i\":7,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":800,\"i\":8,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":900,\"i\":9,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":1000,\"i\":10,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":1100,\"i\":11,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":1200,\"i\":12,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":1301,\"i\":13,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":1401,\"i\":14,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":1501,\"i\":15,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":1601,\"i\":16,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":1701,\"i\":17,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":1801,\"i\":18,\"t\":\"u\"}",
+    "{\"b\":134498,\"e\":1901,\"i\":19,\"t\":\"u\"}"
+   ],
+   "line_count": 151,
+   "first_line_after_s": 0.0,
+   "close_kind": "eof",
+   "close_after_s": 2.9
+  },
+  "ngp12_ws_session_quiet": {
+   "handshake_status": "HTTP/1.1 101 Switching Protocols",
+   "hello": "ERROR",
+   "frames": [
+    [
+     0.0,
+     "ERROR"
+    ]
+   ],
+   "frame_count": 1,
+   "close_kind": null,
+   "close_after_s": 6.007
+  },
+  "ngp12_ws_session_upload": {
+   "handshake_status": "HTTP/1.1 101 Switching Protocols",
+   "hello": "ERROR",
+   "frames": [
+    [
+     0.0,
+     "OK 13 1797428371675"
+    ],
+    [
+     0.0,
+     "ERROR"
+    ],
+    [
+     0.0,
+     "ERROR"
+    ]
+   ],
+   "frame_count": 3,
+   "close_kind": null,
+   "close_after_s": 6.006
+  }
+ }
+}

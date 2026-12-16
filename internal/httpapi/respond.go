@@ -29,18 +29,6 @@ func writeFilteredUA500(c net.Conn) {
 	io.WriteString(c, "HTTP/1.1 500 Internal Server Error\r\nDate: "+utcDate()+"\r\n\r\n")
 }
 
-// writeRedirect307 writes the exact redirect: Date, Connection: Keep-Alive,
-// Content-Length: 0, Location https://<certCN>:<port><target> — and the
-// connection CONTINUES serving afterwards (V21 differential 2026-12-15,
-// official 2.11.7 with a real pair: the 307 is Keep-Alive and a pipelined
-// next request is answered too; the pre-V21 Close variant was D-10).
-func writeRedirect307(c net.Conn, certHost string, port int, target string) {
-	if port == 0 {
-		port = 8080
-	}
-	io.WriteString(c, "HTTP/1.1 307 Temporary Redirect\r\nDate: "+utcDate()+"\r\nConnection: Keep-Alive\r\nContent-Length: 0\r\nLocation: https://"+certHost+":"+strconv.Itoa(port)+target+"\r\n\r\n")
-}
-
 // maxHoldDuration bounds the HEP-30 chunked-upload hold (the official
 // holds until the client gives up; the daemon caps the hold at one hour —
 // the documented maxConnectionSeconds class).
@@ -58,12 +46,6 @@ const officialMaxHeaderValueBytes = 8192
 // Connection: Close\r\n\r\n` — then the connection closes.
 func writeBadRequest400(c net.Conn) {
 	io.WriteString(c, "HTTP/1.1 400 Bad Request\r\nConnection: Close\r\n\r\n")
-}
-
-// writeEdgeRedirect307 answers the DIRECT EDGE handoff: same header shape,
-// Location is the ABSOLUTE worker URL (no port appended).
-func writeEdgeRedirect307(c net.Conn, absoluteURL string) {
-	io.WriteString(c, "HTTP/1.1 307 Temporary Redirect\r\nDate: "+utcDate()+"\r\nConnection: Close\r\nContent-Length: 0\r\nLocation: "+absoluteURL+"\r\n\r\n")
 }
 
 // serveControl pipes one control-plane request into the control mux and
@@ -598,15 +580,6 @@ func normalizedPath(req *http.Request) string {
 	return out
 }
 
-// reqTarget echoes the request-target including query and fragment.
-func reqTarget(req *http.Request) string {
-	t := req.URL.RequestURI()
-	if t == "" {
-		t = "/"
-	}
-	return t
-}
-
 // shouldKeepAlive reports whether the connection serves another request.
 // shouldKeepAlive reports whether the connection serves another request.
 // Upstream parity: HTTP/1.1 defaults to keep-alive; "Connection: close"
@@ -631,14 +604,6 @@ func connRemoteHost(c net.Conn) string {
 		h = h[7:]
 	}
 	return h
-}
-
-func localPort(c net.Conn) int {
-	if _, port, err := net.SplitHostPort(c.LocalAddr().String()); err == nil {
-		p, _ := strconv.Atoi(port)
-		return p
-	}
-	return 0
 }
 
 var _ = http.MethodGet

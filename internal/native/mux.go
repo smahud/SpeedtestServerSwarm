@@ -58,11 +58,6 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	}
 	// all TCP+UDP listeners bound: the native plane is READY (F29 signal)
 	s.ready.Store(true)
-	// V8: the distribution engine's health/capacity probe loop rides the
-	// same lifecycle as the listeners (nil = disabled, classic path).
-	if s.dist != nil {
-		go s.dist.probeLoop(ctx)
-	}
 	<-ctx.Done()
 	s.Close()
 	return nil
@@ -113,10 +108,9 @@ func (s *Server) ipStatsGC() {
 // 0x16 + TLS configured -> TLS-wrapped NetGauge; HTTP method prefix ->
 // HTTP; otherwise plaintext NetGauge. (Upstream parity.)
 func (s *Server) muxConn(c net.Conn) {
-	tc := c.(*net.TCPConn)
-	_ = tc.SetNoDelay(true)
-	// per-IP admission (OoklaServer.ipTracking parity): refused conns die
-	// silently like the reference (no reply on the wire).
+	// Remote endpoint FIRST — both the F02 serving gate and the per-IP
+	// admission need it, and the gate decision must not depend on ANY
+	// client input (nothing is read before the gate runs).
 	remoteIP := ""
 	remotePort := 0
 	if ra := c.RemoteAddr(); ra != nil {
@@ -128,6 +122,22 @@ func (s *Server) muxConn(c net.Conn) {
 			}
 		}
 	}
+	// F02 fail-closed serving gate: when wired, EVERY measurement entry
+	// path on this listener (TLS/HTTP/WS/NetGauge — the gate runs before
+	// the first read, so the lane never matters) is refused until the
+	// callback reports allowed=true. The control plane stays alive; the
+	// silent close mirrors the admission-refusal wire shape.
+	if s.gate != nil {
+		if ok, reason := s.gate(); !ok {
+			s.emit(EventServingGate, map[string]any{"ip": remoteIP, "port": remotePort, "allowed": false, "reason": reason})
+			c.Close()
+			return
+		}
+	}
+	tc := c.(*net.TCPConn)
+	_ = tc.SetNoDelay(true)
+	// per-IP admission (OoklaServer.ipTracking parity): refused conns die
+	// silently like the reference (no reply on the wire).
 	if allowed, reason := s.ipStats.RecordConnection(remoteIP); !allowed {
 		s.emit(EventRefused, map[string]any{"ip": remoteIP, "port": remotePort, "reason": reason})
 		c.Close()
@@ -185,13 +195,6 @@ func (s *Server) muxConn(c net.Conn) {
 		}
 		return
 	}
-	// V8: NetGauge connections route through the distribution engine when
-	// configured (control/loss local; measurement distributed). nil = the
-	// classic single-node path, byte-identical.
-	if s.dist != nil {
-		s.serveNetGaugeDistributed(c, first)
-		return
-	}
 	s.serveNetGaugeChunk(c, first)
 }
 
@@ -232,12 +235,6 @@ func (s *Server) muxPlain(c net.Conn) {
 		} else {
 			c.Close()
 		}
-		return
-	}
-	// V8: TLS-terminated NetGauge streams take the same distribution path
-	// (classification happens on the decrypted plaintext).
-	if s.dist != nil {
-		s.serveNetGaugeDistributed(c, first)
 		return
 	}
 	s.serveNetGaugeChunk(c, first)

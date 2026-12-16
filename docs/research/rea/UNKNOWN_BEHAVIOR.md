@@ -1,7 +1,7 @@
 # REA — Unknown / Unresolved Behavior Register
 
 **Document ID:** SSC-REA-UNKNOWN-V21
-**Date:** 2026-12-15 (V21 differential campaign update)
+**Date:** 2026-12-15 (V21 differential campaign update; V25 registrations added 2026-12-16)
 **Status:** operative. Behaviors that are NOT verified for the Go implementation, with the exact blocker for each. Nothing here may be claimed as parity.
 
 ## 1. Resolved or executed by the V21 differential campaign (2026-12-15)
@@ -21,6 +21,8 @@
 |---|---|---|---|
 | U-01 | Full internal function/symbol inventory of the reference daemon (Manager/Ward IPC, thread pool, shared-memory layout) | confirms no observable subsystem is missed | deep binary RE in an authorized REA environment (runtime-observable architecture was differentially observed: Manager + 2 Ward processes) |
 | U-05 | Encrypted-binary engine protocol details (key exchange, anti-replay) | NGP-20 remains NOT_IMPLEMENTED; per-connection AES engine documented only by class names + fallback behavior | deep binary RE of the crypto path (vendor protocol; no public contract) |
+| U-16 | **OPEN (registered 2026-12-16, V25)** — the pinned official 2.11.5.2 TCP-lane UPLOAD_STATS b accounting is RACY: TCP UPLOAD payload is attributed MINUS one ~64 KiB first-read swallow per connection (200000→134498, 1000000→934497, 50000→0; per-connection, not per-command — M2x200k→334484); the i=0 line can lag the accounting (b=0 or stale); occasionally the whole stream is dead (0 lines, non-deterministic). NOT replicated — the Go TCP lane reports the deterministic session-registry value | the official's b is not a stable contract; b-parity claims are version-qualified and the Go deterministic value is the registered deviation | non-deterministic races in the official binary — not replicable deterministically; evidence: `report/evidence/v25-differential-pinned-ref/` |
+| U-17 | **OPEN (registered 2026-12-16, V25)** — Host-header validation DIVERGES between official builds: pinned 2.11.5.2 serves every Host even with a custom pair (verified across HTTP/TLS/SNI/allowedDomains variants); the live 2.11.7 production daemon 307s mismatches and 500s missing Host | the Go daemon now matches the PINNED reference (serve-all); the 2.11.7 lane is a registered version-qualified deviation | revisit when the operator re-pins >=2.11.7 or Host Tester (U-15) evidence lands |
 
 ## 2. Blocked by vendor-controlled contracts (no public API)
 
@@ -39,7 +41,7 @@
 | U-12 | Differential campaign: reference daemon vs the V20 Go daemon under equivalent stimuli | reference binary + authorized lab |
 | U-13 | Official CLI runs against the V20 Go daemon | operator's authorized environment + Ookla rate-limit window |
 | U-15 | Host Tester (z.ai) against the V20 Go daemon | same |
-| U-16 | Zero-relay multi-node payload distribution (Objective B) | fabric assets (ASN/prefix/BGP) — live-proven BLOCKED; decision package in `report/2026-12-13-v19-production-fabric-feasibility.md` |
+| U-16 | Zero-relay multi-node payload distribution (Objective B) — **SUPERSEDED (2026-12-16, V25)**: closed by the zero-relay mandate (F01, CONTRACT §0.7 final target): the V8 relay distribution was REMOVED from the product and every legacy relay key is CONFIG_INVALID (exit 78); the residual fabric-assets question is the open operator fabric decision F05. The ID U-16 is RE-REGISTERED in §2 above (2026-12-16, V25) for the pinned-reference TCP UPLOAD_STATS b-accounting race | decision package in `report/2026-12-13-v19-production-fabric-feasibility.md` |
 
 ## 4. Registered deviations (known, documented, NOT unknown)
 

@@ -1,0 +1,135 @@
+{
+ "label": "go",
+ "mode": "certless",
+ "port": 18081,
+ "cases": {
+  "hep18_missing_host": {
+   "close": "eof",
+   "status_line": "HTTP/1.1 200 OK",
+   "headers": {
+    "date": "Wed, 16 Dec 2026 13:38:49 GMT",
+    "connection": "Close",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "content-security-policy": "default-src 'none'; frame-ancestors 'none'; script-src 'none'; object-src 'none';  connect-src speedtest.lumajangnetworks.my.id *.ookla.com *.speedtest.net *.speedtestcustom.com",
+    "content-type": "text/plain; charset=UTF-8",
+    "content-length": "10"
+   },
+   "body": "127.0.0.1\n"
+  },
+  "hep18_mismatched_host": {
+   "close": "eof",
+   "status_line": "HTTP/1.1 200 OK",
+   "headers": {
+    "date": "Wed, 16 Dec 2026 13:38:49 GMT",
+    "connection": "Close",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "content-security-policy": "default-src 'none'; frame-ancestors 'none'; script-src 'none'; object-src 'none';  connect-src speedtest.lumajangnetworks.my.id *.ookla.com *.speedtest.net *.speedtestcustom.com",
+    "content-type": "text/plain; charset=UTF-8",
+    "content-length": "10"
+   },
+   "body": "127.0.0.1\n"
+  },
+  "hep18_matching_host": {
+   "close": "eof",
+   "status_line": "HTTP/1.1 200 OK",
+   "headers": {
+    "date": "Wed, 16 Dec 2026 13:38:49 GMT",
+    "connection": "Close",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "content-security-policy": "default-src 'none'; frame-ancestors 'none'; script-src 'none'; object-src 'none';  connect-src speedtest.lumajangnetworks.my.id *.ookla.com *.speedtest.net *.speedtestcustom.com",
+    "content-type": "text/plain; charset=UTF-8",
+    "content-length": "10"
+   },
+   "body": "127.0.0.1\n"
+  },
+  "hep18_missing_host_no_ua": {
+   "close": "eof",
+   "status_line": "HTTP/1.1 500 Internal Server Error",
+   "headers": {
+    "connection": "Close"
+   },
+   "body": ""
+  },
+  "ngp12_tcp_session_quiet": {
+   "hello": "HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d",
+   "ack": "{\"t\":\"u\"}",
+   "lines": [],
+   "line_count": 0,
+   "first_line_after_s": null,
+   "close_kind": "eof",
+   "close_after_s": 0.201
+  },
+  "ngp12_tcp_session_upload": {
+   "hello": "HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d",
+   "upload_reply": "OK 200000 1797428329265",
+   "ack": "{\"t\":\"u\"}",
+   "lines": [],
+   "line_count": 0,
+   "first_line_after_s": null,
+   "close_kind": "eof",
+   "close_after_s": 0.201
+  },
+  "ngp12_tcp_no_session": {
+   "ack": "ERROR",
+   "lines": [],
+   "line_count": 0,
+   "first_line_after_s": null,
+   "close_kind": null,
+   "close_after_s": 5.006,
+   "post_probe": "still-open-timeout"
+  },
+  "ngp12_tcp_argless": {
+   "hello": "HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d",
+   "reply": "ERROR"
+  },
+  "ngp12_tcp_session_quiet_short": {
+   "hello": "HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d",
+   "ack": "{\"t\":\"u\"}",
+   "lines": [],
+   "line_count": 0,
+   "first_line_after_s": null,
+   "close_kind": "eof",
+   "close_after_s": 0.101
+  },
+  "ngp12_ws_session_quiet": {
+   "handshake_status": "HTTP/1.1 101 Switching Protocols",
+   "hello": "ERROR",
+   "frames": [
+    [
+     0.0,
+     "ERROR"
+    ]
+   ],
+   "frame_count": 1,
+   "close_kind": null,
+   "close_after_s": 6.007
+  },
+  "ngp12_ws_session_upload": {
+   "handshake_status": "HTTP/1.1 101 Switching Protocols",
+   "hello": "ERROR",
+   "frames": [
+    [
+     0.0,
+     "OK 13 1797428341583"
+    ],
+    [
+     0.0,
+     "ERROR"
+    ],
+    [
+     0.0,
+     "ERROR"
+    ]
+   ],
+   "frame_count": 3,
+   "close_kind": null,
+   "close_after_s": 6.007
+  }
+ }
+}

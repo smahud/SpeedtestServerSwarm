@@ -54,6 +54,9 @@ type connState struct {
 	// semantics, production 2026-11-27). Only the owning read-loop goroutine
 	// touches this field.
 	cancelStats func()
+	// statsActive marks an active TCP-lane UPLOAD_STATS stream (any other
+	// command on the connection closes it — pinned-reference parity).
+	statsActive bool
 }
 
 // parseUploadStatsArgs parses "UPLOAD_STATS <durationMillis>
@@ -172,13 +175,23 @@ func (s *Server) startUploadStatsWS(cs *connState, uuid string, dur, interval, i
 	return true
 }
 
-// startUploadStatsTCP runs the official TCP-lane UPLOAD_STATS behavior (V21
-// differential, 2026-12-15 — F1/F2/F2b/F2d evidence): an immediate ack
-// {"t":"u"} and then NO data lines ever (the official never streams stats
-// lines over TCP — the web client's remote measurement runs on WS). The
-// connection closes when the session's attributed upload traffic goes quiet:
-// after one interval with no bytes at all (F2/F2b), or one interval after
-// the last byte growth (F1/F2d — the close lands on upload completion).
+// startUploadStatsTCP runs the official TCP-lane UPLOAD_STATS behavior
+// (REVERIFIED differential 2026-12-16, pinned reference 2.11.5.2
+// f19e5ed2; evidence: report/evidence/v25-differential-pinned-ref/):
+//   - immediate ack {"t":"u"};
+//   - WITH attributed session bytes: the first line {"b":N,"e":idx*100,
+//     "i":idx,"t":"u"} is emitted immediately, then one line every
+//     100 ms with e += 100 and i += 1; the stream does NOT stop at dur
+//     and has NO idle close — it runs until the client disconnects or
+//     sends any other command, which closes the connection cleanly;
+//   - WITHOUT attributed bytes: ack only — NO data lines and NO close
+//     (the pinned reference kept such connections open past 12 s in
+//     every probe; the earlier "close after one quiet interval" V21
+//     finding was the official's transient early-close race);
+//   - the official's ~64 KiB first-read swallow of TCP UPLOAD bytes, its
+//     i=0 b-lag race and its occasional dead-stream windows are
+//     NON-REPLICATED races (registered deviation U-16): "b" here is the
+//     deterministic session registry value (local + merged peer share).
 func (s *Server) startUploadStatsTCP(cs *connState, uuid string, dur, interval, idx int64, writeLine func(string) bool, finish func()) bool {
 	if s.uploadSessions == nil || uuid == "" {
 		return false
@@ -196,53 +209,42 @@ func (s *Server) startUploadStatsTCP(cs *connState, uuid string, dur, interval, 
 		}
 		return n
 	}
-	prev := sessionBytes()
 	cancel := make(chan struct{})
 	var once sync.Once
 	cs.cancelStats = func() { once.Do(func() { close(cancel) }) }
+	cs.statsActive = true // any other command now closes the connection
 	if !writeLine(`{"t":"u"}`) {
 		return true // started; transport already gone
 	}
-	pollEvery := time.Duration(interval) * time.Millisecond / 4
-	if pollEvery < 10*time.Millisecond {
-		pollEvery = 10 * time.Millisecond
-	}
-	started := time.Now()
 	go func() {
-		t := time.NewTicker(pollEvery)
+		t := time.NewTicker(100 * time.Millisecond)
 		defer t.Stop()
-		lastGrowth := started
-		saw := prev > 0
+		i := idx
+		first := true
 		for {
 			select {
 			case <-cancel:
 				return
 			case <-t.C:
 				b := sessionBytes()
-				if b > prev {
-					prev = b
-					saw = true
-					lastGrowth = time.Now()
-					continue
+				if b <= 0 {
+					continue // quiet session: no lines, no close
 				}
-				quietFor := time.Since(lastGrowth)
-				if !saw {
-					// F2/F2b: no attributed bytes at all — close after one
-					// interval of quiet.
-					if quietFor >= time.Duration(interval)*time.Millisecond {
-						s.emit(EventUploadStatsDone, map[string]any{"uuid": uuid, "duration_ms": dur, "interval_ms": interval, "lines": 0, "reason": "tcp-idle"})
-						finish()
+				if first {
+					first = false
+					// the first line carries the idx-anchored e/i pair
+					if !writeLine(fmt.Sprintf(`{"b":%d,"e":%d,"i":%d,"t":"u"}`, b, i*100, i)) {
+						s.emit(EventUploadStatsDone, map[string]any{"uuid": uuid, "duration_ms": dur, "interval_ms": interval, "lines": 0, "reason": "client-close"})
 						return
 					}
+					i++
 					continue
 				}
-				// F1/F2d: bytes flowed, then went quiet — close one
-				// interval after the last growth.
-				if quietFor >= time.Duration(interval)*time.Millisecond {
-					s.emit(EventUploadStatsDone, map[string]any{"uuid": uuid, "duration_ms": dur, "interval_ms": interval, "lines": 0, "reason": "tcp-quiescent"})
-					finish()
+				if !writeLine(fmt.Sprintf(`{"b":%d,"e":%d,"i":%d,"t":"u"}`, b, i*100, i)) {
+					s.emit(EventUploadStatsDone, map[string]any{"uuid": uuid, "duration_ms": dur, "interval_ms": interval, "lines": 0, "reason": "client-close"})
 					return
 				}
+				i++
 			}
 		}
 	}()
@@ -418,6 +420,13 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 	if len(fields) == 0 {
 		return []byte("ERROR\n"), false, false
 	}
+	// REVERIFIED differential (2026-12-16, pinned 2.11.5.2): any command
+	// other than a replacing UPLOAD_STATS that arrives while a TCP-lane
+	// stats stream is active CLOSES the connection cleanly (official:
+	// UPLOAD during an active stream -> immediate clean EOF).
+	if cs.statsActive && fields[0] != "UPLOAD_STATS" {
+		return nil, false, true
+	}
 	ip, sport := connAttribution(c)
 	switch fields[0] {
 	case "HI":
@@ -503,14 +512,16 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 		return []byte(fmt.Sprintf("PLOSS %d %d %d\n", cnt, dupes, maxSeq)), false, false
 	case "UPLOAD_STATS":
 		// Argless form answers ERROR even with a session (verified
-		// 2026-11-27 on production 2.11.5 AND 2.11.7). The ARG form
-		// is the web-client remote upload measurement lane (verified
-		// against production and a real speedtest.net web run):
-		// immediate {"t":"u"} ack, one {"b","e","i","t":"u"} line
-		// per interval, transport closed after the duration. The WS
-		// lane intercepts this command BEFORE dispatch (framed
-		// transport + close code 1000), so this TCP path writes raw
-		// lines. REQUIRES a session ("HI <uuid>").
+		// 2026-11-27 on production 2.11.5 AND 2.11.7). The ARG form is
+		// the web-client remote upload measurement lane. REVERIFIED
+		// 2026-12-16 (pinned 2.11.5.2): the TCP lane acks immediately,
+		// STREAMS 100 ms {"b","e","i","t":"u"} lines while session bytes
+		// are attributed (never stopping at dur, no idle close), and
+		// closes cleanly when ANY other command arrives during the
+		// stream (see startUploadStatsTCP). The WS lane intercepts this
+		// command BEFORE dispatch (framed transport + close code 1000),
+		// so this TCP path writes raw lines. REQUIRES a session
+		// ("HI <uuid>").
 		if f := strings.Fields(line); len(f) >= 3 {
 			if dur, interval, idx, ok := parseUploadStatsArgs(f); ok && cs.uuid != "" {
 				if s.startUploadStatsTCP(cs, cs.uuid, dur, interval, idx,

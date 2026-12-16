@@ -49,9 +49,9 @@ type Server struct {
 	// wsFrameLimit is the effective WS frame-size limit (default 5 MiB).
 	wsFrameLimit int
 
-	// dist is the V8 single-session distribution engine (nil = disabled;
-	// the classic single-node path is byte-identical). See distributor.go.
-	dist *distributor
+	// gate is the optional F02 fail-closed serving gate callback
+	// (nil = no gate; mirrors cfg.ServingGate).
+	gate func() (bool, string)
 }
 
 // Config configures a native server instance.
@@ -115,13 +115,12 @@ type Config struct {
 	// the counter to local-only (single-server semantics; honest under a
 	// controller outage).
 	RemoteUploadLookup func(uuid string) (bytes int64, ok bool)
-	// Distributor (V8, opt-in): when set with at least one backend (or a
-	// swarm provider), the NetGauge data plane becomes a distribution
-	// ingress — control/loss traffic stays LOCAL while DOWNLOAD/UPLOAD
-	// connections are spread across healthy weighted backends. nil = the
-	// classic single-node path (byte-identical behavior). See
-	// distributor.go.
-	Distributor *DistributorConfig
+	// ServingGate (F02 fail-closed gate): when non-nil, EVERY measurement
+	// entry path (TCP accept incl. TLS/HTTP/WS lanes, and every UDP
+	// datagram) is refused until the callback reports allowed=true. Nil =
+	// no gate (development standalone; the operator fabric decision F05
+	// is still open, so production templates do not set it yet).
+	ServingGate func() (allowed bool, reason string)
 }
 
 // DefaultVersion is the upstream-reported daemon version string.
@@ -202,18 +201,12 @@ func NewServer(cfg Config) (*Server, error) {
 		sink:           cfg.MetricsSink,
 		uploadSessions: cfg.UploadSessions,
 		wsFrameLimit:   cfg.WSFrameLimitBytes,
+		gate:           cfg.ServingGate,
 	}
 	if s.uploadSessions == nil {
 		s.uploadSessions = NewUploadSessionRegistry(0)
 	}
 	s.pool = makeDownloadPool()
-	if cfg.Distributor != nil {
-		dist, err := newDistributor(*cfg.Distributor, time.Duration(cfg.MaxConnectionSeconds)*time.Second, cfg.Version, s.sink)
-		if err != nil {
-			return nil, err
-		}
-		s.dist = dist
-	}
 	return s, nil
 }
 

@@ -1,10 +1,22 @@
 #!/usr/bin/env bash
 # tests/v15/r15_regression.sh — evaluator-integrity regression (audit
-# 2026-12-16, master prompt Phase 1 / counterexamples R1-R5).
+# 2026-12-16, master prompt Phase 1 / counterexamples R1-R11).
 #
-# Proves that the session judges EXTRACTED FROM tests/v15/anycast-lab.sh
-# reject the five counterexamples that the a387ee3 judges accepted
-# (recorded in report/2026-12-16-phase1-evaluator-integrity.md):
+# DELEGATION RATIONALE: ONE evaluator for every session-claiming scenario
+# (R11 / master prompt Phase 1). The judges no longer live in this repo's
+# bash — the production evaluator is cmd/sessioneval (internal/sessioneval),
+# and BOTH tests/v15/anycast-lab.sh and this regression call THE SAME
+# BINARY. This script therefore does NOT extract or eval any lab fragment
+# (no logic copy that can drift): it builds the production evaluator and
+# replays every audit counterexample R1-R11 — mirroring the fixtures of
+# internal/sessioneval/sessioneval_test.go — through its CLI, asserting
+# the exit-code contract:
+#
+#   judge exit codes:     0 PASS | 1 FAILED | 2 NOT_VERIFIED | 3 usage/IO | 4 MISSING
+#   nodebytes exit codes: 0 ok | 1 MISSING | 3 usage/IO | 5 integrity signal
+#
+# Counterexamples (the a387ee3 judges wrongly accepted each of these,
+# report/2026-12-16-phase1-evaluator-integrity.md):
 #   R1  attribution accepted node sums against a client total of ZERO
 #       (pct() returned 100.0 for a <=0 denominator);
 #   R2  the C1 union gate passed a session with ONE DL worker and ONE UL
@@ -13,149 +25,260 @@
 #       UL contribution passed;
 #   R4  node_bytes summed across mixed session UUIDs and made 4 MB of
 #       interrupted payload invisible;
-#   R5  node_bytes read an absent metrics file as a measured zero.
+#   R5  node_bytes read an absent metrics file as a measured zero;
+#   R6  two single-host sessions merged into one "distributed" pass;
+#   R7  payload (dl_done/ul_done) with an empty uuid summed beside a valid
+#       session;
+#   R8  corrupted lines / offsets beyond EOF silently zeroed;
+#   R9  negative/absurd byte values silently aggregated;
+#   R10 post-withdraw service on a dead worker counted as survivor work;
+#   R11 one violating session in the window escaped judgment.
 #
-# This is a pure fragment-level test of the JUDGE code: no network
+# This is a pure CLI-level test of the PRODUCTION evaluator: no network
 # namespaces, no daemons, synthetic inputs ONLY. It is NOT physical
 # acceptance evidence and proves nothing about production client or host
-# behavior; its PASS means only "the judge rejects invalid/ambiguous
-# evidence and accepts exact reconciliation".
+# behavior; its PASS means only "the one evaluator rejects
+# invalid/ambiguous evidence and accepts exact reconciliation".
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-LAB_SH="$HERE/anycast-lab.sh"
+ROOT="$(cd "$HERE/../.." && pwd)"
 reg_fail=0
 say()   { printf '  -- %s\n' "$*"; }
 r_ok()  { printf '  PASS  %s\n' "$1"; }
 r_bad() { printf '  FAIL  %s\n' "$1"; reg_fail=1; }
 
-extract_fn() { # $1 = function name -> body from the lab script (name-anchored)
-  sed -n "/^$1()/,/^}/p" "$LAB_SH"
-}
-
-# ---- load the REAL judge code from the lab script ------------------------
-node_bytes_text="$(extract_fn node_bytes)"
-judge_attribution_text="$(extract_fn judge_attribution)"
-judge_distribution_min2_text="$(extract_fn judge_distribution_min2)"
-[ -n "$node_bytes_text" ]            || r_bad "extract: node_bytes missing in anycast-lab.sh"
-[ -n "$judge_attribution_text" ]     || r_bad "extract: judge_attribution missing in anycast-lab.sh"
-[ -n "$judge_distribution_min2_text" ] || r_bad "extract: judge_distribution_min2 missing in anycast-lab.sh"
-eval "$node_bytes_text"
-eval "$judge_attribution_text"
-eval "$judge_distribution_min2_text"
-
+# ---- build the PRODUCTION evaluator (no logic copy; CI calls the same
+# binary the lab delegates to) ---------------------------------------------
+GO="$(command -v go || true)"
+if [ -z "$GO" ]; then
+  echo "r15_regression: go toolchain required to build ./cmd/sessioneval" >&2
+  exit 1
+fi
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
+SEVAL="$WORK/sessioneval"
+if ! ( cd "$ROOT" && "$GO" build -o "$SEVAL" ./cmd/sessioneval ); then
+  echo "r15_regression: sessioneval build failed" >&2
+  exit 1
+fi
 
-# ---- R1: invalid client totals are rejected, never a 100% match --------
-r1_out="$(judge_attribution 2000001 2000001 2000001 2000001 0 0 0 0)"; r1_rc=$?
-say "R1 judge said: $r1_out (exit=$r1_rc)"
-if [ "$r1_rc" -ne 0 ]; then r_ok "R1: attribution rejects a zero client total (was a false PASS at a387ee3)"
-else r_bad "R1: attribution STILL accepts node sums vs client total ZERO"; fi
-judge_attribution 2000001 2000001 2000001 2000001 0 0 0 -5 >/dev/null 2>&1 \
-  && r_bad "R1b: attribution accepts a negative client total" \
-  || r_ok "R1b: attribution rejects a negative client total"
-# positive control (judge logic only; synthetic numbers, NOT evidence):
-judge_attribution 1000000 1000000 1000000 1000000 1000000 1000000 3000000 3000000 >/dev/null 2>&1 \
-  && r_ok "R1c: positive control — exact reconciliation still passes" \
-  || r_bad "R1c: positive control failed (judge over-rejects)"
+# ---- fixture helpers (data-plane metrics shapes) --------------------------
+UA="aaaaaaaa-1111-2222-3333-444444444444"   # session A (live)
+UB="bbbbbbbb-1111-2222-3333-444444444444"   # session B (second live)
+US="eeeeeeee-1111-2222-3333-444444444444"   # stale session (interrupted only)
+
+ev() { # $1=event $2=uuid $3=bytes -> one byte-carrying metrics line
+  printf '{"ts":"2026-12-16T12:00:00Z","event":"%s","uuid":"%s","bytes":%s}\n' "$1" "$2" "$3"
+}
+conn_open() { # worker-level control event: NO uuid field (mux.go shape)
+  printf '{"ts":"2026-12-16T12:00:00Z","event":"conn_open","ip":"10.99.0.2","port":51234}\n'
+}
+initploss_no_session() { # control event with an EMPTY uuid (R4c)
+  printf '{"ts":"2026-12-16T12:00:00Z","event":"initploss","uuid":"","ip":"10.99.0.2","port":51234,"mode":"no-session-error"}\n'
+}
+
+# jrun <judge args...> -> JRC (exit code) + JOUT (one-line summary)
+jrun() {
+  JOUT="$("$SEVAL" judge "$@" 2>/dev/null)"; JRC=$?
+}
+# nbrun <nodebytes args...> -> NRC (exit code) + NOUT (7 fields | MISSING)
+nbrun() {
+  NOUT="$("$SEVAL" nodebytes "$@" 2>/dev/null)"; NRC=$?
+}
+
+# ---- R1: invalid client totals are rejected, never a 100% match ----------
+w1="$WORK/r1-w1.jsonl"; w2="$WORK/r1-w2.jsonl"
+{ ev dl_done "$UA" 2000001; ev ul_done "$UA" 2000001; } > "$w1"
+{ ev dl_done "$UA" 2000001; ev ul_done "$UA" 2000001; } > "$w2"
+jrun -worker "id=w1,file=$w1" -worker "id=w2,file=$w2" -client-dl 0 -client-ul 4000002 -client-exit 0
+say "R1 judge said: $JOUT (exit=$JRC)"
+if [ "$JRC" = "2" ]; then r_ok "R1: judge rejects a zero client dl total (NOT_VERIFIED, was a false PASS at a387ee3)"
+else r_bad "R1: judge STILL accepts node sums vs client total ZERO (rc=$JRC)"; fi
+jrun -worker "id=w1,file=$w1" -worker "id=w2,file=$w2" -client-dl=-5 -client-ul 4000002 -client-exit 0
+say "R1b judge said: $JOUT (exit=$JRC)"
+if [ "$JRC" = "2" ]; then r_ok "R1b: judge rejects a negative client total"
+else r_bad "R1b: judge accepts a negative client total (rc=$JRC)"; fi
+jrun -worker "id=w1,file=$w1" -worker "id=w2,file=$w2" -client-dl 4000002 -client-ul 4000002 -client-exit 0
+say "R1c judge said: $JOUT (exit=$JRC)"
+if [ "$JRC" = "0" ]; then r_ok "R1c: positive control — exact reconciliation still passes"
+else r_bad "R1c: positive control failed (judge over-rejects, rc=$JRC)"; fi
 
 # ---- R2: union-of-two across directions is not a distribution -----------
-judge_distribution_min2 2000001 0 0 2000001 0 0 \
-  && r_bad "R2: one DL worker + one UL worker (union=2) accepted as distribution" \
-  || r_ok "R2: per-direction minimum rejects the union-only counterexample (C1 gate)"
+w1="$WORK/r2-w1.jsonl"; w2="$WORK/r2-w2.jsonl"
+{ ev dl_done "$UA" 2500000; } > "$w1"
+{ ev ul_done "$UA" 2500000; } > "$w2"
+jrun -worker "id=w1,file=$w1" -worker "id=w2,file=$w2" -client-dl 2500000 -client-ul 2500000 -client-exit 0
+say "R2 judge said: $JOUT (exit=$JRC)"
+if [ "$JRC" = "1" ]; then r_ok "R2: per-direction minimum rejects one DL worker + one UL worker (union=2, C1 gate)"
+else r_bad "R2: union-only counterexample accepted as distribution (rc=$JRC)"; fi
 
 # ---- R3: DL-only survivors are not an outage-qualified session ----------
-judge_distribution_min2 2000001 0 2000001 0 0 0 \
-  && r_bad "R3: DL-only survivors accepted (UL never checked)" \
-  || r_ok "R3: per-direction minimum rejects DL-only survivors (F1 gate)"
-# positive control: both survivors serve both directions, third worker dead:
-judge_distribution_min2 2000001 2000001 0 0 2000001 2000001 \
-  && r_ok "R3c: positive control — 2 survivors x both directions accepted" \
-  || r_bad "R3c: positive control failed (judge over-rejects)"
+w1="$WORK/r3-w1.jsonl"; w2="$WORK/r3-w2.jsonl"
+{ ev dl_done "$UA" 2500000; } > "$w1"
+{ ev dl_done "$UA" 2500000; } > "$w2"
+jrun -worker "id=w1,file=$w1" -worker "id=w2,file=$w2" -client-dl 5000000 -client-ul 1500000 -client-exit 0
+say "R3 judge said: $JOUT (exit=$JRC)"
+if [ "$JRC" = "1" ]; then r_ok "R3: per-direction minimum rejects DL-only survivors (UL never checked at a387ee3)"
+else r_bad "R3: DL-only survivors accepted (rc=$JRC)"; fi
 
-# ---- R4: mixed-UUID window + interrupted-byte reconciliation -----------
-cat > "$WORK/mixed.jsonl" <<'EOF'
-{"event":"dl_done","uuid":"A","bytes":2000001}
-{"event":"ul_done","uuid":"B","bytes":3000002}
-{"event":"dl_interrupted","uuid":"A","bytes":4000003}
-EOF
-r4_out="$(node_bytes "$WORK/mixed.jsonl" 0)"
-say "R4 node_bytes output: $r4_out"
-read -r _ _ _ _ _ r4_intr r4_mixed <<< "$r4_out"
-if [ "$r4_mixed" = "1" ]; then r_ok "R4: mixed-UUID window flagged (judge can reject ambiguous attribution)"
-else r_bad "R4: mixed-UUID window NOT flagged — ambiguous attribution still sums"; fi
-if [ "$r4_intr" = "4000003" ]; then r_ok "R4: interrupted bytes reconciled separately (4000003, not double-counted into done sums)"
-else r_bad "R4: interrupted bytes lost (intr=$r4_intr)"; fi
-# per-UUID isolation: filtering by UUID A returns only UUID-A truth
-r4a="$(node_bytes "$WORK/mixed.jsonl" 0 A)"
-read -r _ r4a_dl r4a_ul _ _ r4a_intr r4a_mixed <<< "$r4a"
-if [ "$r4a_dl" = "2000001" ] && [ "$r4a_ul" = "0" ] && [ "$r4a_intr" = "4000003" ]; then
-  r_ok "R4b: uuid-filtered aggregation separates session identities"
+# ---- R4: mixed-UUID window + interrupted-byte reconciliation ------------
+w1="$WORK/r4-w1.jsonl"; w2="$WORK/r4-w2.jsonl"
+{ ev dl_done "$UA" 2000001; ev dl_interrupted "$UA" 4000003; } > "$w1"
+{ ev ul_done "$UB" 3000002; } > "$w2"
+jrun -worker "id=w1,file=$w1" -worker "id=w2,file=$w2" -client-dl 2000001 -client-ul 3000002 -client-exit 0
+say "R4 judge said: $JOUT (exit=$JRC)"
+if [ "$JRC" = "1" ]; then r_ok "R4: mixed-UUID window judged per-UUID — each single-host session FAILS (no cross-UUID summing)"
+else r_bad "R4: mixed-UUID window not rejected per-UUID (rc=$JRC)"; fi
+# nodebytes on the uuid-filtered file returns A's row only: field 2 = A's
+# dl bytes, field 7 mixed==0 (the original R4b counterexample).
+nbrun -file "$w1" -offset 0 -uuid "$UA"
+say "R4b nodebytes (uuid A) said: $NOUT (exit=$NRC)"
+read -r _ r4_dl _ _ _ r4_intr r4_mixed <<< "$NOUT"
+if [ "$NRC" = "0" ] && [ "$r4_dl" = "2000001" ] && [ "$r4_mixed" = "0" ]; then
+  r_ok "R4b: uuid-filtered aggregation returns session A's row only (dl=2000001, mixed=0)"
 else
-  r_bad "R4b: uuid filter broken (dl=$r4a_dl ul=$r4a_ul intr=$r4a_intr)"
+  r_bad "R4b: uuid filter broken (dl=$r4_dl mixed=$r4_mixed rc=$NRC)"
 fi
+if [ "$r4_intr" = "4000003" ]; then
+  r_ok "R4b: interrupted bytes reconciled separately (intr=4000003, never merged into done sums)"
+else
+  r_bad "R4b: interrupted bytes lost (intr=$r4_intr)"
+fi
+# the ORIGINAL single-file R4 shape: mixed must still be flagged by nodebytes
+# (the lab display contract), so ambiguous windows are never silently summed.
+w1="$WORK/r4-mixed.jsonl"
+{ ev dl_done "$UA" 2000001; ev ul_done "$UB" 3000002; ev dl_interrupted "$UA" 4000003; } > "$w1"
+nbrun -file "$w1" -offset 0
+say "R4-mixed nodebytes said: $NOUT (exit=$NRC)"
+read -r _ _ _ _ _ _ r4m_mixed <<< "$NOUT"
+if [ "$r4m_mixed" = "1" ]; then r_ok "R4-mixed: mixed-UUID window still flagged by nodebytes (ambiguous attribution visible, never silently summed)"
+else r_bad "R4-mixed: mixed-UUID window NOT flagged — ambiguous attribution still sums ($NOUT)"; fi
 
-# R4c (observed on CI run 49789669877, first run of b94c09a): control
-# events legitimately carry an EMPTY uuid (initploss no-session-error,
-# udp_loss dropped-invalid-uuid) or no uuid at all (conn_open). Counting
-# "" as a distinct uuid fabricated ambiguity and rejected every real lab
-# session whose payload events shared ONE session uuid — that
-# over-rejection is part of what this regression must prevent.
-cat > "$WORK/ctrl-uuidless.jsonl" <<'EOF'
-{"event":"conn_open","ip":"10.99.0.2","port":40000}
-{"event":"initploss","ip":"10.99.0.2","port":40000,"uuid":"","mode":"no-session-error"}
-{"event":"udp_loss","ip":"10.99.0.2","port":40000,"uuid":"","seq":1,"recv":"dropped-invalid-uuid"}
-{"event":"dl_done","ip":"10.99.0.2","port":40000,"uuid":"S1","bytes":2000001}
-{"event":"ul_done","ip":"10.99.0.2","port":40000,"uuid":"S1","bytes":2000001}
-{"event":"dl_interrupted","ip":"10.99.0.2","port":40001,"uuid":"S1","bytes":100}
-EOF
-r4c="$(node_bytes "$WORK/ctrl-uuidless.jsonl" 0)"
-read -r _ _ _ _ _ _ r4c_mixed <<< "$r4c"
-if [ "$r4c_mixed" = "0" ]; then
-  r_ok "R4c: empty/absent-uuid control events do NOT fabricate ambiguity (CI false-rejection closed)"
-else
-  r_bad "R4c: control events with empty uuid still flag mixed ($r4c)"
-fi
+# ---- R4c: control events with an empty uuid must not fabricate ambiguity
+# (observed on CI run 49789669877: initploss no-session-error, udp_loss
+# dropped-invalid-uuid and conn_open legitimately carry empty/no uuid).
+w1="$WORK/r4c-w1.jsonl"; w2="$WORK/r4c-w2.jsonl"
+{ conn_open; initploss_no_session
+  ev udp_loss "" 1400; ev udp_loss "$UA" 600
+  ev dl_done "$UA" 2000001; ev ul_done "$UA" 2000001; } > "$w1"
+{ ev dl_done "$UA" 2000001; ev ul_done "$UA" 2000001; } > "$w2"
+jrun -worker "id=w1,file=$w1" -worker "id=w2,file=$w2" -client-dl 4000002 -client-ul 4000002 -client-exit 0
+say "R4c judge said: $JOUT (exit=$JRC)"
+if [ "$JRC" = "0" ]; then r_ok "R4c: control events with empty/absent uuid do NOT fabricate ambiguity (clean PASS stays possible)"
+else r_bad "R4c: empty-uuid control events still block a clean session (rc=$JRC)"; fi
 
-# R4d (observed on CI run 49792753012, second run): a stale connection from
-# an EARLIER session can only emit INTERRUPTED events (its peer is gone) —
-# the F1 attempt-1 window carried exactly one trailing ul_interrupted from
-# the 12:09 session beside the live session. Interrupted events must stay
-# visible in intr but must NOT define session identity (only dl_done /
-# ul_done do, because a done event requires a live peer).
-cat > "$WORK/trailing-interrupted.jsonl" <<'EOF'
-{"event":"dl_done","uuid":"S1","bytes":2000001}
-{"event":"ul_done","uuid":"S1","bytes":2000001}
-{"event":"ul_interrupted","uuid":"S0","bytes":500000}
-EOF
-r4d="$(node_bytes "$WORK/trailing-interrupted.jsonl" 0)"
-read -r _ _ _ _ _ r4d_intr r4d_mixed <<< "$r4d"
-if [ "$r4d_mixed" = "0" ]; then
-  r_ok "R4d: a trailing interrupted event from an old session does NOT flag the window mixed"
-else
-  r_bad "R4d: stale interrupted event still fabricates ambiguity ($r4d)"
-fi
-if [ "$r4d_intr" = "500000" ]; then
-  r_ok "R4d: the stale interrupted bytes stay visible in intr (500000), never hidden"
-else
-  r_bad "R4d: intr lost the stale interrupted bytes (intr=$r4d_intr)"
-fi
+# ---- R4d: trailing ul_interrupted from a stale uuid beside the live
+# session (observed on CI run 49792753012): the live session is judged, the
+# stale one is REPORTED with zero done bytes, nothing fails because of it.
+w1="$WORK/r4d-w1.jsonl"; w2="$WORK/r4d-w2.jsonl"
+{ ev dl_done "$UA" 2000001; ev ul_done "$UA" 2000001; ev ul_interrupted "$US" 12345; } > "$w1"
+{ ev dl_done "$UA" 2000001; ev ul_done "$UA" 2000001; } > "$w2"
+jrun -worker "id=w1,file=$w1" -worker "id=w2,file=$w2" -client-dl 4000002 -client-ul 4000002 -client-exit 0
+say "R4d judge said: $JOUT (exit=$JRC)"
+if [ "$JRC" = "0" ]; then r_ok "R4d: trailing interrupted event from a stale session reported, live session judged PASS"
+else r_bad "R4d: stale interrupted event fabricated a failure (rc=$JRC)"; fi
 
 # ---- R5: absent evidence is MISSING, not a measured zero ---------------
-r5_out="$(node_bytes "$WORK/absent.jsonl" 0)"; r5_rc=$?
-say "R5 node_bytes output: $r5_out (exit=$r5_rc)"
-if [ "$r5_out" = "MISSING" ] && [ "$r5_rc" -ne 0 ]; then
-  r_ok "R5: absent metrics file reported MISSING with nonzero exit (distinct from measured zero)"
+nbrun -file "$WORK/absent.jsonl" -offset 0
+say "R5 nodebytes said: $NOUT (exit=$NRC)"
+if [ "$NOUT" = "MISSING" ] && [ "$NRC" = "1" ]; then
+  r_ok "R5: absent metrics file reported MISSING with exit 1 (distinct from a measured zero)"
 else
-  r_bad "R5: absent metrics file still reported as numbers ($r5_out, rc=$r5_rc)"
+  r_bad "R5: absent metrics file still reported as numbers ($NOUT, rc=$NRC)"
 fi
+w1="$WORK/r5-w1.jsonl"; absent="$WORK/r5-absent.jsonl"
+{ ev dl_done "$UA" 2000001; ev ul_done "$UA" 2000001; } > "$w1"
+jrun -worker "id=w1,file=$w1" -worker "id=w2,file=$absent" -client-dl 4000002 -client-ul 4000002 -client-exit 0
+say "R5b judge said: $JOUT (exit=$JRC)"
+if [ "$JRC" = "4" ]; then r_ok "R5b: judge reports an absent worker file as MISSING (never a zero)"
+else r_bad "R5b: judge did not report MISSING for the absent worker (rc=$JRC)"; fi
 : > "$WORK/empty.jsonl"
-r5b_out="$(node_bytes "$WORK/empty.jsonl" 0)"
-if [ "$r5b_out" = "0 0 0 0 0 0 0" ]; then
-  r_ok "R5b: an existing empty metrics file stays a MEASURED zero (not MISSING)"
+nbrun -file "$WORK/empty.jsonl" -offset 0
+if [ "$NOUT" = "0 0 0 0 0 0 0" ] && [ "$NRC" = "0" ]; then
+  r_ok "R5c: an existing empty metrics file stays a MEASURED zero (not MISSING)"
 else
-  r_bad "R5b: measured zero misreported ($r5b_out)"
+  r_bad "R5c: measured zero misreported ($NOUT, rc=$NRC)"
 fi
+
+# ---- R6: two single-host sessions never merge into a distribution ------
+w1="$WORK/r6-w1.jsonl"; w2="$WORK/r6-w2.jsonl"
+{ ev dl_done "$UA" 2000001; ev ul_done "$UA" 2000001; } > "$w1"
+{ ev dl_done "$UB" 2000001; ev ul_done "$UB" 2000001; } > "$w2"
+jrun -worker "id=w1,file=$w1" -worker "id=w2,file=$w2" -client-dl 4000002 -client-ul 4000002 -client-exit 0
+say "R6 judge said: $JOUT (exit=$JRC)"
+if [ "$JRC" = "1" ]; then r_ok "R6: per-UUID judging rejects two single-host sessions (worker totals looked distributed)"
+else r_bad "R6: single-host sessions merged into a pass (rc=$JRC)"; fi
+
+# ---- R7: unattributed payload (dl_done with empty uuid) blocks judgment -
+w1="$WORK/r7-w1.jsonl"; w2="$WORK/r7-w2.jsonl"
+{ ev dl_done "$UA" 2000001; ev ul_done "$UA" 2000001; ev dl_done "" 999999; } > "$w1"
+{ ev dl_done "$UA" 2000001; ev ul_done "$UA" 2000001; } > "$w2"
+jrun -worker "id=w1,file=$w1" -worker "id=w2,file=$w2" -client-dl 4000002 -client-ul 4000002 -client-exit 0
+say "R7 judge said: $JOUT (exit=$JRC)"
+if [ "$JRC" = "2" ]; then r_ok "R7: payload with an empty uuid is unattributed — judgment blocked (NOT_VERIFIED)"
+else r_bad "R7: unattributed payload summed into a verdict (rc=$JRC)"; fi
+
+# ---- R8: corrupted lines and offset-beyond-EOF are integrity violations -
+w1="$WORK/r8-w1.jsonl"; w2="$WORK/r8-w2.jsonl"
+{ ev dl_done "$UA" 2000001
+  printf '{"ts":"2026-12-16T","event":"dl_do\n'
+  ev ul_done "$UA" 2000001; } > "$w1"
+{ ev dl_done "$UA" 2000001; ev ul_done "$UA" 2000001; } > "$w2"
+jrun -worker "id=w1,file=$w1" -worker "id=w2,file=$w2" -client-dl 4000002 -client-ul 4000002 -client-exit 0
+say "R8 judge said: $JOUT (exit=$JRC)"
+if [ "$JRC" = "2" ]; then r_ok "R8: corrupted metrics line -> NOT_VERIFIED with file+offset, never a silent zero"
+else r_bad "R8: corrupted line silently zeroed (rc=$JRC)"; fi
+jrun -worker "id=w1,file=$w1,offset=999999" -client-dl 2000001 -client-ul 2000001 -client-exit 0
+say "R8b judge said: $JOUT (exit=$JRC)"
+if [ "$JRC" = "2" ]; then r_ok "R8b: start offset beyond EOF -> NOT_VERIFIED (gap reported)"
+else r_bad "R8b: offset beyond EOF silently ignored (rc=$JRC)"; fi
+
+# ---- R9: invalid byte values are never aggregated ----------------------
+for r9_case in "negative:-1" "absurd:18014398509481984"; do
+  r9_name="${r9_case%%:*}"; r9_bytes="${r9_case#*:}"
+  w1="$WORK/r9-$r9_name.jsonl"
+  { ev dl_done "$UA" 2000001; ev dl_done "$UA" "$r9_bytes"; } > "$w1"
+  jrun -worker "id=w1,file=$w1" -client-dl 2000001 -client-ul 2000001 -client-exit 0
+  say "R9 ($r9_name bytes) judge said: $JOUT (exit=$JRC)"
+  if [ "$JRC" = "2" ]; then r_ok "R9: $r9_name bytes -> NOT_VERIFIED, the offending line never aggregated"
+  else r_bad "R9: $r9_name bytes accepted (rc=$JRC)"; fi
+done
+
+# ---- R10: withdraw rules (F1 withdrawal) -------------------------------
+# conn_open after the withdraw offset is a NEW FLOW -> FAILED.
+w1="$WORK/r10-w1.jsonl"; w3="$WORK/r10-w3.jsonl"
+{ ev dl_done "$UA" 2000001; ev ul_done "$UA" 2000001; } > "$w1"
+{ ev dl_done "$UA" 2000001; ev ul_done "$UA" 2000001; } > "$w3"
+w2="$WORK/r10-newflow-w2.jsonl"
+{ conn_open; } > "$w2"
+r10_withdraw="$(stat -c %s "$w2" 2>/dev/null)"   # withdraw point: after the first conn_open
+{ conn_open; } >> "$w2"                          # this one is POST-withdraw
+jrun -worker "id=w1,file=$w1" -worker "id=w2,file=$w2,offset=0,withdraw=$r10_withdraw" -worker "id=w3,file=$w3" \
+  -client-dl 4000002 -client-ul 4000002 -client-exit 0
+say "R10 judge said: $JOUT (exit=$JRC)"
+if [ "$JRC" = "1" ]; then r_ok "R10: conn_open after the withdraw offset is a NEW FLOW -> FAILED"
+else r_bad "R10: post-withdraw conn_open not a violation (rc=$JRC)"; fi
+# drain bytes after withdraw on a pre-withdraw session are NOT failed for
+# drain alone: W1+W2 both directions pre-withdraw, W2 drains one download
+# post-withdraw, client success -> PASS (drain reported separately).
+w2="$WORK/r10-drain-w2.jsonl"
+{ ev dl_done "$UA" 2000001; ev ul_done "$UA" 2000001; } > "$w2"
+r10_drain_off="$(stat -c %s "$w2" 2>/dev/null)"   # withdraw point: after w2's pre-withdraw service
+{ ev dl_done "$UA" 500000; } >> "$w2"             # post-withdraw DRAIN on the pre-active session
+jrun -worker "id=w1,file=$w1" -worker "id=w2,file=$w2,offset=0,withdraw=$r10_drain_off" \
+  -client-dl 4500002 -client-ul 4000002 -client-exit 0
+say "R10b judge said: $JOUT (exit=$JRC)"
+if [ "$JRC" = "0" ]; then r_ok "R10b: drain after withdraw on a pre-withdraw session is reported, not failed (PASS)"
+else r_bad "R10b: drain alone failed the attempt (rc=$JRC)"; fi
+
+# ---- R11: every session in the window is judged; any violation fails ---
+w1="$WORK/r11-w1.jsonl"; w2="$WORK/r11-w2.jsonl"
+{ ev dl_done "$UA" 2000001; ev ul_done "$UA" 2000001; ev dl_done "$UB" 2000001; } > "$w1"
+{ ev dl_done "$UA" 2000001; ev ul_done "$UA" 2000001; } > "$w2"
+jrun -worker "id=w1,file=$w1" -worker "id=w2,file=$w2" -client-dl 6000003 -client-ul 4000002 -client-exit 0
+say "R11 judge said: $JOUT (exit=$JRC)"
+if [ "$JRC" = "1" ]; then r_ok "R11: session B's violation (1 DL host) fails the client-successful attempt — every session judged"
+else r_bad "R11: one violating session escaped judgment (rc=$JRC)"; fi
 
 # ---- verdict -------------------------------------------------------------
 echo

@@ -80,9 +80,19 @@ is the documented override), `STS_REGION`, the three intervals
 
 ### Runtime-only keys (not in templates; set per deployment)
 
-`STS_DISTRIBUTOR_BACKENDS` / `STS_DISTRIBUTOR_LOCAL_WEIGHT` /
-`STS_DISTRIBUTOR_FROM_SWARM` / `STS_DISTRIBUTOR_PROBE_BYTES`
-(V8 INTERMEDIATE ingress distribution — operator-configured),
+`STS_DISTRIBUTOR_BACKENDS` / `STS_DISTRIBUTOR_FROM_SWARM` /
+`STS_DISTRIBUTOR_LOCAL_WEIGHT` / `STS_DISTRIBUTOR_PROBE_BYTES` — REMOVED
+(V25, zero-relay mandate F01): the V8 ingress-relay no longer exists in
+the product; setting any of these keys is CONFIG_INVALID (exit 78) at
+startup.
+
+`STS_SERVING_GATE=1` (optional, F02 fail-closed gate): the measurement
+plane refuses all TCP/UDP measurement traffic until the swarm route agent
+reports an ACTIVE fabric route lease; without an enrolled agent the gate
+stays closed. Default unset = development standalone serving (the
+operator fabric decision F05 is open; production templates do not set it
+yet).
+
 `SPEEDTESTSERVER_METRICS`, `STS_ROUTE_ENABLED` (route leases; default OFF,
 fail-closed — only for a verified production fabric),
 `STS_GUEST_BOOTSTRAP`, `STS_EXTRA_ENDPOINT_PORTS` (controller).

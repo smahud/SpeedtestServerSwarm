@@ -45,22 +45,20 @@ func TestUploadStatsNoSessionError(t *testing.T) {
 }
 
 func TestUploadStatsStreamTCP(t *testing.T) {
-	// V21 differential (F1/F2/F2b/F2d, 2026-12-15 — official 2.11.5.2): the
-	// official TCP-lane UPLOAD_STATS answers the ack and then streams NO
-	// data lines ever (the web client's remote measurement runs on WS).
-	// The connection closes on upload-traffic quiescence: one interval
-	// after the last byte growth (F1/F2d), or one interval with no bytes at
-	// all (F2/F2b).
+	// REVERIFIED 2026-12-16 (pinned 2.11.5.2): with attributed session
+	// bytes the TCP lane STREAMS {"b","e","i","t":"u"} lines every 100 ms
+	// — the former "no data lines, close on quiescence" V21 reading was
+	// the official's transient early-close race. The stream has NO idle
+	// close: it keeps emitting lines after the attributed growth stops.
 	port, srv, stop := serveOne(t, nil)
 	defer stop()
 	uuid := "11111111-2222-4333-8444-555555555555"
 	c := dialTo(t, port)
 	defer c.Close()
-	c.SetDeadline(time.Now().Add(5 * time.Second))
+	c.SetDeadline(time.Now().Add(8 * time.Second))
 	if got := roundTrip(t, c, "HI "+uuid+"\n"); !strings.HasPrefix(got, "HELLO ") {
 		t.Fatalf("HI -> %q", got)
 	}
-	// simulate attributed HTTP-POST upload traffic growing across the window
 	if _, err := c.Write([]byte("UPLOAD_STATS 450 100 0\n")); err != nil {
 		t.Fatal(err)
 	}
@@ -69,30 +67,43 @@ func TestUploadStatsStreamTCP(t *testing.T) {
 	if err != nil || strings.TrimSpace(ack) != `{"t":"u"}` {
 		t.Fatalf("expected the bare ack, got %q err %v", ack, err)
 	}
-	// keep the attributed bytes growing for ~250ms (a few poll windows)
-	for i := 0; i < 5; i++ {
+	// first line arrives at the first tick; b reflects the registry total
+	srv.uploadSessions.AddUploadBytes(uuid, 100)
+	first, err := br.ReadString('\n')
+	if err != nil {
+		t.Fatalf("expected the first stats line, got %v", err)
+	}
+	if !strings.Contains(first, `"b":100`) || !strings.Contains(first, `"e":0`) {
+		t.Fatalf("first line must carry the attributed total at e=0: %q", first)
+	}
+	// keep the attributed bytes growing: later lines must carry the larger b
+	for i := 0; i < 3; i++ {
 		srv.uploadSessions.AddUploadBytes(uuid, 100)
-		time.Sleep(50 * time.Millisecond)
+		time.Sleep(120 * time.Millisecond)
 	}
-	// after the growth stops the daemon must close within ~1 interval
-	// (bounded by the poll cadence) WITHOUT any data line.
-	closed := false
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) {
-		if _, err := br.ReadByte(); err != nil {
-			closed = true
-			break
+	line, err := br.ReadString('\n')
+	if err != nil {
+		t.Fatalf("expected a later stats line, got %v", err)
+	}
+	if !strings.Contains(line, `"b":4`) && !strings.Contains(line, `"b":2`) && !strings.Contains(line, `"b":3`) {
+		t.Fatalf("later lines must carry the grown attributed total: %q", line)
+	}
+	// after the growth STOPS the stream must NOT close: the next read
+	// returns another line (or at worst a deadline hit), never EOF.
+	c.SetReadDeadline(time.Now().Add(800 * time.Millisecond))
+	line, err = br.ReadString('\n')
+	if err != nil {
+		if ne, ok := err.(net.Error); !ok || !ne.Timeout() {
+			t.Fatalf("no idle close: the stream must stay open after quiescence, got %v", err)
 		}
-		t.Fatalf("TCP lane must never emit data lines after the ack")
-	}
-	if !closed {
-		t.Fatalf("transport must close on upload quiescence")
 	}
 }
 
-func TestUploadStatsTCPIdleClose(t *testing.T) {
-	// F2/F2b: no attributed bytes at all — the ack is answered and the
-	// connection closes about one interval later (no data lines).
+func TestUploadStatsTCPQuietStaysOpen(t *testing.T) {
+	// REVERIFIED 2026-12-16 (pinned 2.11.5.2): no attributed bytes at all —
+	// the ack is answered and the connection is KEPT OPEN (no data lines,
+	// no close; the former "close about one interval later" was the
+	// official's transient early-close race).
 	port, _, stop := serveOne(t, nil)
 	defer stop()
 	uuid := "22222222-3333-4444-8555-555555555555"
@@ -109,10 +120,16 @@ func TestUploadStatsTCPIdleClose(t *testing.T) {
 	if ack, err := br.ReadString('\n'); err != nil || strings.TrimSpace(ack) != `{"t":"u"}` {
 		t.Fatalf("expected the bare ack, got %q err %v", ack, err)
 	}
-	c.SetReadDeadline(time.Now().Add(3 * time.Second))
+	c.SetReadDeadline(time.Now().Add(1200 * time.Millisecond))
 	buf := make([]byte, 64)
-	if n, err := br.Read(buf); err == nil {
-		t.Fatalf("expected close without data lines, got %q", buf[:n])
+	n, err := br.Read(buf)
+	if err == nil {
+		t.Fatalf("no data lines without attributed bytes, got %q", buf[:n])
+	}
+	if ne, ok := err.(net.Error); ok && ne.Timeout() {
+		// correct: quiet session stays open
+	} else {
+		t.Fatalf("quiet stats connection must stay OPEN (timeout expected), got close error %v", err)
 	}
 }
 

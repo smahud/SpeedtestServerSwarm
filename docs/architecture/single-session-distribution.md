@@ -1,3 +1,9 @@
+> STATUS UPDATE 2026-12-16 (V25): the V8 ingress-relay implementation
+> described here is REMOVED from the product (zero-relay mandate, F01; see
+> report/2026-12-16-v25-execution.md). This document is retained as
+> historical research evidence; no executable relay path exists in the
+> current codebase.
+
 # Single-session multi-node distribution (V8)
 
 Owner decision: 2026-12-07 (Master Prompt V8). This document is the

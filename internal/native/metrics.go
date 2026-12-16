@@ -111,4 +111,10 @@ const (
 	// V20 web-client lane: the UPLOAD_STATS JSON stream completed its
 	// duration and closed the transport (verified production shape).
 	EventUploadStatsDone = "upload_stats_done"
+	// F02 fail-closed serving gate: a measurement entry path (TCP
+	// accept incl. TLS/HTTP/WS lanes) was refused while the node could
+	// not prove serving eligibility (no active fabric route lease).
+	// UDP datagrams are dropped silently (no per-datagram event — flood
+	// guard).
+	EventServingGate = "serving_gate"
 )

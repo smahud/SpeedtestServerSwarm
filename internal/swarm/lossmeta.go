@@ -262,6 +262,34 @@ func (a *Agent) UploadBytesPeers(uuid string) (int64, bool) {
 	return 0, false
 }
 
+// MergeUploadBytesIntoReports merges per-UUID upload byte totals into the
+// bounded session-report list (F07 fix, audit 2026-12-16): a report ALREADY
+// in the list is ALWAYS updated regardless of map iteration order; only NEW
+// upload-only entries respect the bound. The previous `break` on len>=limit
+// skipped remaining map entries, so whether an existing session got its
+// UploadBytes update depended on Go's randomized map order.
+func MergeUploadBytesIntoReports(reports []LossSessionReport, uploads map[string]int64, limit int) []LossSessionReport {
+	if limit <= 0 {
+		limit = 16
+	}
+	seen := make(map[string]int, len(reports))
+	for i := range reports {
+		seen[reports[i].UUID] = i
+	}
+	out := reports
+	for uuid, n := range uploads {
+		if i, ok := seen[uuid]; ok {
+			out[i].UploadBytes = n
+			continue
+		}
+		if len(out) >= limit {
+			continue // bound applies to NEW upload-only entries only
+		}
+		out = append(out, LossSessionReport{UUID: uuid, Last: time.Now().Unix(), UploadBytes: n})
+	}
+	return out
+}
+
 // lossQueryOnce performs one signed loss-aggregate query to the master.
 // Called ONLY from the lossKick background goroutine (never from a
 // measurement handler — V23 §3.3).

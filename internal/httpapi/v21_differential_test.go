@@ -89,21 +89,3 @@ func TestChunkedUploadHold(t *testing.T) {
 		t.Fatalf("chunked upload must hold without any response, got %q", res[:min(len(res), 80)])
 	}
 }
-
-func TestHostMismatch307KeepsServing(t *testing.T) {
-	// HEP-32 differential (2026-12-15, official 2.11.7): the 307 is
-	// Keep-Alive and the connection CONTINUES serving — a pipelined next
-	// request is answered on the same connection.
-	opts := baseOpts()
-	opts.CertPrimaryHost = "cnhost.local"
-	res := rtRaw(t, opts, "GET / HTTP/1.1\r\nHost: evil.example.org\r\nUser-Agent: probe\r\n\r\nGET /latency.txt HTTP/1.1\r\nHost: localhost\r\nUser-Agent: probe\r\n\r\n")
-	if !strings.Contains(res, "307 Temporary Redirect") {
-		t.Fatalf("expected the 307, got %q", res[:min(len(res), 120)])
-	}
-	if !strings.Contains(res, "Connection: Keep-Alive") {
-		t.Fatalf("the 307 must be Keep-Alive: %q", res[:min(len(res), 200)])
-	}
-	if !strings.Contains(res, "test=test") {
-		t.Fatalf("the pipelined second request must be answered after the 307: %q", res[:min(len(res), 400)])
-	}
-}
