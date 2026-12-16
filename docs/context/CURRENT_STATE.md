@@ -21,9 +21,17 @@ per-direction minimum (C1 attempt 1: dl_workers=2 ul_workers=2). The
 follow-up commit fixes `mixed` to consider only payload events with a
 non-empty uuid, aligns F1's final gate with the ambiguity rule, and adds
 case R4c to `r15_regression.sh` so the CI-observed false rejection stays a
-permanent regression. Honest consequence remains: a session that truly
-concentrates one direction on a single worker still fails the lab — that is
-the mandated gate, not a regression. Evidence-integrity re-check (F12): U14
+permanent regression. Second run (79cbd84, run 49792753012): D1 attempt 1
+PASS (2 workers both directions) and C1 attempt 1 PASS (dl=3, ul=2 under the
+new gate) — but F1 attempt 1 was flagged multi-UUID (attempt 2 then passed
+every gate). Ground truth from the run's own metrics (extracted from the
+5.07 GB artifact via HTTP-range reads): the window held one trailing
+ul_interrupted from a stale 12:09-session socket beside the live session —
+a stale peer can only ever emit interrupted events, so `mixed` now counts
+only dl_done/ul_done with a non-empty uuid (case R4d locks this in);
+interrupted bytes stay visible in `intr`. Honest consequence remains: a
+session that truly concentrates one direction on a single worker still
+fails the lab — that is the mandated gate, not a regression. Evidence-integrity re-check (F12): U14
 README + mid-digest engine-probe mismatches and the absent network-transcript
 stay recorded; V23 manifest matches 8/8. No locked document touched; no host/DNS/Cloudflare/VPS
 mutation; no release/signing/deployment. Full record:

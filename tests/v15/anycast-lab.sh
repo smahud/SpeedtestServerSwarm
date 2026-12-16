@@ -228,14 +228,15 @@ with f:
         if want_uuid and u is not None and u != want_uuid:
             continue
         ev = e.get("event")
-        # V24-R4 follow-up (CI run 49789669877, 2026-12-16): only
-        # PAYLOAD-carrying events with a NON-EMPTY session uuid define
-        # attribution identity. Control/loss events legitimately emit
-        # uuid:"" (initploss no-session-error, udp_loss dropped-invalid-uuid,
-        # conn_open carries no uuid at all) — counting "" as a distinct
-        # uuid fabricated ambiguity and rejected every real lab session
-        # whose payload events shared ONE session uuid.
-        if ev in ("dl_done", "ul_done", "dl_interrupted", "ul_interrupted") and u:
+        # V24-R4 follow-up 2 (CI run 49792753012, 2026-12-16): mixed is
+        # computed ONLY over COMPLETED payload events (dl_done/ul_done) with
+        # a non-empty uuid. A stale connection from an EARLIER session can
+        # only ever emit *interrupted* events (its peer is gone), and the
+        # F1 attempt-1 window carried exactly such a trailing ul_interrupted
+        # (uuid EE42FF88... from the 12:09 session) beside the live session
+        # — counting it fabricated ambiguity again. Interrupted bytes stay
+        # visible in `intr`, they just do not define session identity.
+        if ev in ("dl_done", "ul_done") and u:
             uuids.add(u)
         if ev == "conn_open":
             conns += 1
@@ -1467,7 +1468,7 @@ while [ "$co_attempt" -lt 3 ]; do
   read -r c2_conns c2_dl c2_ul _ _ _ c2_mixed <<< "$c2b"
   read -r c3_conns c3_dl c3_ul _ _ _ c3_mixed <<< "$c3b"
   if [ "$c1_mixed" = "1" ] || [ "$c2_mixed" = "1" ] || [ "$c3_mixed" = "1" ]; then
-    bad "C1 attempt $co_attempt: metrics window spans multiple session UUIDs - attribution ambiguous, attempt not eligible as proof"
+    bad "C1 attempt $co_attempt: metrics window spans multiple session UUIDs (w1m=$c1_mixed w2m=$c2_mixed w3m=$c3_mixed) - attribution ambiguous, attempt not eligible as proof"
     co_ambig=1
   fi
   co_dl_nodes=0; co_ul_nodes=0
@@ -1497,7 +1498,7 @@ if [ "$co_exit" = "0" ] && [ "$co_persisted" = "False" ] && [ "$co_ambig" = "0" 
    && judge_distribution_min2 "$c1_dl" "$c1_ul" "$c2_dl" "$c2_ul" "$c3_dl" "$c3_ul"; then
   ok "C1: with the controller DOWN, the data plane kept serving with >=2 workers on BOTH directions (dl_workers=$co_dl_nodes ul_workers=$co_ul_nodes union=$co_union diagnostic-only; established leases honored until TTL)"
 else
-  bad "C1: controller-outage session did not meet the per-direction distribution minimum (exit=$co_exit persisted=$co_persisted dl_workers=$co_dl_nodes ul_workers=$co_ul_nodes union=$co_union union is diagnostic only, NOT a pass; ambig=$co_ambig)"
+  bad "C1: controller-outage session did not meet the per-direction distribution minimum (exit=$co_exit persisted=$co_persisted dl_workers=$co_dl_nodes ul_workers=$co_ul_nodes union=$co_union union is diagnostic only, NOT a pass; ambig=$co_ambig w1m=$c1_mixed w2m=$c2_mixed w3m=$c3_mixed)"
 fi
 else
   note "C1 session SKIPPED (no kernel forwarding on this host); the controller-outage machinery (lease grace + renewal) is still verified"
@@ -1572,7 +1573,7 @@ while [ "$f_attempt" -lt 3 ]; do
   read -r f2_conns f2_dl f2_ul _ _ _ f2_mixed <<< "$f2b"
   read -r f3_conns f3_dl f3_ul _ _ _ f3_mixed <<< "$f3b"
   if [ "$f1_mixed" = "1" ] || [ "$f2_mixed" = "1" ] || [ "$f3_mixed" = "1" ]; then
-    bad "F1 attempt $f_attempt: metrics window spans multiple session UUIDs - attribution ambiguous, attempt not eligible as proof"
+    bad "F1 attempt $f_attempt: metrics window spans multiple session UUIDs (w1m=$f1_mixed w2m=$f2_mixed w3m=$f3_mixed) - attribution ambiguous, attempt not eligible as proof"
     f_ambig=1
   fi
   note "F1 session attempt $f_attempt: EXIT=$f_exit w1dl=$(python3 -c "print(f'{$f1_dl/1e6:.1f}')")MB w2dl=$(python3 -c "print(f'{$f2_dl/1e6:.1f}')")MB w3dl=$(python3 -c "print(f'{$f3_dl/1e6:.1f}')")MB"
@@ -1589,7 +1590,7 @@ if [ "$f_exit" = "0" ] && [ "$f2_dl" -lt 1000000 ] && [ "$f2_ul" -lt 1000000 ] &
    && judge_distribution_min2 "$f1_dl" "$f1_ul" "$f2_dl" "$f2_ul" "$f3_dl" "$f3_ul"; then
   ok "F1: session survived the outage with BOTH survivors serving BOTH directions (dead worker served nothing after the verified withdrawal)"
 else
-  bad "F1: outage session did not meet the survivor minimum per direction (exit=$f_exit w1dl=$f1_dl w1ul=$f1_ul w2dl=$f2_dl w2ul=$f2_ul w3dl=$f3_dl w3ul=$f3_ul)"
+  bad "F1: outage session did not meet the survivor minimum per direction (exit=$f_exit w1dl=$f1_dl w1ul=$f1_ul w2dl=$f2_dl w2ul=$f2_ul w3dl=$f3_dl w3ul=$f3_ul ambig=$f_ambig w1m=$f1_mixed w2m=$f2_mixed w3m=$f3_mixed)"
 fi
 else
   note "F1 session SKIPPED (no kernel forwarding on this host); the fabric withdrawal/re-announce machinery is still verified"

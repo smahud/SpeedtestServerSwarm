@@ -134,3 +134,29 @@ All local gates re-verified (bash -n 18 files, parity, semver 42/42, R15
 regression all-rejections-hold including R4c). The corrected judges were
 pushed to `main` as the follow-up commit; CI on the new head is the
 authoritative confirmation of the honest green.
+
+## 7. Follow-up 2 (same session) — trailing interrupted events no longer define session identity
+
+The second CI run (`49792753012`, head `79cbd84`) came back `build-test`,
+`v9-lab`, `scale-lab` GREEN and `v15-lab` failed on exactly ONE attempt:
+D1 attempt 1 PASSED (2 workers on both directions in one session), C1
+attempt 1 PASSED (dl_workers=3, ul_workers=2 under the per-direction gate),
+RB/recovery machinery PASSED — but F1 attempt 1 was flagged multi-UUID while
+F1 attempt 2 then PASSED every gate.
+
+Ground truth came from the run's own metrics (extracted from the 5.07 GB
+evidence artifact via HTTP-range reads): node-1's F1 attempt-1 window held
+the live session's payload (`624D94CF…`, 611 dl_done + 1190 ul_done) plus
+ONE trailing `ul_interrupted` carrying `EE42FF88…` — a stale upload socket
+from the 12:09 session (two lab sections earlier) that finally hit its read
+error at 12:11. A stale peer can only ever emit INTERRUPTED events (a done
+event requires a live peer), so `mixed` now counts ONLY `dl_done`/`ul_done`
+with a non-empty uuid; interrupted bytes stay visible in `intr` (never
+hidden) but do not define session identity. Regression case R4d locks this
+in (trailing `ul_interrupted` from an old session must not flag a window;
+its bytes stay in `intr`). The C1/F1 rejection messages now report
+per-worker mixed flags for diagnosability.
+
+This closes the second CI-observed over-rejection; the per-direction
+distribution verdicts themselves were already correct on real sessions
+(D1 2/2, C1 3/2 observed live).

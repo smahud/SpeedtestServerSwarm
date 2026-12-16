@@ -117,6 +117,30 @@ else
   r_bad "R4c: control events with empty uuid still flag mixed ($r4c)"
 fi
 
+# R4d (observed on CI run 49792753012, second run): a stale connection from
+# an EARLIER session can only emit INTERRUPTED events (its peer is gone) —
+# the F1 attempt-1 window carried exactly one trailing ul_interrupted from
+# the 12:09 session beside the live session. Interrupted events must stay
+# visible in intr but must NOT define session identity (only dl_done /
+# ul_done do, because a done event requires a live peer).
+cat > "$WORK/trailing-interrupted.jsonl" <<'EOF'
+{"event":"dl_done","uuid":"S1","bytes":2000001}
+{"event":"ul_done","uuid":"S1","bytes":2000001}
+{"event":"ul_interrupted","uuid":"S0","bytes":500000}
+EOF
+r4d="$(node_bytes "$WORK/trailing-interrupted.jsonl" 0)"
+read -r _ _ _ _ _ r4d_intr r4d_mixed <<< "$r4d"
+if [ "$r4d_mixed" = "0" ]; then
+  r_ok "R4d: a trailing interrupted event from an old session does NOT flag the window mixed"
+else
+  r_bad "R4d: stale interrupted event still fabricates ambiguity ($r4d)"
+fi
+if [ "$r4d_intr" = "500000" ]; then
+  r_ok "R4d: the stale interrupted bytes stay visible in intr (500000), never hidden"
+else
+  r_bad "R4d: intr lost the stale interrupted bytes (intr=$r4d_intr)"
+fi
+
 # ---- R5: absent evidence is MISSING, not a measured zero ---------------
 r5_out="$(node_bytes "$WORK/absent.jsonl" 0)"; r5_rc=$?
 say "R5 node_bytes output: $r5_out (exit=$r5_rc)"
