@@ -1436,6 +1436,17 @@ if [ "$CAN_FORWARD" = "1" ]; then
 # one direction on a single worker. Bounded retries (every attempt
 # recorded) — the acceptance needs >= 2 workers on BOTH directions with
 # the controller DOWN, at least once.
+# REGISTERED OPEN P0 COHERENCE GAP (2026-12-16, run 49849889266, commit
+# 0bb590b): since the production evaluator was wired into C1 (audit R11 —
+# C1 previously never ran attribution reconciliation), every controller-
+# outage session so far FAILS UL attribution: the client's result
+# upload.bytes matches exactly ONE worker's received volume while 2+
+# workers served UL under the same session UUID (140.8%-352.1% vs the
+# 90..115% band; DL reconciles at 100.0-100.1%). The gate stays STRICT
+# (the mandate forbids loosening tolerances to chase green); the red lab
+# is the honest state. Root cause needs pcap-level reconciliation of the
+# C1 window (client-sent vs per-worker-received vs client-reported bytes)
+# — see report/2026-12-16-v25-execution.md §6.
 co_exit=1; co_dl_nodes=0; co_ul_nodes=0; co_persisted=""; co_attempt=0; co_eval_rc=3
 while [ "$co_attempt" -lt 3 ]; do
   co_attempt=$((co_attempt+1))

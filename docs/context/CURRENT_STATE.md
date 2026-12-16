@@ -48,6 +48,16 @@ evidence: [report/evidence/v25-differential-pinned-ref/](../../report/evidence/v
   No host/DNS/Cloudflare/VPS mutation; no release/signing/deployment.
   Still open P0: F03 (self-VPS0 parity), F04 runtime per-session
   enforcement, F05 fabric decision.
+- **CI outcome (run 49849889266 on 0bb590b):** build-test/scale-lab/v9-lab
+  GREEN; v15-lab RED on C1 only — the newly-wired production evaluator
+  exposed a REAL, previously-hidden controller-outage coherence gap: the
+  client's result upload.bytes credits exactly one worker's UL volume
+  while 2+ workers served the same session UUID (141-352% vs the 90..115%
+  band; DL reconciles at 100%). The gate stays strict per the mandate
+  (R11: keep the failure of every successful session that violates); the
+  pre-evaluator green C1 runs were false greens. Open P0: pcap-level
+  reconciliation of the C1 window (see report/2026-12-16-v25-execution.md
+  §6).
 
 ## 2026-12-16 — Phase 1 checkpoint (audit R1–R5 evaluator-integrity closure)
 

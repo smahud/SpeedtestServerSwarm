@@ -136,6 +136,8 @@ jobs:
             .v15-lab/controller/daemon.log
             .v15-lab/controller/routes.json
             .v15-lab/controller/ops.json
+            .v15-lab/eval/*.json
+            .v15-lab/eval/*.summary
           if-no-files-found: ignore
 
   v9-lab:
