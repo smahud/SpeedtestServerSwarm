@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# tests/v15/r15_regression.sh — evaluator-integrity regression (audit
+# 2026-12-16, master prompt Phase 1 / counterexamples R1-R5).
+#
+# Proves that the session judges EXTRACTED FROM tests/v15/anycast-lab.sh
+# reject the five counterexamples that the a387ee3 judges accepted
+# (recorded in report/2026-12-16-phase1-evaluator-integrity.md):
+#   R1  attribution accepted node sums against a client total of ZERO
+#       (pct() returned 100.0 for a <=0 denominator);
+#   R2  the C1 union gate passed a session with ONE DL worker and ONE UL
+#       worker (union=2 across directions);
+#   R3  the F1 survivor gate checked DOWNLOAD only — survivors with zero
+#       UL contribution passed;
+#   R4  node_bytes summed across mixed session UUIDs and made 4 MB of
+#       interrupted payload invisible;
+#   R5  node_bytes read an absent metrics file as a measured zero.
+#
+# This is a pure fragment-level test of the JUDGE code: no network
+# namespaces, no daemons, synthetic inputs ONLY. It is NOT physical
+# acceptance evidence and proves nothing about production client or host
+# behavior; its PASS means only "the judge rejects invalid/ambiguous
+# evidence and accepts exact reconciliation".
+set -uo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+LAB_SH="$HERE/anycast-lab.sh"
+reg_fail=0
+say()   { printf '  -- %s\n' "$*"; }
+r_ok()  { printf '  PASS  %s\n' "$1"; }
+r_bad() { printf '  FAIL  %s\n' "$1"; reg_fail=1; }
+
+extract_fn() { # $1 = function name -> body from the lab script (name-anchored)
+  sed -n "/^$1()/,/^}/p" "$LAB_SH"
+}
+
+# ---- load the REAL judge code from the lab script ------------------------
+node_bytes_text="$(extract_fn node_bytes)"
+judge_attribution_text="$(extract_fn judge_attribution)"
+judge_distribution_min2_text="$(extract_fn judge_distribution_min2)"
+[ -n "$node_bytes_text" ]            || r_bad "extract: node_bytes missing in anycast-lab.sh"
+[ -n "$judge_attribution_text" ]     || r_bad "extract: judge_attribution missing in anycast-lab.sh"
+[ -n "$judge_distribution_min2_text" ] || r_bad "extract: judge_distribution_min2 missing in anycast-lab.sh"
+eval "$node_bytes_text"
+eval "$judge_attribution_text"
+eval "$judge_distribution_min2_text"
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+# ---- R1: invalid client totals are rejected, never a 100% match --------
+r1_out="$(judge_attribution 2000001 2000001 2000001 2000001 0 0 0 0)"; r1_rc=$?
+say "R1 judge said: $r1_out (exit=$r1_rc)"
+if [ "$r1_rc" -ne 0 ]; then r_ok "R1: attribution rejects a zero client total (was a false PASS at a387ee3)"
+else r_bad "R1: attribution STILL accepts node sums vs client total ZERO"; fi
+judge_attribution 2000001 2000001 2000001 2000001 0 0 0 -5 >/dev/null 2>&1 \
+  && r_bad "R1b: attribution accepts a negative client total" \
+  || r_ok "R1b: attribution rejects a negative client total"
+# positive control (judge logic only; synthetic numbers, NOT evidence):
+judge_attribution 1000000 1000000 1000000 1000000 1000000 1000000 3000000 3000000 >/dev/null 2>&1 \
+  && r_ok "R1c: positive control — exact reconciliation still passes" \
+  || r_bad "R1c: positive control failed (judge over-rejects)"
+
+# ---- R2: union-of-two across directions is not a distribution -----------
+judge_distribution_min2 2000001 0 0 2000001 0 0 \
+  && r_bad "R2: one DL worker + one UL worker (union=2) accepted as distribution" \
+  || r_ok "R2: per-direction minimum rejects the union-only counterexample (C1 gate)"
+
+# ---- R3: DL-only survivors are not an outage-qualified session ----------
+judge_distribution_min2 2000001 0 2000001 0 0 0 \
+  && r_bad "R3: DL-only survivors accepted (UL never checked)" \
+  || r_ok "R3: per-direction minimum rejects DL-only survivors (F1 gate)"
+# positive control: both survivors serve both directions, third worker dead:
+judge_distribution_min2 2000001 2000001 0 0 2000001 2000001 \
+  && r_ok "R3c: positive control — 2 survivors x both directions accepted" \
+  || r_bad "R3c: positive control failed (judge over-rejects)"
+
+# ---- R4: mixed-UUID window + interrupted-byte reconciliation -----------
+cat > "$WORK/mixed.jsonl" <<'EOF'
+{"event":"dl_done","uuid":"A","bytes":2000001}
+{"event":"ul_done","uuid":"B","bytes":3000002}
+{"event":"dl_interrupted","uuid":"A","bytes":4000003}
+EOF
+r4_out="$(node_bytes "$WORK/mixed.jsonl" 0)"
+say "R4 node_bytes output: $r4_out"
+read -r _ _ _ _ _ r4_intr r4_mixed <<< "$r4_out"
+if [ "$r4_mixed" = "1" ]; then r_ok "R4: mixed-UUID window flagged (judge can reject ambiguous attribution)"
+else r_bad "R4: mixed-UUID window NOT flagged — ambiguous attribution still sums"; fi
+if [ "$r4_intr" = "4000003" ]; then r_ok "R4: interrupted bytes reconciled separately (4000003, not double-counted into done sums)"
+else r_bad "R4: interrupted bytes lost (intr=$r4_intr)"; fi
+# per-UUID isolation: filtering by UUID A returns only UUID-A truth
+r4a="$(node_bytes "$WORK/mixed.jsonl" 0 A)"
+read -r _ r4a_dl r4a_ul _ _ r4a_intr r4a_mixed <<< "$r4a"
+if [ "$r4a_dl" = "2000001" ] && [ "$r4a_ul" = "0" ] && [ "$r4a_intr" = "4000003" ]; then
+  r_ok "R4b: uuid-filtered aggregation separates session identities"
+else
+  r_bad "R4b: uuid filter broken (dl=$r4a_dl ul=$r4a_ul intr=$r4a_intr)"
+fi
+
+# ---- R5: absent evidence is MISSING, not a measured zero ---------------
+r5_out="$(node_bytes "$WORK/absent.jsonl" 0)"; r5_rc=$?
+say "R5 node_bytes output: $r5_out (exit=$r5_rc)"
+if [ "$r5_out" = "MISSING" ] && [ "$r5_rc" -ne 0 ]; then
+  r_ok "R5: absent metrics file reported MISSING with nonzero exit (distinct from measured zero)"
+else
+  r_bad "R5: absent metrics file still reported as numbers ($r5_out, rc=$r5_rc)"
+fi
+: > "$WORK/empty.jsonl"
+r5b_out="$(node_bytes "$WORK/empty.jsonl" 0)"
+if [ "$r5b_out" = "0 0 0 0 0 0 0" ]; then
+  r_ok "R5b: an existing empty metrics file stays a MEASURED zero (not MISSING)"
+else
+  r_bad "R5b: measured zero misreported ($r5b_out)"
+fi
+
+# ---- verdict -------------------------------------------------------------
+echo
+if [ "$reg_fail" = "0" ]; then
+  echo "R15 EVALUATOR-INTEGRITY REGRESSION: ALL COUNTEREXAMPLE REJECTIONS HOLD"
+  exit 0
+fi
+echo "R15 EVALUATOR-INTEGRITY REGRESSION: FAILURES PRESENT"
+exit 1

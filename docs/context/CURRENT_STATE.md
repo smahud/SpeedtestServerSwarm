@@ -1,4 +1,28 @@
-# Current state — V23 EXECUTED (P0 correctness closure: IPv6 listener construction + non-blocking loss/upload aggregation; official-client RE dossier with fresh external evidence; canonical zero-relay fabric architecture); §0.7 physical zero-relay remains NO-GO — BLOCKED on the operator fabric decision
+# Current state — Phase 1 EVALUATOR-INTEGRITY closure EXECUTED (audit 2026-12-16: baseline re-verified, R1–R5 judge hardening + CI per-file syntax + R15 regression on main); §0.7 physical zero-relay remains NO-GO — BLOCKED on the operator fabric decision
+
+## 2026-12-16 — Phase 1 checkpoint (audit R1–R5 evaluator-integrity closure)
+
+Executed against the re-verified baseline `main @ a387ee3` (HEAD identical to
+the audit mandate's snapshot; all §1 baseline claims re-confirmed: 798 runs,
+HEAD run 49566056054 green on 4 jobs, 18 closed PRs, 14 tags/releases,
+`VERSION` 1.6.0-beta.2). The five audit counterexamples R1–R5 were reproduced
+on the pristine judge code (false passes confirmed), then fixed on `main`
+(disposable operator PAT, main-only): per-direction ≥2-worker distribution
+gate for D1/C1/F1 (union gate removed as a pass condition), invalid-client-total
+attribution rejection, per-UUID/`intr`/`mixed`/`MISSING` evidence handling in
+`node_bytes`, missing-evidence guards at every judge site, and the standalone
+`tests/v15/r15_regression.sh` (all counterexample rejections hold, positive
+controls pass) wired into CI together with per-file `bash -n`. Honest
+consequence: the v15-lab job may now legitimately fail when a session
+concentrates one direction on a single worker — that is the mandated gate, not
+a regression. Evidence-integrity re-check (F12): U14 README + mid-digest
+engine-probe mismatches and the absent network-transcript stay recorded; V23
+manifest matches 8/8. No locked document touched; no host/DNS/Cloudflare/VPS
+mutation; no release/signing/deployment. Full record:
+[report/2026-12-16-phase1-evaluator-integrity.md](../../report/2026-12-16-phase1-evaluator-integrity.md).
+All remaining audit P0 items (F01–F05, F06–F08 acceptance, self-VPS0 parity,
+fabric A1/A2) remain OPEN — this checkpoint closes only the evaluator-integrity
+class.
 
 ## 2026-12-15 — V23 checkpoint (P0 closure + client dossier + fabric architecture)
 

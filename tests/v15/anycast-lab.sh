@@ -195,34 +195,102 @@ wait_hello() { # $1="ip netns exec NS" ("" = host)  $2=addr
   return 1
 }
 
-node_bytes() { # $1=metrics $2=start-offset -> "conns dl ul udp_events udp_bytes"
+node_bytes() { # $1=metrics $2=start-offset [$3=uuid] -> "conns dl ul udp_events udp_bytes intr mixed" | "MISSING"
   # V16-19: conns = REAL TCP connections (conn_open events), not the sum
   # of transfer events; dl/ul = ACTUAL bytes (dl_done/ul_done carry the
   # real byte counts since V17 §6).
-  python3 - "$1" "$2" <<'PY'
+  # Audit 2026-12-16 (R4/R5, master prompt Phase 1): (a) interrupted
+  # payload bytes are reconciled SEPARATELY in `intr` — never merged into
+  # the done sums, so no double counting; (b) `mixed` flags a window
+  # whose counted events span more than one session UUID — aggregation
+  # across UUIDs is ambiguous attribution and must be rejected by the
+  # judge, not summed; (c) an absent metrics file prints MISSING and
+  # exits 1 — absent evidence is NOT a measured zero; (d) optional $3
+  # filters one session UUID so per-session attribution is possible.
+  python3 - "$1" "$2" "${3-}" <<'PY'
 import json, sys
-path, start = sys.argv[1], int(sys.argv[2])
-conns = dl = ul = udpn = udpb = 0
+path, start, want_uuid = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+conns = dl = ul = udpn = udpb = intr = 0
+uuids = set()
 try:
-    with open(path, "rb") as f:
-        f.seek(start)
-        for line in f:
-            try:
-                e = json.loads(line)
-            except Exception:
-                continue
-            ev = e.get("event")
-            if ev == "conn_open":
-                conns += 1
-            elif ev == "dl_done":
-                dl += e.get("bytes", 0)
-            elif ev == "ul_done":
-                ul += e.get("bytes", 0)
-            elif ev == "udp_loss":
-                udpn += 1; udpb += e.get("bytes", 0)
+    f = open(path, "rb")
 except FileNotFoundError:
-    pass
-print(conns, dl, ul, udpn, udpb)
+    print("MISSING")
+    sys.exit(1)
+with f:
+    f.seek(start)
+    for line in f:
+        try:
+            e = json.loads(line)
+        except Exception:
+            continue
+        u = e.get("uuid")
+        if want_uuid and u != want_uuid:
+            continue
+        if u is not None:
+            uuids.add(u)
+        ev = e.get("event")
+        if ev == "conn_open":
+            conns += 1
+        elif ev == "dl_done":
+            dl += e.get("bytes", 0)
+        elif ev == "ul_done":
+            ul += e.get("bytes", 0)
+        elif ev == "udp_loss":
+            udpn += 1; udpb += e.get("bytes", 0)
+        elif ev == "dl_interrupted":
+            intr += e.get("bytes", 0)
+        elif ev == "ul_interrupted":
+            intr += e.get("bytes", 0)
+print(conns, dl, ul, udpn, udpb, intr, 1 if len(uuids) > 1 else 0)
+PY
+}
+
+judge_distribution_min2() { # $1..$6 = w1dl w1ul w2dl w2ul w3dl w3ul -> 0 iff >=2 DL AND >=2 UL workers
+  # Audit 2026-12-16 (R2/R3): ONE consistent per-direction evaluator for
+  # every distribution-claiming session in this lab (D1/C1/F1; the V9
+  # ecmp-lab A1/A2 gate already applies the same rule). A union of two
+  # workers across directions is NOT a distribution: client success with
+  # <2 DL contributors or <2 UL contributors is FAILED P0 (operator
+  # decision #3, Constitution K §12.4 items 3-4).
+  local dl_nodes=0 ul_nodes=0
+  [ "$1" -gt 1000000 ] && dl_nodes=$((dl_nodes+1)); [ "$2" -gt 1000000 ] && ul_nodes=$((ul_nodes+1))
+  [ "$3" -gt 1000000 ] && dl_nodes=$((dl_nodes+1)); [ "$4" -gt 1000000 ] && ul_nodes=$((ul_nodes+1))
+  [ "$5" -gt 1000000 ] && dl_nodes=$((dl_nodes+1)); [ "$6" -gt 1000000 ] && ul_nodes=$((ul_nodes+1))
+  [ "$dl_nodes" -ge 2 ] && [ "$ul_nodes" -ge 2 ]
+}
+
+judge_attribution() { # $1..$8 = n1dl n2dl n3dl n1ul n2ul n3ul client_dl client_ul -> 0 iff reconciled
+  # Audit 2026-12-16 (R1): a zero/negative/missing client-reported total
+  # is INVALID input, not a 100% match — the old pct() returned 100.0
+  # when the denominator was <=0, green-lighting node sums against a
+  # client that reported nothing.
+  python3 - "$@" <<'PY'
+import sys
+vals = sys.argv[1:9]
+if len(vals) != 8:
+    print("  FAIL ATTRIBUTION: expected 8 inputs, got %r" % (vals,))
+    sys.exit(1)
+try:
+    n1dl, n2dl, n3dl, n1ul, n2ul, n3ul, cdl, cul = map(int, vals)
+except ValueError:
+    print("  FAIL ATTRIBUTION: non-integer/missing input %r" % (vals,))
+    sys.exit(1)
+nd, nu = n1dl+n2dl+n3dl, n1ul+n2ul+n3ul
+if cdl <= 0 or cul <= 0:
+    print("  FAIL ATTRIBUTION: client-reported total invalid (dl=%d ul=%d) - cannot reconcile" % (cdl, cul))
+    sys.exit(1)
+def pct(a, b):
+    if b <= 0: return None
+    return 100.0 * a / b
+pd, pu = pct(nd, cdl), pct(nu, cul)
+if pd is None or pu is None:
+    print("  FAIL ATTRIBUTION: invalid denominator (node dl=%d ul=%d)" % (nd, nu))
+    sys.exit(1)
+ok = 95.0 <= pd <= 110.0 and 90.0 <= pu <= 115.0
+print("  %s ATTRIBUTION: node DL sum %d vs client %d (%.1f%%); node UL sum %d vs client %d (%.1f%%)"
+      % ("PASS" if ok else "FAIL", nd, cdl, pd, nu, cul, pu))
+sys.exit(0 if ok else 1)
 PY
 }
 
@@ -555,7 +623,9 @@ if [ "${V15_LAB_SELFTEST:-}" = "1" ]; then
   out="$OUT_PATH"
   [ "$RUN_EXIT" = "0" ] && ok "official CLI EXIT=0 (loopback single node)" || { bad "official CLI exit $RUN_EXIT"; kill "$(cat "$LAB/node-selftest/pid")" 2>/dev/null; exit 1; }
   [ "$(cli_field "$out" "d.get('result',{}).get('persisted')")" = "False" ] && ok "non-publishing (persisted=false)" || bad "persisted != false"
-  read -r conns dl ul _ _ <<< "$(node_bytes "$LAB/node-selftest/metrics.jsonl" 0)"
+  stb="$(node_bytes "$LAB/node-selftest/metrics.jsonl" 0)"
+  if [ "$stb" = "MISSING" ]; then bad "selftest: metrics evidence MISSING (not a measured zero)"; stb="0 0 0 0 0 0 0"; fi
+  read -r conns dl ul _ _ _ _ <<< "$stb"
   note "selftest node: $conns measure events, dl=$(python3 -c "print(f'{$dl/1e6:.1f}')") MB, ul=$(python3 -c "print(f'{$ul/1e6:.1f}')") MB"
   [ "$dl" -gt 1000000 ] && [ "$ul" -gt 1000000 ] && ok "single node served real DL+UL payload" || bad "insufficient payload in selftest"
   kill "$(cat "$LAB/node-selftest/pid")" 2>/dev/null
@@ -783,7 +853,9 @@ M1_OFF="$(stat -c %s "$LAB/node-1/metrics.jsonl" 2>/dev/null || echo 0)"
 run_official_cli "ip netns exec $NS_C"
 base_out="$OUT_PATH"
 BASE_EXIT=$RUN_EXIT
-read -r base_conns base_dl base_ul base_udpn base_udpb <<< "$(node_bytes "$LAB/node-1/metrics.jsonl" "$M1_OFF")"
+a0b="$(node_bytes "$LAB/node-1/metrics.jsonl" "$M1_OFF")"
+if [ "$a0b" = "MISSING" ]; then bad "A0: baseline metrics evidence MISSING (not a measured zero)"; a0b="0 0 0 0 0 0 0"; fi
+read -r base_conns base_dl base_ul base_udpn base_udpb base_intr base_mixed <<< "$a0b"
 base_loss="$(cli_field "$base_out" "d.get('packetLoss')")"
 base_persisted="$(cli_field "$base_out" "d.get('result',{}).get('persisted')")"
 note "A0 baseline: EXIT=$BASE_EXIT persisted=$base_persisted loss=$base_loss conns=$base_conns dl=$(python3 -c "print(f'{$base_dl/1e6:.1f}')")MB ul=$(python3 -c "print(f'{$base_ul/1e6:.1f}')")MB udp=$base_udpn events"
@@ -828,7 +900,7 @@ echo "$route_show2" | grep -q "nexthop via 10.99.1.2" && echo "$route_show2" | g
   && ok "D1 precondition: the AUTOMATIC ECMP route carries all 3 weighted nexthops (no manual programming)" \
   || { bad "D1 precondition: automatic ECMP route incomplete: $route_show2"; }
 
-best_a1a2=0
+best_a1a2=0; d_ambig=0
 for attempt in $(seq 1 "$ATTEMPTS"); do
   snapshot_metrics_offsets
   read -r n1_rx0 n1_tx0 <<< "$(nic_bytes $NS_N1 vn1)"
@@ -847,9 +919,20 @@ for attempt in $(seq 1 "$ATTEMPTS"); do
   fi
   run_official_cli "ip netns exec $NS_C"
   dist_out="$OUT_PATH"
-  read -r n1_conns n1_dl n1_ul n1_udpn n1_udpb <<< "$(node_bytes "$LAB/node-1/metrics.jsonl" "$M1_OFF")"
-  read -r n2_conns n2_dl n2_ul n2_udpn n2_udpb <<< "$(node_bytes "$LAB/node-2/metrics.jsonl" "$M2_OFF")"
-  read -r n3_conns n3_dl n3_ul n3_udpn n3_udpb <<< "$(node_bytes "$LAB/node-3/metrics.jsonl" "$M3_OFF")"
+  n1b="$(node_bytes "$LAB/node-1/metrics.jsonl" "$M1_OFF")"
+  n2b="$(node_bytes "$LAB/node-2/metrics.jsonl" "$M2_OFF")"
+  n3b="$(node_bytes "$LAB/node-3/metrics.jsonl" "$M3_OFF")"
+  d_ambig=0
+  if [ "$n1b" = "MISSING" ]; then bad "D1 attempt $attempt: worker1 metrics evidence MISSING (not a measured zero) - evidence incomplete"; n1b="0 0 0 0 0 0 0"; fi
+  if [ "$n2b" = "MISSING" ]; then bad "D1 attempt $attempt: worker2 metrics evidence MISSING (not a measured zero) - evidence incomplete"; n2b="0 0 0 0 0 0 0"; fi
+  if [ "$n3b" = "MISSING" ]; then bad "D1 attempt $attempt: worker3 metrics evidence MISSING (not a measured zero) - evidence incomplete"; n3b="0 0 0 0 0 0 0"; fi
+  read -r n1_conns n1_dl n1_ul n1_udpn n1_udpb n1_intr n1_mixed <<< "$n1b"
+  read -r n2_conns n2_dl n2_ul n2_udpn n2_udpb n2_intr n2_mixed <<< "$n2b"
+  read -r n3_conns n3_dl n3_ul n3_udpn n3_udpb n3_intr n3_mixed <<< "$n3b"
+  if [ "$n1_mixed" = "1" ] || [ "$n2_mixed" = "1" ] || [ "$n3_mixed" = "1" ]; then
+    bad "D1 attempt $attempt: metrics window spans multiple session UUIDs (w1m=$n1_mixed w2m=$n2_mixed w3m=$n3_mixed) - attribution ambiguous, attempt not eligible as proof"
+    d_ambig=1
+  fi
   read -r n1_rx1 n1_tx1 <<< "$(nic_bytes $NS_N1 vn1)"
   read -r n2_rx1 n2_tx1 <<< "$(nic_bytes $NS_N2 vn2)"
   read -r n3_rx1 n3_tx1 <<< "$(nic_bytes $NS_N3 vn3)"
@@ -876,9 +959,9 @@ for attempt in $(seq 1 "$ATTEMPTS"); do
   note "  worker3: dl=$(python3 -c "print(f'{$n3_dl/1e6:.1f}')")MB ul=$(python3 -c "print(f'{$n3_ul/1e6:.1f}')")MB udp=$n3_udpn nic_rx=$(python3 -c "print(f'{$n3_rx/1e6:.1f}')")MB nic_tx=$(python3 -c "print(f'{$n3_tx/1e6:.1f}')")MB"
   { echo "=== D1 attempt $attempt ($(date -u +%FT%TZ)) EXIT=$d_exit ==="
     echo "client: dl=${d_dlmbps}Mbps ul=${d_ulmbps}Mbps loss=$d_loss persisted=$d_persisted dlbytes=$d_dlbytes ulbytes=$d_ulbytes"
-    echo "w1: conns=$n1_conns dl=$n1_dl ul=$n1_ul udp=$n1_udpn nic_rx=$n1_rx nic_tx=$n1_tx"
-    echo "w2: conns=$n2_conns dl=$n2_dl ul=$n2_ul udp=$n2_udpn nic_rx=$n2_rx nic_tx=$n2_tx"
-    echo "w3: conns=$n3_conns dl=$n3_dl ul=$n3_ul udp=$n3_udpn nic_rx=$n3_rx nic_tx=$n3_tx"
+    echo "w1: conns=$n1_conns dl=$n1_dl ul=$n1_ul udp=$n1_udpn intr=$n1_intr mixed=$n1_mixed nic_rx=$n1_rx nic_tx=$n1_tx"
+    echo "w2: conns=$n2_conns dl=$n2_dl ul=$n2_ul udp=$n2_udpn intr=$n2_intr mixed=$n2_mixed nic_rx=$n2_rx nic_tx=$n2_tx"
+    echo "w3: conns=$n3_conns dl=$n3_dl ul=$n3_ul udp=$n3_udpn intr=$n3_intr mixed=$n3_mixed nic_rx=$n3_rx nic_tx=$n3_tx"
     cat "$dist_out" 2>/dev/null | head -c 900; echo; echo; } >> "$LAB/evidence.txt"
   if [ "$attempt" = "1" ] && [ -f "$LAB/node-1/cap-client.pcap" ]; then
     { echo "=== D1 attempt 1 packet-capture summary ($(date -u +%FT%TZ)) ==="
@@ -889,7 +972,7 @@ for attempt in $(seq 1 "$ATTEMPTS"); do
       echo; } >> "$LAB/evidence.txt"
     note "packet capture: $(for i in 1 2 3; do printf 'w%s=%s ' $i "$(tcpdump -r "$LAB/node-$i/cap-client.pcap" -nn 2>/dev/null | wc -l)"; done)"
   fi
-  [ "$dl_nodes" -ge 2 ] && [ "$ul_nodes" -ge 2 ] && best_a1a2=$attempt && LAST_dist_out="$dist_out"
+  if [ "$d_ambig" = "0" ] && judge_distribution_min2 "$n1_dl" "$n1_ul" "$n2_dl" "$n2_ul" "$n3_dl" "$n3_ul"; then best_a1a2=$attempt; LAST_dist_out="$dist_out"; fi
   LAST_d_exit=$d_exit; LAST_d_loss=$d_loss; LAST_d_persisted=$d_persisted
   LAST_n1_dl=$n1_dl; LAST_n1_ul=$n1_ul; LAST_n2_dl=$n2_dl; LAST_n2_ul=$n2_ul; LAST_n3_dl=$n3_dl; LAST_n3_ul=$n3_ul
   LAST_n1_udpn=$n1_udpn; LAST_n2_udpn=$n2_udpn; LAST_n3_udpn=$n3_udpn
@@ -908,19 +991,16 @@ fi
 [ "$LAST_d_persisted" = "False" ] && ok "non-publishing (persisted=false)" || bad "persisted=$LAST_d_persisted"
 
 # 100% attribution: client-reported payload bytes vs per-node sums
-python3 - "$LAST_n1_dl" "$LAST_n2_dl" "$LAST_n3_dl" "$LAST_n1_ul" "$LAST_n2_ul" "$LAST_n3_ul" "$LAST_d_dlbytes" "$LAST_d_ulbytes" <<'PY' && attr_ok=1 || attr_ok=0
-import sys
-n1dl, n2dl, n3dl, n1ul, n2ul, n3ul, cdl, cul = map(int, sys.argv[1:9])
-nd, nu = n1dl+n2dl+n3dl, n1ul+n2ul+n3ul
-def pct(a, b):
-    if b <= 0: return 100.0 if a >= 0 else 0.0
-    return 100.0 * a / b
-pd, pu = pct(nd, cdl), pct(nu, cul)
-ok = pd >= 95.0 and pd <= 110.0 and pu >= 90.0 and pu <= 115.0
-print("  %s ATTRIBUTION: node DL sum %d vs client %d (%.1f%%); node UL sum %d vs client %d (%.1f%%)"
-      % ("PASS" if ok else "FAIL", nd, cdl, pd, nu, cul, pu))
-sys.exit(0 if ok else 1)
-PY
+# (judge_attribution, audit 2026-12-16 R1: a zero/negative/missing client
+# total is INVALID input, never a 100% match; a multi-UUID ambiguous
+# last-attempt window is not judged at all — absent/ambiguous evidence
+# blocks the judgment instead of manufacturing a pass.)
+if [ "$d_ambig" = "1" ]; then
+  bad "D1: attribution NOT judged — the last attempt's metrics window was multi-UUID (ambiguous evidence)"
+  attr_ok=0
+else
+  judge_attribution "$LAST_n1_dl" "$LAST_n2_dl" "$LAST_n3_dl" "$LAST_n1_ul" "$LAST_n2_ul" "$LAST_n3_ul" "$LAST_d_dlbytes" "$LAST_d_ulbytes" && attr_ok=1 || attr_ok=0
+fi
 [ "$attr_ok" = "1" ] || fail=1
 
 # no-transit bound (mandate §42): each worker's NIC bytes bounded by its own
@@ -1363,15 +1443,26 @@ if [ "$CAN_FORWARD" = "1" ]; then
 # one direction on a single worker. Bounded retries (every attempt
 # recorded) — the acceptance needs >= 2 workers on BOTH directions with
 # the controller DOWN, at least once.
-co_exit=1; co_dl_nodes=0; co_ul_nodes=0; co_persisted=""; co_attempt=0
+co_exit=1; co_dl_nodes=0; co_ul_nodes=0; co_persisted=""; co_attempt=0; co_ambig=0
 while [ "$co_attempt" -lt 3 ]; do
   co_attempt=$((co_attempt+1))
   snapshot_metrics_offsets
   run_official_cli "ip netns exec $NS_C"
   co_exit=$RUN_EXIT
-  read -r c1_conns c1_dl c1_ul _ _ <<< "$(node_bytes "$LAB/node-1/metrics.jsonl" "$M1_OFF")"
-  read -r c2_conns c2_dl c2_ul _ _ <<< "$(node_bytes "$LAB/node-2/metrics.jsonl" "$M2_OFF")"
-  read -r c3_conns c3_dl c3_ul _ _ <<< "$(node_bytes "$LAB/node-3/metrics.jsonl" "$M3_OFF")"
+  c1b="$(node_bytes "$LAB/node-1/metrics.jsonl" "$M1_OFF")"
+  c2b="$(node_bytes "$LAB/node-2/metrics.jsonl" "$M2_OFF")"
+  c3b="$(node_bytes "$LAB/node-3/metrics.jsonl" "$M3_OFF")"
+  co_ambig=0
+  if [ "$c1b" = "MISSING" ]; then bad "C1 attempt $co_attempt: worker1 metrics evidence MISSING (not a measured zero) - evidence incomplete"; c1b="0 0 0 0 0 0 0"; fi
+  if [ "$c2b" = "MISSING" ]; then bad "C1 attempt $co_attempt: worker2 metrics evidence MISSING (not a measured zero) - evidence incomplete"; c2b="0 0 0 0 0 0 0"; fi
+  if [ "$c3b" = "MISSING" ]; then bad "C1 attempt $co_attempt: worker3 metrics evidence MISSING (not a measured zero) - evidence incomplete"; c3b="0 0 0 0 0 0 0"; fi
+  read -r c1_conns c1_dl c1_ul _ _ _ c1_mixed <<< "$c1b"
+  read -r c2_conns c2_dl c2_ul _ _ _ c2_mixed <<< "$c2b"
+  read -r c3_conns c3_dl c3_ul _ _ _ c3_mixed <<< "$c3b"
+  if [ "$c1_mixed" = "1" ] || [ "$c2_mixed" = "1" ] || [ "$c3_mixed" = "1" ]; then
+    bad "C1 attempt $co_attempt: metrics window spans multiple session UUIDs - attribution ambiguous, attempt not eligible as proof"
+    co_ambig=1
+  fi
   co_dl_nodes=0; co_ul_nodes=0
   [ "$c1_dl" -gt 1000000 ] && co_dl_nodes=$((co_dl_nodes+1))
   [ "$c2_dl" -gt 1000000 ] && co_dl_nodes=$((co_dl_nodes+1))
@@ -1382,20 +1473,25 @@ while [ "$co_attempt" -lt 3 ]; do
   co_persisted="$(cli_field "$OUT_PATH" "d.get('result',{}).get('persisted')")"
   note "C1 session attempt $co_attempt: EXIT=$co_exit persisted=$co_persisted dl_nodes=$co_dl_nodes ul_nodes=$co_ul_nodes"
   { echo "=== C1 controller-outage session attempt $co_attempt ($(date -u +%FT%TZ)) EXIT=$co_exit dl_nodes=$co_dl_nodes ul_nodes=$co_ul_nodes ==="; echo; } >> "$LAB/evidence.txt"
-  [ "$co_exit" = "0" ] && [ "$co_persisted" = "False" ] && [ "$co_dl_nodes" -ge 2 ] && [ "$co_ul_nodes" -ge 2 ] && break
+  [ "$co_exit" = "0" ] && [ "$co_persisted" = "False" ] && [ "$co_dl_nodes" -ge 2 ] && [ "$co_ul_nodes" -ge 2 ] && [ "$co_ambig" = "0" ] && break
 done
-# V17-integration: the union gate — the data plane KEPT SERVING through the
-# outage (the actual requirement: the controller is not a data-plane
-# dependency). Weighted per-flow placement may legitimately concentrate the
-# 4-flow download on one worker (live-observed dl=1 ul=2 across all retries);
-# both per-direction counts stay REPORTED.
+# V24-R2 / audit 2026-12-16: the union gate (dl OR ul per worker, >=2)
+# counted a session with ONE DL contributor and ONE UL contributor as a
+# pass. The session minimum is PER-DIRECTION (judge_distribution_min2 /
+# operator decision #3 / Constitution K §12.4 items 3-4): a
+# client-successful session with <2 DL or <2 UL contributors is FAILED
+# P0. The union figure stays REPORTED as a diagnostic only - it is no
+# longer a pass condition. Every retry attempt remains recorded above.
 co_union=0
 [ "$c1_dl" -gt 1000000 ] || [ "$c1_ul" -gt 1000000 ] && co_union=$((co_union+1))
 [ "$c2_dl" -gt 1000000 ] || [ "$c2_ul" -gt 1000000 ] && co_union=$((co_union+1))
 [ "$c3_dl" -gt 1000000 ] || [ "$c3_ul" -gt 1000000 ] && co_union=$((co_union+1))
-[ "$co_exit" = "0" ] && [ "$co_persisted" = "False" ] && [ "$co_union" -ge 2 ] \
-  && ok "C1: with the controller DOWN, the distributed data plane kept serving ($co_union workers serving; dl_workers=$co_dl_nodes ul_workers=$co_ul_nodes — weighted per-flow placement may concentrate; established leases honored until TTL)" \
-  || bad "C1: controller outage broke the data plane (exit=$co_exit serving_workers=$co_union dl=$co_dl_nodes ul=$co_ul_nodes)"
+if [ "$co_exit" = "0" ] && [ "$co_persisted" = "False" ] && [ "$co_ambig" = "0" ] \
+   && judge_distribution_min2 "$c1_dl" "$c1_ul" "$c2_dl" "$c2_ul" "$c3_dl" "$c3_ul"; then
+  ok "C1: with the controller DOWN, the data plane kept serving with >=2 workers on BOTH directions (dl_workers=$co_dl_nodes ul_workers=$co_ul_nodes union=$co_union diagnostic-only; established leases honored until TTL)"
+else
+  bad "C1: controller-outage session did not meet the per-direction distribution minimum (exit=$co_exit persisted=$co_persisted dl_workers=$co_dl_nodes ul_workers=$co_ul_nodes union=$co_union union is diagnostic only, NOT a pass; ambig=$co_ambig)"
+fi
 else
   note "C1 session SKIPPED (no kernel forwarding on this host); the controller-outage machinery (lease grace + renewal) is still verified"
 fi
@@ -1444,28 +1540,50 @@ echo "$(fabric_route_show)" | grep -q "10.99.2.2" && bad "F1: dead worker2 still
   || ok "F1: fabric health probe WITHDREW the dead worker's nexthop (no controller involvement; provider-like BFD behavior)"
 { echo "=== F1 post-outage route ($(date -u +%FT%TZ)) ==="; echo "$(fabric_route_show)"; echo; } >> "$LAB/evidence.txt"
 
-f_exit=skipped; f1_dl=0; f1_ul=0; f2_dl=0; f2_ul=0; f3_dl=0; f3_ul=0
+f_exit=skipped; f1_dl=0; f1_ul=0; f2_dl=0; f2_ul=0; f3_dl=0; f3_ul=0; f_ambig=0
 if [ "$CAN_FORWARD" = "1" ]; then
 # per-flow ECMP hashing is probabilistic (the D1 rule): a survivor can
-# receive zero DL flows in a particular session. Bounded retries, every
-# attempt recorded; the acceptance needs BOTH survivors serving while
-# the DEAD worker serves nothing.
+# receive zero flows in a particular session. Bounded retries, every
+# attempt recorded; the acceptance needs BOTH survivors serving BOTH
+# directions while the DEAD worker serves nothing in EITHER direction
+# (audit 2026-12-16 R3: the DL-only survivor check passed sessions with
+# zero UL contribution).
 f_exit=1; f_attempt=0
 while [ "$f_attempt" -lt 3 ]; do
   f_attempt=$((f_attempt+1))
   snapshot_metrics_offsets
   run_official_cli "ip netns exec $NS_C"
   f_exit=$RUN_EXIT
-  read -r f1_conns f1_dl f1_ul _ _ <<< "$(node_bytes "$LAB/node-1/metrics.jsonl" "$M1_OFF")"
-  read -r f2_conns f2_dl f2_ul _ _ <<< "$(node_bytes "$LAB/node-2/metrics.jsonl" "$M2_OFF")"
-  read -r f3_conns f3_dl f3_ul _ _ <<< "$(node_bytes "$LAB/node-3/metrics.jsonl" "$M3_OFF")"
+  f1b="$(node_bytes "$LAB/node-1/metrics.jsonl" "$M1_OFF")"
+  f2b="$(node_bytes "$LAB/node-2/metrics.jsonl" "$M2_OFF")"
+  f3b="$(node_bytes "$LAB/node-3/metrics.jsonl" "$M3_OFF")"
+  f_ambig=0
+  if [ "$f1b" = "MISSING" ]; then bad "F1 attempt $f_attempt: worker1 metrics evidence MISSING (not a measured zero)"; f1b="0 0 0 0 0 0 0"; fi
+  if [ "$f2b" = "MISSING" ]; then bad "F1 attempt $f_attempt: worker2 (dead) metrics evidence MISSING (not a measured zero)"; f2b="0 0 0 0 0 0 0"; fi
+  if [ "$f3b" = "MISSING" ]; then bad "F1 attempt $f_attempt: worker3 metrics evidence MISSING (not a measured zero)"; f3b="0 0 0 0 0 0 0"; fi
+  read -r f1_conns f1_dl f1_ul _ _ _ f1_mixed <<< "$f1b"
+  read -r f2_conns f2_dl f2_ul _ _ _ f2_mixed <<< "$f2b"
+  read -r f3_conns f3_dl f3_ul _ _ _ f3_mixed <<< "$f3b"
+  if [ "$f1_mixed" = "1" ] || [ "$f2_mixed" = "1" ] || [ "$f3_mixed" = "1" ]; then
+    bad "F1 attempt $f_attempt: metrics window spans multiple session UUIDs - attribution ambiguous, attempt not eligible as proof"
+    f_ambig=1
+  fi
   note "F1 session attempt $f_attempt: EXIT=$f_exit w1dl=$(python3 -c "print(f'{$f1_dl/1e6:.1f}')")MB w2dl=$(python3 -c "print(f'{$f2_dl/1e6:.1f}')")MB w3dl=$(python3 -c "print(f'{$f3_dl/1e6:.1f}')")MB"
   { echo "=== F1 outage session attempt $f_attempt ($(date -u +%FT%TZ)) EXIT=$f_exit ==="; echo "w1 dl=$f1_dl ul=$f1_ul; w2 dl=$f2_dl ul=$f2_ul; w3 dl=$f3_dl ul=$f3_ul"; echo; } >> "$LAB/evidence.txt"
-  [ "$f_exit" = "0" ] && [ "$f2_dl" -lt 1000000 ] && [ "$f1_dl" -gt 1000000 ] && [ "$f3_dl" -gt 1000000 ] && break
+  [ "$f_exit" = "0" ] && [ "$f2_dl" -lt 1000000 ] && [ "$f2_ul" -lt 1000000 ] \
+    && [ "$f1_dl" -gt 1000000 ] && [ "$f1_ul" -gt 1000000 ] \
+    && [ "$f3_dl" -gt 1000000 ] && [ "$f3_ul" -gt 1000000 ] && [ "$f_ambig" = "0" ] && break
 done
-[ "$f_exit" = "0" ] && [ "$f2_dl" -lt 1000000 ] && [ "$f1_dl" -gt 1000000 ] && [ "$f3_dl" -gt 1000000 ] \
-  && ok "F1: session survived the outage on the remaining workers (dead worker served nothing)" \
-  || bad "F1: outage session degraded (exit=$f_exit w1dl=$f1_dl w2dl=$f2_dl w3dl=$f3_dl)"
+# Audit 2026-12-16 R3: the survivor gate must hold BOTH directions - the
+# outage session is still an official client session, so the per-direction
+# minimum applies (both survivors serve DL AND UL; the dead worker serves
+# NOTHING in either direction after the verified withdrawal above).
+if [ "$f_exit" = "0" ] && [ "$f2_dl" -lt 1000000 ] && [ "$f2_ul" -lt 1000000 ] \
+   && judge_distribution_min2 "$f1_dl" "$f1_ul" "$f2_dl" "$f2_ul" "$f3_dl" "$f3_ul"; then
+  ok "F1: session survived the outage with BOTH survivors serving BOTH directions (dead worker served nothing after the verified withdrawal)"
+else
+  bad "F1: outage session did not meet the survivor minimum per direction (exit=$f_exit w1dl=$f1_dl w1ul=$f1_ul w2dl=$f2_dl w2ul=$f2_ul w3dl=$f3_dl w3ul=$f3_ul)"
+fi
 else
   note "F1 session SKIPPED (no kernel forwarding on this host); the fabric withdrawal/re-announce machinery is still verified"
 fi
@@ -1498,7 +1616,9 @@ if [ "$CAN_FORWARD" = "1" ]; then
 M1_OFF="$(stat -c %s "$LAB/node-1/metrics.jsonl" 2>/dev/null || echo 0)"
 run_official_cli "ip netns exec $NS_C"
 rb_exit=$RUN_EXIT
-read -r rb_conns rb_dl rb_ul _ _ <<< "$(node_bytes "$LAB/node-1/metrics.jsonl" "$M1_OFF")"
+rbb="$(node_bytes "$LAB/node-1/metrics.jsonl" "$M1_OFF")"
+if [ "$rbb" = "MISSING" ]; then bad "RB: rollback-session metrics evidence MISSING (not a measured zero)"; rbb="0 0 0 0 0 0 0"; fi
+read -r rb_conns rb_dl rb_ul _ _ _ _ <<< "$rbb"
 note "RB session: EXIT=$rb_exit worker1 dl=$(python3 -c "print(f'{$rb_dl/1e6:.1f}')")MB"
 [ "$rb_exit" = "0" ] && [ "$rb_dl" -gt 1000000 ] && ok "RB: single-path session served correctly after rollback" || bad "RB: single-path session failed (exit=$rb_exit)"
 else

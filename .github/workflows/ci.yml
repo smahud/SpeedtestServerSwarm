@@ -41,6 +41,12 @@ jobs:
       - name: "Configuration parity (V19 Part 4.4/12 — reference vs deployment profile)"
         run: |
           bash tests/config/parity.sh
+      - name: "R15 evaluator-integrity regression (audit 2026-12-16, master prompt Phase 1)"
+        # R1-R5 counterexamples: invalid client totals, union-only
+        # distribution, DL-only survivors, mixed-UUID aggregation and
+        # absent-as-zero evidence must all be REJECTED by the lab judges.
+        run: |
+          bash tests/v15/r15_regression.sh
       - name: Vet
         run: go vet ./...
       - name: Unit tests (full)
@@ -53,10 +59,9 @@ jobs:
         run: |
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /dev/null ./cmd/speedtestserver
           CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o /dev/null ./cmd/speedtestserver
-      - name: Installer shell syntax
+      - name: "Installer shell syntax (per-file: bash -n reads ONE script per invocation)"
         run: |
-          bash -n install-controller.sh install-node.sh installer/install-core.sh auto-update.sh
-          bash -n tests/installer/run.sh tests/config/parity.sh tests/installer/semver_test.sh tests/v9/ecmp-lab.sh tests/v15/anycast-lab.sh
+          while IFS= read -r -d '' f; do bash -n "$f"; done < <(git ls-files -z '*.sh')
       - name: Installer + updater + F26/F27 lab (L + K + semver + U series)
         run: |
           bash tests/installer/run.sh
