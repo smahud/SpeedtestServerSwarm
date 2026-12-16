@@ -291,6 +291,85 @@ print(eval(sys.argv[2], {"d": d}))
 PY
 }
 
+# persisted_raw maps the RAW cli_field output of result.persisted to the
+# judge's tri-state (audit 2026-12-17 §2.3): true | false | missing |
+# invalid:<raw>. The pre-V26 wrapper collapsed None/ERR/wrong-typed into
+# "false" — indistinguishable from a verified non-publishing run.
+persisted_raw() { # $1 = raw cli_field value
+  case "$1" in
+    True)  echo "true" ;;
+    False) echo "false" ;;
+    None|ERR) echo "missing" ;;
+    *)     echo "invalid:$1" ;;
+  esac
+}
+
+# eval_all_attempts scans EVERY recorded attempt JSON of one phase and
+# prints "attempts=N ever_pass=B violations=M" (audit 2026-12-17 §2.3:
+# simpan dua keluaran terpisah — pernah berhasil DAN semua sesi sukses
+# patuh). A violation is any client-SUCCESSFUL attempt whose verdict is
+# not PASS (FAILED / NOT_VERIFIED / MISSING / unparseable): it blocks
+# acceptance even when a later retry passed. Violating files go to stderr
+# for the evidence trail.
+eval_all_attempts() { # $1=phase (d1|c1|f1)
+  python3 - "$LAB/eval" "$1" <<'PY'
+import glob, json, sys
+evd, phase = sys.argv[1], sys.argv[2]
+ever = False; violations = 0; attempts = 0
+for p in sorted(glob.glob(f"{evd}/{phase}-attempt-*.json")):
+    attempts += 1
+    try:
+        d = json.load(open(p))
+    except Exception as e:
+        violations += 1
+        print(f"  VIOLATION {p}: unparseable judge evidence ({e})", file=sys.stderr)
+        continue
+    v = d.get("Verdict")
+    ex = (d.get("Client") or {}).get("ExitCode")
+    if v == "PASS":
+        ever = True
+    if ex == 0 and v != "PASS":
+        violations += 1
+        print(f"  VIOLATION {p}: client exit=0 verdict={v} — standing violation (retry cannot erase)", file=sys.stderr)
+print(f"attempts={attempts} ever_pass={int(ever)} violations={violations}")
+PY
+}
+
+# start_capture/stop_capture bound ONE per-worker packet-capture window per
+# judged attempt (audit 2026-12-17 §2.1: the pre-V26 lab started tcpdump
+# only around D1 attempt 1, so C1/F1 windows had NO pcap — the §6 replay
+# proposal could not prove C1). Each capture is bounded (45 s / 100k
+# packets) and its window is recorded in evidence.txt with UTC bounds.
+CAP_PIDS=""
+start_capture() { # $1=phase $2=attempt
+  CAP_PIDS=""
+  CAP_T0="$(date -u +%FT%T.3NZ)"
+  [ "$SYNTH" = "1" ] && return 0
+  command -v tcpdump >/dev/null 2>&1 || return 0
+  local i
+  for i in 1 2 3; do
+    ip netns exec $(eval echo \$NS_N$i) timeout 45 tcpdump -i vn$i -nn -c 100000 host 10.99.0.2 \
+      -w "$LAB/node-$i/cap-$1-attempt-$2.pcap" >/dev/null 2>&1 &
+    CAP_PIDS="$CAP_PIDS $!"
+  done
+  note "$1 attempt $2: per-worker capture window opened at $CAP_T0 (cap-$1-attempt-$2.pcap, filtered host 10.99.0.2)"
+}
+stop_capture() { # $1=phase $2=attempt
+  local p i
+  sleep 1 # let trailing FIN/ACK and final worker flushes land in the window
+  for p in $CAP_PIDS; do kill "$p" 2>/dev/null; done
+  CAP_PIDS=""
+  sleep 1 # let tcpdump flush the pcap on SIGTERM before counting
+  { echo "=== $1 attempt $2 capture window: start=$CAP_T0 end=$(date -u +%FT%T.3NZ) ==="
+    if command -v tcpdump >/dev/null 2>&1 && [ "$SYNTH" != "1" ]; then
+      for i in 1 2 3; do
+        cnt="$(tcpdump -r "$LAB/node-$i/cap-$1-attempt-$2.pcap" -nn 2>/dev/null | wc -l)"
+        echo "worker$i client-facing packets: $cnt (cap-$1-attempt-$2.pcap)"
+      done
+    fi
+    echo; } >> "$LAB/evidence.txt"
+}
+
 RUN_EXIT=0
 OUT_PATH=""
 
@@ -853,18 +932,12 @@ for attempt in $(seq 1 "$ATTEMPTS"); do
   read -r n1_rx0 n1_tx0 <<< "$(nic_bytes $NS_N1 vn1)"
   read -r n2_rx0 n2_tx0 <<< "$(nic_bytes $NS_N2 vn2)"
   read -r n3_rx0 n3_tx0 <<< "$(nic_bytes $NS_N3 vn3)"
-  if [ "$attempt" = "1" ] && command -v tcpdump >/dev/null 2>&1 && [ "$SYNTH" != "1" ]; then
-    # V16-12 packet-level evidence: capture the CLIENT-facing traffic on
-    # each worker's own veth (client host 10.99.0.2 only - control-plane
-    # traffic to the router 10.99.X.1 excluded). Bounded; the pcap is the
-    # artifact proof that measurement packets arrive/depart each worker
-    # directly.
-    for i in 1 2 3; do
-      ip netns exec $(eval echo \$NS_N$i) timeout 45 tcpdump -i vn$i -nn -c 100000 host 10.99.0.2 -w "$LAB/node-$i/cap-client.pcap" >/dev/null 2>&1 &
-    done
-    note "attempt 1: per-worker tcpdump capture started (client-facing packets only)"
-  fi
+  # V26 (audit 2026-12-17 §2.1): EVERY judged attempt gets its own
+  # bounded per-worker capture window (the pre-V26 attempt-1-only
+  # capture left C1/F1 with no pcap evidence at all).
+  start_capture d1 "$attempt"
   run_official_cli "ip netns exec $NS_C"
+  stop_capture d1 "$attempt"
   dist_out="$OUT_PATH"
   n1b="$(node_bytes "$LAB/node-1/metrics.jsonl" "$M1_OFF")"
   n2b="$(node_bytes "$LAB/node-2/metrics.jsonl" "$M2_OFF")"
@@ -912,14 +985,8 @@ for attempt in $(seq 1 "$ATTEMPTS"); do
     echo "w2: conns=$n2_conns dl=$n2_dl ul=$n2_ul udp=$n2_udpn intr=$n2_intr mixed=$n2_mixed nic_rx=$n2_rx nic_tx=$n2_tx"
     echo "w3: conns=$n3_conns dl=$n3_dl ul=$n3_ul udp=$n3_udpn intr=$n3_intr mixed=$n3_mixed nic_rx=$n3_rx nic_tx=$n3_tx"
     cat "$dist_out" 2>/dev/null | head -c 900; echo; echo; } >> "$LAB/evidence.txt"
-  if [ "$attempt" = "1" ] && [ -f "$LAB/node-1/cap-client.pcap" ]; then
-    { echo "=== D1 attempt 1 packet-capture summary ($(date -u +%FT%TZ)) ==="
-      for i in 1 2 3; do
-        cnt="$(tcpdump -r "$LAB/node-$i/cap-client.pcap" -nn 2>/dev/null | wc -l)"
-        echo "worker$i client-facing packets: $cnt (cap-client.pcap, filtered host 10.99.0.2)"
-      done
-      echo; } >> "$LAB/evidence.txt"
-    note "packet capture: $(for i in 1 2 3; do printf 'w%s=%s ' $i "$(tcpdump -r "$LAB/node-$i/cap-client.pcap" -nn 2>/dev/null | wc -l)"; done)"
+  if [ -f "$LAB/node-1/cap-d1-attempt-$attempt.pcap" ]; then
+    note "packet capture: $(for i in 1 2 3; do printf 'w%s=%s ' $i "$(tcpdump -r "$LAB/node-$i/cap-d1-attempt-$attempt.pcap" -nn 2>/dev/null | wc -l)"; done)"
   fi
   # ---- production-evaluator call for THIS attempt (R1-R11 wiring) ----
   # ONE evaluator for every session-claiming scenario: distribution
@@ -937,7 +1004,7 @@ for attempt in $(seq 1 "$ATTEMPTS"); do
     -worker "id=w2,file=$LAB/node-2/metrics.jsonl,offset=$M2_OFF" \
     -worker "id=w3,file=$LAB/node-3/metrics.jsonl,offset=$M3_OFF" \
     -client-dl "$d_dlbytes" -client-ul "$d_ulbytes" -client-exit "$d_exit" \
-    -client-result-id "$d_result_id" -client-persisted="$([ "$d_persisted" = "True" ] && echo true || echo false)" \
+    -client-result-id "$d_result_id" -client-persisted-raw "$(persisted_raw "$d_persisted")" \
     -min-hosts 2 -min-bytes 1000000 \
     -json "$eval_json" > "$eval_summary" 2>&1
   eval_rc=$?
@@ -961,11 +1028,25 @@ for attempt in $(seq 1 "$ATTEMPTS"); do
   [ "$best_a1a2" -ne 0 ] && break
 done
 
-if [ "$best_a1a2" -ne 0 ]; then
-  ok "D1 attempt $best_a1a2: >= 2 workers contributed BOTH DL and UL payload DIRECTLY in ONE session (production evaluator PASS)"
+# V26 (audit 2026-12-17 §2.3): TWO separate outcomes — "ever passed"
+# (a retry succeeded) AND "all client-success attempts compliant" (no
+# recorded attempt carries a client-successful violation). A standing
+# violation in ANY attempt blocks acceptance even after a later PASS.
+d1_scan="$(eval_all_attempts d1 2>>"$LAB/evidence.txt")"
+d1_attempts="$(echo "$d1_scan" | grep -o 'attempts=[0-9]*' | cut -d= -f2)"
+d1_ever="$(echo "$d1_scan" | grep -o 'ever_pass=[01]' | cut -d= -f2)"
+d1_viol="$(echo "$d1_scan" | grep -o 'violations=[0-9]*' | cut -d= -f2)"
+{ echo "=== D1 all-attempts scan (V26): $d1_scan ==="; echo; } >> "$LAB/evidence.txt"
+note "D1 all-attempts: $d1_scan"
+if [ "$best_a1a2" -ne 0 ] && [ "$d1_viol" = "0" ]; then
+  ok "D1 attempt $best_a1a2: >= 2 workers contributed BOTH DL and UL payload DIRECTLY in ONE session (production evaluator PASS; all $d1_attempts attempts compliant)"
   { echo "=== D1 attempt $best_a1a2 evaluator summary (selected attempt) ==="; cat "$BEST_EVAL_SUMMARY" 2>/dev/null; echo; } >> "$LAB/evidence.txt"
 else
-  bad "D1: no single session passed the production evaluator (>= 2 workers both directions + 100% attribution; see recorded attempts)"
+  if [ "$best_a1a2" -ne 0 ]; then
+    bad "D1: a client-successful attempt violated the evaluator in an earlier try ($d1_scan) — a retry NEVER erases a standing violation (V26)"
+  else
+    bad "D1: no single session passed the production evaluator (>= 2 workers both directions + 100% attribution; see recorded attempts; $d1_scan)"
+  fi
 fi
 [ "$LAST_d_exit" = "0" ] && ok "official client completed the distributed session (EXIT=0)" || bad "distributed session exit $LAST_d_exit"
 [ "$LAST_d_persisted" = "False" ] && ok "non-publishing (persisted=false)" || bad "persisted=$LAST_d_persisted"
@@ -1042,7 +1123,7 @@ PY
 # client-facing traffic (host 10.99.0.2) arrives/departs each worker's own
 # interface. Bounded (-c) so the artifact stays small; recorded as counts.
 if command -v tcpdump >/dev/null 2>&1 && [ "$SYNTH" != "1" ]; then
-  note "packet-capture evidence available (tcpdump) - see node-*/cap-client.pcap in the artifact"
+  note "packet-capture evidence available (tcpdump) - see node-*/cap-<phase>-attempt-<n>.pcap in the artifact (every judged D1/C1/F1 attempt has its own window, V26)"
 fi
 
 # L1 loss-channel CORRECTNESS (V17 §5 / V16-02), evidence-based:
@@ -1451,7 +1532,9 @@ co_exit=1; co_dl_nodes=0; co_ul_nodes=0; co_persisted=""; co_attempt=0; co_eval_
 while [ "$co_attempt" -lt 3 ]; do
   co_attempt=$((co_attempt+1))
   snapshot_metrics_offsets
+  start_capture c1 "$co_attempt"
   run_official_cli "ip netns exec $NS_C"
+  stop_capture c1 "$co_attempt"
   co_exit=$RUN_EXIT
   c1b="$(node_bytes "$LAB/node-1/metrics.jsonl" "$M1_OFF")"
   c2b="$(node_bytes "$LAB/node-2/metrics.jsonl" "$M2_OFF")"
@@ -1490,7 +1573,7 @@ while [ "$co_attempt" -lt 3 ]; do
     -worker "id=w2,file=$LAB/node-2/metrics.jsonl,offset=$M2_OFF" \
     -worker "id=w3,file=$LAB/node-3/metrics.jsonl,offset=$M3_OFF" \
     -client-dl "$co_dlbytes" -client-ul "$co_ulbytes" -client-exit "$co_exit" \
-    -client-result-id "$co_result_id" -client-persisted="$([ "$co_persisted" = "True" ] && echo true || echo false)" \
+    -client-result-id "$co_result_id" -client-persisted-raw "$(persisted_raw "$co_persisted")" \
     -min-hosts 2 -min-bytes 1000000 \
     -json "$co_eval_json" > "$co_eval_summary" 2>&1
   co_eval_rc=$?
@@ -1511,10 +1594,22 @@ co_union=0
 [ "$c1_dl" -gt 1000000 ] || [ "$c1_ul" -gt 1000000 ] && co_union=$((co_union+1))
 [ "$c2_dl" -gt 1000000 ] || [ "$c2_ul" -gt 1000000 ] && co_union=$((co_union+1))
 [ "$c3_dl" -gt 1000000 ] || [ "$c3_ul" -gt 1000000 ] && co_union=$((co_union+1))
-if [ "$co_exit" = "0" ] && [ "$co_persisted" = "False" ] && [ "$co_eval_rc" = "0" ]; then
-  ok "C1: with the controller DOWN, the data plane kept serving with >=2 workers on BOTH directions (dl_workers=$co_dl_nodes ul_workers=$co_ul_nodes union=$co_union diagnostic-only; established leases honored until TTL; production evaluator PASS)"
+# V26 (audit 2026-12-17 §2.3): the same two-outcome rule as D1 — every
+# recorded client-successful C1 attempt must be compliant; retries never
+# erase standing violations.
+c1_scan="$(eval_all_attempts c1 2>>"$LAB/evidence.txt")"
+c1_attempts="$(echo "$c1_scan" | grep -o 'attempts=[0-9]*' | cut -d= -f2)"
+c1_viol="$(echo "$c1_scan" | grep -o 'violations=[0-9]*' | cut -d= -f2)"
+{ echo "=== C1 all-attempts scan (V26): $c1_scan ==="; echo; } >> "$LAB/evidence.txt"
+note "C1 all-attempts: $c1_scan"
+if [ "$co_exit" = "0" ] && [ "$co_persisted" = "False" ] && [ "$co_eval_rc" = "0" ] && [ "$c1_viol" = "0" ]; then
+  ok "C1: with the controller DOWN, the data plane kept serving with >=2 workers on BOTH directions (dl_workers=$co_dl_nodes ul_workers=$co_ul_nodes union=$co_union diagnostic-only; established leases honored until TTL; production evaluator PASS; all $c1_attempts attempts compliant)"
 else
-  bad "C1: controller-outage session did not pass the production evaluator (exit=$co_exit persisted=$co_persisted verdict_rc=$co_eval_rc dl_workers=$co_dl_nodes ul_workers=$co_ul_nodes union=$co_union union is diagnostic only, NOT a pass; $(head -1 "$LAB/eval/c1-attempt-$co_attempt.summary" 2>/dev/null))"
+  if [ "$c1_viol" != "0" ]; then
+    bad "C1: a client-successful controller-outage attempt violated the evaluator ($c1_scan) — retry does not erase a standing violation (V26; last: exit=$co_exit persisted=$co_persisted verdict_rc=$co_eval_rc)"
+  else
+    bad "C1: controller-outage session did not pass the production evaluator (exit=$co_exit persisted=$co_persisted verdict_rc=$co_eval_rc dl_workers=$co_dl_nodes ul_workers=$co_ul_nodes union=$co_union union is diagnostic only, NOT a pass; $(head -1 "$LAB/eval/c1-attempt-$co_attempt.summary" 2>/dev/null))"
+  fi
 fi
 else
   note "C1 session SKIPPED (no kernel forwarding on this host); the controller-outage machinery (lease grace + renewal) is still verified"
@@ -1582,7 +1677,9 @@ f_exit=1; f_attempt=0
 while [ "$f_attempt" -lt 3 ]; do
   f_attempt=$((f_attempt+1))
   snapshot_metrics_offsets
+  start_capture f1 "$f_attempt"
   run_official_cli "ip netns exec $NS_C"
+  stop_capture f1 "$f_attempt"
   f_exit=$RUN_EXIT
   f1b="$(node_bytes "$LAB/node-1/metrics.jsonl" "$M1_OFF")"
   f2b="$(node_bytes "$LAB/node-2/metrics.jsonl" "$M2_OFF")"
@@ -1615,24 +1712,38 @@ while [ "$f_attempt" -lt 3 ]; do
     -worker "id=w2,file=$LAB/node-2/metrics.jsonl,offset=$M2_OFF,withdraw=$W2_WITHDRAW_OFF" \
     -worker "id=w3,file=$LAB/node-3/metrics.jsonl,offset=$M3_OFF" \
     -client-dl "$f_dlbytes" -client-ul "$f_ulbytes" -client-exit "$f_exit" \
-    -client-result-id "$f_result_id" -client-persisted="$([ "$f_persisted" = "True" ] && echo true || echo false)" \
+    -client-result-id "$f_result_id" -client-persisted-raw "$(persisted_raw "$f_persisted")" \
     -min-hosts 2 -min-bytes 1000000 \
     -json "$f_eval_json" > "$f_eval_summary" 2>&1
   f_eval_rc=$?
   note "F1 session attempt $f_attempt: EXIT=$f_exit w1dl=$(python3 -c "print(f'{$f1_dl/1e6:.1f}')")MB w2dl=$(python3 -c "print(f'{$f2_dl/1e6:.1f}')")MB w3dl=$(python3 -c "print(f'{$f3_dl/1e6:.1f}')")MB evaluator_rc=$f_eval_rc"
   { echo "=== F1 outage session attempt $f_attempt ($(date -u +%FT%TZ)) EXIT=$f_exit ==="; echo "w1 dl=$f1_dl ul=$f1_ul; w2 dl=$f2_dl ul=$f2_ul; w3 dl=$f3_dl ul=$f3_ul"
     echo "evaluator (rc=$f_eval_rc): $(head -1 "$f_eval_summary" 2>/dev/null)"; echo; } >> "$LAB/evidence.txt"
-  [ "$f_exit" = "0" ] && [ "$f_eval_rc" = "0" ] && break
+  [ "$f_exit" = "0" ] && [ "$f_persisted" = "False" ] && [ "$f_eval_rc" = "0" ] && break
 done
 # Audit 2026-12-16 R3 + R10: the survivor gate holds BOTH directions and
 # the dead worker serves NOTHING post-withdraw (any w2 event at/after
 # $W2_WITHDRAW_OFF is a NEW FLOW violation; drain bytes would still be
 # reported separately) — both internalized in the production evaluator's
 # verdict on the last recorded attempt.
-if [ "$f_exit" = "0" ] && [ "$f_eval_rc" = "0" ]; then
-  ok "F1: session survived the outage with BOTH survivors serving BOTH directions (dead worker served nothing after the verified withdrawal — production evaluator PASS with withdraw=$W2_WITHDRAW_OFF)"
+# V26 (audit 2026-12-17 §2.3): F1 previously did NOT require
+# persisted=false on its final condition, and a violating earlier attempt
+# could be masked by a later passing retry — both fixed here.
+f1_scan="$(eval_all_attempts f1 2>>"$LAB/evidence.txt")"
+f1_attempts="$(echo "$f1_scan" | grep -o 'attempts=[0-9]*' | cut -d= -f2)"
+f1_viol="$(echo "$f1_scan" | grep -o 'violations=[0-9]*' | cut -d= -f2)"
+{ echo "=== F1 all-attempts scan (V26): $f1_scan ==="; echo; } >> "$LAB/evidence.txt"
+note "F1 all-attempts: $f1_scan"
+if [ "$f_exit" = "0" ] && [ "$f_persisted" = "False" ] && [ "$f_eval_rc" = "0" ] && [ "$f1_viol" = "0" ]; then
+  ok "F1: session survived the outage with BOTH survivors serving BOTH directions (dead worker served nothing after the verified withdrawal — production evaluator PASS with withdraw=$W2_WITHDRAW_OFF; non-publishing verified; all $f1_attempts attempts compliant)"
 else
-  bad "F1: outage session did not pass the production evaluator (exit=$f_exit verdict_rc=$f_eval_rc w1dl=$f1_dl w1ul=$f1_ul w2dl=$f2_dl w2ul=$f2_ul w3dl=$f3_dl w3ul=$f3_ul; $(head -1 "$LAB/eval/f1-attempt-$f_attempt.summary" 2>/dev/null))"
+  if [ "$f1_viol" != "0" ]; then
+    bad "F1: a client-successful outage attempt violated the evaluator ($f1_scan) — retry does not erase a standing violation (V26; last: exit=$f_exit persisted=$f_persisted verdict_rc=$f_eval_rc)"
+  elif [ "$f_exit" = "0" ] && [ "$f_eval_rc" = "0" ] && [ "$f_persisted" != "False" ]; then
+    bad "F1: outage session passed the evaluator but persisted=$f_persisted (non-publishing not verified — V26)"
+  else
+    bad "F1: outage session did not pass the production evaluator (exit=$f_exit persisted=$f_persisted verdict_rc=$f_eval_rc w1dl=$f1_dl w1ul=$f1_ul w2dl=$f2_dl w2ul=$f2_ul w3dl=$f3_dl w3ul=$f3_ul; $(head -1 "$LAB/eval/f1-attempt-$f_attempt.summary" 2>/dev/null))"
+  fi
 fi
 else
   note "F1 session SKIPPED (no kernel forwarding on this host); the fabric withdrawal/re-announce machinery is still verified"

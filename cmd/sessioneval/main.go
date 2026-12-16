@@ -29,14 +29,20 @@ import (
 const usageText = `sessioneval - v15 session evidence evaluator (audit R1-R11)
 
 usage:
-  sessioneval judge -worker id=w1,file=metrics.jsonl[,offset=N][,withdraw=N] \
+  sessioneval judge -worker id=w1,file=metrics.jsonl[,offset=N][,withdraw=N][,host=LABEL] \
       [-worker id=w2,...] -client-dl N -client-ul N [-client-exit 0] \
-      [-client-result-id ID] [-client-persisted] [-min-hosts 2] \
-      [-min-bytes 1000000] [-expect-uuid UUID] [-allow-missing] [-json result.json]
+      [-client-result-id ID] [-client-persisted] [-client-persisted-raw true|false|missing|<other>] \
+      [-min-hosts 2] [-min-bytes 1000000] [-expect-uuid UUID] [-allow-missing] [-json result.json]
   sessioneval nodebytes -file metrics.jsonl [-offset 0] [-uuid UUID]
 
 judge exit codes:    0 PASS | 1 FAILED | 2 NOT_VERIFIED | 3 usage/IO | 4 MISSING
 nodebytes exit codes: 0 ok | 1 MISSING | 3 usage/IO | 5 integrity signal
+
+host= labels the PHYSICAL host of a worker process (two processes on one
+machine share the label; the >=min-hosts minimum counts physical hosts).
+-client-persisted-raw carries the RAW client persisted value (true/false/
+missing/<anything else is a wrong type>) and overrides -client-persisted;
+an unknown value on a client-successful attempt blocks the verdict.
 `
 
 func main() {
@@ -74,7 +80,7 @@ func (w *workerList) Set(v string) error {
 	return nil
 }
 
-// parseWorkerSpec parses "id=worker1,file=metrics.jsonl,offset=123[,withdraw=456]".
+// parseWorkerSpec parses "id=worker1,file=metrics.jsonl,offset=123[,withdraw=456][,host=LABEL]".
 func parseWorkerSpec(spec string) (sessioneval.WorkerInput, error) {
 	var in sessioneval.WorkerInput
 	in.WithdrawAfterOffset = -1
@@ -99,6 +105,10 @@ func parseWorkerSpec(spec string) (sessioneval.WorkerInput, error) {
 				return in, fmt.Errorf("worker spec %q: empty id", spec)
 			}
 			in.ID = v
+		case "host":
+			// Physical-host label (audit 2026-12-17 §2.2/§9): two processes
+			// on one machine share it; empty stays "" (= the worker ID).
+			in.Host = v
 		case "file":
 			if v == "" {
 				return in, fmt.Errorf("worker spec %q: empty file", spec)
@@ -139,6 +149,7 @@ func cmdJudge(args []string, stdout, stderr io.Writer) int {
 	clientExit := fs.Int("client-exit", 0, "client process exit code")
 	resultID := fs.String("client-result-id", "", "client result id (evidence linkage)")
 	persisted := fs.Bool("client-persisted", false, "client persisted flag")
+	persistedRaw := fs.String("client-persisted-raw", "", "raw client persisted value: true|false|missing (anything else is a wrong type); overrides -client-persisted")
 	minHosts := fs.Int("min-hosts", 2, "minimum contributing hosts per direction")
 	minBytes := fs.Int64("min-bytes", 1000000, "minimum payload bytes for a host to count as a contributor")
 	expectUUID := fs.String("expect-uuid", "", "expected session UUID (R6 identity linkage)")
@@ -167,6 +178,22 @@ func cmdJudge(args []string, stdout, stderr io.Writer) int {
 		ULBytes:   *clientUL,
 		ExitCode:  *clientExit,
 		Persisted: *persisted,
+	}
+	// Audit 2026-12-17 §2.3: carry the RAW persisted value through so the
+	// judge can distinguish true / false / missing / wrong-typed instead of
+	// the wrapper collapsing everything into a bool.
+	switch strings.TrimSpace(*persistedRaw) {
+	case "":
+		// not supplied: -client-persisted stands
+	case "true", "True", "TRUE", "1":
+		client.Persisted = true
+	case "false", "False", "FALSE", "0":
+		client.Persisted = false
+	case "missing", "None", "ERR":
+		client.PersistedMissing = true
+	default:
+		client.PersistedMissing = false
+		client.PersistedInvalid = *persistedRaw
 	}
 	res := sessioneval.Judge(cfg, client, workers)
 

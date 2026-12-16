@@ -88,10 +88,24 @@ const (
 // legitimately point at the SAME file with different offsets — a host
 // running two data-plane processes — and both attribute independently).
 type WorkerInput struct {
-	ID                  string // worker identity (host label)
+	ID                  string // worker identity (process label; unique per input)
+	Host                string // OPTIONAL physical-host label; "" = same as ID (audit 2026-12-17 §2.2/§9: two processes on one physical host are ONE host)
 	File                string // metrics JSONL path
 	Offset              int64  // byte offset to start reading (window start)
 	WithdrawAfterOffset int64  // events at/after this file offset are post-withdraw; -1 = no withdrawal
+}
+
+// hostLabel resolves the physical-host identity of a worker input.
+// Identity for the >=MinHostsPerDirection minimum is per PHYSICAL host
+// (operator decision #3 / §9: "Satu host dengan banyak proses tetap
+// dihitung satu"): when callers do not supply a host label the worker ID
+// remains the identity, preserving pre-V26 behavior for one-process-per-
+// host topologies (the v15 lab).
+func (w WorkerInput) hostLabel() string {
+	if w.Host != "" {
+		return w.Host
+	}
+	return w.ID
 }
 
 // ClientInput is the client-side report for one attempt.
@@ -101,6 +115,15 @@ type ClientInput struct {
 	ULBytes   int64
 	ExitCode  int
 	Persisted bool
+	// PersistedMissing marks a client report whose persisted value was
+	// ABSENT (not False) — the wrapper's old `[ "$p" = "True" ] && echo
+	// true || echo false` collapsed missing/wrong-typed into false (audit
+	// 2026-12-17 §2.3). On a client-successful attempt an unknown
+	// persisted value blocks the verdict at NOT_VERIFIED.
+	PersistedMissing bool
+	// PersistedInvalid carries a wrong-typed persisted value (e.g. the
+	// string "yes", a number). Same NOT_VERIFIED rule as missing.
+	PersistedInvalid string
 }
 
 // Config parameterizes Judge. Zero values fall back to the lab defaults
@@ -184,8 +207,19 @@ const (
 )
 
 // uuidShapeRE is the accepted session-uuid shape: "" (control) or a
-// 36-char UUID. Anything else is an invalid value (R9).
-var uuidShapeRE = regexp.MustCompile(`^[0-9a-fA-F-]{36}$`)
+// canonical 8-4-4-4-12 hexadecimal UUID (case-insensitive on the wire,
+// normalized to lowercase before aggregation). Anything else — including
+// the 36-dash string the pre-V26 shape `^[0-9a-fA-F-]{36}$` accepted, or
+// a 36-char hex string with no dashes — is an invalid value (R9; audit
+// 2026-12-17 §2.2).
+var uuidShapeRE = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// canonUUID normalizes a validated UUID to its canonical (lowercase)
+// form so the same session logged with different letter cases by two
+// workers aggregates into ONE session, and an -expect-uuid pin matches
+// case-insensitively (audit 2026-12-17 §2.2: "bandingkan UUID dalam
+// bentuk kanonik").
+func canonUUID(u string) string { return strings.ToLower(u) }
 
 type eventClass int
 
@@ -334,8 +368,9 @@ type judgeState struct {
 	sessions        map[string]*sessionAcc
 	workerParse     map[string]parseStat
 	workerInval     map[string]parseStat
-	connNewFlows    map[string]int   // post-withdraw conn_open per worker (no uuid: unattributable)
-	connNewFirst    map[string]int64 // first offset per worker
+	workerHosts     map[string]string // worker ID -> physical-host label (audit 2026-12-17 §2.2)
+	connNewFlows    map[string]int    // post-withdraw conn_open per worker (no uuid: unattributable)
+	connNewFirst    map[string]int64  // first offset per worker
 	payloadNewFlows []newFlowEvent
 	drains          []drainEvent
 	missingWorkers  map[string]bool
@@ -383,6 +418,10 @@ func (st *judgeState) addInvalid(w WorkerInput, off int64, entry string) {
 // readWorker reads one worker's window from Offset to EOF. Every problem
 // is reported with file and byte offset; reading never aborts early.
 func (st *judgeState) readWorker(w WorkerInput) {
+	if st.workerHosts == nil {
+		st.workerHosts = map[string]string{}
+	}
+	st.workerHosts[w.ID] = w.hostLabel()
 	fi, err := os.Stat(w.File)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -466,6 +505,7 @@ func (st *judgeState) processLine(w WorkerInput, off int64, raw string) {
 		}
 		return
 	}
+	uuid = canonUUID(uuid) // canonical form: one session regardless of letter case
 	if class == classPayload && uuid == "" {
 		// R7: payload without session identity can never be attributed —
 		// block judgment; do not sum the bytes anywhere.
@@ -555,6 +595,12 @@ func (st *judgeState) buildSessionResult(s *sessionAcc) SessionResult {
 			workers[wk] = true
 		}
 	}
+	// Host sets are per PHYSICAL host label (audit 2026-12-17 §2.2/§9):
+	// two data-plane processes on one machine (two WorkerInputs sharing a
+	// host= label) qualify as ONE host for MinHostsPerDirection. Without a
+	// host= label the worker ID is the host (pre-V26 behavior).
+	dlHosts := map[string]bool{}
+	ulHosts := map[string]bool{}
 	for wk := range workers {
 		sr.PerWorker[wk] = WorkerStats{
 			DL:        s.preDL[wk] + s.drainDL[wk],
@@ -567,10 +613,10 @@ func (st *judgeState) buildSessionResult(s *sessionAcc) SessionResult {
 		// on a withdrawn worker is drain/new-flow (R10), never a
 		// distribution contribution.
 		if s.preDL[wk] >= st.cfg.MinBytesPerHost {
-			sr.DLHosts = append(sr.DLHosts, wk)
+			dlHosts[st.workerHosts[wk]] = true
 		}
 		if s.preUL[wk] >= st.cfg.MinBytesPerHost {
-			sr.ULHosts = append(sr.ULHosts, wk)
+			ulHosts[st.workerHosts[wk]] = true
 		}
 		if s.intr[wk] > 0 {
 			sr.IntrBytes[wk] = s.intr[wk]
@@ -578,6 +624,12 @@ func (st *judgeState) buildSessionResult(s *sessionAcc) SessionResult {
 		if d := s.drainDL[wk] + s.drainUL[wk]; d > 0 {
 			sr.DrainBytes[wk] = d
 		}
+	}
+	for h := range dlHosts {
+		sr.DLHosts = append(sr.DLHosts, h)
+	}
+	for h := range ulHosts {
+		sr.ULHosts = append(sr.ULHosts, h)
 	}
 	sort.Strings(sr.DLHosts)
 	sort.Strings(sr.ULHosts)
@@ -604,6 +656,9 @@ func Judge(cfg Config, client ClientInput, workers []WorkerInput) Result {
 	if cfg.MinBytesPerHost <= 0 {
 		cfg.MinBytesPerHost = defaultMinBytes
 	}
+	// Canonical (lowercase) expected UUID: the pin matches the session
+	// regardless of letter case (audit 2026-12-17 §2.2).
+	cfg.ExpectedUUID = canonUUID(strings.TrimSpace(cfg.ExpectedUUID))
 
 	st := &judgeState{
 		cfg:            cfg,
@@ -722,11 +777,16 @@ func Judge(cfg Config, client ClientInput, workers []WorkerInput) Result {
 		}
 	}
 
+	// Audit 2026-12-17 §2.3: an unknown persisted value (absent from the
+	// client report, or wrong-typed) on a client-successful attempt blocks
+	// the verdict — the wrapper may no longer collapse missing into false.
+	persistedUnknown := client.ExitCode == 0 && (client.PersistedMissing || client.PersistedInvalid != "")
+
 	// Verdict precedence: MISSING > NOT_VERIFIED > FAILED > PASS.
 	switch {
 	case st.missing && !cfg.AllowMissing:
 		res.Verdict = VerdictMissing
-	case st.integ.Violated() || !expectedFound || r1Invalid:
+	case st.integ.Violated() || !expectedFound || r1Invalid || persistedUnknown:
 		res.Verdict = VerdictNotVerified
 	default:
 		res.Verdict = VerdictPass
@@ -798,6 +858,14 @@ func (st *judgeState) reasons(cfg Config, client ClientInput, sessions []Session
 		add("client exit=0 result=%s persisted=%t", client.ResultID, client.Persisted)
 	} else {
 		add("client exit=%d (fail-closed): distribution and attribution not enforced; judged on evidence and behavior (exit recorded)", client.ExitCode)
+	}
+	// 8b. Persisted value unknown (audit 2026-12-17 §2.3).
+	if client.ExitCode == 0 && (client.PersistedMissing || client.PersistedInvalid != "") {
+		why := "absent from the client report"
+		if client.PersistedInvalid != "" {
+			why = fmt.Sprintf("wrong-typed value %q", client.PersistedInvalid)
+		}
+		add("client persisted value UNKNOWN (%s): non-publishing cannot be verified — verdict blocked at NOT_VERIFIED", why)
 	}
 	// 9. R1 invalid client totals.
 	if r1Invalid {

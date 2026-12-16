@@ -47,6 +47,9 @@ jobs:
         # absent-as-zero evidence must all be REJECTED by the lab judges.
         run: |
           bash tests/v15/r15_regression.sh
+      - name: "V26 differential-probe framing self-test (audit 2026-12-17, master prompt Phase 1)"
+        run: |
+          python3 tests/differential/test_ngp12_probe.py
       - name: Vet
         run: go vet ./...
       - name: Unit tests (full, internal + cmd)
@@ -132,7 +135,7 @@ jobs:
             .v15-lab/resolv.orig
             .v15-lab/node-*/metrics.jsonl
             .v15-lab/node-*/daemon.log
-            .v15-lab/node-*/cap-client.pcap
+            .v15-lab/node-*/cap-*.pcap
             .v15-lab/controller/daemon.log
             .v15-lab/controller/routes.json
             .v15-lab/controller/ops.json
