@@ -101,6 +101,7 @@ func TestJudgeCmdVerdictExitCodes(t *testing.T) {
 		code := run([]string{"judge",
 			"-worker", "id=w1,file=" + w1, "-worker", "id=w2,file=" + w2,
 			"-client-dl", "4000002", "-client-ul", "4000002", "-client-exit", "0",
+			"-client-persisted-raw", "false",
 			"-client-result-id", "r-42", "-json", jsonPath,
 		}, &out, &errb)
 		if code != 0 {
@@ -133,6 +134,7 @@ func TestJudgeCmdVerdictExitCodes(t *testing.T) {
 		code := run([]string{"judge",
 			"-worker", "id=w1,file=" + w1, "-worker", "id=w2,file=" + w2,
 			"-client-dl", "2500000", "-client-ul", "2500000",
+			"-client-exit", "0", "-client-persisted-raw", "false",
 		}, &out, &errb)
 		if code != 1 {
 			t.Fatalf("code = %d, want 1; stderr: %s", code, errb.String())
@@ -148,6 +150,7 @@ func TestJudgeCmdVerdictExitCodes(t *testing.T) {
 		code := run([]string{"judge",
 			"-worker", "id=w1,file=" + w1, "-worker", "id=w2,file=" + w2,
 			"-client-dl", "0", "-client-ul", "0",
+			"-client-exit", "0", "-client-persisted-raw", "false",
 		}, &out, &errb)
 		if code != 2 {
 			t.Fatalf("code = %d, want 2; stderr: %s", code, errb.String())
@@ -161,6 +164,7 @@ func TestJudgeCmdVerdictExitCodes(t *testing.T) {
 		code := run([]string{"judge",
 			"-worker", "id=w1,file=" + w1, "-worker", "id=w2,file=" + absent,
 			"-client-dl", "4000002", "-client-ul", "4000002",
+			"-client-exit", "0", "-client-persisted-raw", "false",
 		}, &out, &errb)
 		if code != 4 {
 			t.Fatalf("code = %d, want 4; stderr: %s", code, errb.String())
@@ -173,6 +177,7 @@ func TestJudgeCmdVerdictExitCodes(t *testing.T) {
 		code := run([]string{"judge",
 			"-worker", "id=w1,file=" + w1 + ",offset=0,withdraw=-1",
 			"-client-dl", "4000002", "-client-ul", "4000002",
+			"-client-exit", "0", "-client-persisted-raw", "false",
 		}, &out, &errb)
 		if code != 1 {
 			t.Fatalf("code = %d, want 1 (single host); stderr: %s", code, errb.String())

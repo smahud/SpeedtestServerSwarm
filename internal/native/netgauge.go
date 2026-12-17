@@ -53,10 +53,74 @@ type connState struct {
 	// UPLOAD_STATS replaces it or the connection ends (verified replace
 	// semantics, production 2026-11-27). Only the owning read-loop goroutine
 	// touches this field.
-	cancelStats func()
+	cancelStats func(reason string)
 	// statsActive marks an active TCP-lane UPLOAD_STATS stream (any other
 	// command on the connection closes it — pinned-reference parity).
 	statsActive bool
+	// V27 (§4.3): bounded per-connection UPLOAD_STATS observation.
+	// Written by the stream goroutine (writeObs) and consumed by the
+	// terminal emitter; obsMu guards the handoff. Never stores frame
+	// bodies — only the successful-frame count and the LAST frame's
+	// b/e/i metadata.
+	obsMu sync.Mutex
+	obs   *statsObservation
+}
+
+// statsObservation is the bounded per-stream diagnostic (V27 §4.3,
+// master prompt "pekerjaan produk" 3): netgauge.go previously recorded
+// lines=0 on a write failure with no proof of the frames that preceded
+// it. This struct counts SUCCESSFUL frames and keeps the last frame's
+// metadata so every terminal event proves how far the stream actually
+// got. One struct per active stream — the overhead is bounded and the
+// diagnostics can be disabled entirely (Config.DisableNetGaugeDiag).
+type statsObservation struct {
+	uuid   string
+	lane   string // "tcp" | "ws"
+	frames int64
+	lastB  int64
+	lastE  int64
+	lastI  int64
+}
+
+// connEndpoints returns the connection's local and remote addresses
+// ("-" when unavailable) for the V27 §4.3 terminal observation.
+func connEndpoints(c net.Conn) (string, string) {
+	local, remote := "-", "-"
+	if la := c.LocalAddr(); la != nil {
+		local = la.String()
+	}
+	if ra := c.RemoteAddr(); ra != nil {
+		remote = ra.String()
+	}
+	return local, remote
+}
+
+// emitStatsTerminal records the terminal state of one UPLOAD_STATS stream
+// (V27 §4.3): the successful-frame count, the LAST frame's metadata (never
+// a body), the connection endpoints and an explicit reason (client-close |
+// replaced | conn-end | duration | idle-first-tick). Exactly one terminal
+// per stream (obs is nil after the first emit). Skipped entirely when
+// diagnostics are disabled.
+func (s *Server) emitStatsTerminal(cs *connState, local, remote, reason string, dur, interval int64) {
+	if s.cfg.DisableNetGaugeDiag {
+		return
+	}
+	cs.obsMu.Lock()
+	defer cs.obsMu.Unlock()
+	if cs.obs == nil {
+		return
+	}
+	o := *cs.obs
+	cs.obs = nil
+	fields := map[string]any{
+		"uuid": o.uuid, "lane": o.lane, "local": local, "remote": remote,
+		"duration_ms": dur, "interval_ms": interval,
+		"lines": o.frames, "reason": reason,
+	}
+	if o.frames > 0 {
+		fields["last_frame"] = map[string]any{"b": o.lastB, "e": o.lastE, "i": o.lastI}
+	}
+	s.emit(EventUploadStatsDone, fields)
 }
 
 // parseUploadStatsArgs parses "UPLOAD_STATS <durationMillis>
@@ -100,12 +164,12 @@ func parseUploadStatsArgs(fields []string) (dur, interval, idx int64, ok bool) {
 // (UploadSessionRegistry: HTTP POST /upload?guid= attribution + the raw WS
 // upload frames; official never attributes TCP UPLOAD-command bytes — F1).
 // A second UPLOAD_STATS on the same connection replaces the active stream.
-func (s *Server) startUploadStatsWS(cs *connState, uuid string, dur, interval, idx int64, writeLine func(string) bool, finish func()) bool {
+func (s *Server) startUploadStatsWS(cs *connState, uuid string, dur, interval, idx int64, local, remote string, writeLine func(string) bool, finish func()) bool {
 	if s.uploadSessions == nil || uuid == "" {
 		return false
 	}
 	if cs.cancelStats != nil {
-		cs.cancelStats() // verified: a second stream replaces the active one
+		cs.cancelStats("replaced") // verified: a second stream replaces the active one
 		cs.cancelStats = nil
 	}
 	// sessionBytes = LOCAL registry + merged PEER share (behind a
@@ -124,9 +188,31 @@ func (s *Server) startUploadStatsWS(cs *connState, uuid string, dur, interval, i
 	// b=8192 carries the bytes attributed BEFORE the stats command — "b" is
 	// the ABSOLUTE session byte count (local registry + merged peer share),
 	// NOT a delta from a stream-start baseline.
+	// V27 (§4.3): bounded stream observation — successful frames counted,
+	// last frame metadata kept, bodies never stored.
+	cs.obsMu.Lock()
+	cs.obs = &statsObservation{uuid: uuid, lane: "ws"}
+	cs.obsMu.Unlock()
+	writeObs := func(line string, b, e, i int64) bool {
+		ok := writeLine(line)
+		if ok {
+			cs.obsMu.Lock()
+			if cs.obs != nil {
+				cs.obs.frames++
+				cs.obs.lastB, cs.obs.lastE, cs.obs.lastI = b, e, i
+			}
+			cs.obsMu.Unlock()
+		}
+		return ok
+	}
 	cancel := make(chan struct{})
 	var once sync.Once
-	cs.cancelStats = func() { once.Do(func() { close(cancel) }) }
+	cs.cancelStats = func(reason string) {
+		once.Do(func() {
+			s.emitStatsTerminal(cs, local, remote, reason, dur, interval)
+			close(cancel)
+		})
+	}
 	if !writeLine(`{"t":"u"}`) {
 		return true // started; transport already gone
 	}
@@ -148,24 +234,26 @@ func (s *Server) startUploadStatsWS(cs *connState, uuid string, dur, interval, i
 					if b == 0 {
 						// F2/F2b/F2c-2117: no bytes at the first tick — close
 						// silently (no data line was ever emitted).
-						s.emit(EventUploadStatsDone, map[string]any{"uuid": uuid, "duration_ms": dur, "interval_ms": interval, "lines": 0, "reason": "idle-first-tick"})
+						s.emitStatsTerminal(cs, local, remote, "idle-first-tick", dur, interval)
 						finish()
 						return
 					}
 					firstLineAt = time.Now()
-					if !writeLine(fmt.Sprintf(`{"b":%d,"e":0,"i":%d,"t":"u"}`, b, idx)) {
+					if !writeObs(fmt.Sprintf(`{"b":%d,"e":0,"i":%d,"t":"u"}`, b, idx), b, 0, idx) {
+						s.emitStatsTerminal(cs, local, remote, "client-close", dur, interval)
 						return
 					}
 					k = 1
 					continue
 				}
 				e := time.Since(firstLineAt).Milliseconds()
-				if !writeLine(fmt.Sprintf(`{"b":%d,"e":%d,"i":%d,"t":"u"}`, b, e, idx+k)) {
+				if !writeObs(fmt.Sprintf(`{"b":%d,"e":%d,"i":%d,"t":"u"}`, b, e, idx+k), b, e, idx+k) {
+					s.emitStatsTerminal(cs, local, remote, "client-close", dur, interval)
 					return
 				}
 				k++
 				if time.Since(firstLineAt) >= time.Duration(dur)*time.Millisecond {
-					s.emit(EventUploadStatsDone, map[string]any{"uuid": uuid, "duration_ms": dur, "interval_ms": interval, "lines": k})
+					s.emitStatsTerminal(cs, local, remote, "duration", dur, interval)
 					finish()
 					return
 				}
@@ -192,12 +280,12 @@ func (s *Server) startUploadStatsWS(cs *connState, uuid string, dur, interval, i
 //     i=0 b-lag race and its occasional dead-stream windows are
 //     NON-REPLICATED races (registered deviation U-16): "b" here is the
 //     deterministic session registry value (local + merged peer share).
-func (s *Server) startUploadStatsTCP(cs *connState, uuid string, dur, interval, idx int64, writeLine func(string) bool, finish func()) bool {
+func (s *Server) startUploadStatsTCP(cs *connState, uuid string, dur, interval, idx int64, local, remote string, writeLine func(string) bool, finish func()) bool {
 	if s.uploadSessions == nil || uuid == "" {
 		return false
 	}
 	if cs.cancelStats != nil {
-		cs.cancelStats() // a second stream replaces the active one
+		cs.cancelStats("replaced") // a second stream replaces the active one
 		cs.cancelStats = nil
 	}
 	sessionBytes := func() int64 {
@@ -209,9 +297,31 @@ func (s *Server) startUploadStatsTCP(cs *connState, uuid string, dur, interval, 
 		}
 		return n
 	}
+	// V27 (§4.3): bounded stream observation — successful frames counted,
+	// last frame metadata kept, bodies never stored.
+	cs.obsMu.Lock()
+	cs.obs = &statsObservation{uuid: uuid, lane: "tcp"}
+	cs.obsMu.Unlock()
+	writeObs := func(line string, b, e, i int64) bool {
+		ok := writeLine(line)
+		if ok {
+			cs.obsMu.Lock()
+			if cs.obs != nil {
+				cs.obs.frames++
+				cs.obs.lastB, cs.obs.lastE, cs.obs.lastI = b, e, i
+			}
+			cs.obsMu.Unlock()
+		}
+		return ok
+	}
 	cancel := make(chan struct{})
 	var once sync.Once
-	cs.cancelStats = func() { once.Do(func() { close(cancel) }) }
+	cs.cancelStats = func(reason string) {
+		once.Do(func() {
+			s.emitStatsTerminal(cs, local, remote, reason, dur, interval)
+			close(cancel)
+		})
+	}
 	cs.statsActive = true // any other command now closes the connection
 	if !writeLine(`{"t":"u"}`) {
 		return true // started; transport already gone
@@ -233,15 +343,15 @@ func (s *Server) startUploadStatsTCP(cs *connState, uuid string, dur, interval, 
 				if first {
 					first = false
 					// the first line carries the idx-anchored e/i pair
-					if !writeLine(fmt.Sprintf(`{"b":%d,"e":%d,"i":%d,"t":"u"}`, b, i*100, i)) {
-						s.emit(EventUploadStatsDone, map[string]any{"uuid": uuid, "duration_ms": dur, "interval_ms": interval, "lines": 0, "reason": "client-close"})
+					if !writeObs(fmt.Sprintf(`{"b":%d,"e":%d,"i":%d,"t":"u"}`, b, i*100, i), b, i*100, i) {
+						s.emitStatsTerminal(cs, local, remote, "client-close", dur, interval)
 						return
 					}
 					i++
 					continue
 				}
-				if !writeLine(fmt.Sprintf(`{"b":%d,"e":%d,"i":%d,"t":"u"}`, b, i*100, i)) {
-					s.emit(EventUploadStatsDone, map[string]any{"uuid": uuid, "duration_ms": dur, "interval_ms": interval, "lines": 0, "reason": "client-close"})
+				if !writeObs(fmt.Sprintf(`{"b":%d,"e":%d,"i":%d,"t":"u"}`, b, i*100, i), b, i*100, i) {
+					s.emitStatsTerminal(cs, local, remote, "client-close", dur, interval)
 					return
 				}
 				i++
@@ -524,7 +634,8 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 		// ("HI <uuid>").
 		if f := strings.Fields(line); len(f) >= 3 {
 			if dur, interval, idx, ok := parseUploadStatsArgs(f); ok && cs.uuid != "" {
-				if s.startUploadStatsTCP(cs, cs.uuid, dur, interval, idx,
+				local, remote := connEndpoints(c)
+				if s.startUploadStatsTCP(cs, cs.uuid, dur, interval, idx, local, remote,
 					func(l string) bool { _, err := io.WriteString(c, l+"\n"); return err == nil },
 					func() { c.Close() }) {
 					return nil, false, false

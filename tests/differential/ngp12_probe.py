@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NGP-12 UPLOAD_STATS differential probe - framed-reader edition (V26).
+"""NGP-12 UPLOAD_STATS differential probe - framed-reader edition (V27).
 
 The pre-V26 probe (report/evidence/v25-differential-pinned-ref/ngp12_full.py,
 frozen evidence) read the ack with `while not ack.endswith(b"\\n"): ack += recv()`
@@ -12,11 +12,33 @@ boundaries:
     counted vs 101 records actually on the wire);
   * a truncated trailing record (no newline) was invisible.
 
-This module is the corrected harness for FUTURE pinned-reference
-differentials: ONE reader per socket, delimiter-based record framing with
-a leftover buffer, per-record recv timestamps, the ack defined as exactly
-the FIRST record, and explicit close classification. The archived evidence
-stays frozen; run test_ngp12_probe.py to replay it through both readers.
+The pre-V27 framed probe fixed the framing but kept two more defects the
+2026-12-17 audit proved with a live socketpair peer (master prompt SS2.1):
+
+  * a terminal status (close_kind) recorded during the HELLO/UPLOAD phase
+    made the stats loop `while ... and close_kind is None` skip EVERYTHING -
+    the probe returned an empty ack and zero samples while the connection
+    was still open, and the peer then died on BrokenPipe;
+  * one `now` stamp was assigned to the whole batch after the loop stopped,
+    so every record of a merged chunk carried the SAME time.
+
+This V27 edition reads through ONE FramedReader per socket with:
+
+  * receive(deadline) - a single bounded recv per call; the recv TIMESTAMP
+    (time.monotonic, taken right after recv returns) is the per-record
+    observation bound attached to every record of that chunk - a receive
+    boundary, NOT the peer's exact send time;
+  * reply(prefix) - strict reply validation for HI/UPLOAD: exactly ONE
+    complete record, nothing buffered behind it, the expected verb first;
+  * an explicit terminal classification (eof | timeout | rst) for the
+    stats window, always set, never inherited from an earlier phase;
+  * a bounded stats window (deadline = wait_s or dur_ms/1000 + 6.0) - an
+    active stream does not extend the observation window.
+
+The archived evidence stays frozen; run test_ngp12_probe.py to replay it
+through the reader AND to exercise the probe itself against a live
+socketpair peer (the audit's four reproduction cases plus the negative
+cases: invalid ack, RST, forever-active stream, truncated tail, burst).
 """
 import argparse, json, socket, sys, time
 
@@ -70,7 +92,10 @@ def probe(host, port, uuid, upload_n=0, dur_ms=2000, interval_ms=200, idx=0, wai
 
     Mirrors the archived ngp12_full.py command sequence (HI / optional
     UPLOAD pre-load / UPLOAD_STATS) but reads EVERYTHING through one
-    FramedReader: ack == records[0], samples == records[1:].
+    FramedReader: ack == records[0], samples == records[1:]. The HELLO and
+    UPLOAD replies are validated STRICTLY (exactly one record, the
+    expected verb); the stats window ends with an explicit terminal
+    classification and per-record receive stamps.
     """
     s = socket.create_connection((host, port), timeout=10)
     out = {"uuid": uuid, "upload_n": upload_n, "dur_ms": dur_ms,
@@ -78,46 +103,56 @@ def probe(host, port, uuid, upload_n=0, dur_ms=2000, interval_ms=200, idx=0, wai
     try:
         rd = FramedReader()
 
-        def read_records(timeout_s):
-            s.settimeout(timeout_s)
-            got = []
+        def receive(deadline):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return [], "timeout"
+            s.settimeout(remaining)
             try:
-                while True:
-                    chunk = s.recv(65536)
-                    if not chunk:
-                        out["close_kind"] = "eof"
-                        break
-                    got += rd.feed(chunk)
+                chunk = s.recv(65536)
             except socket.timeout:
-                out["close_kind"] = "timeout"
+                return [], "timeout"
             except ConnectionResetError:
-                out["close_kind"] = "rst"
-            return got
+                return [], "rst"
+            stamp = time.monotonic()
+            if not chunk:
+                return [], "eof"
+            return [(stamp, x.decode("utf-8", "strict")) for x in rd.feed(chunk)], None
+
+        def reply(prefix):
+            deadline = time.monotonic() + 5
+            while True:
+                batch, end = receive(deadline)
+                if end:
+                    raise RuntimeError(f"{prefix} ended with {end}")
+                if batch:
+                    if len(batch) != 1 or rd.buf or batch[0][1].split()[:1] != [prefix]:
+                        raise ValueError(f"unexpected {prefix} reply")
+                    return [batch[0][1]]
 
         s.sendall(("HI %s\n" % uuid).encode())
-        hello = read_records(5)
-        out["hello"] = [r.decode("utf-8", "replace") for r in hello]
-        out["ack_hello"] = bool(hello)
-
+        out["hello"] = reply("HELLO")
+        out["ack_hello"] = True
         if upload_n:
             cmd = b"UPLOAD %d\n" % upload_n
+            if upload_n < len(cmd):
+                raise ValueError("invalid upload length")
             s.sendall(cmd)
             if upload_n > len(cmd):
                 s.sendall(b"X" * (upload_n - len(cmd)))
-            up = read_records(5)
-            out["upload_reply"] = [r.decode("utf-8", "replace") for r in up]
-
+            out["upload_reply"] = reply("OK")
+            if out["upload_reply"][0].split()[1:2] != [str(upload_n)]:
+                raise ValueError("unexpected upload length")
         t0 = time.monotonic()
         s.sendall(("UPLOAD_STATS %d %d %d\n" % (dur_ms, interval_ms, idx)).encode())
-        wait = wait_s if wait_s is not None else dur_ms / 1000.0 + 6.0
+        deadline = t0 + (wait_s if wait_s is not None else dur_ms / 1000.0 + 6.0)
         records = []
-        while time.monotonic() - t0 < wait and out.get("close_kind") is None:
-            chunk_deadline = max(0.05, wait - (time.monotonic() - t0))
-            got = read_records(chunk_deadline)
-            now = round(time.monotonic() - t0, 3)
-            for r in got:
-                records.append([now, r.decode("utf-8", "replace")])
-        out["close_kind"] = out.get("close_kind") or "open"
+        while True:
+            batch, end = receive(deadline)
+            records.extend([[round(ts - t0, 6), line] for ts, line in batch])
+            if end:
+                out["close_kind"] = end
+                break
         out["records"] = records
         out["ack"] = records[0][1] if records else None
         out["samples"] = records[1:]

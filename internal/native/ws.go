@@ -84,9 +84,10 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 	defer s.ipStats.RecordClose(remoteIP)
 	cs := &connState{} // per-connection session identity (V17 exact correlation; V16-16 attribution)
 	defer func() {
-		// stop any active UPLOAD_STATS stream when the session ends
+		// stop any active UPLOAD_STATS stream when the session ends (V27
+		// §4.3: the terminal records the conn-end reason + observation)
 		if cs.cancelStats != nil {
-			cs.cancelStats()
+			cs.cancelStats("conn-end")
 		}
 	}()
 
@@ -233,7 +234,8 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 		if cmd == "UPLOAD_STATS" || strings.HasPrefix(cmd, "UPLOAD_STATS ") {
 			if f := strings.Fields(cmd); len(f) >= 3 {
 				if dur, interval, idx, ok := parseUploadStatsArgs(f); ok && cs.uuid != "" {
-					if s.startUploadStatsWS(cs, cs.uuid, dur, interval, idx,
+					local, remote := connEndpoints(c)
+					if s.startUploadStatsWS(cs, cs.uuid, dur, interval, idx, local, remote,
 						func(l string) bool { return writeWSFrame(c, []byte(l+"\n")) == nil },
 						func() { writeWSClose(c, 1000) }) {
 						continue

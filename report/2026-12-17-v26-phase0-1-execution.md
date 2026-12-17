@@ -73,6 +73,15 @@ Mekanisme §5 terverifikasi ada di kode pada HEAD: `UploadBytesPeers` (`lossmeta
 - **Tindakan eksternal yang dibutuhkan:** (1) CI run pada 458378b berjalan dan artefak v15-lab (eval/*.json + cap-*.pcap) diunduh untuk analisis C1; (2) keputusan fabric A1 vs A2 beserta aset/izin (F05); (3) penyediaan artefak acuan (OoklaServer 2.11.5.2 f19e5ed2 + CLI 1.2.0.84 31f1124c) di lingkungan analisis sah untuk pengujian terkontrol §5 dan pembanding pascapatch HEP-18; (4) putusan re-pin acuan (2.11.5.2 tetap vs ≥2.11.7) sebelum Gate A.
 - **Catatan kejujuran:** semua status berlaku untuk kombinasi SHA `458378b`, digest acuan terpin, konfigurasi lab, dan topologi satu-host sandbox; PASS di sini bukan ACCEPTED fisik. Skrip diferensial arsip (report/evidence/) TIDAK diubah — bukti beku dipertahankan; probe baru hidup di tests/differential/.
 
+### Koreksi V27 (2026-12-18, setelah perubahan nyata)
+
+Bagian §6 pada laporan ini yang mendeskripsikan cacat pembuktian telah dieksekusi pada V27 (rincian: report/2026-12-18-v27-phase1-execution.md). Perubahan nyata pada SHA commit V27:
+
+- Probe NGP-12 kehilangan seluruh sampel saat koneksi tetap terbuka (close_kind basi dari fase HELLO/UPLOAD melewati loop statistik; satu stempel waktu untuk seluruh batch) — diperbaiki dengan pembacaan berbingkai receive()/reply() dan direproduksi dalam suite CI (tests/differential/test_ngp12_probe.py: 34 pemeriksaan framing tetap + empat kasus live-peer + kasus negatif ACK salah, reply gabungan, RST, stream aktif tanpa batas, ekor terpotong, burst 5000 sampel).
+- Evaluator menerima persisted salah tipe (string "False" == boolean false) dan field wajib bernilai nol (exit tidak disuplai = sukses klien) — kini -client-exit wajib, persisted eksplisit, persisted=true ditolak sebagai PUBLISHING (NOT_VERIFIED + alasan penghentian retry), dan pemindai all-attempts bersifat bijektif terhadap inventaris attempt (tests/v15/persisted_typed.py, tests/v15/eval_attempts.py; empat kontracontoh audit kini ditolak permanen di tests/v15/r15_regression.sh seri V27).
+- Format tanggal literal ".3NZ" pada jendela capture dan absennya diagnostik satu-run — diganti %FT%T.%3NZ + waktu monoton + pemeriksaan readiness + stderr tcpdump dipertahankan + sidecar mesin per attempt (paket, waktu paket pertama/terakhir, sha256, alasan berhenti) + manifest mesin dan ringkasan tersamarkan per attempt ke job summary (tests/v15/lab_manifest.py + langkah always() di .github/workflows/ci.yml).
+- Belum ditutup oleh perubahan ini (tetap terbuka): pengikatan putusan ke -expect-uuid (menunggu bukti kaitan result.id ↔ HI ↔ INITPLOSS ↔ socket, Fase 2) dan label host= fisik untuk profil REAL (menunggu pemetaan host fisik; lab memakai namespace worker logis).
+
 ## 7. Status istilah
 
 Dokumen ini memakai status sesuai mandat: IMPLEMENTED/TESTED (lokal, bukti suite §4), IMPLEMENTED — NOT ACCEPTANCE VERIFIED (gerbang wrapper menunggu PASS_LAB dari CI runner), NOT_RUN (lab v9/v15 lokal; pengujian terkontrol §5), BLOCKED — EXPLICIT REASON (F03/F04/F05, artefak acuan), PHYSICAL ACCEPTANCE REQUIRED (Gate A–E).

@@ -120,12 +120,22 @@ jobs:
       - name: V15 zero-relay anycast lab (netns + official client, LAB acceptance protocol)
         run: |
           sudo env "PATH=$PATH" V15_LAB_REQUIRE=1 V15_LAB_DIR="$PWD/.v15-lab" bash tests/v15/anycast-lab.sh
+      - name: "V15 diagnostic summary + machine manifest (always; audit 2026-12-17 §2.3)"
+        # One run must be diagnosable WITHOUT downloading the multi-GB
+        # artifact: a masked per-attempt summary (including FAILED attempts)
+        # goes to the log AND the job summary, and one machine manifest is
+        # stored in the existing artifact. Never masks the lab's own result.
+        if: always()
+        run: |
+          sudo chmod -R a+rX "$PWD/.v15-lab" 2>/dev/null || true
+          python3 tests/v15/lab_manifest.py "$PWD/.v15-lab" --out "$PWD/.v15-lab/manifest.json" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
       - name: Archive V15 lab evidence
         if: always()
         uses: actions/upload-artifact@694cdabd8bdb0f10b2cea11669e1bf5453eed0a6 # v4.2.0
         with:
           name: v15-anycast-lab-evidence
           path: |
+            .v15-lab/manifest.json
             .v15-lab/session-*.json
             .v15-lab/session-*.err
             .v15-lab/evidence.txt
@@ -136,11 +146,14 @@ jobs:
             .v15-lab/node-*/metrics.jsonl
             .v15-lab/node-*/daemon.log
             .v15-lab/node-*/cap-*.pcap
+            .v15-lab/node-*/cap-*.tcpdump.log
             .v15-lab/controller/daemon.log
             .v15-lab/controller/routes.json
             .v15-lab/controller/ops.json
             .v15-lab/eval/*.json
             .v15-lab/eval/*.summary
+            .v15-lab/eval/*.inventory.jsonl
+            .v15-lab/cap-*.meta.json
           if-no-files-found: ignore
 
   v9-lab:

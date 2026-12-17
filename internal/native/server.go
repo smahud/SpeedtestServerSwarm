@@ -121,6 +121,11 @@ type Config struct {
 	// no gate (development standalone; the operator fabric decision F05
 	// is still open, so production templates do not set it yet).
 	ServingGate func() (allowed bool, reason string)
+	// DisableNetGaugeDiag (V27 §4.3): when true, the per-connection
+	// UPLOAD_STATS terminal observations (upload_stats_done diagnostics:
+	// successful frames, last-frame metadata, endpoints, reason) are not
+	// emitted. Zero value false — the bounded diagnostics are ON.
+	DisableNetGaugeDiag bool
 }
 
 // DefaultVersion is the upstream-reported daemon version string.

@@ -633,6 +633,12 @@ func main() {
 		// nodeAgent.Run is launched: the closure reads the atomic pointer
 		// live, exactly like RemoteLossLookup above.
 		ServingGate: servingGate,
+		// V27 §4.3: STS_NETGAUGE_DIAG=0 disables the per-connection
+		// UPLOAD_STATS terminal diagnostics (bounded observation: successful
+		// frames, last-frame metadata, endpoints, reason; bodies never
+		// stored). Default ON — the observation is the V15 evidence for
+		// stream-terminal reconciliation.
+		DisableNetGaugeDiag: os.Getenv("STS_NETGAUGE_DIAG") == "0",
 	}
 	if *version != "" {
 		cfg.Version = *version

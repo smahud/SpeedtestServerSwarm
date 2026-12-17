@@ -291,47 +291,58 @@ print(eval(sys.argv[2], {"d": d}))
 PY
 }
 
-# persisted_raw maps the RAW cli_field output of result.persisted to the
-# judge's tri-state (audit 2026-12-17 §2.3): true | false | missing |
-# invalid:<raw>. The pre-V26 wrapper collapsed None/ERR/wrong-typed into
-# "false" — indistinguishable from a verified non-publishing run.
-persisted_raw() { # $1 = raw cli_field value
-  case "$1" in
-    True)  echo "true" ;;
-    False) echo "false" ;;
-    None|ERR) echo "missing" ;;
-    *)     echo "invalid:$1" ;;
-  esac
+# persisted_typed reads the client's RAW session JSON ONCE and validates
+# type(v) is bool BEFORE any conversion (V27, audit 2026-12-17 §2.2): the
+# old chain (cli_field repr print -> persisted_raw text mapping) collapsed
+# the JSON boolean false and the JSON STRING "False" into the same output,
+# so a wrong-typed value passed as verified non-publishing. Output:
+# true | false | missing | invalid:<type>.
+persisted_typed() { # $1 = client session JSON file
+  python3 "$HERE/persisted_typed.py" "$1"
 }
 
-# eval_all_attempts scans EVERY recorded attempt JSON of one phase and
-# prints "attempts=N ever_pass=B violations=M" (audit 2026-12-17 §2.3:
-# simpan dua keluaran terpisah — pernah berhasil DAN semua sesi sukses
-# patuh). A violation is any client-SUCCESSFUL attempt whose verdict is
-# not PASS (FAILED / NOT_VERIFIED / MISSING / unparseable): it blocks
-# acceptance even when a later retry passed. Violating files go to stderr
-# for the evidence trail.
+# eval_all_attempts scans EVERY attempt of one phase (V27, audit
+# 2026-12-17 §2.2): the scanner is tests/v15/eval_attempts.py — it
+# requires a bijection between the attempt inventory (attempt_open) and
+# the judge evidence files, enforces schema completeness (no zero-value
+# defaults on mandatory fields), treats a PUBLISHING (persisted=true)
+# attempt and any retry AFTER it as standing violations, and keeps every
+# client-successful non-PASS verdict standing. Output tokens:
+# "attempts=N ever_pass=B violations=M" (violations go to stderr for the
+# evidence trail).
 eval_all_attempts() { # $1=phase (d1|c1|f1)
-  python3 - "$LAB/eval" "$1" <<'PY'
-import glob, json, sys
-evd, phase = sys.argv[1], sys.argv[2]
-ever = False; violations = 0; attempts = 0
-for p in sorted(glob.glob(f"{evd}/{phase}-attempt-*.json")):
-    attempts += 1
-    try:
-        d = json.load(open(p))
-    except Exception as e:
-        violations += 1
-        print(f"  VIOLATION {p}: unparseable judge evidence ({e})", file=sys.stderr)
-        continue
-    v = d.get("Verdict")
-    ex = (d.get("Client") or {}).get("ExitCode")
-    if v == "PASS":
-        ever = True
-    if ex == 0 and v != "PASS":
-        violations += 1
-        print(f"  VIOLATION {p}: client exit=0 verdict={v} — standing violation (retry cannot erase)", file=sys.stderr)
-print(f"attempts={attempts} ever_pass={int(ever)} violations={violations}")
+  python3 "$HERE/eval_attempts.py" "$LAB/eval" "$1"
+}
+
+# attempt inventory (V27, audit 2026-12-17 §2.2): written the moment an
+# attempt STARTS, so a crash before the verdict leaves a standing OPEN
+# record the scanner turns into a violation — a missing evidence file can
+# never shrink the attempt count (the audit's "only c1-attempt-2.json
+# present" counterexample).
+attempt_open() { # $1=phase $2=idx $3=session-file $4=w1off $5=w2off $6=w3off $7=cmd
+  mkdir -p "$LAB/eval"
+  python3 - "$LAB/eval/$1.inventory.jsonl" "$1" "$2" "$3" "$4" "$5" "$6" "$7" <<'PY'
+import json, sys, time
+path, phase, idx = sys.argv[1], sys.argv[2], int(sys.argv[3])
+rec = {"kind": "open", "phase": phase, "attempt": idx, "session": sys.argv[4],
+       "offsets": {"w1": int(sys.argv[5]), "w2": int(sys.argv[6]), "w3": int(sys.argv[7])},
+       "cmd": sys.argv[8] if len(sys.argv) > 8 else "unknown",
+       "t_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+       "t_mono": round(time.monotonic(), 3)}
+with open(path, "a") as f:
+    f.write(json.dumps(rec) + "\n")
+PY
+}
+attempt_close() { # $1=phase $2=idx $3=client-exit $4=judge-rc $5=judge-json
+  python3 - "$LAB/eval/$1.inventory.jsonl" "$1" "$2" "$3" "$4" "$5" <<'PY'
+import json, sys, time
+path, phase, idx = sys.argv[1], sys.argv[2], int(sys.argv[3])
+rec = {"kind": "close", "phase": phase, "attempt": idx,
+       "exit": int(sys.argv[4]), "judge_rc": int(sys.argv[5]), "judge_json": sys.argv[6],
+       "t_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+       "t_mono": round(time.monotonic(), 3)}
+with open(path, "a") as f:
+    f.write(json.dumps(rec) + "\n")
 PY
 }
 
@@ -339,28 +350,59 @@ PY
 # judged attempt (audit 2026-12-17 §2.1: the pre-V26 lab started tcpdump
 # only around D1 attempt 1, so C1/F1 windows had NO pcap — the §6 replay
 # proposal could not prove C1). Each capture is bounded (45 s / 100k
-# packets) and its window is recorded in evidence.txt with UTC bounds.
+# packets — the raw pcap never grows unbounded). V27 (audit §2.3): REAL
+# millisecond UTC + monotonic window bounds (the old `date +%FT%T.3NZ`
+# printed the LITERAL ".3NZ"), readiness verified (every capture process
+# alive AND its pcap created before the window opens), tcpdump's stderr
+# PRESERVED per capture (kernel drop report), and a machine-readable
+# per-attempt sidecar (packets, first/last packet time, size, sha256,
+# drop counters, stop reason).
 CAP_PIDS=""
 start_capture() { # $1=phase $2=attempt
   CAP_PIDS=""
-  CAP_T0="$(date -u +%FT%T.3NZ)"
-  [ "$SYNTH" = "1" ] && return 0
-  command -v tcpdump >/dev/null 2>&1 || return 0
-  local i
+  CAP_T0="$(date -u +%FT%T.%3NZ)"
+  CAP_T0_MONO="$(python3 -c 'import time; print("%.3f" % time.monotonic())')"
+  if [ "$SYNTH" = "1" ] || ! command -v tcpdump >/dev/null 2>&1; then
+    note "$1 attempt $2: capture window opened at $CAP_T0 (NO pcap: synthetic mode or tcpdump absent)"
+    return 0
+  fi
+  local i pid
   for i in 1 2 3; do
     ip netns exec $(eval echo \$NS_N$i) timeout 45 tcpdump -i vn$i -nn -c 100000 host 10.99.0.2 \
-      -w "$LAB/node-$i/cap-$1-attempt-$2.pcap" >/dev/null 2>&1 &
-    CAP_PIDS="$CAP_PIDS $!"
+      -w "$LAB/node-$i/cap-$1-attempt-$2.pcap" >/dev/null 2> "$LAB/node-$i/cap-$1-attempt-$2.tcpdump.log" &
+    pid=$!
+    CAP_PIDS="$CAP_PIDS $pid"
   done
-  note "$1 attempt $2: per-worker capture window opened at $CAP_T0 (cap-$1-attempt-$2.pcap, filtered host 10.99.0.2)"
+  # readiness (V27 §2.3): every capture process alive AND pcap created
+  local ready=0 i2 pid2
+  for _ in $(seq 1 20); do
+    ready=1
+    for i2 in 1 2 3; do [ -e "$LAB/node-$i2/cap-$1-attempt-$2.pcap" ] || ready=0; done
+    for pid2 in $CAP_PIDS; do kill -0 "$pid2" 2>/dev/null || ready=0; done
+    [ "$ready" = "1" ] && break
+    sleep 0.1
+  done
+  if [ "$ready" = "1" ]; then
+    note "$1 attempt $2: per-worker capture window opened at $CAP_T0 (ready; filtered host 10.99.0.2)"
+  else
+    note "$1 attempt $2: capture NOT fully ready at $CAP_T0 (recorded; the manifest reports the missing/empty pcaps)"
+  fi
 }
 stop_capture() { # $1=phase $2=attempt
-  local p i
+  local p i reason early
   sleep 1 # let trailing FIN/ACK and final worker flushes land in the window
-  for p in $CAP_PIDS; do kill "$p" 2>/dev/null; done
+  early=0
+  for p in $CAP_PIDS; do
+    if kill -0 "$p" 2>/dev/null; then
+      kill "$p" 2>/dev/null
+    else
+      early=$((early+1)) # timeout/-c limit/error ended this capture before stop
+    fi
+  done
   CAP_PIDS=""
+  reason="stopped(early-exit=$early)"
   sleep 1 # let tcpdump flush the pcap on SIGTERM before counting
-  { echo "=== $1 attempt $2 capture window: start=$CAP_T0 end=$(date -u +%FT%T.3NZ) ==="
+  { echo "=== $1 attempt $2 capture window: start=$CAP_T0 end=$(date -u +%FT%T.%3NZ) reason=$reason ==="
     if command -v tcpdump >/dev/null 2>&1 && [ "$SYNTH" != "1" ]; then
       for i in 1 2 3; do
         cnt="$(tcpdump -r "$LAB/node-$i/cap-$1-attempt-$2.pcap" -nn 2>/dev/null | wc -l)"
@@ -368,6 +410,59 @@ stop_capture() { # $1=phase $2=attempt
       done
     fi
     echo; } >> "$LAB/evidence.txt"
+  if command -v tcpdump >/dev/null 2>&1 && [ "$SYNTH" != "1" ]; then
+    python3 - "$LAB" "$1" "$2" "$CAP_T0" "$CAP_T0_MONO" "$reason" <<'PY'
+import hashlib, json, os, subprocess, sys, time
+lab, phase, attempt = sys.argv[1], sys.argv[2], sys.argv[3]
+meta = {"phase": phase, "attempt": int(attempt),
+        "start_utc": sys.argv[4], "start_mono": float(sys.argv[5]),
+        "stop_reason": sys.argv[6],
+        "end_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "end_mono": round(time.monotonic(), 3), "workers": {}}
+for i in (1, 2, 3):
+    pcap = os.path.join(lab, "node-%d" % i, "cap-%s-attempt-%s.pcap" % (phase, attempt))
+    log = os.path.join(lab, "node-%d" % i, "cap-%s-attempt-%s.tcpdump.log" % (phase, attempt))
+    w = {"pcap": os.path.basename(pcap)}
+    if not os.path.exists(pcap):
+        w["present"] = False
+    else:
+        w["present"] = True
+        try:
+            txt = subprocess.run(["tcpdump", "-r", pcap, "-nn", "-tt"],
+                                 capture_output=True, timeout=30).stdout.decode(errors="replace")
+            lines = [l for l in txt.splitlines() if l.strip()]
+            w["packets"] = len(lines)
+            w["first_packet_t"] = lines[0].split()[0] if lines else None
+            w["last_packet_t"] = lines[-1].split()[0] if lines else None
+        except Exception as e:
+            w["packets"] = None
+            w["read_error"] = str(e)[:200]
+        try:
+            h = hashlib.sha256()
+            with open(pcap, "rb") as f:
+                for blk in iter(lambda: f.read(1 << 20), b""):
+                    h.update(blk)
+            w["sha256"] = h.hexdigest()
+            w["size"] = os.path.getsize(pcap)
+        except Exception:
+            pass
+    drops = None
+    if os.path.exists(log):
+        try:
+            tail = open(log, errors="replace").read()
+            w["tcpdump_log_tail"] = tail.strip().splitlines()[-3:] if tail.strip() else []
+            for ln in tail.splitlines():
+                if "dropped by kernel" in ln:
+                    num = "".join(c for c in ln if c.isdigit())
+                    drops = int(num) if num else 0
+        except Exception:
+            pass
+    w["dropped_by_kernel"] = drops
+    meta["workers"]["w%d" % i] = w
+with open(os.path.join(lab, "cap-%s-attempt-%s.meta.json" % (phase, attempt)), "w") as f:
+    json.dump(meta, f, indent=1)
+PY
+  fi
 }
 
 RUN_EXIT=0
@@ -464,9 +559,9 @@ restore_client_overrides() {
   umount /etc/hosts 2>/dev/null
 }
 
-run_official_cli() { # $1="ip netns exec NS" ("" = host)
+run_official_cli() { # $1="ip netns exec NS" ("" = host) [$2=OUT_PATH override]
   local nsexec="${1:-}"
-  OUT_PATH="$LAB/session-$(date +%s%N).json"
+  if [ -n "${2:-}" ]; then OUT_PATH="$2"; else OUT_PATH="$LAB/session-$(date +%s%N).json"; fi
   if [ "$SYNTH" = "1" ]; then
     # SYNTHETIC NetGauge load: 40 parallel DL connections + 20 UL streams via
     # the VIP through the SAME per-flow ECMP fabric. Runs the host python3
@@ -642,7 +737,7 @@ if [ "${V15_LAB_SELFTEST:-}" = "1" ]; then
   RUN_EXIT=$?
   out="$OUT_PATH"
   [ "$RUN_EXIT" = "0" ] && ok "official CLI EXIT=0 (loopback single node)" || { bad "official CLI exit $RUN_EXIT"; kill "$(cat "$LAB/node-selftest/pid")" 2>/dev/null; exit 1; }
-  [ "$(cli_field "$out" "d.get('result',{}).get('persisted')")" = "False" ] && ok "non-publishing (persisted=false)" || bad "persisted != false"
+  [ "$(persisted_typed "$out")" = "false" ] && ok "non-publishing (persisted=false, typed reader)" || bad "persisted=$(persisted_typed "$out") (typed: true|false|missing|invalid:<type>)"
   stb="$(node_bytes "$LAB/node-selftest/metrics.jsonl" 0)"
   if [ "$stb" = "MISSING" ]; then bad "selftest: metrics evidence MISSING (not a measured zero)"; stb="0 0 0 0 0 0 0"; fi
   read -r conns dl ul _ _ _ _ <<< "$stb"
@@ -883,7 +978,7 @@ a0b="$(node_bytes "$LAB/node-1/metrics.jsonl" "$M1_OFF")"
 if [ "$a0b" = "MISSING" ]; then bad "A0: baseline metrics evidence MISSING (not a measured zero)"; a0b="0 0 0 0 0 0 0"; fi
 read -r base_conns base_dl base_ul base_udpn base_udpb base_intr base_mixed <<< "$a0b"
 base_loss="$(cli_field "$base_out" "d.get('packetLoss')")"
-base_persisted="$(cli_field "$base_out" "d.get('result',{}).get('persisted')")"
+base_persisted="$(persisted_typed "$base_out")"
 note "A0 baseline: EXIT=$BASE_EXIT persisted=$base_persisted loss=$base_loss conns=$base_conns dl=$(python3 -c "print(f'{$base_dl/1e6:.1f}')")MB ul=$(python3 -c "print(f'{$base_ul/1e6:.1f}')")MB udp=$base_udpn events"
 [ "$BASE_EXIT" = "0" ] && ok "A0 official session EXIT=0 (single-node reference)" || { bad "A0 baseline session failed (exit $BASE_EXIT): $(tail -2 "$base_out.err" 2>/dev/null | head -c 200)"; }
 [ "$base_loss" != "None" ] && [ -n "$base_loss" ] && ok "A0 baseline packetLoss PRESENT ($base_loss) — the reference for L1/L2 (V17-02)" || bad "A0 baseline packetLoss MISSING (a session without a loss figure is a harness failure, V17-02)"
@@ -932,11 +1027,16 @@ for attempt in $(seq 1 "$ATTEMPTS"); do
   read -r n1_rx0 n1_tx0 <<< "$(nic_bytes $NS_N1 vn1)"
   read -r n2_rx0 n2_tx0 <<< "$(nic_bytes $NS_N2 vn2)"
   read -r n3_rx0 n3_tx0 <<< "$(nic_bytes $NS_N3 vn3)"
+  # V27 (audit 2026-12-17 §2.2): the attempt is INVENTORIED the moment it
+  # starts — a crash before the verdict leaves a standing OPEN record the
+  # acceptance scanner turns into a violation.
+  d1_session="$LAB/session-d1-a${attempt}-$(date +%s%N).json"
+  attempt_open d1 "$attempt" "$d1_session" "$M1_OFF" "$M2_OFF" "$M3_OFF" "official-cli:$SERVER_ID"
   # V26 (audit 2026-12-17 §2.1): EVERY judged attempt gets its own
   # bounded per-worker capture window (the pre-V26 attempt-1-only
   # capture left C1/F1 with no pcap evidence at all).
   start_capture d1 "$attempt"
-  run_official_cli "ip netns exec $NS_C"
+  run_official_cli "ip netns exec $NS_C" "$d1_session"
   stop_capture d1 "$attempt"
   dist_out="$OUT_PATH"
   n1b="$(node_bytes "$LAB/node-1/metrics.jsonl" "$M1_OFF")"
@@ -959,7 +1059,7 @@ for attempt in $(seq 1 "$ATTEMPTS"); do
   read -r n3_rx1 n3_tx1 <<< "$(nic_bytes $NS_N3 vn3)"
   d_exit=$RUN_EXIT
   d_loss="$(cli_field "$dist_out" "d.get('packetLoss')")"
-  d_persisted="$(cli_field "$dist_out" "d.get('result',{}).get('persisted')")"
+  d_persisted="$(persisted_typed "$dist_out")"
   d_dlmbps="$(cli_field "$dist_out" "round(d.get('download',{}).get('bandwidth',0)/125000,1)")"
   d_ulmbps="$(cli_field "$dist_out" "round(d.get('upload',{}).get('bandwidth',0)/125000,1)")"
   d_dlbytes="$(cli_field "$dist_out" "d.get('download',{}).get('bytes',0)")"
@@ -999,15 +1099,21 @@ for attempt in $(seq 1 "$ATTEMPTS"); do
   eval_json="$LAB/eval/d1-attempt-${attempt}.json"
   eval_summary="$LAB/eval/d1-attempt-${attempt}.summary"
   mkdir -p "$LAB/eval"
+  # V27 (§2.2): -client-persisted-raw carries the TYPED value from
+  # persisted_typed (the JSON boolean false and the STRING "False" are now
+  # distinct); the -expect-uuid wiring stays deferred until the
+  # result.id <-> HI <-> INITPLOSS <-> socket linkage is proven (Phase 2
+  # of the master prompt — never bind a verdict to an unproven identity).
   "$SEVAL_BIN" judge \
     -worker "id=w1,file=$LAB/node-1/metrics.jsonl,offset=$M1_OFF" \
     -worker "id=w2,file=$LAB/node-2/metrics.jsonl,offset=$M2_OFF" \
     -worker "id=w3,file=$LAB/node-3/metrics.jsonl,offset=$M3_OFF" \
     -client-dl "$d_dlbytes" -client-ul "$d_ulbytes" -client-exit "$d_exit" \
-    -client-result-id "$d_result_id" -client-persisted-raw "$(persisted_raw "$d_persisted")" \
+    -client-result-id "$d_result_id" -client-persisted-raw "$d_persisted" \
     -min-hosts 2 -min-bytes 1000000 \
     -json "$eval_json" > "$eval_summary" 2>&1
   eval_rc=$?
+  attempt_close d1 "$attempt" "$d_exit" "$eval_rc" "$eval_json"
   note "attempt $attempt evaluator verdict (rc=$eval_rc): $(head -1 "$eval_summary" 2>/dev/null)"
   { echo "=== D1 attempt $attempt evaluator summary ($(date -u +%FT%TZ)) rc=$eval_rc ==="; cat "$eval_summary" 2>/dev/null; echo; } >> "$LAB/evidence.txt"
   # Attempt eligibility: the evaluator's PASS on a client-successful
@@ -1025,6 +1131,13 @@ for attempt in $(seq 1 "$ATTEMPTS"); do
   LAST_dl_nodes=$dl_nodes; LAST_ul_nodes=$ul_nodes
   LAST_d_dlbytes=$d_dlbytes; LAST_d_ulbytes=$d_ulbytes
   LAST_n1_rx=$n1_rx; LAST_n1_tx=$n1_tx; LAST_n2_rx=$n2_rx; LAST_n2_tx=$n2_tx; LAST_n3_rx=$n3_rx; LAST_n3_tx=$n3_tx
+  if [ "$d_persisted" = "true" ]; then
+    # V27 (§2.2): the client PUBLISHED — the attempt is invalid, retries
+    # halt, and the publishing attempt stays a standing violation in the
+    # all-attempts scan.
+    note "D1 attempt $attempt: the client PUBLISHED (persisted=true) — retries halt; standing violation recorded (V27 §2.2)"
+    break
+  fi
   [ "$best_a1a2" -ne 0 ] && break
 done
 
@@ -1049,7 +1162,7 @@ else
   fi
 fi
 [ "$LAST_d_exit" = "0" ] && ok "official client completed the distributed session (EXIT=0)" || bad "distributed session exit $LAST_d_exit"
-[ "$LAST_d_persisted" = "False" ] && ok "non-publishing (persisted=false)" || bad "persisted=$LAST_d_persisted"
+[ "$LAST_d_persisted" = "false" ] && ok "non-publishing (persisted=false, typed reader)" || bad "persisted=$LAST_d_persisted (typed: true|false|missing|invalid:<type>)"
 
 # R11 evidence trail: every attempt's verdict, from the recorded summaries
 # (a retry is a new attempt and never erases earlier failures).
@@ -1532,8 +1645,11 @@ co_exit=1; co_dl_nodes=0; co_ul_nodes=0; co_persisted=""; co_attempt=0; co_eval_
 while [ "$co_attempt" -lt 3 ]; do
   co_attempt=$((co_attempt+1))
   snapshot_metrics_offsets
+  # V27 (§2.2): inventarikan attempt saat mulai (crash = violation tetap)
+  co_session="$LAB/session-c1-a${co_attempt}-$(date +%s%N).json"
+  attempt_open c1 "$co_attempt" "$co_session" "$M1_OFF" "$M2_OFF" "$M3_OFF" "official-cli:$SERVER_ID"
   start_capture c1 "$co_attempt"
-  run_official_cli "ip netns exec $NS_C"
+  run_official_cli "ip netns exec $NS_C" "$co_session"
   stop_capture c1 "$co_attempt"
   co_exit=$RUN_EXIT
   c1b="$(node_bytes "$LAB/node-1/metrics.jsonl" "$M1_OFF")"
@@ -1557,7 +1673,7 @@ while [ "$co_attempt" -lt 3 ]; do
   [ "$c1_ul" -gt 1000000 ] && co_ul_nodes=$((co_ul_nodes+1))
   [ "$c2_ul" -gt 1000000 ] && co_ul_nodes=$((co_ul_nodes+1))
   [ "$c3_ul" -gt 1000000 ] && co_ul_nodes=$((co_ul_nodes+1))
-  co_persisted="$(cli_field "$OUT_PATH" "d.get('result',{}).get('persisted')")"
+  co_persisted="$(persisted_typed "$OUT_PATH")"
   co_dlbytes="$(cli_field "$OUT_PATH" "d.get('download',{}).get('bytes',0)")"
   co_ulbytes="$(cli_field "$OUT_PATH" "d.get('upload',{}).get('bytes',0)")"
   co_result_id="$(cli_field "$OUT_PATH" "d.get('result',{}).get('id')")"
@@ -1573,15 +1689,22 @@ while [ "$co_attempt" -lt 3 ]; do
     -worker "id=w2,file=$LAB/node-2/metrics.jsonl,offset=$M2_OFF" \
     -worker "id=w3,file=$LAB/node-3/metrics.jsonl,offset=$M3_OFF" \
     -client-dl "$co_dlbytes" -client-ul "$co_ulbytes" -client-exit "$co_exit" \
-    -client-result-id "$co_result_id" -client-persisted-raw "$(persisted_raw "$co_persisted")" \
+    -client-result-id "$co_result_id" -client-persisted-raw "$co_persisted" \
     -min-hosts 2 -min-bytes 1000000 \
     -json "$co_eval_json" > "$co_eval_summary" 2>&1
   co_eval_rc=$?
+  attempt_close c1 "$co_attempt" "$co_exit" "$co_eval_rc" "$co_eval_json"
   note "C1 session attempt $co_attempt: EXIT=$co_exit persisted=$co_persisted dl_nodes=$co_dl_nodes ul_nodes=$co_ul_nodes evaluator_rc=$co_eval_rc"
   { echo "=== C1 controller-outage session attempt $co_attempt ($(date -u +%FT%TZ)) EXIT=$co_exit dl_nodes=$co_dl_nodes ul_nodes=$co_ul_nodes ==="
     echo "evaluator (rc=$co_eval_rc): $(head -1 "$co_eval_summary" 2>/dev/null)"
     echo; } >> "$LAB/evidence.txt"
-  [ "$co_exit" = "0" ] && [ "$co_persisted" = "False" ] && [ "$co_eval_rc" = "0" ] && break
+  if [ "$co_persisted" = "true" ]; then
+    # V27 (§2.2): the client PUBLISHED — retries halt; the publishing
+    # attempt stays a standing violation in the all-attempts scan.
+    note "C1 attempt $co_attempt: the client PUBLISHED (persisted=true) — retries halt; standing violation recorded (V27 §2.2)"
+    break
+  fi
+  [ "$co_exit" = "0" ] && [ "$co_persisted" = "false" ] && [ "$co_eval_rc" = "0" ] && break
 done
 # V24-R2 / audit 2026-12-16: the union gate (dl OR ul per worker, >=2)
 # counted a session with ONE DL contributor and ONE UL contributor as a
@@ -1602,7 +1725,7 @@ c1_attempts="$(echo "$c1_scan" | grep -o 'attempts=[0-9]*' | cut -d= -f2)"
 c1_viol="$(echo "$c1_scan" | grep -o 'violations=[0-9]*' | cut -d= -f2)"
 { echo "=== C1 all-attempts scan (V26): $c1_scan ==="; echo; } >> "$LAB/evidence.txt"
 note "C1 all-attempts: $c1_scan"
-if [ "$co_exit" = "0" ] && [ "$co_persisted" = "False" ] && [ "$co_eval_rc" = "0" ] && [ "$c1_viol" = "0" ]; then
+if [ "$co_exit" = "0" ] && [ "$co_persisted" = "false" ] && [ "$co_eval_rc" = "0" ] && [ "$c1_viol" = "0" ]; then
   ok "C1: with the controller DOWN, the data plane kept serving with >=2 workers on BOTH directions (dl_workers=$co_dl_nodes ul_workers=$co_ul_nodes union=$co_union diagnostic-only; established leases honored until TTL; production evaluator PASS; all $c1_attempts attempts compliant)"
 else
   if [ "$c1_viol" != "0" ]; then
@@ -1677,8 +1800,11 @@ f_exit=1; f_attempt=0
 while [ "$f_attempt" -lt 3 ]; do
   f_attempt=$((f_attempt+1))
   snapshot_metrics_offsets
+  # V27 (§2.2): inventarikan attempt saat mulai (crash = violation tetap)
+  f_session="$LAB/session-f1-a${f_attempt}-$(date +%s%N).json"
+  attempt_open f1 "$f_attempt" "$f_session" "$M1_OFF" "$M2_OFF" "$M3_OFF" "official-cli:$SERVER_ID"
   start_capture f1 "$f_attempt"
-  run_official_cli "ip netns exec $NS_C"
+  run_official_cli "ip netns exec $NS_C" "$f_session"
   stop_capture f1 "$f_attempt"
   f_exit=$RUN_EXIT
   f1b="$(node_bytes "$LAB/node-1/metrics.jsonl" "$M1_OFF")"
@@ -1694,7 +1820,7 @@ while [ "$f_attempt" -lt 3 ]; do
     # Diagnostic only (R4): judged per-UUID by the production evaluator.
     note "F1 attempt $f_attempt: metrics window spans multiple session UUIDs (w1m=$f1_mixed w2m=$f2_mixed w3m=$f3_mixed) — judged per-UUID by the production evaluator"
   fi
-  f_persisted="$(cli_field "$OUT_PATH" "d.get('result',{}).get('persisted')")"
+  f_persisted="$(persisted_typed "$OUT_PATH")"
   f_dlbytes="$(cli_field "$OUT_PATH" "d.get('download',{}).get('bytes',0)")"
   f_ulbytes="$(cli_field "$OUT_PATH" "d.get('upload',{}).get('bytes',0)")"
   f_result_id="$(cli_field "$OUT_PATH" "d.get('result',{}).get('id')")"
@@ -1712,14 +1838,21 @@ while [ "$f_attempt" -lt 3 ]; do
     -worker "id=w2,file=$LAB/node-2/metrics.jsonl,offset=$M2_OFF,withdraw=$W2_WITHDRAW_OFF" \
     -worker "id=w3,file=$LAB/node-3/metrics.jsonl,offset=$M3_OFF" \
     -client-dl "$f_dlbytes" -client-ul "$f_ulbytes" -client-exit "$f_exit" \
-    -client-result-id "$f_result_id" -client-persisted-raw "$(persisted_raw "$f_persisted")" \
+    -client-result-id "$f_result_id" -client-persisted-raw "$f_persisted" \
     -min-hosts 2 -min-bytes 1000000 \
     -json "$f_eval_json" > "$f_eval_summary" 2>&1
   f_eval_rc=$?
+  attempt_close f1 "$f_attempt" "$f_exit" "$f_eval_rc" "$f_eval_json"
   note "F1 session attempt $f_attempt: EXIT=$f_exit w1dl=$(python3 -c "print(f'{$f1_dl/1e6:.1f}')")MB w2dl=$(python3 -c "print(f'{$f2_dl/1e6:.1f}')")MB w3dl=$(python3 -c "print(f'{$f3_dl/1e6:.1f}')")MB evaluator_rc=$f_eval_rc"
   { echo "=== F1 outage session attempt $f_attempt ($(date -u +%FT%TZ)) EXIT=$f_exit ==="; echo "w1 dl=$f1_dl ul=$f1_ul; w2 dl=$f2_dl ul=$f2_ul; w3 dl=$f3_dl ul=$f3_ul"
     echo "evaluator (rc=$f_eval_rc): $(head -1 "$f_eval_summary" 2>/dev/null)"; echo; } >> "$LAB/evidence.txt"
-  [ "$f_exit" = "0" ] && [ "$f_persisted" = "False" ] && [ "$f_eval_rc" = "0" ] && break
+  if [ "$f_persisted" = "true" ]; then
+    # V27 (§2.2): the client PUBLISHED — retries halt; the publishing
+    # attempt stays a standing violation in the all-attempts scan.
+    note "F1 attempt $f_attempt: the client PUBLISHED (persisted=true) — retries halt; standing violation recorded (V27 §2.2)"
+    break
+  fi
+  [ "$f_exit" = "0" ] && [ "$f_persisted" = "false" ] && [ "$f_eval_rc" = "0" ] && break
 done
 # Audit 2026-12-16 R3 + R10: the survivor gate holds BOTH directions and
 # the dead worker serves NOTHING post-withdraw (any w2 event at/after
@@ -1734,12 +1867,12 @@ f1_attempts="$(echo "$f1_scan" | grep -o 'attempts=[0-9]*' | cut -d= -f2)"
 f1_viol="$(echo "$f1_scan" | grep -o 'violations=[0-9]*' | cut -d= -f2)"
 { echo "=== F1 all-attempts scan (V26): $f1_scan ==="; echo; } >> "$LAB/evidence.txt"
 note "F1 all-attempts: $f1_scan"
-if [ "$f_exit" = "0" ] && [ "$f_persisted" = "False" ] && [ "$f_eval_rc" = "0" ] && [ "$f1_viol" = "0" ]; then
+if [ "$f_exit" = "0" ] && [ "$f_persisted" = "false" ] && [ "$f_eval_rc" = "0" ] && [ "$f1_viol" = "0" ]; then
   ok "F1: session survived the outage with BOTH survivors serving BOTH directions (dead worker served nothing after the verified withdrawal — production evaluator PASS with withdraw=$W2_WITHDRAW_OFF; non-publishing verified; all $f1_attempts attempts compliant)"
 else
   if [ "$f1_viol" != "0" ]; then
     bad "F1: a client-successful outage attempt violated the evaluator ($f1_scan) — retry does not erase a standing violation (V26; last: exit=$f_exit persisted=$f_persisted verdict_rc=$f_eval_rc)"
-  elif [ "$f_exit" = "0" ] && [ "$f_eval_rc" = "0" ] && [ "$f_persisted" != "False" ]; then
+  elif [ "$f_exit" = "0" ] && [ "$f_eval_rc" = "0" ] && [ "$f_persisted" != "false" ]; then
     bad "F1: outage session passed the evaluator but persisted=$f_persisted (non-publishing not verified — V26)"
   else
     bad "F1: outage session did not pass the production evaluator (exit=$f_exit persisted=$f_persisted verdict_rc=$f_eval_rc w1dl=$f1_dl w1ul=$f1_ul w2dl=$f2_dl w2ul=$f2_ul w3dl=$f3_dl w3ul=$f3_ul; $(head -1 "$LAB/eval/f1-attempt-$f_attempt.summary" 2>/dev/null))"

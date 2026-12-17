@@ -30,7 +30,7 @@ const usageText = `sessioneval - v15 session evidence evaluator (audit R1-R11)
 
 usage:
   sessioneval judge -worker id=w1,file=metrics.jsonl[,offset=N][,withdraw=N][,host=LABEL] \
-      [-worker id=w2,...] -client-dl N -client-ul N [-client-exit 0] \
+      [-worker id=w2,...] -client-dl N -client-ul N -client-exit N \
       [-client-result-id ID] [-client-persisted] [-client-persisted-raw true|false|missing|<other>] \
       [-min-hosts 2] [-min-bytes 1000000] [-expect-uuid UUID] [-allow-missing] [-json result.json]
   sessioneval nodebytes -file metrics.jsonl [-offset 0] [-uuid UUID]
@@ -40,9 +40,14 @@ nodebytes exit codes: 0 ok | 1 MISSING | 3 usage/IO | 5 integrity signal
 
 host= labels the PHYSICAL host of a worker process (two processes on one
 machine share the label; the >=min-hosts minimum counts physical hosts).
+-client-exit is MANDATORY (V27, audit 2026-12-17 §2.2): a zero-value default
+on a mandatory field turns "not supplied" into "client success".
 -client-persisted-raw carries the RAW client persisted value (true/false/
 missing/<anything else is a wrong type>) and overrides -client-persisted;
-an unknown value on a client-successful attempt blocks the verdict.
+when NEITHER persisted flag is supplied the value is UNKNOWN (not false):
+on a client-successful attempt an unknown, wrong-typed or TRUE persisted
+value blocks the verdict at NOT_VERIFIED (true is a PUBLISHING run — the
+attempt is invalid and retries must halt).
 `
 
 func main() {
@@ -165,6 +170,19 @@ func cmdJudge(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "judge requires at least one -worker spec")
 		return 3
 	}
+	// V27 (audit 2026-12-17 §2.2): the client exit code is a MANDATORY field
+	// with no zero-value default — an unsupplied exit code is a usage error,
+	// never an implied "client success".
+	exitSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "client-exit" {
+			exitSet = true
+		}
+	})
+	if !exitSet {
+		fmt.Fprintln(stderr, "judge requires -client-exit (mandatory field, no zero-value default on client success)")
+		return 3
+	}
 
 	cfg := sessioneval.Config{
 		MinHostsPerDirection: *minHosts,
@@ -182,9 +200,21 @@ func cmdJudge(args []string, stdout, stderr io.Writer) int {
 	// Audit 2026-12-17 §2.3: carry the RAW persisted value through so the
 	// judge can distinguish true / false / missing / wrong-typed instead of
 	// the wrapper collapsing everything into a bool.
+	// V27 (audit 2026-12-17 §2.2): persisted is EXPLICIT-only — when NEITHER
+	// persisted flag was supplied the value is UNKNOWN (not false); a
+	// non-publishing attempt must carry an explicit false.
+	persistedSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "client-persisted" || f.Name == "client-persisted-raw" {
+			persistedSet = true
+		}
+	})
 	switch strings.TrimSpace(*persistedRaw) {
 	case "":
-		// not supplied: -client-persisted stands
+		// not supplied as raw: -client-persisted stands when EXPLICIT, else unknown
+		if !persistedSet {
+			client.PersistedMissing = true
+		}
 	case "true", "True", "TRUE", "1":
 		client.Persisted = true
 	case "false", "False", "FALSE", "0":

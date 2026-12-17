@@ -781,12 +781,16 @@ func Judge(cfg Config, client ClientInput, workers []WorkerInput) Result {
 	// client report, or wrong-typed) on a client-successful attempt blocks
 	// the verdict — the wrapper may no longer collapse missing into false.
 	persistedUnknown := client.ExitCode == 0 && (client.PersistedMissing || client.PersistedInvalid != "")
+	// V27 (audit 2026-12-17 §2.2): a client-successful PUBLISHING run
+	// (persisted=true) can never be a non-publishing PASS — the attempt
+	// itself is invalid and the caller's retries must halt.
+	persistedPublished := client.ExitCode == 0 && client.Persisted
 
 	// Verdict precedence: MISSING > NOT_VERIFIED > FAILED > PASS.
 	switch {
 	case st.missing && !cfg.AllowMissing:
 		res.Verdict = VerdictMissing
-	case st.integ.Violated() || !expectedFound || r1Invalid || persistedUnknown:
+	case st.integ.Violated() || !expectedFound || r1Invalid || persistedUnknown || persistedPublished:
 		res.Verdict = VerdictNotVerified
 	default:
 		res.Verdict = VerdictPass
@@ -866,6 +870,12 @@ func (st *judgeState) reasons(cfg Config, client ClientInput, sessions []Session
 			why = fmt.Sprintf("wrong-typed value %q", client.PersistedInvalid)
 		}
 		add("client persisted value UNKNOWN (%s): non-publishing cannot be verified — verdict blocked at NOT_VERIFIED", why)
+	}
+	// 8c. Persisted TRUE — a publishing run (V27, audit 2026-12-17 §2.2):
+	// explicit true is NOT unknown, it is a PUBLISHING attempt; a
+	// non-publishing lab attempt is invalid and retries must halt.
+	if client.ExitCode == 0 && client.Persisted && !client.PersistedMissing && client.PersistedInvalid == "" {
+		add("client persisted=true: PUBLISHING run — the non-publishing attempt is invalid, verdict blocked at NOT_VERIFIED and retries must halt (V27 §2.2)")
 	}
 	// 9. R1 invalid client totals.
 	if r1Invalid {
