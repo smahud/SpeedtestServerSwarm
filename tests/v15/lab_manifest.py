@@ -89,8 +89,9 @@ def read_inventory(lab, phase):
 def scan_worker_window(path, offset):
     """Light OBSERVATION pass over one metrics window (no judge logic
     here): the UPLOAD_STATS streams (per uuid first/last, lines, reason —
-    the stats OWNER) and the RECV-ok echo answers."""
-    out = {"stats_streams": {}, "recv_ok": 0, "recv_err": 0, "read": False}
+    the stats OWNER), the RECV-ok echo answers, and the F04 distribution
+    guard kills (a guard-killed attempt's honest evidence)."""
+    out = {"stats_streams": {}, "recv_ok": 0, "recv_err": 0, "guard_kills": [], "read": False}
     try:
         with open(path, "rb") as f:
             f.seek(offset)
@@ -111,6 +112,14 @@ def scan_worker_window(path, offset):
                         st["lines"] = e["lines"] if st["lines"] is None else max(st["lines"], e["lines"])
                     if e.get("reason") and st["reason"] is None:
                         st["reason"] = e["reason"]
+                elif ev == "distribution_guard":
+                    out["guard_kills"].append({
+                        "uuid_masked": mask_uuid(e.get("uuid", "")),
+                        "reason": e.get("reason"),
+                        "local_dl": e.get("local_dl"), "local_ul": e.get("local_ul"),
+                        "peer_dl": e.get("peer_dl"), "peer_ul": e.get("peer_ul"),
+                        "peers": e.get("peers"), "announced_peers": e.get("announced_peers"),
+                    })
                 elif ev == "udp_loss":
                     if e.get("echo"):
                         if str(e.get("recv", "")) == "ok":
@@ -200,6 +209,7 @@ def attempt_record(lab, phase, idx, opened, closed):
         w = scan_worker_window(os.path.join(lab, node, "metrics.jsonl"), off)
         rec["workers"]["w%d" % widx] = {
             "read": w["read"], "recv_ok": w["recv_ok"], "recv_err": w["recv_err"],
+            "guard_kills": w["guard_kills"],
             "stats_streams": w["stats_streams"],
         }
         rec["leases"]["w%d" % widx] = lease_status(lab, node)
@@ -267,6 +277,11 @@ def render_summary(manifest):
                          for k, v in sorted(a["workers"].items()))
         if wsum:
             lines.append("- observations: %s" % wsum)
+        gkills = [(k, g) for k, v in sorted(a["workers"].items()) for g in v.get("guard_kills", [])]
+        for k, g in gkills:
+            lines.append("- distribution_guard (%s): session `%s` closed by %s — local dl=%s ul=%s vs peer dl=%s ul=%s (peers=%s announced=%s)" % (
+                k, g.get("uuid_masked"), g.get("reason"), g.get("local_dl"), g.get("local_ul"),
+                g.get("peer_dl"), g.get("peer_ul"), g.get("peers"), g.get("announced_peers")))
         cap = a.get("capture")
         if cap:
             csum = "; ".join("%s present=%s pkts=%s drop=%s" % (

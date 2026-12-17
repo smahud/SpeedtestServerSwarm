@@ -423,6 +423,31 @@ func TestR9InvalidValuesNeverAggregated(t *testing.T) {
 	}
 }
 
+// V27 continuation (F04): the classifyEvent vocabulary must mirror the
+// data plane's FULL emit set (internal/native/metrics.go) — the F02
+// serving_gate and the F04 distribution_guard are CONTROL events: their
+// presence in a judged window is classified evidence, never an R9
+// "unknown event" integrity violation.
+func TestControlEventVocabularyIncludesGuardAndGate(t *testing.T) {
+	w1, _ := tmpMetrics(t,
+		connOpen(),
+		evLine("dl_done", uuidA, 2000001),
+		evLine("ul_done", uuidA, 2000001),
+		`{"event":"serving_gate","ip":"10.99.0.2","reason":"no-lease"}`,
+		fmt.Sprintf(`{"event":"distribution_guard","uuid":%q,"reason":"concentrated-dl","local_dl":4096,"peer_dl":0,"peers":2,"announced_peers":2,"connections":2}`, uuidA),
+	)
+	w3, _ := tmpMetrics(t, evLine("dl_done", uuidA, 2000001), evLine("ul_done", uuidA, 2000001))
+	res := Judge(Config{}, ClientInput{DLBytes: 4000002, ULBytes: 4000002, ExitCode: 0},
+		[]WorkerInput{wi("w1", w1), wi("w3", w3)})
+	if res.Integrity.UnclassifiedEvents != 0 || len(res.Integrity.InvalidValues) != 0 {
+		t.Fatalf("guard/gate events must stay classified: %+v", res.Integrity)
+	}
+	if res.Verdict != VerdictPass {
+		t.Fatalf("verdict = %s, want PASS (control events never block judgment); reasons: %v",
+			res.Verdict, res.Reasons)
+	}
+}
+
 // R10: withdraw support. conn_open after the withdraw offset is a NEW
 // FLOW (FAILED); done bytes after withdraw on a pre-active worker are
 // DRAIN (recorded, never a failure alone); done bytes after withdraw with

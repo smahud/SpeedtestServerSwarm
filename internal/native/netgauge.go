@@ -378,6 +378,13 @@ func (s *Server) serveNetGauge(c net.Conn) {
 	br := bufio.NewReaderSize(c, 64<<10)
 	var strikes int
 	cs := connState{}
+	// F04 guard: the connection leaves its session's tracked set when
+	// the serving goroutine ends (whatever the exit path).
+	defer func() {
+		if cs.uuid != "" {
+			s.GuardUnregisterConn(cs.uuid, c)
+		}
+	}()
 	for {
 		if err := c.SetDeadline(time.Now().Add(time.Duration(s.cfg.MaxConnectionSeconds) * time.Second)); err != nil {
 			return
@@ -547,6 +554,10 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 			if validUUID(fields[1]) {
 				cs.uuid = fields[1] // exact per-connection session identity
 				s.registerSession(fields[1], c.RemoteAddr())
+				// F04 guard: track the connection under its
+				// session so a concentrated session can be
+				// closed deterministically (opt-in).
+				s.GuardRegisterConn(cs.uuid, c)
 				return []byte("HELLO " + s.cfg.Version + "\n"), false, false
 			}
 			return []byte("ERROR\n"), false, false // bad arg: not a strike
@@ -656,7 +667,18 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 		// event reports the bytes actually written to the socket AFTER
 		// sendDownload completes — a requested byte count is never proof of
 		// transmission, and dl_done must not precede the transfer.
-		written := s.sendDownload(c, n)
+		// F04 (V27 continuation): the write hook ALSO feeds the per-session
+		// download registry PROGRESSIVELY (chunk-granular, counted as
+		// written — the same honesty rule as dl_done) so the distribution
+		// guard and the P2P census see live bytes, not end-of-command
+		// totals.
+		written := s.sendDownloadTo(n, func(b []byte) bool {
+			if _, err := c.Write(b); err != nil {
+				return false
+			}
+			s.downloadSessions.AddBytes(cs.uuid, int64(len(b)))
+			return true
+		})
 		s.ipStats.RecordTransfer(ip, written, 0)
 		ev := map[string]any{
 			"ip": ip, "port": sport, "uuid": cs.uuid,

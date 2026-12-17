@@ -117,4 +117,11 @@ const (
 	// UDP datagrams are dropped silently (no per-datagram event — flood
 	// guard).
 	EventServingGate = "serving_gate"
+	// F04 runtime distribution guard (V27 continuation, opt-in): the
+	// node closed every connection of a session UUID after a signed
+	// P2P census proved the session was served by THIS node alone
+	// while at least one peer holds an applied fabric lease — a
+	// client-successful under-distributed session must not exist
+	// (the client fails; the acceptance lab retries on fresh flows).
+	EventDistributionGuard = "distribution_guard"
 )

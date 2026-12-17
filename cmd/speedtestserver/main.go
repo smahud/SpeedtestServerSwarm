@@ -501,7 +501,10 @@ func main() {
 		// Gossiper registry) and persists last-known-good state.
 		// P0-C: the local root-executor client relays privileged task
 		// envelopes; the executor performs every authorization check.
-		gossipMux = control.NodeMuxApplier(nodeAgent.Gossiper(), swarmAnchor(), nodeAgent.ApplyInbound, executor.NewClient(os.Getenv("STS_EXECUTOR_SOCKET")))
+		// V27 continuation: the same surface answers the signed P2P
+		// peer-loss channel (F04 guard census + UPLOAD_STATS
+		// coherence under a controller outage).
+		gossipMux = control.NodeMuxApplier(nodeAgent.Gossiper(), swarmAnchor(), nodeAgent.ApplyInbound, executor.NewClient(os.Getenv("STS_EXECUTOR_SOCKET")), nodeAgent.HandlePeerLoss)
 	} else {
 		gossipMux = control.NodeMux(swarm.NewGossiper("", swarm.NewRegistry()), nil)
 	}
@@ -517,6 +520,9 @@ func main() {
 	// V20: shared upload-session registry — the SAME instance feeds the
 	// native WS/TCP UPLOAD_STATS lane and the HTTP "?guid=" attribution.
 	uploadSessions := native.NewUploadSessionRegistry(0)
+	// V27 continuation (F04): the per-UUID download byte registry — the
+	// same bounded type, feeding the distribution guard census evidence.
+	downloadSessions := native.NewUploadSessionRegistry(0)
 	handler := httpapi.New(&httpapi.Options{
 		AllowedDomains:         allowedDomains,
 		ExcludeDefaultDomains:  strings.TrimSpace(propsRaw(props, "OoklaServer.excludeDefaultDomains")) == "true",
@@ -603,6 +609,7 @@ func main() {
 		UDPPorts:          udpPortList,
 		WSFrameLimitBytes: wsFrameLimit,
 		UploadSessions:    uploadSessions,
+		DownloadSessions:  downloadSessions,
 		BindHost:          bindHost, // STS_BIND_HOST or the useIPv4/useIPv6 family wildcard (V20)
 		HTTPHandler:       handler,
 		TLSCert:           tlsConf,
@@ -639,6 +646,33 @@ func main() {
 		// stored). Default ON — the observation is the V15 evidence for
 		// stream-terminal reconciliation.
 		DisableNetGaugeDiag: os.Getenv("STS_NETGAUGE_DIAG") == "0",
+		// F04 runtime distribution guard (V27 continuation, opt-in via
+		// STS_DISTRIBUTION_GUARD=1): the signed P2P census runs on the
+		// guard's own background goroutine and FAILS OPEN (no kill) when
+		// the census is incomplete, no peer holds an applied lease, or
+		// the agent is absent. Default off keeps dev behavior unchanged.
+		DistributionGuard: os.Getenv("STS_DISTRIBUTION_GUARD") == "1",
+		RemoteGuardCensus: func(uuid string) (native.GuardCensus, bool) {
+			ag := nodeAgentPtr.Load()
+			if ag == nil {
+				return native.GuardCensus{}, false
+			}
+			vip := ag.AppliedVIP()
+			if vip == "" {
+				// not announced: the node cannot claim peers
+				// should share the session — fail open.
+				return native.GuardCensus{}, false
+			}
+			cen, ok := ag.PeerCensus(vip, uuid)
+			if !ok {
+				return native.GuardCensus{}, false
+			}
+			return native.GuardCensus{
+				Peers: cen.Peers, Announced: cen.Announced,
+				DL: cen.DL, UL: cen.UL, Complete: cen.Complete,
+			}, true
+		},
+		GuardMinBytes: int64Env("STS_DISTRIBUTION_GUARD_MIN_BYTES", 0),
 	}
 	if *version != "" {
 		cfg.Version = *version
@@ -648,6 +682,8 @@ func main() {
 		log.Fatal(err)
 	}
 	nativeSrvPtr.Store(srv) // F29: the agent readiness hook reads the REAL server
+	// F04 guard loop (no-op unless STS_DISTRIBUTION_GUARD=1).
+	srv.StartDistributionGuard()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -891,6 +927,21 @@ func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string
 				return swarm.MergeUploadBytesIntoReports(out, srv.UploadSummaries(), 16)
 			}
 			return nil
+		},
+		// V27 continuation (F04/C1): the LIVE per-UUID summary the
+		// signed P2P peer-loss round answers with (loss counts +
+		// upload/download byte registries; metadata only, never
+		// payload). The native server pointer is stored before any
+		// request can arrive; nil-safe by construction.
+		NativeSessionSummary: func(uuid string) swarm.SessionSummary {
+			if srv := nativeSrvPtr.Load(); srv != nil {
+				s := srv.SessionSummary(uuid)
+				return swarm.SessionSummary{
+					UUID: s.UUID, Count: s.Count, Dupes: s.Dupes, MaxSeq: s.MaxSeq,
+					UploadBytes: s.UploadBytes, DownloadBytes: s.DownloadBytes,
+				}
+			}
+			return swarm.SessionSummary{UUID: uuid}
 		},
 		EnrollEvery:      durEnv("STS_ENROLL_INTERVAL", 30*time.Second),
 		GossipEvery:      durEnv("STS_GOSSIP_INTERVAL", 60*time.Second),
@@ -1316,6 +1367,18 @@ func durEnv(key string, def time.Duration) time.Duration {
 			return time.Duration(n) * time.Second
 		}
 		log.Printf("CONFIG note: %s=%q is not a positive integer of seconds; using default %s", key, v, def)
+	}
+	return def
+}
+
+// int64Env reads a non-negative integer env override (V27 continuation:
+// STS_DISTRIBUTION_GUARD_MIN_BYTES; 0/absent/invalid = the default).
+func int64Env(key string, def int64) int64 {
+	if v := os.Getenv(key); v != "" {
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > 0 {
+			return n
+		}
+		log.Printf("CONFIG note: %s=%q is not a positive integer; using default %d", key, v, def)
 	}
 	return def
 }

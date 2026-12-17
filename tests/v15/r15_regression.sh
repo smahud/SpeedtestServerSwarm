@@ -382,6 +382,25 @@ if printf '%s' "$ev27_scan" | grep -q 'violations=[1-9]'; then
   r_ok "V27-S5: judge evidence without an inventory record is a violation"
 else r_bad "V27-S5: untracked evidence accepted ($ev27_scan)"; fi
 
+# ---- V27-continuation (F04): guard/gate events stay classified -----------
+# The data plane's full emit set must stay classified (metrics.go invariant):
+# serving_gate (F02) and distribution_guard (F04) are CONTROL events — their
+# presence in a judged window is evidence, never an R9 unknown-event
+# integrity violation. A clean 2-host both-direction session with BOTH
+# control events present must still PASS.
+w1="$WORK/v27g-w1.jsonl"; w3="$WORK/v27g-w3.jsonl"
+{ conn_open
+  ev dl_done "$UA" 2000001; ev ul_done "$UA" 2000001
+  printf '{"ts":"2026-12-17T12:00:00Z","event":"serving_gate","ip":"10.99.0.2","reason":"no-lease"}\n'
+  printf '{"ts":"2026-12-17T12:00:00Z","event":"distribution_guard","uuid":"%s","reason":"concentrated-dl","local_dl":4096,"peer_dl":0,"peers":2,"announced_peers":2,"connections":2}\n' "$UA"
+} > "$w1"
+{ ev dl_done "$UA" 2000001; ev ul_done "$UA" 2000001; } > "$w3"
+jrun -worker "id=w1,file=$w1" -worker "id=w3,file=$w3" \
+  -client-dl 4000002 -client-ul 4000002 -client-exit 0 -client-persisted-raw false
+say "V27-G judge said: $JOUT (exit=$JRC)"
+if [ "$JRC" = "0" ]; then r_ok "V27-G: distribution_guard + serving_gate are classified control events (PASS unchanged)"
+else r_bad "V27-G: control events broke the judgment (rc=$JRC)"; fi
+
 # ---- verdict -------------------------------------------------------------
 echo
 if [ "$reg_fail" = "0" ]; then

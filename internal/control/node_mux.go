@@ -52,14 +52,21 @@ import (
 // NodeMux builds the node control mux around the daemon's gossiper with
 // the Gossiper-only inbound apply (legacy/lab surface; see NodeMuxApplier).
 func NodeMux(gos *swarm.Gossiper, anchor swarm.Anchor) *http.ServeMux {
-	return NodeMuxApplier(gos, anchor, nil, nil)
+	return NodeMuxApplier(gos, anchor, nil, nil, nil)
 }
+
+// PeerLossFunc answers a signed per-UUID peer-loss query body with THIS
+// node's live summary (the swarm agent's HandlePeerLoss). nil = 503.
+type PeerLossFunc func(body []byte) (swarm.PeerLossAnswer, error)
 
 // NodeMuxApplier builds the node control mux routing INBOUND envelopes
 // through the given verified apply function (the Agent's ApplyInbound) in
 // addition to the Gossiper's own verification. apply may be nil. exec is
 // the optional local root-executor client for the P0-C admin task relay.
-func NodeMuxApplier(gos *swarm.Gossiper, anchor swarm.Anchor, apply func(*swarm.Signed) error, exec *executor.Client) *http.ServeMux {
+// peerLoss (V27 continuation) serves POST /swarm/v1/peerloss — the signed
+// P2P metadata channel (F04 distribution guard census + UPLOAD_STATS
+// coherence under a controller outage); nil = honest 503.
+func NodeMuxApplier(gos *swarm.Gossiper, anchor swarm.Anchor, apply func(*swarm.Signed) error, exec *executor.Client, peerLoss PeerLossFunc) *http.ServeMux {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /swarm/v1/health", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, "ok")
@@ -107,6 +114,29 @@ func NodeMuxApplier(gos *swarm.Gossiper, anchor swarm.Anchor, apply func(*swarm.
 		out := gos.Snapshot()
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(out)
+	})
+	// ---- V27 continuation: signed P2P per-UUID metadata channel -------
+	m.HandleFunc("POST /swarm/v1/peerloss", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method", http.StatusMethodNotAllowed)
+			return
+		}
+		if peerLoss == nil {
+			http.Error(w, "peer loss channel not configured on this node", http.StatusServiceUnavailable)
+			return
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16<<10))
+		if err != nil || len(body) == 0 {
+			http.Error(w, "empty or oversized query", http.StatusBadRequest)
+			return
+		}
+		ans, err := peerLoss(body)
+		if err != nil {
+			http.Error(w, "peer loss query rejected: "+err.Error(), http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(ans)
 	})
 	// ---- P0-C: privileged task relay (executor does ALL validation) ----
 	m.HandleFunc("POST /swarm/v1/admin/tasks", func(w http.ResponseWriter, r *http.Request) {

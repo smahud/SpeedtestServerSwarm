@@ -46,12 +46,21 @@ type Server struct {
 
 	// uploadSessions attributes upload bytes to run GUIDs (UPLOAD_STATS).
 	uploadSessions *UploadSessionRegistry
+	// downloadSessions attributes DOWNLOAD bytes to run GUIDs (F04
+	// distribution-guard census + evidence; progressively counted).
+	downloadSessions *UploadSessionRegistry
 	// wsFrameLimit is the effective WS frame-size limit (default 5 MiB).
 	wsFrameLimit int
 
 	// gate is the optional F02 fail-closed serving gate callback
 	// (nil = no gate; mirrors cfg.ServingGate).
 	gate func() (bool, string)
+
+	// F04 distribution guard state (opt-in; see distributionguard.go).
+	guardMu     sync.Mutex
+	guardConns  map[string]map[net.Conn]struct{}
+	guardHits   map[string]int
+	guardKilled map[string]time.Time
 }
 
 // Config configures a native server instance.
@@ -126,6 +135,30 @@ type Config struct {
 	// successful frames, last-frame metadata, endpoints, reason) are not
 	// emitted. Zero value false — the bounded diagnostics are ON.
 	DisableNetGaugeDiag bool
+
+	// DownloadSessions is the shared per-run-GUID DOWNLOAD byte registry
+	// (F04 distribution-guard census evidence). nil -> an internal
+	// default registry; the daemon passes the SAME instance whose bytes
+	// the guard census answers carry (P2P metadata only).
+	DownloadSessions *UploadSessionRegistry
+	// DistributionGuard (F04 runtime enforcement, V27 continuation):
+	// when true, the server runs the bounded distribution guard — a
+	// session whose LOCAL bytes are large while every healthy node-peer's
+	// signed census answer proves zero peer share (and at least one peer
+	// holds an applied fabric lease) is CONCENTRATED and its connections
+	// are closed, so the client cannot SUCCEED on an under-distributed
+	// session. Opt-in (STS_DISTRIBUTION_GUARD=1); default false keeps
+	// the development behavior unchanged.
+	DistributionGuard bool
+	// RemoteGuardCensus is the per-UUID peer census the guard consults
+	// (the daemon wires the agent's signed P2P peer-loss round). It must
+	// be safe to call from the guard's background goroutine; ok=false
+	// (or Complete=false) fails the guard OPEN — the evaluator still
+	// judges the recorded evidence.
+	RemoteGuardCensus func(uuid string) (GuardCensus, bool)
+	// GuardMinBytes is the per-direction local byte threshold before a
+	// session becomes guard-eligible (0 -> 32 MiB default).
+	GuardMinBytes int64
 }
 
 // DefaultVersion is the upstream-reported daemon version string.
@@ -211,6 +244,13 @@ func NewServer(cfg Config) (*Server, error) {
 	if s.uploadSessions == nil {
 		s.uploadSessions = NewUploadSessionRegistry(0)
 	}
+	s.downloadSessions = cfg.DownloadSessions
+	if s.downloadSessions == nil {
+		s.downloadSessions = NewUploadSessionRegistry(0)
+	}
+	s.guardConns = map[string]map[net.Conn]struct{}{}
+	s.guardHits = map[string]int{}
+	s.guardKilled = map[string]time.Time{}
 	s.pool = makeDownloadPool()
 	return s, nil
 }

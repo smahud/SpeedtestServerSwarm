@@ -99,7 +99,7 @@ func v7bAgent(t *testing.T, dir, master string, anchor ed25519.PublicKey, endpoi
 // cmd/speedtestserver/main.go does). Returns the public endpoint.
 func v7bNodeServes(t *testing.T, agent *swarm.Agent, anchor ed25519.PublicKey) *httptest.Server {
 	t.Helper()
-	srv := httptest.NewServer(control.NodeMuxApplier(agent.Gossiper(), swarm.SingleAnchor{Pub: anchor}, agent.ApplyInbound, nil))
+	srv := httptest.NewServer(control.NodeMuxApplier(agent.Gossiper(), swarm.SingleAnchor{Pub: anchor}, agent.ApplyInbound, nil, nil))
 	t.Cleanup(srv.Close)
 	agent.SetEndpoint(srv.URL)
 	return srv

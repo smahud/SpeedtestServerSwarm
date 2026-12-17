@@ -501,6 +501,33 @@ func (a *Agent) ServingEligible() bool {
 	return rec.Applied && !rec.Lease.Expired(time.Now().Unix())
 }
 
+// AnnouncedForVIP reports whether THIS node currently holds an APPLIED,
+// unexpired route lease for the given VIP ("" = any applied lease). The F04
+// P2P census answers with this flag so a querying peer can distinguish "no
+// peer should be serving" (single-path rollback — the guard must fail open)
+// from "peers are announced but report zero share" (a concentrated session
+// — the guard's kill condition).
+func (a *Agent) AnnouncedForVIP(vip string) bool {
+	rec := a.routeLeaseCopy()
+	if !rec.Applied || rec.Lease.Expired(time.Now().Unix()) {
+		return false
+	}
+	if vip == "" || rec.Lease.VIP == vip {
+		return true
+	}
+	return false
+}
+
+// AppliedVIP returns the VIP of this node's applied unexpired route lease
+// ("" when none) — the scope the distribution guard's census asks peers in.
+func (a *Agent) AppliedVIP() string {
+	rec := a.routeLeaseCopy()
+	if rec.Applied && !rec.Lease.Expired(time.Now().Unix()) {
+		return rec.Lease.VIP
+	}
+	return ""
+}
+
 // knownNetworkID returns this agent's fleet NetworkID (from the registry/
 // snapshot state; falling back to the consent-bound value).
 func (a *Agent) knownNetworkID() string {

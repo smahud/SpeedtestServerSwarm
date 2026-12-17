@@ -1,0 +1,250 @@
+package swarm
+
+// peerloss_test.go — V27 continuation regression tests for the signed P2P
+// peer-loss channel (F04/C1):
+//
+//   - HandlePeerLoss answers a verified peer query with THIS node's live
+//     summary and rejects bad signatures, replays and unknown nodes;
+//   - PeerCensus merges the peers' signed answers and reports completeness
+//     (a dead peer keeps the census incomplete — the guard must fail open);
+//   - lossQueryOnce falls back to the P2P round when the controller is
+//     unreachable (the C1 coherence fix: UPLOAD_STATS {"b"} no longer
+//     collapses to local-only during a controller outage).
+
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// peerLossTestAgent builds a same-package test agent (no loops running).
+func peerLossTestAgent(t *testing.T) *Agent {
+	t.Helper()
+	signer, _, _ := ed25519.GenerateKey(rand.Reader)
+	ag, err := NewAgent(AgentConfig{
+		MasterAPI:        "http://127.0.0.1:1", // nothing listens: controller DOWN
+		Role:             "node",
+		Endpoint:         "https://peerloss-test.example:8080",
+		Version:          "peerloss-test",
+		StateDir:         t.TempDir(),
+		EnrollEvery:      time.Hour,
+		GossipEvery:      time.Hour,
+		HeartbeatEvery:   time.Hour,
+		TrustPub:         signer,
+		NodeName:         "peerloss-test",
+		NetworkIDConsent: "net-peerloss-test",
+		RequireConsent:   func() error { return nil },
+		NativeSessionSummary: func(uuid string) SessionSummary {
+			return SessionSummary{UUID: uuid, Count: 7, Dupes: 1, MaxSeq: 5,
+				UploadBytes: 1234, DownloadBytes: 5678}
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ag
+}
+
+// registerPeer upserts a member record for the given key into ag's registry.
+func registerPeer(ag *Agent, pub ed25519.PublicKey, endpoint string) NodeID {
+	id := IDFromKey(pub)
+	ag.reg.Upsert(Member{
+		ID: id, Endpoint: endpoint, Role: "node", PubKey: pub,
+		Epoch: time.Now().UnixNano(), LastSeen: time.Now(), Health: "healthy",
+	})
+	return id
+}
+
+// signedPeerAnswer builds a correctly signed PeerLossAnswer.
+func signedPeerAnswer(priv ed25519.PrivateKey, nodeID NodeID, uuid string, ul, dl int64, announced bool) PeerLossAnswer {
+	ans := PeerLossAnswer{
+		NodeID: string(nodeID), UUID: uuid, At: time.Now().Unix(),
+		UploadBytes: ul, DownloadBytes: dl, Announced: announced,
+	}
+	ans.Sig = ed25519.Sign(priv, []byte(ans.Binder()))
+	return ans
+}
+
+func TestHandlePeerLossVerifiesAndAnswers(t *testing.T) {
+	ag := peerLossTestAgent(t)
+
+	qpub, qpriv, _ := ed25519.GenerateKey(rand.Reader)
+	qid := registerPeer(ag, qpub, "https://querier.example:8080")
+
+	var seq atomic.Int64
+	seq.Store(time.Now().UnixNano())
+	mkReq := func() []byte {
+		q := PeerLossRequest{
+			NodeID: string(qid), At: time.Now().Unix(), Seq: seq.Add(1),
+			UUID: "11111111-2222-3333-4444-555555555555",
+		}
+		q.Sig = ed25519.Sign(qpriv, []byte(q.Binder()))
+		return mustJSON(q)
+	}
+
+	ans, err := ag.HandlePeerLoss(mkReq())
+	if err != nil {
+		t.Fatalf("valid query rejected: %v", err)
+	}
+	if ans.NodeID != string(ag.id.NodeID()) || ans.UUID != "11111111-2222-3333-4444-555555555555" {
+		t.Fatalf("answer identity wrong: %+v", ans)
+	}
+	if ans.Count != 7 || ans.Dupes != 1 || ans.MaxSeq != 5 || ans.UploadBytes != 1234 || ans.DownloadBytes != 5678 {
+		t.Fatalf("local summary not carried: %+v", ans)
+	}
+	if ans.Announced {
+		t.Fatal("no route lease applied — Announced must be false")
+	}
+	// the answer's own signature must verify against the agent's key
+	selfPub, _ := ag.id.Priv.Public().(ed25519.PublicKey)
+	if !ed25519.Verify(selfPub, []byte(ans.Binder()), ans.Sig) {
+		t.Fatal("answer signature invalid")
+	}
+
+	// unknown querier
+	badPub, badPriv, _ := ed25519.GenerateKey(rand.Reader)
+	bq := PeerLossRequest{NodeID: string(IDFromKey(badPub)), At: time.Now().Unix(), Seq: 2,
+		UUID: "11111111-2222-3333-4444-555555555555"}
+	bq.Sig = ed25519.Sign(badPriv, []byte(bq.Binder()))
+	if _, err := ag.HandlePeerLoss(mustJSON(bq)); err == nil {
+		t.Fatal("query from an unenrolled node must be rejected")
+	}
+
+	// tampered signature
+	tq := PeerLossRequest{NodeID: string(qid), At: time.Now().Unix(), Seq: time.Now().UnixNano(),
+		UUID: "11111111-2222-3333-4444-555555555555"}
+	tq.Sig = []byte("garbage")
+	if _, err := ag.HandlePeerLoss(mustJSON(tq)); err == nil {
+		t.Fatal("bad signature must be rejected")
+	}
+
+	// replay: the SAME request a second time must fail the seq monotonicity
+	body := mkReq()
+	if _, err := ag.HandlePeerLoss(body); err != nil {
+		t.Fatalf("fresh request must pass: %v", err)
+	}
+	if _, err := ag.HandlePeerLoss(body); err == nil {
+		t.Fatal("replayed sequence must be rejected")
+	}
+}
+
+func TestPeerCensusMergesSignedAnswers(t *testing.T) {
+	ag := peerLossTestAgent(t)
+	uuid := "11111111-2222-3333-4444-555555555555"
+
+	p1pub, p1priv, _ := ed25519.GenerateKey(rand.Reader)
+	p2pub, p2priv, _ := ed25519.GenerateKey(rand.Reader)
+
+	peerSrv := func(ans PeerLossAnswer) *httptest.Server {
+		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/swarm/v1/peerloss" {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(ans)
+		}))
+	}
+	s1 := peerSrv(signedPeerAnswer(p1priv, IDFromKey(p1pub), uuid, 1000, 2000, true))
+	defer s1.Close()
+	s2 := peerSrv(signedPeerAnswer(p2priv, IDFromKey(p2pub), uuid, 40, 80, false))
+	defer s2.Close()
+
+	registerPeer(ag, p1pub, s1.URL)
+	registerPeer(ag, p2pub, s2.URL)
+
+	// a controller+node member is NEVER a census candidate: its ports serve
+	// the controller API, not the node mux — counting it would make every
+	// census incomplete and permanently fail the guard open.
+	cpub, _, _ := ed25519.GenerateKey(rand.Reader)
+	cid := IDFromKey(cpub)
+	ag.reg.Upsert(Member{
+		ID: cid, Endpoint: "http://127.0.0.1:1", Role: "controller+node", PubKey: cpub,
+		Epoch: time.Now().UnixNano(), LastSeen: time.Now(), Health: "healthy",
+	})
+
+	cen, ok := ag.PeerCensus("", uuid)
+	if !ok {
+		t.Fatal("census with live peers must be ok")
+	}
+	if !cen.Complete || cen.Peers != 2 {
+		t.Fatalf("census incomplete: %+v", cen)
+	}
+	if cen.Announced != 1 {
+		t.Fatalf("announced count wrong: %+v", cen)
+	}
+	if cen.UL != 1040 || cen.DL != 2080 {
+		t.Fatalf("merged shares wrong: %+v", cen)
+	}
+
+	// one peer dies: the census must be INCOMPLETE (fail-open signal).
+	s2.Close()
+	cen, ok = ag.PeerCensus("", uuid)
+	if !ok {
+		t.Fatal("census must still be ok=true (candidates exist)")
+	}
+	if cen.Complete {
+		t.Fatal("a dead peer must keep the census incomplete — the guard must fail open")
+	}
+	if cen.Peers != 1 || cen.Announced != 1 {
+		t.Fatalf("partial answers wrong: %+v", cen)
+	}
+}
+
+func TestLossQueryFallsBackToPeersWhenControllerDown(t *testing.T) {
+	ag := peerLossTestAgent(t) // master: 127.0.0.1:1 — nothing listens
+	uuid := "11111111-2222-3333-4444-555555555555"
+
+	p1pub, p1priv, _ := ed25519.GenerateKey(rand.Reader)
+	p2pub, p2priv, _ := ed25519.GenerateKey(rand.Reader)
+	s1 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/swarm/v1/peerloss" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		a := signedPeerAnswer(p1priv, IDFromKey(p1pub), uuid, 1000, 0, false)
+		a.Count, a.Dupes, a.MaxSeq = 7, 1, 5
+		a.Sig = ed25519.Sign(p1priv, []byte(a.Binder()))
+		_ = json.NewEncoder(w).Encode(a)
+	}))
+	defer s1.Close()
+	s2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/swarm/v1/peerloss" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		a := signedPeerAnswer(p2priv, IDFromKey(p2pub), uuid, 2000, 0, false)
+		a.Count, a.Dupes, a.MaxSeq = 7, 1, 5
+		a.Sig = ed25519.Sign(p2priv, []byte(a.Binder()))
+		_ = json.NewEncoder(w).Encode(a)
+	}))
+	defer s2.Close()
+	registerPeer(ag, p1pub, s1.URL)
+	registerPeer(ag, p2pub, s2.URL)
+
+	res, err := ag.lossQueryOnce(uuid)
+	if err != nil {
+		t.Fatalf("P2P fallback failed under a controller outage: %v", err)
+	}
+	if !res.OK || res.Contributors != 2 {
+		t.Fatalf("fallback result wrong: %+v", res)
+	}
+	if res.UploadBytes != 3000 {
+		t.Fatalf("merged upload bytes wrong: %+v (want w1+w2 = 3000)", res)
+	}
+	if res.Count != 14 || res.Dupes != 2 || res.MaxSeq != 5 {
+		t.Fatalf("merged loss stats wrong: %+v", res)
+	}
+
+	// no peers at all: honest local-only degradation (error), never a
+	// fabricated aggregate.
+	ag2 := peerLossTestAgent(t)
+	if _, err := ag2.lossQueryOnce(uuid); err == nil {
+		t.Fatal("controller AND peers unavailable must stay an error (local-only degradation)")
+	}
+}

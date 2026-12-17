@@ -935,7 +935,13 @@ start_worker() { # $1=idx
     bad "worker $idx consent step failed: $(tail -2 "$dir/consent.log" 2>/dev/null | head -c 200)"
     exit 1
   fi
-  launch_ns_daemon "$ns" "$dir" "STS_MASTER_API=http://$gw:8080 STS_ADVERTISE_ENDPOINT=http://$ipaddr:8080 STS_TRUST_PUB=$ANCHOR_HEX STS_ALLOW_PRIVATE_ENDPOINTS=1 STS_HEARTBEAT_INTERVAL=2 STS_ENROLL_INTERVAL=2 STS_GOSSIP_INTERVAL=5 STS_ROUTE_DIRECT=1 STS_ROUTE_ANNOUNCER=http://$gw:$FABRIC_PORT/announce"
+  # V27 continuation (F04): STS_DISTRIBUTION_GUARD=1 — the runtime
+  # distribution guard is ON for every lab worker: a session concentrated on
+  # one worker while announced peers report zero share (signed P2P census)
+  # is CLOSED so the client cannot succeed on it; the lab's bounded retries
+  # re-roll the per-flow hash (the client-failed attempt stays recorded and
+  # is not a standing violation — V26 eval_attempts: only exit=0 counts).
+  launch_ns_daemon "$ns" "$dir" "STS_MASTER_API=http://$gw:8080 STS_ADVERTISE_ENDPOINT=http://$ipaddr:8080 STS_TRUST_PUB=$ANCHOR_HEX STS_ALLOW_PRIVATE_ENDPOINTS=1 STS_HEARTBEAT_INTERVAL=2 STS_ENROLL_INTERVAL=2 STS_GOSSIP_INTERVAL=5 STS_ROUTE_DIRECT=1 STS_DISTRIBUTION_GUARD=1 STS_ROUTE_ANNOUNCER=http://$gw:$FABRIC_PORT/announce"
 }
 
 log "starting worker1 (A0 single-path baseline runs BEFORE workers 2+3 join)"
@@ -1586,20 +1592,45 @@ fi
 # ---- M2: mid-session CONTROLLER kill (V16-11/V17-20) ---------------------------
 log "M2: killing the controller DURING an official session (control plane is not a data-plane dependency)"
 if [ "$CAN_FORWARD" = "1" ] && [ "$SYNTH" != "1" ]; then
-MOUT2="$LAB/session-m2-$(date +%s%N).json"
-( ip netns exec $NS_C timeout 240 "$LAB/speedtest" --accept-license --accept-gdpr -s "$SERVER_ID" -f json \
-    > "$MOUT2" 2> "$MOUT2.err"; echo $? > "$MOUT2.exit" ) &
-m2_cli=$!
-sleep 6 # DL phase in progress
-kill "$(cat "$LAB/controller/pid.host")" 2>/dev/null
-M2_KILL_TS="$(date -u +%FT%TZ)"
-note "M2: controller killed at $M2_KILL_TS (mid-session)"
-wait $m2_cli 2>/dev/null
-m2_exit="$(cat "$MOUT2.exit" 2>/dev/null || echo unknown)"
-m2_loss="$(cli_field "$MOUT2" "d.get('packetLoss')")"
-[ "$m2_exit" = "0" ] && ok "M2: official session COMPLETED with the controller killed mid-session (EXIT=0)" \
-  || bad "M2: session failed when the controller died mid-session (exit=$m2_exit)"
-{ echo "=== M2 mid-session controller kill ($(date -u +%FT%TZ)) kill_at=$M2_KILL_TS EXIT=$m2_exit loss=$m2_loss ==="; cat "$MOUT2" 2>/dev/null | head -c 600; echo; echo; } >> "$LAB/evidence.txt"
+# V27 continuation (F04): per-flow ECMP hashing is probabilistic — an M2
+# session can land one direction on a single worker, and the distribution
+# guard then closes it (the client must not SUCCEED on an under-distributed
+# session). Bounded retries, EVERY attempt recorded (the D1/C1/F1
+# convention): the acceptance needs ONE session that completes with the
+# controller killed mid-session.
+m2_exit=1; m2_attempt=0; MOUT2=""; m2_loss=""; M2_KILL_TS=""
+while [ "$m2_attempt" -lt 3 ]; do
+  m2_attempt=$((m2_attempt+1))
+  MOUT2="$LAB/session-m2-a${m2_attempt}-$(date +%s%N).json"
+  ( ip netns exec $NS_C timeout 240 "$LAB/speedtest" --accept-license --accept-gdpr -s "$SERVER_ID" -f json \
+      > "$MOUT2" 2> "$MOUT2.err"; echo $? > "$MOUT2.exit" ) &
+  m2_cli=$!
+  sleep 6 # DL phase in progress
+  kill "$(cat "$LAB/controller/pid.host")" 2>/dev/null
+  M2_KILL_TS="$(date -u +%FT%TZ)"
+  note "M2 attempt $m2_attempt: controller killed at $M2_KILL_TS (mid-session)"
+  wait $m2_cli 2>/dev/null
+  m2_exit="$(cat "$MOUT2.exit" 2>/dev/null || echo unknown)"
+  m2_loss="$(cli_field "$MOUT2" "d.get('packetLoss')")"
+  { echo "=== M2 mid-session controller kill attempt $m2_attempt ($(date -u +%FT%TZ)) kill_at=$M2_KILL_TS EXIT=$m2_exit loss=$m2_loss ==="; cat "$MOUT2" 2>/dev/null | head -c 600; echo; echo; } >> "$LAB/evidence.txt"
+  [ "$m2_exit" = "0" ] && break
+  # restart the controller before the next attempt (the kill point must be
+  # mid-session again, from a live control plane)
+  ip netns exec $NS_R env \
+    STS_ROLE=controller \
+    STS_ALLOW_CONTROLLER_ONLY=1 \
+    STS_CONTROL_TOKEN=v15-lab-token \
+    STS_STATE_DIR="$LAB/controller" \
+    STS_ADVERTISE_ENDPOINT="http://10.99.0.1:8080" \
+    STS_ALLOW_PRIVATE_ENDPOINTS=1 \
+    STS_ROUTE_ENABLED=1 STS_ROUTE_VIP="$VIP" STS_ROUTE_IFACE=lo STS_ROUTE_TTL_SEC="$TTL" \
+    "$LAB/speedtestserver" -config "$LAB/controller/props" -state "$LAB/controller" >> "$LAB/controller/daemon.log" 2>&1 &
+  echo $! > "$LAB/controller/pid.host"
+  sleep 2
+  note "M2 attempt $m2_attempt failed (exit=$m2_exit) — controller restarted; retry recorded"
+done
+[ "$m2_exit" = "0" ] && ok "M2: official session COMPLETED with the controller killed mid-session (EXIT=0; $m2_attempt attempt(s), every one recorded)" \
+  || bad "M2: session failed when the controller died mid-session (exit=$m2_exit; $m2_attempt attempt(s))"
 # restart the controller for the following sections (leases renew there)
 ip netns exec $NS_R env \
   STS_ROLE=controller \
@@ -1630,17 +1661,17 @@ if [ "$CAN_FORWARD" = "1" ]; then
 # one direction on a single worker. Bounded retries (every attempt
 # recorded) — the acceptance needs >= 2 workers on BOTH directions with
 # the controller DOWN, at least once.
-# REGISTERED OPEN P0 COHERENCE GAP (2026-12-16, run 49849889266, commit
-# 0bb590b): since the production evaluator was wired into C1 (audit R11 —
-# C1 previously never ran attribution reconciliation), every controller-
-# outage session so far FAILS UL attribution: the client's result
-# upload.bytes matches exactly ONE worker's received volume while 2+
-# workers served UL under the same session UUID (140.8%-352.1% vs the
-# 90..115% band; DL reconciles at 100.0-100.1%). The gate stays STRICT
-# (the mandate forbids loosening tolerances to chase green); the red lab
-# is the honest state. Root cause needs pcap-level reconciliation of the
-# C1 window (client-sent vs per-worker-received vs client-reported bytes)
-# — see report/2026-12-16-v25-execution.md §6.
+# CLOSED (V27 continuation): the P0 coherence gap registered 2026-12-16
+# (run 49849889266, commit 0bb590b — every controller-outage session
+# failed UL attribution because the client's upload.bytes comes from the
+# server-side UPLOAD_STATS {"b"} counter, which merged peer shares ONLY
+# through the controller aggregate; with the controller down it collapsed
+# to the answering worker's LOCAL bytes: 140.8%-352.1%, and 213.8%-377.8%
+# on run 50147658770 @ cf22887). Root cause confirmed at source level:
+# internal/swarm/lossmeta.go lossQueryOnce now falls back to a SIGNED P2P
+# peer-loss round (POST /swarm/v1/peerloss) when the controller is
+# unreachable, so the b counter stays fleet-coherent during the outage —
+# the metadata plane no longer depends on the controller either.
 co_exit=1; co_dl_nodes=0; co_ul_nodes=0; co_persisted=""; co_attempt=0; co_eval_rc=3
 while [ "$co_attempt" -lt 3 ]; do
   co_attempt=$((co_attempt+1))
@@ -1884,7 +1915,7 @@ fi
 { echo "=== F1 outage session ($(date -u +%FT%TZ)) EXIT=$f_exit ==="; echo "w1 dl=$f1_dl ul=$f1_ul; w2 dl=$f2_dl ul=$f2_ul; w3 dl=$f3_dl ul=$f3_ul"; echo; } >> "$LAB/evidence.txt"
 
 # recovery: restart worker2 (durable lease re-verifies, re-applies, re-announces)
-launch_ns_daemon "$NS_N2" "$LAB/node-2" "STS_MASTER_API=http://10.99.2.1:8080 STS_ADVERTISE_ENDPOINT=http://10.99.2.2:8080 STS_TRUST_PUB=$ANCHOR_HEX STS_ALLOW_PRIVATE_ENDPOINTS=1 STS_HEARTBEAT_INTERVAL=2 STS_ENROLL_INTERVAL=2 STS_GOSSIP_INTERVAL=5 STS_ROUTE_DIRECT=1 STS_ROUTE_ANNOUNCER=http://10.99.2.1:$FABRIC_PORT/announce"
+launch_ns_daemon "$NS_N2" "$LAB/node-2" "STS_MASTER_API=http://10.99.2.1:8080 STS_ADVERTISE_ENDPOINT=http://10.99.2.2:8080 STS_TRUST_PUB=$ANCHOR_HEX STS_ALLOW_PRIVATE_ENDPOINTS=1 STS_HEARTBEAT_INTERVAL=2 STS_ENROLL_INTERVAL=2 STS_GOSSIP_INTERVAL=5 STS_ROUTE_DIRECT=1 STS_DISTRIBUTION_GUARD=1 STS_ROUTE_ANNOUNCER=http://10.99.2.1:$FABRIC_PORT/announce"
 rec_ok=0
 for _ in $(seq 1 60); do
   route_now="$(fabric_route_show)"

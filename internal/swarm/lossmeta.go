@@ -50,6 +50,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -123,14 +125,15 @@ func (q LossQueryRequest) Binder() string {
 
 // LossQueryResult is the controller's merged answer for OTHER workers.
 type LossQueryResult struct {
-	OK           bool   `json:"ok"`
-	Reason       string `json:"reason,omitempty"`
-	UUID         string `json:"uuid,omitempty"`
-	Count        int64  `json:"count,omitempty"`
-	Dupes        int64  `json:"dupes,omitempty"`
-	MaxSeq       int64  `json:"max_seq,omitempty"`
-	UploadBytes  int64  `json:"upload_bytes,omitempty"` // V20: merged PEER upload bytes for the UUID
-	Contributors int    `json:"contributors,omitempty"` // peers that reported this UUID
+	OK            bool   `json:"ok"`
+	Reason        string `json:"reason,omitempty"`
+	UUID          string `json:"uuid,omitempty"`
+	Count         int64  `json:"count,omitempty"`
+	Dupes         int64  `json:"dupes,omitempty"`
+	MaxSeq        int64  `json:"max_seq,omitempty"`
+	UploadBytes   int64  `json:"upload_bytes,omitempty"`   // V20: merged PEER upload bytes for the UUID
+	DownloadBytes int64  `json:"download_bytes,omitempty"` // V27 continuation: merged PEER download bytes (P2P round)
+	Contributors  int    `json:"contributors,omitempty"`   // peers that reported this UUID
 }
 
 type lossCacheEntry struct {
@@ -290,12 +293,54 @@ func MergeUploadBytesIntoReports(reports []LossSessionReport, uploads map[string
 	return out
 }
 
+// SessionSummary is the live per-UUID server-side accounting snapshot the
+// daemon's NativeSessionSummary callback returns (loss registry entry plus
+// the upload/download byte registries; metadata only — no payload). It is
+// the swarm-side mirror of the native server's summary; the daemon wiring
+// adapts between the two.
+type SessionSummary struct {
+	UUID          string
+	Count         int64
+	Dupes         int64
+	MaxSeq        int64
+	UploadBytes   int64
+	DownloadBytes int64
+}
+
 // lossQueryOnce performs one signed loss-aggregate query to the master.
 // Called ONLY from the lossKick background goroutine (never from a
 // measurement handler — V23 §3.3).
 func (a *Agent) lossQueryOnce(uuid string) (LossQueryResult, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	res, err := a.lossQueryMaster(ctx, uuid)
+	if err == nil && res.OK {
+		return res, nil
+	}
+	// C1 coherence fix (V27 continuation, run 50147658770 finding): the
+	// controller aggregate is unavailable during a controller outage, and
+	// UPLOAD_STATS {"b"} collapsed to the answering worker's LOCAL bytes
+	// (client upload.bytes matched exactly one worker while 2+ served the
+	// UUID — 213.8%-377.8% attribution). The peer P2P round below keeps the
+	// measurement metadata coherent WITHOUT the controller: the data plane
+	// never depended on it; now the metadata plane does not either.
+	// Bounded (peerLossRound), signed, metadata-only — same failure
+	// semantics (an empty round keeps the local-only degradation honest).
+	if perr := ctx.Err(); perr == nil {
+		rem := time.Until(deadlineOf(ctx))
+		if rem > 0 {
+			pctx, pcancel := context.WithTimeout(context.Background(), rem)
+			defer pcancel()
+			if pres, ok := a.peerLossRound(pctx, uuid, ""); ok {
+				return pres, nil
+			}
+		}
+	}
+	return LossQueryResult{}, err
+}
+
+// lossQueryMaster performs the controller query (the pre-fallback path).
+func (a *Agent) lossQueryMaster(ctx context.Context, uuid string) (LossQueryResult, error) {
 	seq, err := a.nextSeq()
 	if err != nil {
 		return LossQueryResult{}, err
@@ -323,4 +368,301 @@ func (a *Agent) lossQueryOnce(uuid string) (LossQueryResult, error) {
 		return res, fmt.Errorf("loss query rejected: %s", res.Reason)
 	}
 	return res, nil
+}
+
+// deadlineOf is a tiny helper (ctx deadline remaining).
+func deadlineOf(ctx context.Context) time.Time {
+	if d, ok := ctx.Deadline(); ok {
+		return d
+	}
+	return time.Now()
+}
+
+// ---- F04/C1 P2P peer-loss channel (V27 continuation) ---------------------
+//
+// PeerLossRequest is the node-key-signed per-UUID query one node answers for
+// another DIRECTLY (POST /swarm/v1/peerloss on the node control surface).
+// It carries the same durable-sequence discipline as LossQueryRequest; the
+// answer is a PeerLossAnswer signed by the ANSWERING node's identity key,
+// verified by the querier against the controller-signed registry member
+// record (a peer can never inflate or spoof another node's share).
+type PeerLossRequest struct {
+	NodeID string `json:"node_id"` // querier
+	At     int64  `json:"at"`
+	Seq    int64  `json:"seq"`
+	UUID   string `json:"uuid"`
+	// VIP, when set, scopes the Announced flag: the peer reports whether it
+	// holds an APPLIED, unexpired route lease for exactly this VIP. Empty
+	// = any applied lease (ServingEligible).
+	VIP string `json:"vip,omitempty"`
+	Sig []byte `json:"sig"` // over Binder()
+}
+
+// Binder is the canonical peer-loss query proof message.
+func (q PeerLossRequest) Binder() string {
+	return q.NodeID + "|" + fmtInt(q.At) + "|" + fmtInt(q.Seq) + "|" + q.UUID + "|" + q.VIP
+}
+
+// PeerLossAnswer is the answering node's OWN live per-UUID summary
+// (metadata only; no payload). Count/Dupes/MaxSeq mirror the loss registry;
+// Upload/DownloadBytes are the live per-session byte registries; Announced
+// reflects the node's applied route-lease state for the queried VIP.
+type PeerLossAnswer struct {
+	NodeID        string `json:"node_id"`
+	UUID          string `json:"uuid"`
+	At            int64  `json:"at"`
+	Count         int64  `json:"count"`
+	Dupes         int64  `json:"dupes"`
+	MaxSeq        int64  `json:"max_seq"`
+	UploadBytes   int64  `json:"upload_bytes"`
+	DownloadBytes int64  `json:"download_bytes"`
+	Announced     bool   `json:"announced"`
+	Sig           []byte `json:"sig"` // over Binder()
+}
+
+// Binder is the canonical peer-loss answer proof message.
+func (r PeerLossAnswer) Binder() string {
+	return r.NodeID + "|" + r.UUID + "|" + fmtInt(r.At) + "|" +
+		fmtInt(r.Count) + "|" + fmtInt(r.Dupes) + "|" + fmtInt(r.MaxSeq) + "|" +
+		fmtInt(r.UploadBytes) + "|" + fmtInt(r.DownloadBytes) + "|" +
+		fmt.Sprint(r.Announced)
+}
+
+// peerLossMaxPeers bounds the P2P round's peer count (deterministic order:
+// sorted by NodeID; the lab fabric has 3 workers — all are asked, so the
+// merged answer stays complete for the acceptance topology).
+const peerLossMaxPeers = 16
+
+// peerLossSeq guards cheap replay detection per peer (advisory, in-memory
+// only: the answer is an idempotent READ of live registries).
+type peerLossSeqMap struct {
+	mu  sync.Mutex
+	seq map[string]int64
+}
+
+var peerLossLastSeq peerLossSeqMap
+
+// HandlePeerLoss verifies a signed peer query and answers with THIS node's
+// live per-UUID summary. Wired to POST /swarm/v1/peerloss on the node
+// control surface (internal/control/node_mux.go). Errors are fail-visible:
+// the querier treats them as a non-answer.
+func (a *Agent) HandlePeerLoss(body []byte) (PeerLossAnswer, error) {
+	var q PeerLossRequest
+	if err := json.Unmarshal(body, &q); err != nil {
+		return PeerLossAnswer{}, fmt.Errorf("bad json: %w", err)
+	}
+	for _, f := range []string{q.NodeID, q.UUID} {
+		if f == "" || len(f) > 64 || strings.Contains(f, "|") {
+			return PeerLossAnswer{}, fmt.Errorf("invalid field")
+		}
+	}
+	if q.VIP != "" && (len(q.VIP) > 64 || strings.Contains(q.VIP, "|")) {
+		return PeerLossAnswer{}, fmt.Errorf("invalid vip")
+	}
+	skew := time.Now().Unix() - q.At
+	if skew < 0 {
+		skew = -skew
+	}
+	if skew > 300 {
+		return PeerLossAnswer{}, fmt.Errorf("clock skew too large")
+	}
+	m, ok := a.reg.Get(NodeID(q.NodeID))
+	if !ok || len(m.PubKey) == 0 {
+		return PeerLossAnswer{}, fmt.Errorf("not enrolled")
+	}
+	if m.Health == "revoked" {
+		return PeerLossAnswer{}, fmt.Errorf("node is revoked")
+	}
+	if !ed25519.Verify(ed25519.PublicKey(m.PubKey), []byte(q.Binder()), q.Sig) {
+		return PeerLossAnswer{}, fmt.Errorf("signature invalid")
+	}
+	peerLossLastSeq.mu.Lock()
+	if peerLossLastSeq.seq == nil {
+		peerLossLastSeq.seq = map[string]int64{}
+	}
+	if q.Seq <= peerLossLastSeq.seq[q.NodeID] {
+		peerLossLastSeq.mu.Unlock()
+		return PeerLossAnswer{}, fmt.Errorf("stale or replayed sequence")
+	}
+	peerLossLastSeq.seq[q.NodeID] = q.Seq
+	peerLossLastSeq.mu.Unlock()
+	return a.PeerLossLocal(q.VIP, q.UUID), nil
+}
+
+// PeerLossLocal builds and signs this node's live answer for the UUID.
+func (a *Agent) PeerLossLocal(vip, uuid string) PeerLossAnswer {
+	ans := PeerLossAnswer{
+		NodeID: string(a.id.NodeID()),
+		UUID:   uuid,
+		At:     time.Now().Unix(),
+	}
+	if a.cfg.NativeSessionSummary != nil {
+		s := a.cfg.NativeSessionSummary(uuid)
+		ans.Count, ans.Dupes, ans.MaxSeq = s.Count, s.Dupes, s.MaxSeq
+		ans.UploadBytes, ans.DownloadBytes = s.UploadBytes, s.DownloadBytes
+	}
+	ans.Announced = a.AnnouncedForVIP(vip)
+	ans.Sig = ed25519.Sign(a.id.Priv, []byte(ans.Binder()))
+	return ans
+}
+
+// GuardCensus is the merged per-UUID view of the PEER workers (the daemon's
+// F04 distribution guard consults it; metadata only).
+type GuardCensus struct {
+	Peers     int   // peers that answered
+	Announced int   // answers from peers holding an applied lease
+	DL        int64 // summed peer download bytes for the UUID
+	UL        int64 // summed peer upload bytes for the UUID
+	Complete  bool  // every healthy node-peer answered
+}
+
+// PeerCensus asks every healthy node-peer DIRECTLY for its live per-UUID
+// summary and merges the signed answers. Controller-independent (works
+// during a controller outage — C1). complete=false (or ok=false) must fail
+// the caller OPEN.
+func (a *Agent) PeerCensus(vip, uuid string) (GuardCensus, bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	return a.peerCensusCtx(ctx, vip, uuid)
+}
+
+func (a *Agent) peerCensusCtx(ctx context.Context, vip, uuid string) (GuardCensus, bool) {
+	answers, candidates := a.peerLossAnswers(ctx, vip, uuid)
+	var out GuardCensus
+	if candidates == 0 {
+		return out, false // no peers known: nothing to prove concentration with
+	}
+	for _, ans := range answers {
+		out.Peers++
+		if ans.Announced {
+			out.Announced++
+		}
+		out.DL += ans.DownloadBytes
+		out.UL += ans.UploadBytes
+	}
+	out.Complete = len(answers) == candidates
+	return out, true
+}
+
+// peerLossRound runs one bounded P2P round and merges it into the
+// controller-compatible LossQueryResult shape (the b-counter fallback path).
+func (a *Agent) peerLossRound(ctx context.Context, uuid, vip string) (LossQueryResult, bool) {
+	answers, _ := a.peerLossAnswers(ctx, vip, uuid)
+	if len(answers) == 0 {
+		return LossQueryResult{}, false
+	}
+	res := LossQueryResult{OK: true, UUID: uuid}
+	for _, ans := range answers {
+		res.Count += ans.Count
+		res.Dupes += ans.Dupes
+		res.UploadBytes += ans.UploadBytes
+		res.DownloadBytes += ans.DownloadBytes
+		if ans.MaxSeq > res.MaxSeq {
+			res.MaxSeq = ans.MaxSeq
+		}
+		res.Contributors++
+	}
+	return res, true
+}
+
+// peerLossCandidates returns the bounded deterministic peer set (healthy
+// node-role members with an endpoint, excluding self and controller-ish
+// members) and the signed request bytes for the round.
+func (a *Agent) peerLossCandidates() []Member {
+	self := string(a.id.NodeID())
+	cands := make([]Member, 0, 8)
+	for _, m := range a.reg.Healthy() {
+		if string(m.ID) == self || m.Endpoint == "" {
+			continue
+		}
+		// Controller-ish roles never serve the NODE mux (their ports carry
+		// the controller API), so they can never answer the peerloss route —
+		// counting one as a candidate would make every census incomplete
+		// and permanently fail the guard open. The F03 self-VPS0 daemon
+		// (controller+node) will need the peerloss route on its node
+		// surface before it can join a census — follow-up registered.
+		if isControllerRole(m.Role) {
+			continue
+		}
+		cands = append(cands, m)
+	}
+	sort.Slice(cands, func(i, j int) bool { return cands[i].ID < cands[j].ID })
+	if len(cands) > peerLossMaxPeers {
+		cands = cands[:peerLossMaxPeers]
+	}
+	return cands
+}
+
+// isControllerRole reports whether the member role serves the controller
+// control surface instead of the node mux.
+func isControllerRole(role string) bool {
+	return strings.HasPrefix(role, "controller") || role == "master"
+}
+
+// peerLossAnswers queries every candidate peer, verifies each answer's
+// identity+signature, and returns the verified answers plus the candidate
+// count (for completeness checks).
+func (a *Agent) peerLossAnswers(ctx context.Context, vip, uuid string) ([]PeerLossAnswer, int) {
+	cands := a.peerLossCandidates()
+	if len(cands) == 0 {
+		return nil, 0
+	}
+	seq, err := a.nextSeq()
+	if err != nil {
+		return nil, len(cands)
+	}
+	q := PeerLossRequest{
+		NodeID: string(a.id.NodeID()),
+		At:     time.Now().Unix(),
+		Seq:    seq,
+		UUID:   uuid,
+		VIP:    vip,
+	}
+	q.Sig = ed25519.Sign(a.id.Priv, []byte(q.Binder()))
+	client := a.cfg.HTTPClient
+	if client == nil {
+		client = &http.Client{Timeout: 3 * time.Second}
+	}
+	var (
+		mu      sync.Mutex
+		answers []PeerLossAnswer
+		wg      sync.WaitGroup
+	)
+	for _, m := range cands {
+		m := m
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			body, err := a.postTo(ctx, client, m.Endpoint, "/swarm/v1/peerloss", mustJSON(q))
+			if err != nil {
+				return
+			}
+			var ans PeerLossAnswer
+			if err := json.Unmarshal(body, &ans); err != nil {
+				return
+			}
+			// identity: the answer must come from the peer we asked
+			if ans.NodeID != string(m.ID) || len(m.PubKey) == 0 {
+				return
+			}
+			skew := time.Now().Unix() - ans.At
+			if skew < 0 {
+				skew = -skew
+			}
+			if skew > 300 {
+				return
+			}
+			if !ed25519.Verify(ed25519.PublicKey(m.PubKey), []byte(ans.Binder()), ans.Sig) {
+				return
+			}
+			if ans.UUID != uuid {
+				return
+			}
+			mu.Lock()
+			answers = append(answers, ans)
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+	return answers, len(cands)
 }

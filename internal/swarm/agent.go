@@ -167,6 +167,16 @@ type AgentConfig struct {
 	// nil keeps the heartbeat wire-compatible with older nodes.
 	NativeLossSummaries func() []LossSessionReport
 
+	// NativeSessionSummary (V27 continuation, F04/C1 metadata-only
+	// coordination) reports THIS node's LIVE per-UUID server-side
+	// summary (loss counts + upload/download byte registries) to the
+	// signed P2P peer-loss round (POST /swarm/v1/peerloss) — the
+	// controller-independent channel that keeps UPLOAD_STATS {"b"}
+	// coherent and feeds the distribution guard's census during a
+	// controller outage. nil degrades the P2P answers to lease state
+	// only (fail-visible, never fabricated).
+	NativeSessionSummary func(uuid string) SessionSummary
+
 	// RouteApply (V15 §28) applies or removes the lease-authorized serving
 	// VIP through the local privileged path. Production wires it to the
 	// root-owned executor's typed "routelink" op (internal/executor); the

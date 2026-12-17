@@ -121,7 +121,7 @@ func newAdminFixture(t *testing.T) *adminFixture {
 	}()
 	waitExecUp(t, f.nodeSocket)
 	f.nodeExec = executor.NewClient(f.nodeSocket)
-	nodeMux := NodeMuxApplier(swarm.NewGossiper(nodeID.NodeID(), swarm.NewRegistry()), nil, nil, f.nodeExec)
+	nodeMux := NodeMuxApplier(swarm.NewGossiper(nodeID.NodeID(), swarm.NewRegistry()), nil, nil, f.nodeExec, nil)
 	nodeSrv := httptest.NewServer(nodeMux)
 	t.Cleanup(nodeSrv.Close)
 	f.nodeMuxURL = nodeSrv.URL

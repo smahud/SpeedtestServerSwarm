@@ -243,7 +243,8 @@ func classifyEvent(ev string) (eventClass, bool) {
 	case "udp_loss":
 		return classUDP, true
 	case "conn_open", "conn_close", "conn_refused", "http_req", "tls_handshake",
-		"ws_open", "ws_frame_oversize", "initploss", "ploss", "upload_stats_done":
+		"ws_open", "ws_frame_oversize", "initploss", "ploss", "upload_stats_done",
+		"serving_gate", "distribution_guard":
 		return classControl, true
 	}
 	return classControl, false

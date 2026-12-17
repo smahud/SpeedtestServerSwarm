@@ -92,3 +92,59 @@ func (r *UploadSessionRegistry) Snapshot() map[string]int64 {
 	}
 	return out
 }
+
+// ---- generic byte-registry surface (F04 V27-continuation) ---------------
+//
+// The registry type itself is a plain bounded per-GUID byte counter; the
+// upload-specific method names above are kept for wire-parity documentation.
+// The distribution guard reuses the SAME type for per-session DOWNLOAD
+// bytes through the generic aliases below, so one bounded implementation
+// covers both directions (no second registry type, no second bound).
+
+// AddBytes adds n bytes to the session identified by guid (generic alias;
+// same UUID-shape and bounds discipline as AddUploadBytes).
+func (r *UploadSessionRegistry) AddBytes(guid string, n int64) {
+	r.AddUploadBytes(guid, n)
+}
+
+// Bytes returns the cumulative byte total for guid (generic alias).
+func (r *UploadSessionRegistry) Bytes(guid string) int64 {
+	return r.UploadBytes(guid)
+}
+
+// DownloadSummaries returns the per-UUID DOWNLOAD byte totals of this
+// server's registry (F04 P2P census metadata — answers peers, never the
+// client's own measurement).
+func (s *Server) DownloadSummaries() map[string]int64 {
+	return s.downloadSessions.Snapshot()
+}
+
+// SessionSummary is the live per-UUID server-side accounting snapshot a peer
+// node answers the signed P2P census with (metadata only; no payload). It
+// combines the loss registry entry with the upload/download registries.
+type SessionSummary struct {
+	UUID          string `json:"uuid"`
+	Count         int64  `json:"count"`
+	Dupes         int64  `json:"dupes"`
+	MaxSeq        int64  `json:"max_seq"`
+	UploadBytes   int64  `json:"upload_bytes"`
+	DownloadBytes int64  `json:"download_bytes"`
+}
+
+// SessionSummary returns the live per-UUID summary (zero values when the
+// session is unknown — a measured zero, never an error).
+func (s *Server) SessionSummary(uuid string) SessionSummary {
+	out := SessionSummary{UUID: uuid}
+	if uuid == "" {
+		return out
+	}
+	for _, r := range s.LossSummaries(64) {
+		if r.UUID == uuid {
+			out.Count, out.Dupes, out.MaxSeq = r.Count, r.Dupes, r.MaxSeq
+			break
+		}
+	}
+	out.UploadBytes = s.uploadSessions.UploadBytes(uuid)
+	out.DownloadBytes = s.downloadSessions.Bytes(uuid)
+	return out
+}
