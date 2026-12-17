@@ -152,7 +152,11 @@ func TestDownloadRegistryCountsActualWrittenBytes(t *testing.T) {
 	if r := roundTrip(t, c, "HI "+uuid+"\n"); len(r) == 0 {
 		t.Fatal("no hello")
 	}
-	// full download: the registry must end at exactly the written total
+	// full download: the registry must end at exactly the written total.
+	// The byte accounting completes asynchronously by definition: c.Write
+	// returns once the kernel owns the bytes, so the client can READ them
+	// a moment before the hook's counter line runs — poll for the settled
+	// total instead of asserting immediately after the read loop.
 	buf := make([]byte, 4096)
 	total := 0
 	if _, err := c.Write([]byte("DOWNLOAD 3000\n")); err != nil {
@@ -164,6 +168,10 @@ func TestDownloadRegistryCountsActualWrittenBytes(t *testing.T) {
 			t.Fatalf("read %d: %v", total, err)
 		}
 		total += n
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for s.downloadSessions.Bytes(uuid) != 3000 && time.Now().Before(deadline) {
+		time.Sleep(2 * time.Millisecond)
 	}
 	if got := s.downloadSessions.Bytes(uuid); got != 3000 {
 		t.Fatalf("download registry = %d, want the ACTUAL written total 3000", got)
