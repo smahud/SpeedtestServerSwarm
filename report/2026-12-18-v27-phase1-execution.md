@@ -81,4 +81,36 @@ Tanggal: 2026-12-18 (WIB). HEAD awal: 981fbc39cf7880249369e4d8e3d06b1f988964e8 (
 
 ## 7. Verifikasi CI pada SHA final
 
-Diisi setelah push: run CI pada commit ini (build-test, scale-lab, v9-lab, v15-lab) — sampai seluruh job hijau pada SHA final, hasil lab tetap NOT VERIFIED; pembaruan status akan dikomit terpisah sesuai konvensi (commit laporan pasca-CI).
+Run CI nyata pada commit final `cf22887acde14bb657a1eab3e6d478e22406d5a1`: **run 50147658770** (workflow `ci`, event `push` ke `main`), dimulai 2026-12-17T20:14:48Z, selesai 2026-12-17T20:32:14Z; kesimpulan run: **failure**. URL: https://github.com/smahud/SpeedtestServerSwarm/actions/runs/50147658770
+
+| Job | Kesimpulan |
+|---|---|
+| build-test | SUCCESS |
+| scale-lab | SUCCESS |
+| v9-lab | SUCCESS |
+| v15-lab | FAILURE |
+
+Sesuai ketentuan §4: karena v15-lab merah pada SHA final, hasil lab tetap **NOT VERIFIED**; putusan NO-GO produksi tidak berubah.
+
+### Temuan v15-lab (ringkasan diagnostik manifest, per attempt termasuk gagal)
+
+Fase setup dan resiliensi semuanya PASS: A0 jalur tunggal otomatis + baseline packetLoss 0.392; enrolment durable + lease rute bertanda tangan untuk w1/w2/w3; S1 ECMP 3 nexthop berbobot; L1/L2 band packetLoss (distributed 0.332, band ≤30.39%; impaired netem 3% band ≤30.33%); M1 SIGKILL worker3 mid-session (nexthop ditarik otomatis, worker mati tidak menyajikan apa pun setelah mati, survivor tetap menyajikan, worker3 pulih dan re-announce); M2 kontroler dibunuh mid-session (sesi resmi selesai EXIT=0, kontroler direstart); RB rollback ke jalur tunggal PASS.
+
+Pelanggaran berdiri ada di dua fase:
+
+- **D1** (sesi terdistribusi di rute ECMP otomatis): attempts=2, ever_pass=1, violations=1 → FAIL (aturan V26: retry tidak pernah menghapus pelanggaran berdiri; trail evaluator R11: a1:FAILED a2:PASS).
+  - d1 attempt 1 — verdict FAILED, exit 0, persisted=false: kontributor DL hanya 1 (<2, hanya w1); UL hosts 2 [w1,w2]; atribusi DL 100.0% / UL 105.8% (dalam toleransi).
+  - d1 attempt 2 — verdict PASS, exit 0, persisted=false: DL hosts 2 [w1,w3], UL hosts 2 [w1,w2]; atribusi DL 100.0% / UL 103.9% (dalam toleransi).
+- **C1** (kontroler mati; kontroler TIDAK boleh menjadi dependensi data-plane): attempts=3, ever_pass=0, violations=3 → FAIL. Ketiga attempt sukses di sisi klien (exit 0, persisted=false) namun atribusi UL keluar toleransi (90..115%):
+  - c1 attempt 1 — FAILED: node UL 133.792.000.000 vs klien 62.592.000.000 = **213.8%** (DL 100.1%, dalam toleransi; DL hosts 2, UL hosts 3).
+  - c1 attempt 2 — FAILED: node UL 146.496.000.000 vs klien 69.536.000.000 = **210.7%** (DL 100.0%; DL hosts 2, UL hosts 3).
+  - c1 attempt 3 — FAILED: node UL 152.800.000.000 vs klien 40.448.000.000 = **377.8%** (DL 100.0%; DL hosts 3, UL hosts 3).
+  - Pola: saat outage kontroler, byte UL sisi node 2,1–3,8× laporan klien sementara atribusi DL selalu ~100%. Pola ini searah dengan selisih UL 23,36 GB yang masih menunggu rekonsiliasi pcap (F06–F08, Fase 2) dan memperkuat prioritasnya.
+- **F1** (outage worker): PASS — attempts=1, violations=0; DL hosts 2 [w1,w3], UL hosts 2 [w1,w3]; atribusi DL 100.0% / UL 109.2% (dalam toleransi); survivor menyajikan kedua arah; nexthop ditarik health-probe fabric tanpa keterlibatan kontroler (penarikan tercatat pada offset metrik worker2 3883597); recovery re-announce PASS.
+- Sesi diagnostik non-judged: 12 berkas tercatat.
+
+Ringkasan akhir lab: `V15 ANYCAST LAB: FAILURES PRESENT` (exit 1). Klien resmi Ookla 1.2.0.84; daemon berjalan pada commit cf22887.
+
+### Artefak satu-run (bukti)
+
+manifest.json + inventaris attempt (`*.inventory.jsonl`) + sidecar capture (`cap-*.meta.json`, `cap-*.tcpdump.log`, pcap per attempt yang dinilai) kini tersedia di artefak **v15-anycast-lab-evidence** pada run ini (92 berkas, 25.378.470.495 byte, artefak id 17158749883) — diunduh via API artifacts run 50147658770. Angka per-attempt di atas dikutip dari ringkasan diagnostik manifest (dihasilkan `tests/v15/lab_manifest.py`, tersamarkan; konten identik di log job dan job summary run). Artefak sejawat untuk job hijau: v9-ecmp-lab-evidence dan scale-lab-report. Batasan sesi ini: artefak 25,4 GB tidak diunduh utuh (kuota sandbox); rekonsiliasi pcap per-attempt tetap agenda Fase 2.
