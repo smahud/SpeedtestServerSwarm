@@ -49,6 +49,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"sort"
 	"strings"
@@ -509,17 +510,23 @@ func (a *Agent) PeerLossLocal(vip, uuid string) PeerLossAnswer {
 // GuardCensus is the merged per-UUID view of the PEER workers (the daemon's
 // F04 distribution guard consults it; metadata only).
 type GuardCensus struct {
-	Peers     int   // peers that answered
+	Peers     int   // fabric-active peers that answered
 	Announced int   // answers from peers holding an applied lease
 	DL        int64 // summed peer download bytes for the UUID
 	UL        int64 // summed peer upload bytes for the UUID
-	Complete  bool  // every healthy node-peer answered
+	Complete  bool  // every FABRIC-ACTIVE peer answered
 }
 
-// PeerCensus asks every healthy node-peer DIRECTLY for its live per-UUID
-// summary and merges the signed answers. Controller-independent (works
-// during a controller outage — C1). complete=false (or ok=false) must fail
-// the caller OPEN.
+// PeerCensus asks every ACTIVE fabric nexthop DIRECTLY for its live
+// per-UUID summary and merges the signed answers. The ACTIVE SET comes
+// from the FABRIC (GET {announcer}/state — the same authority that
+// programs the ECMP route): a dead worker's nexthop is withdrawn within
+// seconds (service-level probe), long before the registry's 90 s suspect
+// threshold, so an outage-phase census is COMPLETE over exactly the peers
+// that can serve (green-run 50179881582 lesson: F1's dead worker kept the
+// registry-based census forever incomplete and let concentrated survivor
+// sessions SUCCEED — standing violations). Fabric state unavailable →
+// ok=false (the guard fails open; the b-counter fallback is unaffected).
 func (a *Agent) PeerCensus(vip, uuid string) (GuardCensus, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -527,10 +534,30 @@ func (a *Agent) PeerCensus(vip, uuid string) (GuardCensus, bool) {
 }
 
 func (a *Agent) peerCensusCtx(ctx context.Context, vip, uuid string) (GuardCensus, bool) {
-	answers, candidates := a.peerLossAnswers(ctx, vip, uuid)
+	active, ok := a.fabricActivePeers(ctx)
+	if !ok {
+		return GuardCensus{}, false
+	}
+	// candidates: fabric-active node peers (minus self) that the local
+	// registry can address (endpoint + pubkey for the signed round).
+	self := string(a.id.NodeID())
+	cands := make([]Member, 0, len(active))
+	for _, id := range active {
+		if id == self {
+			continue
+		}
+		m, found := a.reg.Get(NodeID(id))
+		if !found || m.Endpoint == "" || isControllerRole(m.Role) {
+			continue
+		}
+		cands = append(cands, m)
+	}
+	answers := a.peerLossQuery(ctx, cands, vip, uuid)
 	var out GuardCensus
-	if candidates == 0 {
-		return out, false // no peers known: nothing to prove concentration with
+	if len(cands) == 0 {
+		// no other active nexthop: single-path topology — the guard must
+		// fail open (A0 baseline, rollback-to-single-path).
+		return out, false
 	}
 	for _, ans := range answers {
 		out.Peers++
@@ -540,12 +567,15 @@ func (a *Agent) peerCensusCtx(ctx context.Context, vip, uuid string) (GuardCensu
 		out.DL += ans.DownloadBytes
 		out.UL += ans.UploadBytes
 	}
-	out.Complete = len(answers) == candidates
+	out.Complete = len(answers) == len(cands)
 	return out, true
 }
 
-// peerLossRound runs one bounded P2P round and merges it into the
-// controller-compatible LossQueryResult shape (the b-counter fallback path).
+// peerLossRound runs one bounded P2P round over the registry's healthy
+// node peers and merges it into the controller-compatible LossQueryResult
+// shape (the b-counter fallback path). The BROADER set is intentional: a
+// withdrawn-but-answering peer that still drains flows contributes its
+// bytes to the UPLOAD_STATS {"b"} total.
 func (a *Agent) peerLossRound(ctx context.Context, uuid, vip string) (LossQueryResult, bool) {
 	answers, _ := a.peerLossAnswers(ctx, vip, uuid)
 	if len(answers) == 0 {
@@ -599,17 +629,71 @@ func isControllerRole(role string) bool {
 	return strings.HasPrefix(role, "controller") || role == "master"
 }
 
+// fabricActivePeers fetches the FABRIC's active nexthop node IDs (the
+// same authority that programs the ECMP route; a dead worker is withdrawn
+// within seconds by the service-level probe). The announcer URL's base
+// carries the state endpoint (GET {base}/state). Empty announcer, fetch or
+// parse failure → ok=false (the census fails open — the guard never
+// guesses the active set).
+func (a *Agent) fabricActivePeers(ctx context.Context) ([]string, bool) {
+	if a.cfg.RouteAnnouncer == "" {
+		return nil, false
+	}
+	u := strings.TrimSuffix(a.cfg.RouteAnnouncer, "/")
+	u = strings.TrimSuffix(u, "/announce")
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u+"/state", nil)
+	if err != nil {
+		return nil, false
+	}
+	client := a.cfg.HTTPClient
+	if client == nil {
+		client = &http.Client{Timeout: 2 * time.Second}
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, false
+	}
+	var st struct {
+		Workers map[string]json.RawMessage `json:"workers"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&st); err != nil {
+		return nil, false
+	}
+	ids := make([]string, 0, len(st.Workers))
+	for id := range st.Workers {
+		if id != "" {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	return ids, true
+}
+
 // peerLossAnswers queries every candidate peer, verifies each answer's
-// identity+signature, and returns the verified answers plus the candidate
-// count (for completeness checks).
+// identity+signature, and returns the verified answers (the candidate
+// count is the caller's len(cands) — completeness is judged over the
+// FABRIC-ACTIVE set for the guard census, over the registry-healthy set
+// for the b-counter fallback).
 func (a *Agent) peerLossAnswers(ctx context.Context, vip, uuid string) ([]PeerLossAnswer, int) {
 	cands := a.peerLossCandidates()
 	if len(cands) == 0 {
 		return nil, 0
 	}
+	return a.peerLossQuery(ctx, cands, vip, uuid), len(cands)
+}
+
+// peerLossQuery runs the signed P2P round over one explicit candidate set.
+func (a *Agent) peerLossQuery(ctx context.Context, cands []Member, vip, uuid string) []PeerLossAnswer {
+	if len(cands) == 0 {
+		return nil
+	}
 	seq, err := a.nextSeq()
 	if err != nil {
-		return nil, len(cands)
+		return nil
 	}
 	q := PeerLossRequest{
 		NodeID: string(a.id.NodeID()),
@@ -664,5 +748,5 @@ func (a *Agent) peerLossAnswers(ctx context.Context, vip, uuid string) ([]PeerLo
 		}()
 	}
 	wg.Wait()
-	return answers, len(cands)
+	return answers
 }

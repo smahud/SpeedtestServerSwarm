@@ -139,6 +139,8 @@ func TestPeerCensusMergesSignedAnswers(t *testing.T) {
 
 	p1pub, p1priv, _ := ed25519.GenerateKey(rand.Reader)
 	p2pub, p2priv, _ := ed25519.GenerateKey(rand.Reader)
+	// a DEAD peer (never answers) — the fabric withdrew its nexthop
+	p3pub, _, _ := ed25519.GenerateKey(rand.Reader)
 
 	peerSrv := func(ans PeerLossAnswer) *httptest.Server {
 		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -157,23 +159,34 @@ func TestPeerCensusMergesSignedAnswers(t *testing.T) {
 
 	registerPeer(ag, p1pub, s1.URL)
 	registerPeer(ag, p2pub, s2.URL)
+	registerPeer(ag, p3pub, "http://127.0.0.1:1") // dead: registered but withdrawn from the fabric
 
-	// a controller+node member is NEVER a census candidate: its ports serve
-	// the controller API, not the node mux — counting it would make every
-	// census incomplete and permanently fail the guard open.
-	cpub, _, _ := ed25519.GenerateKey(rand.Reader)
-	cid := IDFromKey(cpub)
-	ag.reg.Upsert(Member{
-		ID: cid, Endpoint: "http://127.0.0.1:1", Role: "controller+node", PubKey: cpub,
-		Epoch: time.Now().UnixNano(), LastSeen: time.Now(), Health: "healthy",
-	})
+	// the FABRIC state view: the dead peer's nexthop is WITHDRAWN (it is
+	// absent from the active set); a controller+node member is never a
+	// candidate (its ports carry the controller API, not the node mux).
+	fabric := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/state" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"vip": "198.51.100.100",
+			"workers": map[string]any{
+				string(IDFromKey(p1pub)): map[string]any{},
+				string(IDFromKey(p2pub)): map[string]any{},
+				// p3 (dead) deliberately absent — withdrawn
+			},
+		})
+	}))
+	defer fabric.Close()
+	ag.cfg.RouteAnnouncer = fabric.URL + "/announce"
 
 	cen, ok := ag.PeerCensus("", uuid)
 	if !ok {
 		t.Fatal("census with live peers must be ok")
 	}
 	if !cen.Complete || cen.Peers != 2 {
-		t.Fatalf("census incomplete: %+v", cen)
+		t.Fatalf("census incomplete over the fabric-active set: %+v", cen)
 	}
 	if cen.Announced != 1 {
 		t.Fatalf("announced count wrong: %+v", cen)
@@ -182,17 +195,25 @@ func TestPeerCensusMergesSignedAnswers(t *testing.T) {
 		t.Fatalf("merged shares wrong: %+v", cen)
 	}
 
-	// one peer dies: the census must be INCOMPLETE (fail-open signal).
+	// F1-class outage (green-run 50179881582 lesson): one ACTIVE peer dies
+	// WITHOUT a fabric withdrawal refresh yet — the census must be
+	// INCOMPLETE (fail-open), never a guess.
 	s2.Close()
 	cen, ok = ag.PeerCensus("", uuid)
 	if !ok {
-		t.Fatal("census must still be ok=true (candidates exist)")
+		t.Fatal("census must still be ok=true (active candidates exist)")
 	}
 	if cen.Complete {
-		t.Fatal("a dead peer must keep the census incomplete — the guard must fail open")
+		t.Fatal("a dead ACTIVE peer must keep the census incomplete — the guard must fail open")
 	}
 	if cen.Peers != 1 || cen.Announced != 1 {
 		t.Fatalf("partial answers wrong: %+v", cen)
+	}
+
+	// no announcer configured: the guard fails open (never guesses).
+	ag.cfg.RouteAnnouncer = ""
+	if _, ok := ag.PeerCensus("", uuid); ok {
+		t.Fatal("no fabric state available must fail the census open")
 	}
 }
 
