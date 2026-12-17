@@ -323,6 +323,7 @@ def main():
             manifest["attempts"].append(
                 attempt_record(lab, phase, idx, opens[idx], closes.get(idx)))
     manifest["diag_sessions"] = diag_sessions(lab)
+    write_failed = None
     if out_path:
         try:
             os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
@@ -333,8 +334,17 @@ def main():
             except Exception:
                 pass
         except Exception as e:
-            manifest["notes"].append("manifest write failed (%s)" % e)
+            # V27 continuation: a failed write was previously silent (the
+            # note lived only inside the never-written manifest), so the
+            # artifact upload with if-no-files-found: ignore dropped the
+            # machine manifest without a trace. Print the failure on the
+            # job summary too — a diagnostics step must be fail-visible.
+            write_failed = "manifest write failed (%s)" % e
+            manifest["notes"].append(write_failed)
     print(render_summary(manifest))
+    if write_failed:
+        print()
+        print("!! " + write_failed + " — the machine manifest is NOT in the artifact")
     return 0
 
 

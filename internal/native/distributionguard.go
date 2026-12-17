@@ -133,29 +133,37 @@ func (s *Server) GuardUnregisterConn(uuid string, c net.Conn) {
 }
 
 // guardActive returns the uuid -> {dl,ul} snapshot of guard-eligible
-// sessions (local bytes at or above the per-direction threshold).
+// sessions: local bytes at or above the per-direction threshold AND at
+// least one LIVE registered connection. Liveness matters: the byte
+// registries are cumulative for the daemon's whole life, so a session
+// that ENDED concentrated (e.g. the single-path A0 baseline) must never
+// be re-judged against the CURRENT peer set — a dead session can no
+// longer succeed, so killing it is meaningless noise (observed as
+// posthumous distribution_guard events on the green run 50179881582).
 func (s *Server) guardActive() map[string][2]int64 {
 	min := s.cfg.GuardMinBytes
 	if min <= 0 {
 		min = guardDefaultMinBytes
 	}
-	out := map[string][2]int64{}
-	if s.downloadSessions != nil {
-		for uuid, n := range s.downloadSessions.Snapshot() {
-			if n >= min {
-				e := out[uuid]
-				e[0] = n
-				out[uuid] = e
-			}
+	s.guardMu.Lock()
+	live := make([]string, 0, len(s.guardConns))
+	for uuid, conns := range s.guardConns {
+		if len(conns) > 0 {
+			live = append(live, uuid)
 		}
 	}
-	if s.uploadSessions != nil {
-		for uuid, n := range s.uploadSessions.Snapshot() {
-			if n >= min {
-				e := out[uuid]
-				e[1] = n
-				out[uuid] = e
-			}
+	s.guardMu.Unlock()
+	out := map[string][2]int64{}
+	for _, uuid := range live {
+		var e [2]int64
+		if s.downloadSessions != nil {
+			e[0] = s.downloadSessions.Bytes(uuid)
+		}
+		if s.uploadSessions != nil {
+			e[1] = s.uploadSessions.UploadBytes(uuid)
+		}
+		if e[0] >= min || e[1] >= min {
+			out[uuid] = e
 		}
 	}
 	return out

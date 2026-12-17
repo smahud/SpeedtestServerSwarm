@@ -143,6 +143,34 @@ func TestDistributionGuardBelowThresholdNoCensus(t *testing.T) {
 	}
 }
 
+func TestDistributionGuardIgnoresDeadSessions(t *testing.T) {
+	// The byte registries are cumulative for the daemon's whole life; a
+	// session that ENDED concentrated (the A0 single-path baseline is the
+	// canonical case) must never be re-judged against the CURRENT peer
+	// set — observed as posthumous distribution_guard events on the green
+	// run 50179881582. A dead session can no longer succeed; killing it
+	// is meaningless noise.
+	var called int
+	s, sink := guardTestServer(t, func(string) (GuardCensus, bool) {
+		called++
+		return concentratedCensus("")
+	})
+	uuid := "EEEEEEEE-1111-2222-3333-444444444444"
+	// bytes FAR above the threshold but NO registered connection (the
+	// session ended long ago)
+	s.downloadSessions.AddBytes(uuid, 1<<30)
+	s.uploadSessions.AddUploadBytes(uuid, 1<<30)
+	for i := 0; i < guardKillTicks+2; i++ {
+		s.guardTick()
+	}
+	if called != 0 {
+		t.Fatal("a dead session must never trigger a census (liveness filter)")
+	}
+	if evs := sink.find(EventDistributionGuard); len(evs) != 0 {
+		t.Fatalf("posthumous kill events must not exist: %v", evs)
+	}
+}
+
 func TestDownloadRegistryCountsActualWrittenBytes(t *testing.T) {
 	port, s, done := serveOne(t, nil)
 	defer done()

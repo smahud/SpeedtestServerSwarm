@@ -128,7 +128,14 @@ jobs:
         if: always()
         run: |
           sudo chmod -R a+rX "$PWD/.v15-lab" 2>/dev/null || true
-          python3 tests/v15/lab_manifest.py "$PWD/.v15-lab" --out "$PWD/.v15-lab/manifest.json" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+          # V27 continuation: the .v15-lab tree is created by the lab under
+          # `sudo unshare`, so the runner user cannot CREATE files in it —
+          # writing manifest.json as the runner failed SILENTLY (the artifact
+          # upload uses if-no-files-found: ignore), and the machine manifest
+          # never reached the artifact on any run so far. Write it as root
+          # (the script only reads lab files and writes this one file), and
+          # the script now prints a visible failure line if the write fails.
+          sudo python3 tests/v15/lab_manifest.py "$PWD/.v15-lab" --out "$PWD/.v15-lab/manifest.json" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
       - name: Archive V15 lab evidence
         if: always()
         uses: actions/upload-artifact@694cdabd8bdb0f10b2cea11669e1bf5453eed0a6 # v4.2.0
