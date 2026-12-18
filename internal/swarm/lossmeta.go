@@ -330,9 +330,9 @@ func (a *Agent) lossQueryOnce(uuid string) (LossQueryResult, error) {
 	// complete-but-stale aggregate, then any partial P2P answers, then
 	// the honest local-only degradation (error).
 	pctx, pcancel := context.WithTimeout(context.Background(), 3*time.Second)
-	pres, contribs, cands := a.peerLossRoundChecked(pctx, uuid, "")
+	pres, cands, answers := a.peerLossRoundChecked(pctx, uuid, "")
 	pcancel()
-	if pres.OK && contribs > 0 && cands > 0 && contribs >= cands {
+	if pres.OK && len(answers) > 0 && a.lossRoundEffectivelyComplete(cands, answers) {
 		return pres, nil
 	}
 	res, err := a.lossQueryMaster(ctx, uuid)
@@ -591,19 +591,22 @@ func (a *Agent) peerCensusCtx(ctx context.Context, vip, uuid string) (GuardCensu
 // withdrawn-but-answering peer that still drains flows contributes its
 // bytes to the UPLOAD_STATS {"b"} total.
 func (a *Agent) peerLossRound(ctx context.Context, uuid, vip string) (LossQueryResult, bool) {
-	res, contribs, _ := a.peerLossRoundChecked(ctx, uuid, vip)
-	return res, contribs > 0
+	res, _, answers := a.peerLossRoundChecked(ctx, uuid, vip)
+	return res, len(answers) > 0
 }
 
-// peerLossRoundChecked is peerLossRound with the completeness signal the
-// loss-refresh preference needs: contributors == candidates means every
-// healthy candidate answered (a COMPLETE round — the fresh, preferred
-// view); fewer means a partial round (an under-counted view: only ever a
-// fallback, never silently preferred over a complete one).
-func (a *Agent) peerLossRoundChecked(ctx context.Context, uuid, vip string) (LossQueryResult, int, int) {
-	answers, cands := a.peerLossAnswers(ctx, vip, uuid)
+// peerLossRoundChecked is peerLossRound with the evidence the
+// loss-refresh preference needs: the candidate set and the verified
+// answers (completeness is judged by the caller — strictly, or
+// effectively via the fabric's active set).
+func (a *Agent) peerLossRoundChecked(ctx context.Context, uuid, vip string) (LossQueryResult, []Member, []PeerLossAnswer) {
+	cands := a.peerLossCandidates()
+	if len(cands) == 0 {
+		return LossQueryResult{}, nil, nil
+	}
+	answers := a.peerLossQuery(ctx, cands, vip, uuid)
 	if len(answers) == 0 {
-		return LossQueryResult{}, 0, cands
+		return LossQueryResult{}, cands, nil
 	}
 	res := LossQueryResult{OK: true, UUID: uuid}
 	for _, ans := range answers {
@@ -616,7 +619,51 @@ func (a *Agent) peerLossRoundChecked(ctx context.Context, uuid, vip string) (Los
 		}
 		res.Contributors++
 	}
-	return res, len(answers), cands
+	return res, cands, answers
+}
+
+// lossRoundEffectivelyComplete decides whether a (possibly partial) P2P
+// round is still the view to PREFER over the controller's heartbeat-borne
+// aggregate (V27, run 50227145644): a dead worker lingers in the local
+// registry's healthy list until membership propagation catches up, and its
+// silence demoted every post-outage session's {b} merge to the stale
+// controller path (F1 a1: a live 14.2 s stream whose last {b} was 489 MB
+// behind the fleet = 117.6% attribution on a run whose code was identical
+// to the green one — only the registry staleness differed). A peer that
+// the FABRIC withdrew cannot receive NEW flows — for a session opened
+// after the withdrawal its share is necessarily zero, so its silence
+// costs the round nothing. A withdrawn-but-draining peer that still
+// ANSWERS contributes its bytes to the round as before. An ACTIVE
+// (still-routed) candidate that stayed silent makes the round genuinely
+// incomplete; a fabric-state fetch failure is conservative (not
+// complete).
+func (a *Agent) lossRoundEffectivelyComplete(cands []Member, answers []PeerLossAnswer) bool {
+	if len(cands) == 0 || len(answers) >= len(cands) {
+		return true
+	}
+	if a.cfg.RouteAnnouncer == "" {
+		return false // no fabric authority: only strict completeness counts
+	}
+	actx, acancel := context.WithTimeout(context.Background(), time.Second)
+	defer acancel()
+	active, ok := a.fabricActivePeers(actx)
+	if !ok {
+		return false // conservative: cannot prove the silent peer is inactive
+	}
+	act := make(map[string]bool, len(active))
+	for _, id := range active {
+		act[id] = true
+	}
+	answered := make(map[string]bool, len(answers))
+	for i := range answers {
+		answered[answers[i].NodeID] = true
+	}
+	for _, m := range cands {
+		if !answered[string(m.ID)] && act[string(m.ID)] {
+			return false // an ACTIVE (still-routed) peer stayed silent
+		}
+	}
+	return true
 }
 
 // peerLossCandidates returns the bounded deterministic peer set (healthy

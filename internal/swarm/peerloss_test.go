@@ -352,3 +352,53 @@ func peerLossPeerServer(t *testing.T, priv ed25519.PrivateKey, nodeID NodeID, uu
 	t.Cleanup(srv.Close)
 	return srv
 }
+
+// V27 (run 50227145644): a SILENT candidate that the fabric WITHDREW is
+// effectively-complete — a dead worker lingers in the registry's healthy
+// list until membership propagation catches up, and its silence must not
+// demote the post-outage {b} merge to the stale controller aggregate (F1
+// a1: a live 14.2 s stream, last {b} 489 MB behind the fleet, 117.6%).
+func TestLossQuerySilentWithdrawnPeerStillFresh(t *testing.T) {
+	var hits atomic.Int64
+	master := lossTestServer(t, &hits, 0, http.StatusOK,
+		`{"ok":true,"uuid":"uuid-wd","count":9,"dupes":0,"max_seq":4,"upload_bytes":42,"contributors":1}`)
+	ag := lossAsyncAgent(t, master.URL)
+
+	p1pub, p1priv, _ := ed25519.GenerateKey(rand.Reader)
+	deadPub, _, _ := ed25519.GenerateKey(rand.Reader)
+	uuid := "55555555-6666-7777-8888-999999999999"
+	live := peerLossPeerServer(t, p1priv, IDFromKey(p1pub), uuid, 2500, 5)
+	silent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound) // the withdrawn worker never answers
+	}))
+	t.Cleanup(silent.Close)
+	liveID := registerPeer(ag, p1pub, live.URL)
+	registerPeer(ag, deadPub, silent.URL)
+
+	// the fabric's active set contains ONLY the live peer (the dead one is withdrawn)
+	fabric := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/state" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"vip": "198.51.100.100",
+			"workers": map[string]any{
+				string(liveID): map[string]any{}, // active; the dead peer is NOT in the set
+			},
+		})
+	}))
+	t.Cleanup(fabric.Close)
+	ag.cfg.RouteAnnouncer = fabric.URL + "/announce"
+
+	res, err := ag.lossQueryOnce(uuid)
+	if err != nil {
+		t.Fatalf("effectively-complete round must succeed: %v", err)
+	}
+	if !res.OK || res.UploadBytes != 2500 || res.Contributors != 1 {
+		t.Fatalf("the fresh P2P view must win over the stale controller: %+v", res)
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("controller consulted (%d hits) despite an effectively-complete round", hits.Load())
+	}
+}
