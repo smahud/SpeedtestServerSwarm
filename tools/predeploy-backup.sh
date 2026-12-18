@@ -10,6 +10,20 @@
 #   - TIDAK mencatat nilai rahasia ke log/laporan: berkas kredensial (.env,
 #     kunci privat, members.json) hanya di-hash / diarsipkan terenkripsi.
 #
+# Cakupan (ditemukan otomatis, gagal-tutup bila tidak ada sumber) — layout
+# P0 nyata per 2026-12-18 (verifikasi UAEG di VPS0/VPS1/VPS2):
+#   - /opt/speedtestserver      : controller VPS-0 (bin/, .env, properties)
+#                                  DAN duplikat legacy 1.6.0-beta.1/1.1.0 di
+#                                  VPS-1/VPS-2 (di-ARSIPKAN, tidak dihapus)
+#   - /opt/speedtestserver-node : instalasi node kanonik (VPS-1/VPS-2)
+#   - /opt/SpeedtestServerSwarm : layout alternatif (bila ada)
+#   - /root/data                : .env/properties legacy (bila ada)
+#   - /var/lib/speedtestserver, -node, -executor, -node-executor,
+#     -migration                : seluruh state swarm + executor + bukti migrasi
+#   - /etc/systemd/system/speedtestserver*.service (unit + executor + node)
+#   - /etc/letsencrypt          : sertifikat + kunci + konfigurasi renewal
+#   - snapshot DB UAEG opsional via `uaeg db backup`
+#
 # Hasil di /root/backups/SpeedtestServerSwarm/predeploy-<UTC>/:
 #   <host>-speedtestserverswarm-<ts>.tar.gz.enc, backup.key (0600),
 #   MANIFEST-on-disk.sha256, MANIFEST-restored.sha256, ARCHIVE_CONTENTS.txt,
@@ -17,9 +31,10 @@
 #
 # Pemakaian: sudo bash tools/predeploy-backup.sh [--dry-run] [--out DIR]
 #   [--skip-letsencrypt] [--skip-uaeg-db] [--keep-temp]
-# Uji lokal: STS_PREFIX, STS_PREFIX_LEGACY, STS_DATA, STS_VARLIB,
-#   STS_UNIT_DIR, STS_LETSENCRYPT, STS_BACKUP_OUT, STS_UAEG_BIN,
-#   STS_ALLOW_NON_ROOT=1.
+# Uji lokal: STS_PREFIX, STS_PREFIX_NODE, STS_PREFIX_LEGACY, STS_DATA,
+#   STS_VARLIB, STS_VARLIB_NODE, STS_VARLIB_EXEC, STS_VARLIB_NODE_EXEC,
+#   STS_VARLIB_MIG, STS_UNIT_DIR, STS_LETSENCRYPT, STS_BACKUP_OUT,
+#   STS_UAEG_BIN, STS_ALLOW_NON_ROOT=1.
 #
 # Keluar: 0 sukses; 2 kesalahan penggunaan; 4 tidak ada sumber; 5 kegagalan.
 # =============================================================================
@@ -27,9 +42,14 @@ set -euo pipefail
 umask 077
 
 PREFIX_NEW="${STS_PREFIX:-/opt/SpeedtestServerSwarm}"
+PREFIX_NODE="${STS_PREFIX_NODE:-/opt/speedtestserver-node}"
 PREFIX_LEGACY="${STS_PREFIX_LEGACY:-/opt/speedtestserver}"
 DATADIR="${STS_DATA:-/root/data}"
 VARLIB="${STS_VARLIB:-/var/lib/speedtestserver}"
+VARLIB_NODE="${STS_VARLIB_NODE:-/var/lib/speedtestserver-node}"
+VARLIB_EXEC="${STS_VARLIB_EXEC:-/var/lib/speedtestserver-executor}"
+VARLIB_NODE_EXEC="${STS_VARLIB_NODE_EXEC:-/var/lib/speedtestserver-node-executor}"
+VARLIB_MIG="${STS_VARLIB_MIG:-/var/lib/speedtestserver-migration}"
 UNIT_DIR="${STS_UNIT_DIR:-/etc/systemd/system}"
 LETSENCRYPT_DIR="${STS_LETSENCRYPT:-/etc/letsencrypt}"
 OUT_ROOT="${STS_BACKUP_OUT:-/root/backups/SpeedtestServerSwarm}"
@@ -73,9 +93,14 @@ trap cleanup EXIT
 PATHS=()
 add_path() { [ -e "$1" ] && PATHS+=("$1") || true; }
 add_path "$PREFIX_NEW"
+add_path "$PREFIX_NODE"
 add_path "$PREFIX_LEGACY"
 add_path "$DATADIR"
 add_path "$VARLIB"
+add_path "$VARLIB_NODE"
+add_path "$VARLIB_EXEC"
+add_path "$VARLIB_NODE_EXEC"
+add_path "$VARLIB_MIG"
 UNIT_FILES=()
 if [ -d "$UNIT_DIR" ]; then
   while IFS= read -r -d '' f; do UNIT_FILES+=("$f"); add_path "$f"; done \
@@ -133,7 +158,8 @@ write_preflight() {
       -o -name 'consent.txt' \) -print0 2>/dev/null \
       | xargs -0 -r sha256sum 2>/dev/null || true
     echo; echo "## identitas swarm (NodeID/NetworkID; bukan rahasia)"
-    find "$DATADIR" "$VARLIB" "$PREFIX_NEW" "$PREFIX_LEGACY" -maxdepth 3 \
+    find "$DATADIR" "$VARLIB" "$VARLIB_NODE" "$VARLIB_EXEC" "$VARLIB_NODE_EXEC" \
+      "$PREFIX_NEW" "$PREFIX_NODE" "$PREFIX_LEGACY" -maxdepth 3 \
       \( -name 'members.json' -o -name 'consent.txt' -o -name 'master_locator.json' \
       -o -name 'identity.json' \) -type f -print0 2>/dev/null \
       | xargs -0 -r grep -hoE 'n-[0-9a-f]{32}|net-[0-9a-f]{6,16}' 2>/dev/null | sort -u || true
@@ -263,9 +289,13 @@ Restore (contoh; verifikasi dulu, jangan timpa tanpa sengaja):
   openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in "$ENC_NAME" \\
     -pass file:backup.key -out /tmp/restore.tar.gz
   mkdir -p /tmp/restore-root && tar -xzf /tmp/restore.tar.gz -C /tmp/restore-root
-  # lalu salin path yang diperlukan, mis.:
-  #   opt/SpeedtestServerSwarm -> /opt/SpeedtestServerSwarm
-  #   root/data/.env -> /root/data/.env ; root/data/OoklaServer.properties -> /root/data/
+  # lalu salin path yang diperlukan, sesuai layout host (mis. node VPS-1/VPS-2):
+  #   opt/speedtestserver-node -> /opt/speedtestserver-node
+  #   opt/speedtestserver      -> /opt/speedtestserver      (controller VPS-0
+  #                               atau duplikat legacy di node — jangan timpa
+  #                               instalasi aktif dengan duplikat legacy)
+  #   var/lib/speedtestserver* -> /var/lib/… (state, identitas, konsensus)
+  #   root/data/OoklaServer.properties -> /root/data/
   #   etc/systemd/system/speedtestserver*.service -> /etc/systemd/system/
   #   etc/letsencrypt/* -> /etc/letsencrypt/ (pertahankan permission kunci 600)
   # setelah restore unit: systemctl daemon-reload && systemctl restart <unit>
