@@ -3,6 +3,7 @@ package native
 import (
 	"bufio"
 	"encoding/json"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -115,7 +116,12 @@ func TestV27TCPStatsTerminalCountsSuccessfulFrames(t *testing.T) {
 	}
 }
 
-func TestV27TCPStatsTerminalReplacementReason(t *testing.T) {
+func TestV27TCPStatsSecondStreamCommandDiscarded(t *testing.T) {
+	// CORRECTED differential (2026-12-19): a second UPLOAD_STATS on a
+	// connection with an active TCP stream is DISCARDED — no second
+	// ack, no replacement, no 'replaced' terminal. The stream runs
+	// until the client hangs up, which leaves the 'client-close'
+	// terminal (V27 §4.3 observation intact).
 	metrics := filepath.Join(t.TempDir(), "m.jsonl")
 	sink, err := NewJSONLSink(metrics, 64<<20)
 	if err != nil {
@@ -143,29 +149,48 @@ func TestV27TCPStatsTerminalReplacementReason(t *testing.T) {
 	if _, err := br.ReadString('\n'); err != nil { // first line
 		t.Fatal(err)
 	}
-	// a second UPLOAD_STATS REPLACES the active stream: the first stream
-	// must leave a "replaced" terminal.
+	// a second UPLOAD_STATS must be DISCARDED: no second ack line.
 	if _, err := c.Write([]byte("UPLOAD_STATS 5000 100 5\n")); err != nil {
 		t.Fatal(err)
 	}
+	c.SetReadDeadline(time.Now().Add(1200 * time.Millisecond))
+	for {
+		line, err := br.ReadString('\n')
+		if err != nil {
+			if ne, ok := err.(net.Error); ok && ne.Timeout() {
+				break // still streaming, connection open — correct
+			}
+			t.Fatalf("connection must stay open after a discarded second stream, got %v", err)
+		}
+		if strings.TrimSpace(line) == `{"t":"u"}` {
+			t.Fatal("a second UPLOAD_STATS must NOT be acked (discard semantics)")
+		}
+	}
+	c.Close() // mid-stream client hangup
+
 	deadline := time.Now().Add(5 * time.Second)
-	var replaced map[string]any
+	var terminal map[string]any
 	for time.Now().Before(deadline) {
 		for _, tm := range collectStatsTerminals(t, metrics) {
-			if r, _ := tm["reason"].(string); r == "replaced" {
-				replaced = tm
+			if r, _ := tm["reason"].(string); r == "client-close" {
+				terminal = tm
 			}
 		}
-		if replaced != nil {
+		if terminal != nil {
 			break
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	if replaced == nil {
-		t.Fatal("the replaced stream must leave a 'replaced' terminal")
+	if terminal == nil {
+		t.Fatal("the hung-up stream must leave a 'client-close' terminal")
 	}
-	if got, _ := replaced["lines"].(float64); int(got) < 1 {
-		t.Fatalf("replaced terminal lines = %v, want >= 1 (frames that actually landed)", replaced["lines"])
+	if got, _ := terminal["lines"].(float64); int(got) < 1 {
+		t.Fatalf("client-close terminal lines = %v, want >= 1 (frames that actually landed)", terminal["lines"])
+	}
+	for _, tm := range collectStatsTerminals(t, metrics) {
+		if r, _ := tm["reason"].(string); r == "replaced" {
+			t.Fatalf("no 'replaced' terminal may exist on the TCP lane (discard semantics): %v", tm)
+		}
 	}
 }
 

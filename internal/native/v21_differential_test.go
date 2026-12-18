@@ -9,8 +9,8 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -145,20 +145,17 @@ func TestWSUploadStatsIdleClose(t *testing.T) {
 	}
 }
 
-func TestTCPUploadStatsQuietNoLinesNoClose(t *testing.T) {
-	// REVERIFIED differential (2026-12-16, pinned 2.11.5.2): a quiet
-	// session (no attributed bytes) gets the ack, NO data lines and NO
-	// close — the old test accepted ANY read error as "closed", which
-	// let a read TIMEOUT pass as closure (audit R-class finding).
+func quietStreamCloseDelay(t *testing.T, durMs int64) (closeAfterMs int64, lines int) {
+	t.Helper()
 	port, _, stop := serveOne(t, nil)
 	defer stop()
 	c := dialTo(t, port)
 	defer c.Close()
-	c.SetDeadline(time.Now().Add(4 * time.Second))
+	c.SetDeadline(time.Now().Add(6 * time.Second))
 	if got := roundTrip(t, c, "HI 66666666-7777-4888-9999-555555555555\n"); !strings.HasPrefix(got, "HELLO ") {
 		t.Fatalf("HI -> %q", got)
 	}
-	if _, err := c.Write([]byte("UPLOAD_STATS 400 100 0\n")); err != nil {
+	if _, err := c.Write([]byte(fmt.Sprintf("UPLOAD_STATS %d 100 0\n", durMs))); err != nil {
 		t.Fatal(err)
 	}
 	br := bufio.NewReader(c)
@@ -166,20 +163,153 @@ func TestTCPUploadStatsQuietNoLinesNoClose(t *testing.T) {
 	if err != nil || strings.TrimSpace(ack) != `{"t":"u"}` {
 		t.Fatalf("expected ack only, got %q err %v", ack, err)
 	}
-	// A read TIMEOUT is now the EXPECTED state (the pinned reference
-	// does NOT close a quiet stats connection); an EOF/RST here would be
-	// the divergence.
-	c.SetReadDeadline(time.Now().Add(1200 * time.Millisecond))
-	buf := make([]byte, 64)
-	n, err := br.Read(buf)
-	if err == nil {
-		t.Fatalf("no data lines over TCP without attributed bytes, got %q", buf[:n])
+	// CORRECTED differential (re-run 2026-12-19 against the re-verified
+	// pinned 2.11.5.2; evidence report/evidence/v31b-differential-rerun/):
+	// a quiet (b=0) TCP stats stream closes cleanly at EXACTLY dur/4 —
+	// the V25 "no close" observation was an invalid-UUID probe artifact
+	// (%02d rendered 13-char UUID groups; ack ERROR; session never
+	// started). The old test pinned that disproven claim.
+	start := time.Now()
+	c.SetReadDeadline(start.Add(4 * time.Second))
+	for {
+		line, err := br.ReadString('\n')
+		if err == nil {
+			if strings.TrimSpace(line) != "" {
+				lines++
+			}
+			continue
+		}
+		if ne, ok := err.(net.Error); ok && ne.Timeout() {
+			t.Fatalf("quiet stream (dur=%dms) not closed within 4s", durMs)
+		}
+		// EOF (clean close) or RST both prove the close; only the
+		// close is asserted here — the terminal event reason is
+		// covered by the diagnostics test below.
+		return time.Since(start).Milliseconds(), lines
 	}
-	if ne, ok := err.(net.Error); ok && ne.Timeout() {
-		// correct: still open, no lines
-	} else {
-		t.Fatalf("quiet stats connection must stay OPEN (timeout expected), got close error %v", err)
+}
+
+func TestTCPUploadStatsQuietClosesAtQuarterDuration(t *testing.T) {
+	// Deterministic 7-point reference evidence (2026-12-19): close at
+	// dur/4 (dur 2000→500 ms, 8000→2000 ms, ×3 reps each). Two scaled
+	// durations prove the dur/4 timing, with tolerant windows to stay
+	// flake-free under CI load while still excluding "no close" and
+	// "close at dur" misreadings.
+	got, lines := quietStreamCloseDelay(t, 2000)
+	if lines != 0 {
+		t.Fatalf("quiet stream must emit NO data lines, got %d", lines)
 	}
+	if got < 300 || got > 1500 {
+		t.Fatalf("dur=2000 quiet close at %dms, want ~500ms (window 300..1500ms)", got)
+	}
+	got2, lines2 := quietStreamCloseDelay(t, 8000)
+	if lines2 != 0 {
+		t.Fatalf("quiet stream must emit NO data lines, got %d", lines2)
+	}
+	if got2 < 1200 || got2 > 3200 {
+		t.Fatalf("dur=8000 quiet close at %dms, want ~2000ms (window 1200..3200ms)", got2)
+	}
+	if got2 <= got {
+		t.Fatalf("close must scale with dur (dur/4): %dms then %dms", got, got2)
+	}
+}
+
+func TestTCPUploadStatsLateBytesDoNotCancelIdleGrace(t *testing.T) {
+	// Reference evidence R1 (2026-12-19): an UPLOAD command arriving
+	// during the quiet grace (t < dur/4) is DISCARDED and does NOT
+	// cancel the dur/4 close — the grace decision is made at stream
+	// start, and in-stream commands never attribute bytes.
+	port, _, stop := serveOne(t, nil)
+	defer stop()
+	uuid := "88888888-9999-4aaa-8bbb-555555555555"
+	c := dialTo(t, port)
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(6 * time.Second))
+	if got := roundTrip(t, c, "HI "+uuid+"\n"); !strings.HasPrefix(got, "HELLO ") {
+		t.Fatalf("HI -> %q", got)
+	}
+	if _, err := c.Write([]byte("UPLOAD_STATS 2000 100 0\n")); err != nil {
+		t.Fatal(err)
+	}
+	br := bufio.NewReader(c)
+	ack, err := br.ReadString('\n')
+	if err != nil || strings.TrimSpace(ack) != `{"t":"u"}` {
+		t.Fatalf("expected the ack line, got %q err %v", ack, err)
+	}
+	// The UPLOAD command arrives AFTER the stream started (t≈0ms, well
+	// before the 500 ms grace). Per the corrected reference semantics it
+	// is DISCARDED (no attribution, no reply), so the quiet stream emits
+	// NO lines and the grace STILL closes the connection at dur/4.
+	if _, err := c.Write([]byte("UPLOAD 100000\n" + strings.Repeat("X", 100000-15))); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	c.SetReadDeadline(start.Add(4 * time.Second))
+	lines := 0
+	for {
+		line, err := br.ReadString('\n')
+		if err == nil {
+			if strings.TrimSpace(line) != "" {
+				lines++
+			}
+			continue
+		}
+		if ne, ok := err.(net.Error); ok && ne.Timeout() {
+			t.Fatal("quiet stream not closed within 4s (grace must fire at dur/4 despite the discarded UPLOAD)")
+		}
+		if lines != 0 {
+			t.Fatalf("the discarded UPLOAD must not attribute bytes, got %d data lines", lines)
+		}
+		got := time.Since(start).Milliseconds()
+		if got > 1500 {
+			t.Fatalf("close at %dms is too late for the dur/4 grace (want ~500ms)", got)
+		}
+		return
+	}
+}
+
+func TestTCPUploadStatsQuietTerminalReasonIdleGrace(t *testing.T) {
+	// The clean dur/4 close emits the upload_stats_done terminal with
+	// reason "idle-grace" (diagnostic event; V27 §4.3 observation).
+	metrics := filepath.Join(t.TempDir(), "m.jsonl")
+	sink, err := NewJSONLSink(metrics, 64<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sink.Close()
+	port, _, stop := serveOne(t, func(c *Config) { c.MetricsSink = sink })
+	defer stop()
+	c := dialTo(t, port)
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(6 * time.Second))
+	if got := roundTrip(t, c, "HI 99999999-aaaa-4bbb-8ccc-555555555555\n"); !strings.HasPrefix(got, "HELLO ") {
+		t.Fatalf("HI -> %q", got)
+	}
+	if _, err := c.Write([]byte("UPLOAD_STATS 800 100 0\n")); err != nil {
+		t.Fatal(err)
+	}
+	br := bufio.NewReader(c)
+	ack, err := br.ReadString('\n')
+	if err != nil || strings.TrimSpace(ack) != `{"t":"u"}` {
+		t.Fatalf("expected ack only, got %q err %v", ack, err)
+	}
+	c.SetReadDeadline(time.Now().Add(3 * time.Second))
+	if _, err := br.ReadString('\n'); err == nil {
+		t.Fatal("quiet stream must close at dur/4, got a data line")
+	} else if ne, ok := err.(net.Error); ok && ne.Timeout() {
+		t.Fatal("quiet stream not closed within 3s")
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if ts := collectStatsTerminals(t, metrics); len(ts) > 0 {
+			if r, _ := ts[len(ts)-1]["reason"].(string); r == "idle-grace" {
+				return
+			}
+			t.Fatalf("terminal reason = %v, want idle-grace", ts[len(ts)-1]["reason"])
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatal("no upload_stats_done terminal observed after the idle-grace close")
 }
 
 func TestTCPUploadStatsStreamsLinesWhenBytesAttributed(t *testing.T) {
@@ -325,17 +455,19 @@ func TestTCPUploadStatsIdxAnchors(t *testing.T) {
 	}
 }
 
-func TestTCPUploadStatsCommandDuringStreamCloses(t *testing.T) {
-	// REVERIFIED: any other command during an active stream closes the
-	// connection cleanly. Attribute bytes, start UPLOAD_STATS, read ack +
-	// first line, then send "PING 1\n": the next read must be a CLEAN EOF
-	// (io.EOF — not a timeout).
+func TestTCPUploadStatsCommandDuringStreamIgnored(t *testing.T) {
+	// CORRECTED differential (re-run 2026-12-19, pinned 2.11.5.2): a
+	// command arriving while a TCP-lane stats stream is active is
+	// consumed and DISCARDED silently — no reply, no close, no
+	// replacement. The V25 close-on-command claim came from the F-case
+	// ambiguity (the dur/4 grace firing at 1.0s coincided with the
+	// UPLOAD arrival on a dur=4000 quiet stream).
 	port, srv, stop := serveOne(t, nil)
 	defer stop()
 	uuid := "99999999-aaaa-4bbb-8ccc-555555555555"
 	c := dialTo(t, port)
 	defer c.Close()
-	c.SetDeadline(time.Now().Add(6 * time.Second))
+	c.SetDeadline(time.Now().Add(8 * time.Second))
 	if got := roundTrip(t, c, "HI "+uuid+"\n"); !strings.HasPrefix(got, "HELLO ") {
 		t.Fatalf("HI -> %q", got)
 	}
@@ -356,25 +488,33 @@ func TestTCPUploadStatsCommandDuringStreamCloses(t *testing.T) {
 	if err := json.Unmarshal([]byte(strings.TrimSpace(first)), &m); err != nil || m["t"] != "u" {
 		t.Fatalf("first stats line must be a t=u JSON line, got %q (%v)", first, err)
 	}
-	// any other command now closes the connection cleanly (EOF)
+	// PING during the active stream: NO reply may come back for it and
+	// the connection must NOT close — the stream keeps emitting lines.
 	if _, err := c.Write([]byte("PING 1\n")); err != nil {
 		t.Fatal(err)
 	}
-	// drain any in-flight stats lines, then the read must end in io.EOF
-	// (a clean FIN) — never a timeout and never an RST.
-	c.SetReadDeadline(time.Now().Add(3 * time.Second))
-	var final error
+	c.SetReadDeadline(time.Now().Add(1500 * time.Millisecond))
+	gotLines := 0
+	sawPingReply := false
 	for {
-		var line string
-		line, final = br.ReadString('\n')
-		if final != nil {
-			break
+		line, err := br.ReadString('\n')
+		if err != nil {
+			if ne, ok := err.(net.Error); ok && ne.Timeout() {
+				// expected end of the observation window WITH the
+				// connection still open
+				break
+			}
+			t.Fatalf("connection must NOT close on an in-stream command, got %v", err)
 		}
-		_ = line // in-flight stats line before the server processed PING
+		gotLines++
+		if !strings.Contains(line, "\"t\":\"u\"") {
+			sawPingReply = true
+		}
 	}
-	if final == nil || final == io.EOF {
-		// clean EOF — the pinned-reference close
-	} else {
-		t.Fatalf("command during an active stream must close CLEANLY (io.EOF), got %v", final)
+	if sawPingReply {
+		t.Fatal("the in-stream PING must be discarded with NO reply")
+	}
+	if gotLines < 3 {
+		t.Fatalf("the stream must keep emitting lines after the discarded command, got %d", gotLines)
 	}
 }
