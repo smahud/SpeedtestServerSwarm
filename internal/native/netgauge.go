@@ -645,7 +645,7 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 				s.registerSession(fields[1], c.RemoteAddr())
 				// F04 guard: track the connection under its
 				// session so a concentrated session can be
-					// closed deterministically (opt-in).
+				// closed deterministically (opt-in).
 				s.GuardRegisterConn(cs.uuid, c)
 				return []byte("HELLO " + s.cfg.Version + "\n"), false, false
 			}
