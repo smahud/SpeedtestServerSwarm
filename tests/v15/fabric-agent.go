@@ -219,6 +219,7 @@ func (a *agent) probeLoop(every time.Duration) {
 			} else {
 				w.Fails++
 				if w.Fails >= a.deadAfter {
+					fmt.Printf("fabric-agent: %s WITHDRAWN by the service-level probe (consecutive fails=%d)\n", id, w.Fails)
 					delete(a.workers, id)
 					changed = true
 				}
@@ -264,10 +265,23 @@ func (a *agent) expiryLoop(every time.Duration) {
 		a.mu.Lock()
 		changed := false
 		for id, w := range a.workers {
-			if w.Lease.Expired(now) {
-				delete(a.workers, id)
-				changed = true
+			if !w.Lease.Expired(now) {
+				continue
 			}
+			// V27 continuation (run 50192764145 lesson): the SERVICE-LEVEL
+			// PROBE is the data-plane authority — a worker whose lease expired
+			// while the probe still passes (the renewal directive is merely in
+			// flight, e.g. around controller restarts) is KEPT: removing it
+			// tore the active set down mid-session (a single-worker window +
+			// spread-overlay rebuild = RST storms and a client abort). Lease
+			// expiry alone only removes a worker that is ALSO probe-stale.
+			if now-w.LastOK <= 10 { // probes run every 2s: 5 consecutive misses
+				fmt.Printf("fabric-agent: %s lease expired but the service probe still passes (last_ok %ds ago) — kept pending renewal\n", id, now-w.LastOK)
+				continue
+			}
+			fmt.Printf("fabric-agent: %s removed by the lease-expiry sweep (expired AND probe-stale, last_ok %ds ago)\n", id, now-w.LastOK)
+			delete(a.workers, id)
+			changed = true
 		}
 		a.mu.Unlock()
 		if changed {
@@ -300,6 +314,7 @@ func (a *agent) reprogram() {
 		out, _ := exec.Command("ip", "route", "del", a.vip+"/32").CombinedOutput()
 		a.lastOut = strings.TrimSpace(string(out))
 		a.routeRemoved = true
+		fmt.Printf("fabric-agent: reprogram: no active announcements — VIP route removed\n")
 		a.teardownSpreadLocked()
 		a.mu.Unlock()
 		return
@@ -330,6 +345,7 @@ func (a *agent) reprogram() {
 		a.lastOut = strings.TrimSpace(string(out))
 		a.routeRemoved = false
 	}
+	fmt.Printf("fabric-agent: reprogram: %s -> %s (spread=%s)\n", cmd, a.lastOut, a.spreadState)
 	a.applySpreadLocked(ids)
 	a.mu.Unlock()
 }
@@ -403,6 +419,7 @@ func (a *agent) applySpreadLocked(ids []string) {
 		}
 	}
 	a.spreadState = "round-robin"
+	fmt.Printf("fabric-agent: spread overlay (re)built: round-robin mod %d over %v\n", n, ids)
 }
 
 // teardownSpreadLocked removes the overlay (caller holds a.mu).
