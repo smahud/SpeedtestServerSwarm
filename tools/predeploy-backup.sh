@@ -34,7 +34,10 @@
 # Uji lokal: STS_PREFIX, STS_PREFIX_NODE, STS_PREFIX_LEGACY, STS_DATA,
 #   STS_VARLIB, STS_VARLIB_NODE, STS_VARLIB_EXEC, STS_VARLIB_NODE_EXEC,
 #   STS_VARLIB_MIG, STS_UNIT_DIR, STS_LETSENCRYPT, STS_BACKUP_OUT,
-#   STS_UAEG_BIN, STS_ALLOW_NON_ROOT=1.
+#   STS_UAEG_BIN, STS_ALLOW_NON_ROOT=1, STS_TMP (default /tmp).
+#   STS_TMP: direktori kerja sementara verifikasi (dekripsi + ekstraksi ganda
+#   butuh ~3-4x ukuran sumber) — gunakan STS_TMP=/var/tmp bila /tmp adalah
+#   tmpfs kecil (contoh nyata: VPS-1 /tmp 451 MB vs sumber 326 MB → gagal).
 #
 # Keluar: 0 sukses; 2 kesalahan penggunaan; 4 tidak ada sumber; 5 kegagalan.
 # =============================================================================
@@ -83,7 +86,9 @@ fi
 TS="$(date -u +%Y%m%dT%H%M%SZ)"
 LABEL="predeploy-$TS"
 OUT_DIR="$OUT_ROOT/$LABEL"
-TMP="$(mktemp -d /tmp/sts-predeploy-XXXXXX)"
+TMP="$(mktemp -d "${STS_TMP:-/tmp}/sts-predeploy-XXXXXX")"
+TMPFREE=$(df -h "$(dirname "$TMP")" 2>/dev/null | tail -1 | tr -s ' ' | cut -d' ' -f4)
+log "direktori kerja sementara: $TMP (sisa ruang: ${TMPFREE:-?})"
 ENC_NAME="$(hostname 2>/dev/null || echo host)-speedtestserverswarm-$TS.tar.gz.enc"
 
 cleanup() { [ "$KEEP_TMP" = 1 ] || rm -rf "$TMP"; }
