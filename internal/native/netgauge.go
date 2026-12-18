@@ -54,8 +54,11 @@ type connState struct {
 	// semantics, production 2026-11-27). Only the owning read-loop goroutine
 	// touches this field.
 	cancelStats func(reason string)
-	// statsActive marks an active TCP-lane UPLOAD_STATS stream (any other
-	// command on the connection closes it — pinned-reference parity).
+	// statsActive marks an active TCP-lane UPLOAD_STATS stream. While
+	// set, every other command on the connection is consumed and
+	// discarded silently (pinned-reference parity, corrected 2026-12-19);
+	// the stream itself ends only on client disconnect (or the dur/4
+	// idle-grace close when it started with zero attributed bytes).
 	statsActive bool
 	// V27 (§4.3): bounded per-connection UPLOAD_STATS observation.
 	// Written by the stream goroutine (writeObs) and consumed by the
@@ -274,15 +277,27 @@ func (s *Server) startUploadStatsWS(cs *connState, uuid string, dur, interval, i
 // (REVERIFIED differential 2026-12-16, pinned reference 2.11.5.2
 // f19e5ed2; evidence: report/evidence/v25-differential-pinned-ref/):
 //   - immediate ack {"t":"u"};
-//   - WITH attributed session bytes: the first line {"b":N,"e":idx*100,
-//     "i":idx,"t":"u"} is emitted immediately, then one line every
-//     100 ms with e += 100 and i += 1; the stream does NOT stop at dur
-//     and has NO idle close — it runs until the client disconnects or
-//     sends any other command, which closes the connection cleanly;
-//   - WITHOUT attributed bytes: ack only — NO data lines and NO close
-//     (the pinned reference kept such connections open past 12 s in
-//     every probe; the earlier "close after one quiet interval" V21
-//     finding was the official's transient early-close race);
+//   - WITH attributed session bytes at stream start: the first line
+//     {"b":N,"e":idx*100,"i":idx,"t":"u"} is emitted immediately,
+//     then one line every 100 ms with e += 100 and i += 1; the stream
+//     does NOT stop at dur — it runs until the client disconnects;
+//     every other command arriving on the connection (including a
+//     second UPLOAD_STATS, HI, PING, UPLOAD, INITPLOSS, DOWNLOAD)
+//     is consumed and DISCARDED silently — no reply, no close, no
+//     replacement (corrected 2026-12-19; the V25 close-on-command
+//     claim was the F-case dur/4 grace ambiguity);
+//   - WITHOUT attributed bytes at stream start: ack only — NO data
+//     lines, and the connection is CLOSED cleanly at exactly dur/4 ms
+//     from the stream start (deterministic 7-point reference evidence
+//     2026-12-19, re-verified pinned 2.11.5.2: dur 2000→0.500 s,
+//     3000→0.750 s, 4000→1.000 s, 6000→1.500 s, 7000→1.750 s,
+//     8000→2.000 s, ×3 reps each). The decision is made AT START:
+//     bytes attributed later (e.g. an UPLOAD at t < dur/4) do NOT
+//     cancel the close. The V25 "no close for quiet sessions"
+//     observation is DISPROVEN — those probes sent HI with an invalid
+//     UUID (the fup script's %02d rendered 13-char last groups for
+//     3-digit intervals), so the session never started (ack ERROR)
+//     and nothing was ever going to close;
 //   - the official's ~64 KiB first-read swallow of TCP UPLOAD bytes, its
 //     i=0 b-lag race and its occasional dead-stream windows are
 //     NON-REPLICATED races (registered deviation U-16): "b" here is the
@@ -292,7 +307,12 @@ func (s *Server) startUploadStatsTCP(cs *connState, uuid string, dur, interval, 
 		return false
 	}
 	if cs.cancelStats != nil {
-		cs.cancelStats("replaced") // a second stream replaces the active one
+		// Defense in depth only: the dispatch discards a second
+		// UPLOAD_STATS while statsActive (pinned-reference parity,
+		// 2026-12-19 — the reference IGNORES a second UPLOAD_STATS on
+		// the connection), so this guard is unreachable from the wire
+		// today; kept so a future call path can never double-stream.
+		cs.cancelStats("replaced")
 		cs.cancelStats = nil
 	}
 	sessionBytes := func() int64 {
@@ -344,23 +364,61 @@ func (s *Server) startUploadStatsTCP(cs *connState, uuid string, dur, interval, 
 			close(cancel)
 		})
 	}
-	cs.statsActive = true // any other command now closes the connection
+	cs.statsActive = true // other commands on this conn are discarded now
 	if !writeLine(`{"t":"u"}`) {
 		return true // started; transport already gone
+	}
+	// idle-grace (pinned-reference parity, corrected 2026-12-19): a
+	// stream that starts with ZERO attributed session bytes closes
+	// cleanly at dur/4 ms UNLESS session bytes exist at that moment
+	// (e.g. attributed from a parallel connection of the same session
+	// UUID), which cancels the close. The timer is owned by the
+	// goroutine below (this function returns as soon as the goroutine
+	// is spawned, so a defer here would stop the timer immediately).
+	var grace <-chan time.Time
+	var graceTimer *time.Timer
+	if sessionBytes() <= 0 && dur > 0 {
+		graceTimer = time.NewTimer(time.Duration(dur) * time.Millisecond / 4)
+		grace = graceTimer.C
 	}
 	go func() {
 		t := time.NewTicker(100 * time.Millisecond)
 		defer t.Stop()
+		defer func() {
+			if graceTimer != nil {
+				graceTimer.Stop()
+			}
+		}()
 		i := idx
 		first := true
 		for {
 			select {
 			case <-cancel:
 				return
+			case <-grace:
+				// At the grace moment the reference re-checks the session
+				// bytes (cross-connection evidence 2026-12-19: bytes
+				// attributed from ANOTHER connection of the same UUID at
+				// t=0.1s/0.4s on dur=2000 keep the stream open; at
+				// t=0.7s the 0.5s grace already closed it). Bytes
+				// attributed by an in-stream command cannot exist (the
+				// dispatch discards them), but peer/parallel-connection
+				// attribution can — and it cancels the close.
+				if sessionBytes() <= 0 {
+					// clean close, exactly like the pinned reference's
+					// dur/4 quiet-session termination
+					s.emitStatsTerminal(cs, local, remote, "idle-grace", dur, interval)
+					finish()
+					return
+				}
+				// bytes exist (e.g. attributed from a parallel
+				// connection): the close is canceled and the stream keeps
+				// running (grace = nil never fires again)
+				grace = nil
 			case <-t.C:
 				b := sessionBytes()
 				if b <= 0 {
-					continue // quiet session: no lines, no close
+					continue // quiet session: no lines (grace timer closes it)
 				}
 				if first {
 					first = false
@@ -559,12 +617,21 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 	if len(fields) == 0 {
 		return []byte("ERROR\n"), false, false
 	}
-	// REVERIFIED differential (2026-12-16, pinned 2.11.5.2): any command
-	// other than a replacing UPLOAD_STATS that arrives while a TCP-lane
-	// stats stream is active CLOSES the connection cleanly (official:
-	// UPLOAD during an active stream -> immediate clean EOF).
-	if cs.statsActive && fields[0] != "UPLOAD_STATS" {
-		return nil, false, true
+	// CORRECTED differential (re-run 2026-12-19, pinned 2.11.5.2,
+	// evidence report/evidence/v31b-differential-rerun/): while a
+	// TCP-lane stats stream is active, EVERY other command — including a
+	// second UPLOAD_STATS and including HI — is consumed and DISCARDED
+	// silently: no reply, no close, no replacement (proven with PING,
+	// UPLOAD, HI, INITPLOSS, DOWNLOAD and second UPLOAD_STATS on healthy
+	// active streams ×3; the stream keeps emitting 100 ms lines). The
+	// V25 "any other command closes cleanly" claim is DISPROVEN — it
+	// was the dur/4 idle-grace firing in the F-case probe (upload at
+	// t=1.0s on a dur=4000 quiet stream; 4000/4 = 1000 ms). The command
+	// PAYLOAD (e.g. UPLOAD bytes) stays unread in the kernel buffer, so
+	// a later clean close of such a connection is an RST — the same
+	// close kind the reference produces for unread command bytes.
+	if cs.statsActive {
+		return nil, false, false
 	}
 	ip, sport := connAttribution(c)
 	switch fields[0] {
@@ -578,7 +645,7 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 				s.registerSession(fields[1], c.RemoteAddr())
 				// F04 guard: track the connection under its
 				// session so a concentrated session can be
-				// closed deterministically (opt-in).
+					// closed deterministically (opt-in).
 				s.GuardRegisterConn(cs.uuid, c)
 				return []byte("HELLO " + s.cfg.Version + "\n"), false, false
 			}
@@ -659,12 +726,12 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 		// the web-client remote upload measurement lane. REVERIFIED
 		// 2026-12-16 (pinned 2.11.5.2): the TCP lane acks immediately,
 		// STREAMS 100 ms {"b","e","i","t":"u"} lines while session bytes
-		// are attributed (never stopping at dur, no idle close), and
-		// closes cleanly when ANY other command arrives during the
-		// stream (see startUploadStatsTCP). The WS lane intercepts this
-		// command BEFORE dispatch (framed transport + close code 1000),
-		// so this TCP path writes raw lines. REQUIRES a session
-		// ("HI <uuid>").
+		// are attributed at start (never stopping at dur), closes
+		// cleanly when ANY other command arrives during the stream, and
+		// closes a b=0 quiet stream at dur/4 (see startUploadStatsTCP).
+		// The WS lane intercepts this command BEFORE dispatch (framed
+		// transport + close code 1000), so this TCP path writes raw
+		// lines. REQUIRES a session ("HI <uuid>").
 		if f := strings.Fields(line); len(f) >= 3 {
 			if dur, interval, idx, ok := parseUploadStatsArgs(f); ok && cs.uuid != "" {
 				local, remote := connEndpoints(c)
