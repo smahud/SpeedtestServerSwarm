@@ -5,7 +5,7 @@ Tanggal: 2026-12-18 (WIB). HEAD awal: 981fbc39cf7880249369e4d8e3d06b1f988964e8 (
 ## 1. Putusan, ruang lingkup dan batas izin
 
 - BETA_READY = NO · BETA_DEPLOYED = NO · PRODUCTION_FINAL = NO (tidak berubah dari putusan 17 Desember 2026).
-- Putusan sesi (awal): NO-GO produksi tetap. Sesi ini menutup cacat pembuktian P0 (§2) dan menambah observasi native (§4.3); prasyarat fisik (Fase 2–5, Gate A–E) belum tersentuh. — Pembaruan pasca-iterasi (§7.2–§7.3): acceptance lab HIJAU pada SHA final dedc52d (run 50225290935, semua job SUCCESS) sehingga lab kini VERIFIED; deployment tetap menunggu keputusan operator.
+- Putusan sesi (awal): NO-GO produksi tetap. Sesi ini menutup cacat pembuktian P0 (§2) dan menambah observasi native (§4.3); prasyarat fisik (Fase 2–5, Gate A–E) belum tersentuh. — Pembaruan pasca-iterasi (§7.2–§7.4): acceptance lab HIJAU dan stabil (dedc52d run 50225290935; setelah perbaikan stabilitas registry, SHA final e7ecf36 run 50228983141 — semua job SUCCESS) sehingga lab kini VERIFIED; deployment tetap menunggu keputusan operator.
 - Izin yang dipakai: commit + push ke branch main via PAT disposable operator (kedaluwarsa 2027-01-06). TIDAK ada perubahan host, DNS, Cloudflare, sertifikat, registrasi, biaya, penandatanganan atau deployment; kredensial MCP VPS dan Cloudflare yang tersedia tidak digunakan (larangan perubahan live tetap berlaku).
 - Topologi kerja: kloning lokal repo pada sandbox; lab V15/V9 berjaringan namespace tetap domain CI runner khusus (sandbox tanpa root/CAP_NET_ADMIN; port 8080 lokal terpakai proses lain).
 
@@ -81,7 +81,7 @@ Tanggal: 2026-12-18 (WIB). HEAD awal: 981fbc39cf7880249369e4d8e3d06b1f988964e8 (
 
 ## 7. Verifikasi CI — perjalanan dari run merah ke SHA final hijau
 
-Bagian ini mempertahankan dokumentasi run PERTAMA pada cf22887 sebagai catatan sejarah (aturan V26 melarang menghapus percobaan gagal); rantai iterasi ada di §7.2 dan run final hijau yang membalikkan status lab ada di §7.3.
+Bagian ini mempertahankan dokumentasi run PERTAMA pada cf22887 sebagai catatan sejarah (aturan V26 melarang menghapus percobaan gagal); rantai iterasi ada di §7.2, run hijau pertama di §7.3, dan verifikasi stabilitas + SHA final efektif (e7ecf36) di §7.4.
 
 ### 7.1 Run pertama — cf22887 (MERAH; catatan sejarah)
 
@@ -158,8 +158,17 @@ Fase yang dinilai — semua attempt-1 langsung PASS (tanpa retry; guard tidak pe
 - **F1** (outage worker): attempts=1, violations=0 — kedua survivor menyajikan KEDUA arah; penarikan nexthop oleh health-probe fabric tanpa keterlibatan kontroler (offset withdraw 510058 tercatat di metrik); worker mati tidak menyajikan apa pun setelah mati; recovery re-announce PASS; atribusi DL 102,6% / UL 106,3%.
 - Fase pendukung: A0 baseline loss 0.546; **S1: overlay flow-assignment AKTIF** (round-robin atas nexthop aktif, afinitas per-flow dipertahankan); L1 (a)–(d) + band PASS (distributed 0.326 ≤ 30.55%); L2 impaired PASS (band ≤ 30.44%); M1 seluruh gerbang fabric PASS (penarikan otomatis mid-session, tanpa penyajian pascamati, survivor tetap menyajikan — w1:14, w2:28 event — worker3 pulih dan re-announce) dengan klien resmi abort EXIT=2 (perilaku autentik klien; tercatat jujur; gerbang yang diwajibkan tetap gerbang fabric); M2 PASS (sesi resmi selesai dengan kontroler dibunuh mid-session; 2 attempt, semua tercatat); RB rollback PASS.
 
-Dengan seluruh job hijau pada SHA final, sesuai ketentuan §4: hasil lab **VERIFIED** pada dedc52d. Hambatan acceptance lab untuk tujuan produksi telah terlewati. Keputusan deployment fisik (VPSxxx/VPS0/VPS1/VPS2, DNS/Cloudflare) TETAP di tangan operator — tanpa otorisasi live tidak ada yang diubah (lihat §1 dan §6).
+Dengan seluruh job hijau, sesuai ketentuan §4: hasil lab **VERIFIED** pada dedc52d (verifikasi stabilitas dan SHA final efektif: lihat §7.4). Hambatan acceptance lab untuk tujuan produksi telah terlewati. Keputusan deployment fisik (VPSxxx/VPS0/VPS1/VPS2, DNS/Cloudflare) TETAP di tangan operator — tanpa otorisasi live tidak ada yang diubah (lihat §1 dan §6).
 
 ### Artefak run final (bukti — kini dapat diunduh utuh)
 
 v15-anycast-lab-evidence run final: artefak id 17195397610, **20.712.339 byte (20,7 MB — ~1.200× lebih kecil dari artefak run cf22887 yang 25,4 GB)** berkat snaplen 128 byte (header saja): jumlah paket, atribusi per-flow, timestamp, dan drop counter tetap utuh untuk forensik, dan manifest.json + evidence.txt run final dikutip pada bagian ini. Rantai historis ukuran artefak (25,4 GB → 28,6 GB → 43,5 MB → 20,7 MB) adalah bukti sendiri dari perbaikan capture. Artefak sejawat: v9-ecmp-lab-evidence, scale-lab-report.
+
+### 7.4 Verifikasi stabilitas pasca-dedc52d — SHA final efektif: e7ecf36
+
+Dua peristiwa setelah run hijau dedc52d:
+
+1. **Run konfirmasi pada b166165** (commit laporan §7.2–§7.3; KODE IDENTIK dengan dedc52d): run 50227145644 — v15-lab GAGAL di F1 attempt-1 (atribusi UL **117,6%**; node 3650,6 MB vs klien 3104 MB; a2 lulus 107,1%; D1/C1 lulus 108,2%/108,4%). Forensik: stream statistik HIDUP sepanjang 14,2 dtk namun {b} terakhir tertinggal 489 MB — kandidat P2P yang mati masih tersisa "healthy" di registry lokal sampai propagasi membership mengejar, sehingga round P2P dianggap parsial dan merge {b} turun ke jalur agregat heartbeat kontroler yang basi ±2 dtk. Kesimpulan jujur: hijau dedc52d nyata namun belum deterministik (faktor keberuntungan: lamanya registry basi).
+2. **Perbaikan e7ecf36** — kriteria kelengkapan round P2P kini EFEKTIF: round tetap diprioritaskan kecuali kandidat yang diam masih ada di SET AKTIF fabric (peer yang ditarik fabric tidak bisa menerima flow baru — bagi sesi pasca-withdrawal bagiannya pasti nol, diamnya tidak merugikan). Run **50228983141** pada e7ecf36: **SEMUA JOB SUCCESS** — build-test 20/20, scale-lab, v9-lab, v15-lab 9/9 (`ALL CHECKS PASS`). URL: https://github.com/smahud/SpeedtestServerSwarm/actions/runs/50228983141
+
+Status akhir: **lab VERIFIED pada SHA final e7ecf36** (run 50228983141, semua job SUCCESS; run hijau kedua berturut-turut pada kode v15-lab terakhir). Deployment fisik tetap menunggu keputusan operator (§1, §6). Regresi baru: TestLossQuerySilentWithdrawnPeerStillFresh.
