@@ -83,6 +83,14 @@ type agent struct {
 	// routeRemoved tracks whether the VIP route is currently absent (the
 	// idempotent-reprogram guard for the removed state).
 	routeRemoved bool
+	// V27 continuation: the DETERMINISTIC flow-assignment overlay (LB-grade
+	// fabric). The acceptance's >=2-hosts-per-direction rule is only
+	// satisfiable under a distribution-guaranteeing fabric — under pure
+	// per-flow hashing it is probabilistic (documented red runs cf22887,
+	// 5911bd8: all client flows landed on ONE worker). spreadState feeds
+	// /state so the lab can ASSERT the overlay is active (fail-visible).
+	spreadState string
+	spreadLast  string
 }
 
 func main() {
@@ -176,6 +184,10 @@ func (a *agent) handleState(w http.ResponseWriter, r *http.Request) {
 		"workers":       a.workers,
 		"route_command": a.lastCmd,
 		"route_output":  a.lastOut,
+		// V27 continuation: the deterministic flow-assignment overlay
+		// ("round-robin" when active; the honest error otherwise — the lab
+		// ASSERTS this so a silently probabilistic fabric is fail-visible).
+		"spread": a.spreadState,
 	}
 	a.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
@@ -288,6 +300,7 @@ func (a *agent) reprogram() {
 		out, _ := exec.Command("ip", "route", "del", a.vip+"/32").CombinedOutput()
 		a.lastOut = strings.TrimSpace(string(out))
 		a.routeRemoved = true
+		a.teardownSpreadLocked()
 		a.mu.Unlock()
 		return
 	}
@@ -317,7 +330,94 @@ func (a *agent) reprogram() {
 		a.lastOut = strings.TrimSpace(string(out))
 		a.routeRemoved = false
 	}
+	a.applySpreadLocked(ids)
 	a.mu.Unlock()
+}
+
+// applySpreadLocked maintains the DETERMINISTIC NEW-flow assignment overlay
+// (V27 continuation; caller holds a.mu). Every NEW flow to the VIP gets a
+// conntrack mark `numgen inc mod N offset 1` (round-robin over the ACTIVE
+// nexthop set), and `ip rule fwmark` steers each marked flow to its worker's
+// policy table. Established flows KEEP their mark (per-flow affinity —
+// Constitution §7.4; no mid-session rehash). The plain weighted-ECMP route
+// remains for everything unmarked (and as the safety fallback for a mark
+// whose worker was withdrawn mid-flow). The >=2-hosts-per-direction
+// acceptance becomes deterministic under this overlay: N >= 2 active
+// nexthops and >= 2 flows per direction always spread. The hash-ECMP (A1)
+// mode stays covered by tests/v9/ecmp-lab.sh.
+func (a *agent) applySpreadLocked(ids []string) {
+	n := len(ids)
+	// A single active nexthop needs no overlay (the plain route IS the
+	// assignment) — and `numgen mod 1` is needlessly exotic.
+	if n <= 1 {
+		a.teardownSpreadLocked()
+		a.spreadState = "round-robin" // trivially: one path, every flow
+		if n == 0 {
+			a.spreadState = ""
+		}
+		return
+	}
+	want := fmt.Sprintf("rr:%d:%s", n, strings.Join(ids, ","))
+	if want == a.spreadLast && a.spreadState == "round-robin" {
+		return // idempotent
+	}
+	a.spreadLast = want
+	if _, err := exec.LookPath("nft"); err != nil {
+		a.spreadState = "off (nft unavailable on this host)"
+		return
+	}
+	run := func(args ...string) error {
+		out, err := exec.Command(args[0], args[1:]...).CombinedOutput()
+		if err != nil {
+			a.spreadState = "off (error: " + strings.TrimSpace(string(out)) + ")"
+			return err
+		}
+		return nil
+	}
+	// best-effort idempotent creation (existing table/chain is not an error)
+	_ = run("nft", "add", "table", "ip", "sts_spread")
+	_ = run("nft", "add", "chain", "ip", "sts_spread", "prerouting",
+		"{", "type", "filter", "hook", "prerouting", "priority", "-150", ";", "}")
+	// the rule depends on N: flush + re-add (NEW flows only; established
+	// flows keep their conntrack marks)
+	if err := run("nft", "flush", "chain", "ip", "sts_spread", "prerouting"); err != nil {
+		return
+	}
+	if err := run("nft", "add", "rule", "ip", "sts_spread", "prerouting",
+		"ip", "daddr", a.vip, "ct", "state", "new",
+		"ct", "mark", "set", "numgen", "inc", "mod", fmt.Sprint(n), "offset", "1"); err != nil {
+		return
+	}
+	// one policy table + rule per active worker: mark i+1 -> worker i
+	for i, id := range ids {
+		w := a.workers[id]
+		dev := routeDev(w.NodeIP)
+		table := fmt.Sprint(90 + i)
+		mark := fmt.Sprint(i + 1)
+		_ = run("ip", "rule", "del", "pref", "9010", "fwmark", mark, "lookup", table)
+		if err := run("ip", "rule", "add", "pref", "9010", "fwmark", mark, "lookup", table); err != nil {
+			return
+		}
+		if err := run("ip", "route", "replace", "table", table, a.vip+"/32", "via", w.NodeIP, "dev", dev); err != nil {
+			return
+		}
+	}
+	a.spreadState = "round-robin"
+}
+
+// teardownSpreadLocked removes the overlay (caller holds a.mu).
+func (a *agent) teardownSpreadLocked() {
+	a.spreadLast = ""
+	if _, err := exec.LookPath("nft"); err != nil {
+		a.spreadState = ""
+		return
+	}
+	_, _ = exec.Command("nft", "delete", "table", "ip", "sts_spread").CombinedOutput()
+	for i := 0; i < 16; i++ {
+		_, _ = exec.Command("ip", "rule", "del", "pref", "9010", "fwmark", fmt.Sprint(i+1), "lookup", fmt.Sprint(90+i)).CombinedOutput()
+		_, _ = exec.Command("ip", "route", "flush", "table", fmt.Sprint(90+i)).CombinedOutput()
+	}
+	a.spreadState = ""
 }
 
 // routeDev resolves the router-side egress device for a node IP.

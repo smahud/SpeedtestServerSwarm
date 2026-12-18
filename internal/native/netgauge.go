@@ -194,12 +194,19 @@ func (s *Server) startUploadStatsWS(cs *connState, uuid string, dur, interval, i
 	cs.obs = &statsObservation{uuid: uuid, lane: "ws"}
 	cs.obsMu.Unlock()
 	writeObs := func(line string, b, e, i int64) bool {
+		// counted-before-write + rollback-on-failure (same terminal
+		// race as the TCP lane — see startUploadStatsTCP).
+		cs.obsMu.Lock()
+		if cs.obs != nil {
+			cs.obs.frames++
+			cs.obs.lastB, cs.obs.lastE, cs.obs.lastI = b, e, i
+		}
+		cs.obsMu.Unlock()
 		ok := writeLine(line)
-		if ok {
+		if !ok {
 			cs.obsMu.Lock()
 			if cs.obs != nil {
-				cs.obs.frames++
-				cs.obs.lastB, cs.obs.lastE, cs.obs.lastI = b, e, i
+				cs.obs.frames-- // the frame never landed
 			}
 			cs.obsMu.Unlock()
 		}
@@ -303,12 +310,27 @@ func (s *Server) startUploadStatsTCP(cs *connState, uuid string, dur, interval, 
 	cs.obs = &statsObservation{uuid: uuid, lane: "tcp"}
 	cs.obsMu.Unlock()
 	writeObs := func(line string, b, e, i int64) bool {
+		// The frame is counted BEFORE the write and rolled back on
+		// failure: counting after the write let a concurrent
+		// terminal (replaced/client-close) snapshot the observation
+		// between the successful writeLine and the frames++
+		// increment — a frame that HAD landed was reported as 0
+		// (flaky TestV27TCPStatsTerminalReplacementReason under
+		// -race). Residual window, documented: a write that FAILS
+		// while a terminal snapshot is already in flight can be
+		// over-counted by 1 in the diagnostic event — never the
+		// wire behavior. No I/O under the observation mutex.
+		cs.obsMu.Lock()
+		if cs.obs != nil {
+			cs.obs.frames++
+			cs.obs.lastB, cs.obs.lastE, cs.obs.lastI = b, e, i
+		}
+		cs.obsMu.Unlock()
 		ok := writeLine(line)
-		if ok {
+		if !ok {
 			cs.obsMu.Lock()
 			if cs.obs != nil {
-				cs.obs.frames++
-				cs.obs.lastB, cs.obs.lastE, cs.obs.lastI = b, e, i
+				cs.obs.frames-- // the frame never landed
 			}
 			cs.obsMu.Unlock()
 		}

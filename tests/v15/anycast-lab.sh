@@ -1027,6 +1027,24 @@ echo "$route_show2" | grep -q "nexthop via 10.99.1.2" && echo "$route_show2" | g
   && ok "D1 precondition: the AUTOMATIC ECMP route carries all 3 weighted nexthops (no manual programming)" \
   || { bad "D1 precondition: automatic ECMP route incomplete: $route_show2"; }
 
+# V27 continuation: the fabric's DETERMINISTIC flow-assignment overlay
+# must be ACTIVE. The acceptance (>=2 serving workers per direction on
+# EVERY client-successful attempt) is only satisfiable under a
+# distribution-guaranteeing fabric — under pure per-flow L4 hashing it is
+# probabilistic (documented red runs cf22887 and 5911bd8: the client's
+# whole session landed on ONE worker and became a standing V26 violation).
+# The overlay assigns every NEW flow round-robin across the ACTIVE
+# nexthops (conntrack keeps per-flow affinity); the plain weighted-ECMP
+# route remains for unmarked traffic and as the withdrawal fallback. The
+# hash-ECMP (A1) mode stays covered by tests/v9/ecmp-lab.sh. ASSERTED
+# (fail-visible): a silently probabilistic fabric must not pass.
+spread_mode="$(fabric_state | python3 -c "import json,sys; print(json.load(sys.stdin).get('spread',''))" 2>/dev/null || true)"
+if [ "$spread_mode" = "round-robin" ]; then
+  ok "S1: fabric flow-assignment overlay ACTIVE (round-robin over the active nexthops; per-flow affinity preserved; >=2 hosts per direction becomes deterministic)"
+else
+  bad "S1: fabric flow-assignment overlay INACTIVE ($spread_mode) — the >=2-hosts acceptance would be probabilistic (fail-visible, never a silent dice roll)"
+fi
+
 best_a1a2=0; BEST_EVAL_JSON=""; BEST_EVAL_SUMMARY=""
 for attempt in $(seq 1 "$ATTEMPTS"); do
   snapshot_metrics_offsets
