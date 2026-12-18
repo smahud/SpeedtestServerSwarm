@@ -46,6 +46,8 @@ Semua: `SUMMARY verify=OK`, `critical_drift=0` (drift non-kritis = berkas hidup 
 
 **Kunci arsip disalin KE LUAR HOST** (mandat "copy_key_offhost=REQUIRED") melalui deliverable sandbox operator (3 berkas .key 65-byte + panduan restore); kunci TIDAK dimasukkan ke repo/laporan ini.
 
+**Catatan pelengkap (jujur)**: sesi operator antara (~20:20 WIB, setelah rotasi kredensial, sebelum sesi ini) juga telah membuat backup online TAMBAHAN tanpa enkripsi di `/root/backup-instalasi-lama-20261218-*/` (tar.gz + sidecar sha256, layanan tetap berjalan; terverifikasi utuh di ketiga host saat sesi ini: VPS0 35 MB/148 entri, VPS1 223 MB/154 entri, VPS2 26 MB/212 entri; bukti tersimpan di deliverable operator `backup-instalasi-lama-20261218/`). Arsip V28 §6.3 terenkripsi di atas tetap artefak-of-record pra-deploy (verifikasi restore ganda + kunci off-host); backup tambahan itu tidak dihapus dan tidak mengganggu.
+
 ## 4. DNS Cloudflare — dikoreksi dan diverifikasi
 
 - **PATCH** `controller.lumajangnetworks.my.id` A `125.164.211.195` → **`36.90.174.87`** (record id `8b44c8a862e4cd435a96e8c974552c81`, DNS-only dipertahankan, 2026-12-18T13:57:36Z, token API operator). Akar masalah: IP publik VPS-0 berubah (dinamis Telkom). Verifikasi: resolusi otoritatif + TLS-SNI benar dari vantage eksternal mengembalikan discovery bertanda tangan penuh; node dapat kembali menjangkau controller.
