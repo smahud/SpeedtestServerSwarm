@@ -335,11 +335,11 @@ func (s *Server) startUploadStatsTCP(cs *connState, uuid string, dur, interval, 
 		// terminal (replaced/client-close) snapshot the observation
 		// between the successful writeLine and the frames++
 		// increment — a frame that HAD landed was reported as 0
-		// (flaky TestV27TCPStatsTerminalReplacementReason under
-		// -race). Residual window, documented: a write that FAILS
-		// while a terminal snapshot is already in flight can be
-		// over-counted by 1 in the diagnostic event — never the
-		// wire behavior. No I/O under the observation mutex.
+			//// (flaky TestV27TCPStatsTerminalReplacementReason under
+			// -race). Residual window, documented: a write that FAILS
+			// while a terminal snapshot is already in flight can be
+			// over-counted by 1 in the diagnostic event — never the
+			// wire behavior. No I/O under the observation mutex.
 		cs.obsMu.Lock()
 		if cs.obs != nil {
 			cs.obs.frames++
