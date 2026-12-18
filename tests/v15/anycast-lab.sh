@@ -368,7 +368,16 @@ start_capture() { # $1=phase $2=attempt
   fi
   local i pid
   for i in 1 2 3; do
-    ip netns exec $(eval echo \$NS_N$i) timeout 45 tcpdump -i vn$i -nn -c 100000 host 10.99.0.2 \
+    # V27 (run 50210912285): -s 128 — capture HEADERS only. Full-payload
+    # captures (GSO superpackets up to ~28 KB) wrote 0.7-3.1 GB per worker
+    # per attempt (28.6 GB artifact) and the tap copy + disk writes ate the
+    # shared runner's CPU: w3's app-level probes and the guard's P2P census
+    # starved (probe withdrawals 02:39:18/02:43:52, fail-open censuses), and
+    # the official client's UPLOAD_STATS reads lagged. All forensic uses of
+    # these pcaps (packet counts, per-flow attribution, first/last packet
+    # time, drop counters) need headers; the 128-byte snaplen keeps every
+    # one of them and cuts the capture cost ~20x.
+    ip netns exec $(eval echo \$NS_N$i) timeout 45 tcpdump -i vn$i -nn -s 128 -c 100000 host 10.99.0.2 \
       -w "$LAB/node-$i/cap-$1-attempt-$2.pcap" >/dev/null 2> "$LAB/node-$i/cap-$1-attempt-$2.tcpdump.log" &
     pid=$!
     CAP_PIDS="$CAP_PIDS $pid"

@@ -52,7 +52,13 @@
 // Attribution uses the lab's existing tolerances (DL 95..110%, UL
 // 90..115%) of the judged session's worker sums against the client
 // totals; the sum of ALL sessions is reported so cross-session leakage
-// stays visible.
+// stays visible. The per-direction numerator is done+drain+interrupted:
+// the client counts real received bytes (including the trailing partial
+// command units that close as dl_interrupted/ul_interrupted), and its
+// upload total is the server-side {b} counter, which includes
+// interrupted upload reads - comparing done-only sums against those
+// totals undercounted ~5% per DL-serving host (run 50210912285: C1/F1
+// red at 93.3-94.6% against a 95% floor; done+intr = 101.2-102.8%).
 package sessioneval
 
 import (
@@ -179,8 +185,17 @@ type SessionResult struct {
 // subcommand). DL/UL include drain bytes (real served bytes that must
 // reconcile against client totals); host qualification is pre-withdraw
 // only (see SessionResult).
+//
+// IntrDL/IntrUL split the interrupted (drain-class) bytes by direction
+// (V27, run 50210912285): the official client counts REAL received bytes —
+// including the trailing partial 32 MiB command units of every connection
+// that closes mid-command — so the honest attribution numerator is
+// done+drain+interrupted per direction, never done-only (done-only
+// undercounted ~5% per DL-serving host and failed C1/F1 attempts at
+// 93.3–94.6% against a 95% floor).
 type WorkerStats struct {
 	Conns, DL, UL, UDPEvents, UDPBytes, Intr int64
+	IntrDL, IntrUL                           int64
 }
 
 // Result is the structured verdict for one attempt. Retry semantics live
@@ -318,6 +333,8 @@ type sessionAcc struct {
 	drainDL   map[string]int64 // post-withdraw done bytes (pre-active worker)
 	drainUL   map[string]int64
 	intr      map[string]int64 // interrupted bytes per worker (any withdraw phase)
+	intrDL    map[string]int64 // interrupted bytes split by direction (V27 attribution)
+	intrUL    map[string]int64
 	udpEvents map[string]int64 // udp_loss with this session uuid
 	udpBytes  map[string]int64
 	newFlows  int
@@ -388,6 +405,8 @@ func (st *judgeState) session(uuid string) *sessionAcc {
 			drainDL:   map[string]int64{},
 			drainUL:   map[string]int64{},
 			intr:      map[string]int64{},
+			intrDL:    map[string]int64{},
+			intrUL:    map[string]int64{},
 			udpEvents: map[string]int64{},
 			udpBytes:  map[string]int64{},
 		}
@@ -571,6 +590,11 @@ func (st *judgeState) aggregate(w WorkerInput, off int64, class eventClass, ev, 
 	case classInterrupted:
 		s := st.session(uuid)
 		s.intr[w.ID] += bytes
+		if ev == "dl_interrupted" {
+			s.intrDL[w.ID] += bytes
+		} else {
+			s.intrUL[w.ID] += bytes
+		}
 	case classUDP:
 		if uuid == "" {
 			// no-session udp_loss (dropped-invalid-uuid): control, allowed,
@@ -607,6 +631,8 @@ func (st *judgeState) buildSessionResult(s *sessionAcc) SessionResult {
 			DL:        s.preDL[wk] + s.drainDL[wk],
 			UL:        s.preUL[wk] + s.drainUL[wk],
 			Intr:      s.intr[wk],
+			IntrDL:    s.intrDL[wk],
+			IntrUL:    s.intrUL[wk],
 			UDPEvents: s.udpEvents[wk],
 			UDPBytes:  s.udpBytes[wk],
 		}
@@ -766,9 +792,19 @@ func Judge(cfg Config, client ClientInput, workers []WorkerInput) Result {
 				}
 			}
 			if subjectIdx >= 0 {
+				// V27 (run 50210912285): the client counts REAL
+				// received bytes - including the trailing partial
+				// command units of every connection that closes
+				// mid-command (dl_interrupted) - and its upload
+				// total is the server-side {b} counter, which
+				// counts every read byte including interrupted
+				// uploads. The honest numerator is
+				// done+drain+interrupted per direction; done-only
+				// undercounted ~5% per DL-serving host (C1/F1
+				// red at 93.3-94.6% vs a 95% floor).
 				for _, wk := range sessions[subjectIdx].PerWorker {
-					sumDL += wk.DL
-					sumUL += wk.UL
+					sumDL += wk.DL + wk.IntrDL
+					sumUL += wk.UL + wk.IntrUL
 				}
 			}
 			res.AttrDL = 100 * float64(sumDL) / float64(client.DLBytes)

@@ -425,8 +425,24 @@ func (a *agent) applySpreadLocked(ids []string) {
 	if err := run("nft", "flush", "chain", "ip", "sts_spread", "prerouting"); err != nil {
 		return
 	}
+	// V27 (run 50210912285 forensics): the mark assignment needs the
+	// `ct mark 0` initialization guard. `ct state new` matches EVERY
+	// packet of a handshake that is still NEW — the SYN, the SYN-ACK
+	// (the reply direction traverses this router's prerouting too) and
+	// the completing ACK — so without the guard `numgen inc` fired 2-3
+	// times per connection: with an even modulus (mod 2 — exactly the
+	// two-survivor F1 topology) the counter advanced by an EVEN number
+	// per flow and every flow hashed by the same CPU landed on the SAME
+	// worker: the official client's whole initial upload batch went to
+	// w3 (guard kill -> frozen {b} -> 523.8% attribution, F1 a2) and its
+	// whole download batch to w1 (DL contributors [w1], F1 a3). With the
+	// guard the counter advances exactly once per NEW flow, so within
+	// each CPU consecutive flows alternate workers (numgen state is
+	// per-CPU — the honest residual; on the lab's 2-vCPU runners the
+	// alternation within a CPU is what guarantees >=2 hosts per
+	// direction for the client's 4+ parallel sockets).
 	if err := run("nft", "add", "rule", "ip", "sts_spread", "prerouting",
-		"ip", "daddr", a.vip, "ct", "state", "new",
+		"ip", "daddr", a.vip, "ct", "state", "new", "ct", "mark", "0",
 		"ct", "mark", "set", "numgen", "inc", "mod", fmt.Sprint(n), "offset", "1"); err != nil {
 		return
 	}

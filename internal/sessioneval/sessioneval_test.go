@@ -697,3 +697,39 @@ func TestNodeBytesMissingAndGap(t *testing.T) {
 		t.Fatalf("Gaps = %v, want one beyond-EOF entry", integ.Gaps)
 	}
 }
+
+// V27 (run 50210912285): the official client counts REAL received bytes —
+// including the trailing partial command units that close as
+// dl_interrupted/ul_interrupted — and its upload total is the server-side
+// {b} counter, which includes interrupted upload reads. The attribution
+// numerator must therefore be done+interrupted per direction. Done-only
+// sums failed real attempts at 93.3-94.6% against the 95% DL floor
+// (C1 a1/a2, F1 a1); done+intr reconciled to 101.2-102.8%.
+func TestAttrCountsInterruptedBytes(t *testing.T) {
+	w1, _ := tmpMetrics(t,
+		evLine("dl_done", uuidA, 32000000),
+		evLine("ul_done", uuidA, 32000000),
+		evLine("dl_interrupted", uuidA, 15000000),
+		evLine("ul_interrupted", uuidA, 8000000))
+	w2, _ := tmpMetrics(t,
+		evLine("dl_done", uuidA, 32000000),
+		evLine("ul_done", uuidA, 32000000))
+	res := Judge(Config{}, ClientInput{ResultID: "r-attr", DLBytes: 79000000, ULBytes: 72000000, ExitCode: 0},
+		[]WorkerInput{wi("w1", w1), wi("w2", w2)})
+	if res.Verdict != VerdictPass {
+		t.Fatalf("verdict = %s, want PASS; reasons: %v", res.Verdict, res.Reasons)
+	}
+	if res.AttrDL != 100 || res.AttrUL != 100 {
+		t.Fatalf("attribution = %v/%v, want 100/100 (done+drain+interrupted)", res.AttrDL, res.AttrUL)
+	}
+	sa := sessionByUUID(t, res, uuidA)
+	if sa.PerWorker["w1"].IntrDL != 15000000 || sa.PerWorker["w1"].IntrUL != 8000000 {
+		t.Fatalf("IntrDL/IntrUL = %d/%d, want 15000000/8000000",
+			sa.PerWorker["w1"].IntrDL, sa.PerWorker["w1"].IntrUL)
+	}
+	// done sums stay separate (R4b: interrupted never merged into done sums)
+	if sa.PerWorker["w1"].DL != 32000000 || sa.PerWorker["w1"].UL != 32000000 {
+		t.Fatalf("done sums = %d/%d, want 32000000/32000000",
+			sa.PerWorker["w1"].DL, sa.PerWorker["w1"].UL)
+	}
+}

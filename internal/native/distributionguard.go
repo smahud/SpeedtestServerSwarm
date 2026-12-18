@@ -218,6 +218,16 @@ func (s *Server) guardKillSession(uuid string, local [2]int64, cen GuardCensus, 
 	}
 	s.guardKilled[uuid] = time.Now()
 	s.guardHits[uuid] = 0
+	// V27 (run 50210912285): purge the session's registered connection
+	// set after the kill. Every listed connection is now CLOSED — but a
+	// serving goroutine that never returns (a write blocked on a
+	// stalled peer) holds its deferred unregister hostage, and the WS
+	// lane's pre-V27 leak never unregistered at all. A stale entry
+	// pins a DEAD session "live" in guardActive, and the guard
+	// re-killed six such sessions every rekill window (10 s) for the
+	// rest of the run — pure census and event noise. A reconnecting
+	// client re-registers at HI, so live sessions stay tracked.
+	delete(s.guardConns, uuid)
 	s.guardMu.Unlock()
 	for _, c := range list {
 		_ = c.Close() // safe concurrently; the serving goroutines observe EOF

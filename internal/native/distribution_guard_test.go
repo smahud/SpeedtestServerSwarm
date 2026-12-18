@@ -9,6 +9,7 @@ package native
 // (the same honesty rule as dl_done).
 
 import (
+	"bytes"
 	"net"
 	"testing"
 	"time"
@@ -206,5 +207,104 @@ func TestDownloadRegistryCountsActualWrittenBytes(t *testing.T) {
 	}
 	if got := s.SessionSummary(uuid); got.DownloadBytes != 3000 {
 		t.Fatalf("SessionSummary.DownloadBytes = %d, want 3000", got.DownloadBytes)
+	}
+}
+
+// V27 (run 50210912285): after a kill the session's registered connection
+// set is PURGED. A serving goroutine that never returns (a write blocked on
+// a stalled peer) holds its deferred unregister hostage — the stale entry
+// pinned a DEAD session "live" in guardActive and the guard re-killed six
+// such sessions every rekill window (10 s) for the rest of the run.
+func TestGuardKillPurgesConnectionSet(t *testing.T) {
+	s, sink := guardTestServer(t, concentratedCensus)
+	uuid := "CCCCCCCC-1111-2222-3333-444444444444"
+
+	c1, p1 := net.Pipe()
+	defer p1.Close()
+	c2, p2 := net.Pipe()
+	defer p2.Close()
+	s.GuardRegisterConn(uuid, c1)
+	s.GuardRegisterConn(uuid, c2)
+	s.downloadSessions.AddBytes(uuid, 4096)
+
+	for i := 0; i < guardKillTicks; i++ {
+		s.guardTick()
+	}
+	if evs := sink.find(EventDistributionGuard); len(evs) != 1 {
+		t.Fatalf("exactly one distribution_guard event expected, got %d", len(evs))
+	}
+	s.guardMu.Lock()
+	_, stillTracked := s.guardConns[uuid]
+	s.guardMu.Unlock()
+	if stillTracked {
+		t.Fatal("guard must purge the session's connection set after a kill")
+	}
+	// a dead session can no longer be re-judged: no further ticks census it
+	for i := 0; i < guardKillTicks+2; i++ {
+		s.guardTick()
+	}
+	if evs := sink.find(EventDistributionGuard); len(evs) != 1 {
+		t.Fatalf("re-kill of a purged dead session: %d events", len(evs))
+	}
+}
+
+// The WS lane registers its connections at HI (via dispatchCommand) and must
+// unregister them when the handler ends (the TCP lane always did).
+func TestGuardWSLaneUnregistersOnClose(t *testing.T) {
+	var sink memSink
+	s, err := NewServer(Config{
+		MetricsSink:       &sink,
+		DistributionGuard: true,
+		GuardMinBytes:     1000,
+		Ports:             []int{8080},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.listeners = append(s.listeners, ln)
+	s.wg.Add(1)
+	go s.acceptLoop(ln)
+	defer ln.Close()
+
+	uuid := "DDDDDDDD-1111-2222-3333-444444444444"
+	w := dialWS(t, ln.Addr().String())
+	// no trailing \n: the official's strict WS parser rejects the glued form
+	w.send([]byte("HI " + uuid))
+	if got := w.recv(); !bytes.HasPrefix(got, []byte("HELLO ")) {
+		t.Fatalf("WS HI <uuid>: %q", got)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		s.guardMu.Lock()
+		_, tracked := s.guardConns[uuid]
+		s.guardMu.Unlock()
+		if tracked {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	s.guardMu.Lock()
+	_, tracked := s.guardConns[uuid]
+	s.guardMu.Unlock()
+	if !tracked {
+		t.Fatal("WS HI must register the connection with the guard")
+	}
+	w.close()
+	deadline = time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		s.guardMu.Lock()
+		_, tracked = s.guardConns[uuid]
+		s.guardMu.Unlock()
+		if !tracked {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if tracked {
+		t.Fatal("WS handler must unregister its connection when it ends")
 	}
 }

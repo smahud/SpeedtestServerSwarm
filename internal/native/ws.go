@@ -84,6 +84,15 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 	defer s.ipStats.RecordClose(remoteIP)
 	cs := &connState{} // per-connection session identity (V17 exact correlation; V16-16 attribution)
 	defer func() {
+		// F04 guard: the WS lane REGISTERS the connection at HI (via
+		// dispatchCommand's GuardRegisterConn); it must also LEAVE the
+		// session's tracked set when the handler ends, exactly like the
+		// TCP lane's defer (run 50210912285: leaked registrations kept
+		// dead sessions "live" in the guard, which re-killed them every
+		// rekill window for the rest of the run).
+		if cs.uuid != "" {
+			s.GuardUnregisterConn(cs.uuid, c)
+		}
 		// stop any active UPLOAD_STATS stream when the session ends (V27
 		// §4.3: the terminal records the conn-end reason + observation)
 		if cs.cancelStats != nil {
