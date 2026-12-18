@@ -314,6 +314,27 @@ type SessionSummary struct {
 func (a *Agent) lossQueryOnce(uuid string) (LossQueryResult, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	// V27 (run 50222525139): the COMPLETE P2P round runs FIRST. The
+	// controller aggregate rides the peers' HEARTBEAT reports (the lab
+	// pins the cadence at 2 s) — at multi-Gbit/s session rates that
+	// staleness alone was 15-20% of a session's upload bytes, and the
+	// client's UPLOAD_STATS {"b"} (its upload.bytes) lagged the fleet
+	// total past the attribution ceiling even on a healthy stream that
+	// ran to the very end (D1 a3: node 3648 MB vs client 3072 MB =
+	// 118.8% done-only; during the controller-outage C1 phase the same
+	// {"b"} rode the P2P fallback and reconciled at 102.5% — the P2P
+	// answers read the peers' LIVE per-UUID registries). Preference
+	// order: a COMPLETE P2P round (every healthy candidate answered —
+	// during F1 the survivors ARE the complete set, the dead worker
+	// never served the post-outage session), then the controller's
+	// complete-but-stale aggregate, then any partial P2P answers, then
+	// the honest local-only degradation (error).
+	pctx, pcancel := context.WithTimeout(context.Background(), 3*time.Second)
+	pres, contribs, cands := a.peerLossRoundChecked(pctx, uuid, "")
+	pcancel()
+	if pres.OK && contribs > 0 && cands > 0 && contribs >= cands {
+		return pres, nil
+	}
 	res, err := a.lossQueryMaster(ctx, uuid)
 	if err == nil && res.OK {
 		return res, nil
@@ -327,15 +348,8 @@ func (a *Agent) lossQueryOnce(uuid string) (LossQueryResult, error) {
 	// never depended on it; now the metadata plane does not either.
 	// Bounded (peerLossRound), signed, metadata-only — same failure
 	// semantics (an empty round keeps the local-only degradation honest).
-	if perr := ctx.Err(); perr == nil {
-		rem := time.Until(deadlineOf(ctx))
-		if rem > 0 {
-			pctx, pcancel := context.WithTimeout(context.Background(), rem)
-			defer pcancel()
-			if pres, ok := a.peerLossRound(pctx, uuid, ""); ok {
-				return pres, nil
-			}
-		}
+	if pres.OK {
+		return pres, nil // partial round: better than local-only, never silent
 	}
 	return LossQueryResult{}, err
 }
@@ -577,9 +591,19 @@ func (a *Agent) peerCensusCtx(ctx context.Context, vip, uuid string) (GuardCensu
 // withdrawn-but-answering peer that still drains flows contributes its
 // bytes to the UPLOAD_STATS {"b"} total.
 func (a *Agent) peerLossRound(ctx context.Context, uuid, vip string) (LossQueryResult, bool) {
-	answers, _ := a.peerLossAnswers(ctx, vip, uuid)
+	res, contribs, _ := a.peerLossRoundChecked(ctx, uuid, vip)
+	return res, contribs > 0
+}
+
+// peerLossRoundChecked is peerLossRound with the completeness signal the
+// loss-refresh preference needs: contributors == candidates means every
+// healthy candidate answered (a COMPLETE round — the fresh, preferred
+// view); fewer means a partial round (an under-counted view: only ever a
+// fallback, never silently preferred over a complete one).
+func (a *Agent) peerLossRoundChecked(ctx context.Context, uuid, vip string) (LossQueryResult, int, int) {
+	answers, cands := a.peerLossAnswers(ctx, vip, uuid)
 	if len(answers) == 0 {
-		return LossQueryResult{}, false
+		return LossQueryResult{}, 0, cands
 	}
 	res := LossQueryResult{OK: true, UUID: uuid}
 	for _, ans := range answers {
@@ -592,7 +616,7 @@ func (a *Agent) peerLossRound(ctx context.Context, uuid, vip string) (LossQueryR
 		}
 		res.Contributors++
 	}
-	return res, true
+	return res, len(answers), cands
 }
 
 // peerLossCandidates returns the bounded deterministic peer set (healthy

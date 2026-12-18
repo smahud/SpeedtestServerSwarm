@@ -446,6 +446,22 @@ func (a *agent) applySpreadLocked(ids []string) {
 		"ct", "mark", "set", "numgen", "inc", "mod", fmt.Sprint(n), "offset", "1"); err != nil {
 		return
 	}
+	// V27 (run 50222525139): RESTORE the conntrack mark onto the PACKET.
+	// `ct mark set` writes the CONNTRACK ENTRY — but `ip rule fwmark`
+	// routes by the PACKET's mark (meta mark). Without this restore the
+	// overlay NEVER influenced routing: every flow hashed by the plain
+	// weighted ECMP route (weight 4 vs 1+1 → ~2/3 of flows to the heavy
+	// worker) and the >=2-hosts guarantee was a ~20% dice roll per
+	// attempt (all four DL sockets on one worker: runs 50210912285 F1
+	// a2/a3, 50222525139 D1 a2/a3 — the connection traces show the
+	// 7:1 / 6:2 weight-hash signature, never alternation). With the
+	// restore, the SYN carries the mark the first rule just set and
+	// routes by it; every later packet of the flow restores the same
+	// conntrack mark (per-flow affinity, Constitution §7.4).
+	if err := run("nft", "add", "rule", "ip", "sts_spread", "prerouting",
+		"ip", "daddr", a.vip, "meta", "mark", "set", "ct", "mark"); err != nil {
+		return
+	}
 	// one policy table + rule per active worker: mark i+1 -> worker i
 	for i, id := range ids {
 		w := a.workers[id]

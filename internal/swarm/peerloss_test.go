@@ -269,3 +269,86 @@ func TestLossQueryFallsBackToPeersWhenControllerDown(t *testing.T) {
 		t.Fatal("controller AND peers unavailable must stay an error (local-only degradation)")
 	}
 }
+
+// V27 (run 50222525139): a COMPLETE P2P round is PREFERRED over the
+// controller's heartbeat-borne aggregate. The controller view rides peer
+// heartbeats (the lab pins 2 s) — at multi-Gbit/s rates that staleness
+// alone breached the attribution ceiling on a healthy stream (D1 a3:
+// 118.8% done-only), while the controller-outage phase (C1) — served by
+// the P2P path — reconciled at 102.5%. The P2P answers read the peers'
+// LIVE registries.
+func TestLossQueryPrefersCompleteP2PFreshView(t *testing.T) {
+	var hits atomic.Int64
+	master := lossTestServer(t, &hits, 0, http.StatusOK,
+		`{"ok":true,"uuid":"uuid-pref","count":7,"dupes":1,"max_seq":5,"upload_bytes":42,"contributors":1}`)
+	ag := lossAsyncAgent(t, master.URL)
+
+	p1pub, p1priv, _ := ed25519.GenerateKey(rand.Reader)
+	p2pub, p2priv, _ := ed25519.GenerateKey(rand.Reader)
+	uuid := "33333333-4444-5555-6666-777777777777"
+	s1 := peerLossPeerServer(t, p1priv, IDFromKey(p1pub), uuid, 1000, 7)
+	s2 := peerLossPeerServer(t, p2priv, IDFromKey(p2pub), uuid, 2000, 7)
+	registerPeer(ag, p1pub, s1.URL)
+	registerPeer(ag, p2pub, s2.URL)
+
+	res, err := ag.lossQueryOnce(uuid)
+	if err != nil {
+		t.Fatalf("complete P2P round must succeed: %v", err)
+	}
+	if !res.OK || res.UploadBytes != 3000 || res.Contributors != 2 || res.Count != 14 {
+		t.Fatalf("the fresh complete P2P view must win: %+v", res)
+	}
+	if n := hits.Load(); n != 0 {
+		t.Fatalf("the stale controller aggregate was queried (%d hits) although a complete P2P round was available", n)
+	}
+}
+
+// A PARTIAL P2P round (a candidate silent) is an under-counted view: the
+// controller's complete (stale) aggregate is preferred over it, and only
+// a controller outage serves the partial answers.
+func TestLossQueryPartialP2PFallsBackToController(t *testing.T) {
+	var hits atomic.Int64
+	master := lossTestServer(t, &hits, 0, http.StatusOK,
+		`{"ok":true,"uuid":"uuid-part","count":3,"dupes":0,"max_seq":2,"upload_bytes":777,"contributors":1}`)
+	ag := lossAsyncAgent(t, master.URL)
+
+	p1pub, p1priv, _ := ed25519.GenerateKey(rand.Reader)
+	p2pub, _, _ := ed25519.GenerateKey(rand.Reader)
+	uuid := "44444444-5555-6666-7777-888888888888"
+	s1 := peerLossPeerServer(t, p1priv, IDFromKey(p1pub), uuid, 1000, 7)
+	dead := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound) // the second candidate never answers
+	}))
+	t.Cleanup(dead.Close)
+	registerPeer(ag, p1pub, s1.URL)
+	registerPeer(ag, p2pub, dead.URL)
+
+	res, err := ag.lossQueryOnce(uuid)
+	if err != nil {
+		t.Fatalf("controller fallback must succeed: %v", err)
+	}
+	if !res.OK || res.UploadBytes != 777 {
+		t.Fatalf("the complete controller view must beat the partial P2P round: %+v", res)
+	}
+	if hits.Load() == 0 {
+		t.Fatal("the controller must have been consulted for the partial round")
+	}
+}
+
+// peerLossPeerServer answers one signed /swarm/v1/peerloss query for the
+// uuid with the given live upload bytes (the fresh-registry stand-in).
+func peerLossPeerServer(t *testing.T, priv ed25519.PrivateKey, nodeID NodeID, uuid string, ul int64, count int64) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/swarm/v1/peerloss" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		a := signedPeerAnswer(priv, nodeID, uuid, ul, 0, false)
+		a.Count = count
+		a.Sig = ed25519.Sign(priv, []byte(a.Binder()))
+		_ = json.NewEncoder(w).Encode(a)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
