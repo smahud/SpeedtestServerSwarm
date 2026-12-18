@@ -1273,6 +1273,93 @@ else
   esac
 fi
 
+# ============================================================================
+# V31 AUD-11/12 — SAN coverage gate helper: parse the SAN extension from the
+# certificate -text dump instead of trusting `openssl x509 -checkhost` exit
+# codes (live V28b §7.2 evidence, 2026-12-18: OpenSSL 3.0.22 ALWAYS exits 0
+# on -checkhost mismatch — VPS-2 passed with an IP advertise + domain cert —
+# while 3.5.10 enforces; exit codes are version-dependent and must not gate).
+# Matching rules: DNS SANs and IP SANs are checked SEPARATELY (an IP literal
+# must be covered by an IP SAN, never by a same-text DNS SAN, and vice versa;
+# IPv4/IPv6 literals are compared canonically), a hostname matches an exact
+# DNS SAN or a single leftmost-label wildcard, and the subject CN is NOT a
+# fallback (SAN-only, fail closed). rc 0 = covered, rc 1 = not covered,
+# rc 2 = unparseable/no SAN extension (also refused by the caller).
+# ============================================================================
+tls_san_covers() { # $1 = `openssl x509 -noout -text` dump file, $2 = advertised host
+  python3 - "$1" "$2" <<'PY'
+import ipaddress, sys
+try:
+    text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+except OSError:
+    sys.exit(2)
+host = sys.argv[2].strip()
+if host.endswith(".") and len(host) > 1:
+    host = host[:-1]  # one trailing dot is legal in hostnames; normalize
+if not host:
+    sys.exit(2)
+lines = text.splitlines()
+header = idx = None
+for i, ln in enumerate(lines):
+    if "Subject Alternative Name" in ln:
+        header, idx = ln, i
+        break
+if idx is None:
+    sys.exit(2)  # no SAN extension: cannot cover anything -> fail closed
+base_indent = len(header) - len(header.lstrip())
+entries = []
+for ln in lines[idx + 1:]:
+    if not ln.strip():
+        break
+    indent = len(ln) - len(ln.lstrip())
+    if indent <= base_indent:  # next extension / section reached
+        break
+    entries.append(ln.strip())
+if not entries:
+    sys.exit(2)
+dns_names, ip_addrs = [], []
+for raw in " ".join(entries).split(","):
+    entry = raw.strip()
+    if not entry:
+        continue
+    if entry[:4].upper() == "DNS:":
+        dns_names.append(entry[4:].strip().lower().rstrip("."))
+        continue
+    ip = None
+    lowered = entry.lower()
+    if lowered.startswith("ip address:"):
+        ip = entry[len("ip address:"):]
+    elif lowered.startswith("ip:"):
+        ip = entry[len("ip:"):]
+    elif ":" in entry:
+        ip = entry  # e.g. "IP Address 2001:db8::1" (colon-separated forms)
+    if ip is not None:
+        try:
+            ip_addrs.append(ipaddress.ip_address(ip.strip()))
+        except ValueError:
+            pass  # unparsable IP SAN cannot cover -> ignore
+    # other SAN types (email, URI, otherName) cannot cover a host
+def _is_ip_literal(s):
+    try:
+        ipaddress.ip_address(s)
+        return True
+    except ValueError:
+        return False
+if _is_ip_literal(host):
+    want = ipaddress.ip_address(host)  # canonicalizes the literal
+    sys.exit(0 if any(want == x for x in ip_addrs) else 1)
+h = host.lower()
+for pattern in dns_names:
+    if pattern.startswith("*."):
+        suffix = pattern[1:]  # ".example.com"
+        if h.endswith(suffix) and "." not in h[: -len(suffix)]:
+            sys.exit(0)  # exactly one label left of the wildcard suffix
+    elif pattern == h:
+        sys.exit(0)
+sys.exit(1)
+PY
+}
+
 # properties: 8080 mandatory (single port authority)
 tcp_ports="$(grep -E '^[[:space:]]*OoklaServer\.tcpPorts[[:space:]]*=' "$PROPS_FILE" | head -1 | cut -d= -f2- | tr -d ' ')"
 [ -n "$tcp_ports" ] || fail_invalid "OoklaServer.tcpPorts missing in $PROPS_FILE"
@@ -1326,20 +1413,33 @@ if [ -n "$tls_cert" ] && [ -n "$tls_key" ]; then
   else
     tls_tmp_cleanup; fail_invalid "TLS certificate is EXPIRED or expires within 24h: $tls_cert — renew before installing (no silent self-signed downgrade)"
   fi
-  # V20 5.3 — certificate SAN must cover the ADVERTISED https hostname:
-  # otherwise every client fails TLS validation. openssl -checkhost applies
-  # RFC 6125 matching (wildcards and IP SANs included).
+  # V20 5.3 — certificate SAN must cover the ADVERTISED hostname:
+  # otherwise every client fails TLS validation. V31 AUD-11/12: matching no
+  # longer trusts `openssl x509 -checkhost` exit codes (inert on OpenSSL
+  # 3.0.x per the live V28b §7.2 finding, enforced on 3.5.x); the SAN list is
+  # parsed from the already captured -text dump via tls_san_covers with DNS
+  # and IP SANs handled separately, and https://[2001:db8::1]:8080 now
+  # advertises host 2001:db8::1 (the old `%%:*` truncation produced "[2001").
   adv_url="${ENVS[STS_ADVERTISE_ENDPOINT]:-}"
   if [ -n "$adv_url" ]; then
-    adv_host="${adv_url#*://}"; adv_host="${adv_host%%/*}"; adv_host="${adv_host%%\?*}"
-    adv_host="${adv_host%%:*}"
-    case "$adv_host" in "["*) adv_host="${adv_host#\[}"; adv_host="${adv_host%\]}";; esac
-    if [ -n "$adv_host" ] && ! openssl x509 -in "$tls_cert" -noout -checkhost "$adv_host" >/dev/null 2>&1; then
+    adv_host="${adv_url#*://}"; adv_host="${adv_host%%/*}"; adv_host="${adv_host%%\?*}"; adv_host="${adv_host%%\#*}"
+    case "$adv_host" in
+      "["*"]"*) adv_host="${adv_host#\[}"; adv_host="${adv_host%%\]*}" ;;
+      "["*)     tls_tmp_cleanup; fail_invalid "malformed STS_ADVERTISE_ENDPOINT host (unterminated '['): $adv_url (no mutation performed)" ;;
+      *)        adv_host="${adv_host%%:*}" ;;
+    esac
+    if [ -n "$adv_host" ] && ! tls_san_covers "$cert_txt" "$adv_host"; then
       tls_tmp_cleanup; fail_invalid "TLS certificate SAN does not cover the advertised hostname '$adv_host' ($tls_cert) — clients would fail TLS validation; refusing (no mutation performed)"
     fi
   fi
-    tls_notafter="$(openssl x509 -in "$tls_cert" -noout -enddate 2>/dev/null | cut -d= -f2-)"
-  trap_no
+  tls_notafter="$(openssl x509 -in "$tls_cert" -noout -enddate 2>/dev/null | cut -d= -f2-)"
+  # V31 AUD-10: this success path used to call an undefined `trap_no`
+  # (V19-era merge leftover, live on the v1.6.0-beta.2 channel): bash
+  # printed "command not found" to stderr on every install with an ACTIVE
+  # TLS pair (exit 0 — invisible to exit-code assertions) and the three
+  # mktemp TLS scratch files leaked. Every failure path already cleans up
+  # via tls_tmp_cleanup; the success path now does the same.
+  tls_tmp_cleanup
   echo "preflight: TLS pair valid and matching (expires: ${tls_notafter:-unknown})"
 fi
 # https advertise endpoints require the configured pair (V19 5.2)

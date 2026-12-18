@@ -1302,6 +1302,173 @@ grep -q 'does not cover the advertised hostname' <<< "$out" \
   && bad "T6 wildcard SAN must cover a single-label subdomain" \
   || ok "T6 wildcard SAN covers the advertised hostname"
 
+# ============================================================================
+# V31 AUD-series — installer trap_no (AUD-10) + SAN-gate exit-code
+# independence, DNS/IP separation, IPv6 literal parsing (AUD-11/12).
+# Verified FAILING against pre-patch main on OpenSSL 3.5.9 (2026-12-18):
+#   - every successful rerun with an ACTIVE TLS pair printed
+#     "trap_no: command not found" to stderr while exiting 0 and leaked
+#     the three mktemp TLS scratch files (AUD1/AUD4a/AUD5);
+#   - the -checkhost exit-code gate let mismatches through whenever the
+#     openssl binary was exit-code-inert (AUD3 stub = live V28b §7.2
+#     OpenSSL 3.0.22 evidence: VPS-2 passed with an IP advertise + a
+#     domain-only cert);
+#   - https://[2001:db8::1]:8080 truncated to host "[2001" (AUD5);
+#   - an unterminated "[" advertised host passed garbage to the gate (AUD6);
+#   - an IP literal was covered by a same-text DNS SAN (AUD7);
+#   - a CN-only certificate fell back to the subject CN (AUD8).
+# The suite must keep asserting on SPLIT stderr even when the installer
+# exits 0 (V31: "reject errors on stderr even when the external process
+# exits 0") and on zero mktemp leftovers in an isolated TMPDIR.
+# ============================================================================
+AUDP="$LAB/aud-prefix"; mkdir -p "$AUDP"
+out="$(STS_INSTALLER_PREFIX="$AUDP" STS_LAB_NO_ENROLL=1 \
+  run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise http://127.0.0.15:8080 \
+  --bind 127.0.0.15 2>&1)"; rc=$?
+[ "$rc" = "0" ] && ok "AUD0 fixture install exit 0" || bad "AUD0 fixture install rc=$rc: $(echo "$out" | tail -2 | tr '\n' ' ')"
+cp "$AUDP/opt/speedtestserver-node/OoklaServer.properties" "$LAB/aud-props-orig"
+AUD_HTTP="http://127.0.0.15:8080"
+aud_env() { # $1 = new advertise endpoint (sed the .env the preflight reads)
+  sed -i "s#^STS_ADVERTISE_ENDPOINT=.*#STS_ADVERTISE_ENDPOINT=$1#" "$AUDP/opt/speedtestserver-node/.env"
+}
+aud_tls() { # $1 = SAN addext value ("" = CN-only cert, no SAN extension)
+  cp "$LAB/aud-props-orig" "$AUDP/opt/speedtestserver-node/OoklaServer.properties"
+  if [ -n "$1" ]; then
+    openssl req -x509 -newkey rsa:2048 -keyout "$AUDP/aud.key" -out "$AUDP/aud.pem" -days 5 -nodes \
+      -subj "/CN=aud.node.example.test" -addext "subjectAltName=$1" >/dev/null 2>&1
+  else
+    openssl req -x509 -newkey rsa:2048 -keyout "$AUDP/aud.key" -out "$AUDP/aud.pem" -days 5 -nodes \
+      -subj "/CN=aud.node.example.test" >/dev/null 2>&1
+  fi
+  printf '\nopenSSL.server.certificateFile = %s/aud.pem\nopenSSL.server.privateKeyFile = %s/aud.key\n' "$AUDP" "$AUDP" \
+    >> "$AUDP/opt/speedtestserver-node/OoklaServer.properties"
+}
+AUD_TMP="$LAB/aud-tmp"
+run_aud() { # rerun the REAL installer: isolated TMPDIR + split stdout/stderr
+  rm -rf "$AUD_TMP"; mkdir -p "$AUD_TMP"
+  TMPDIR="$AUD_TMP" STS_INSTALLER_PREFIX="$AUDP" STS_LAB_NO_ENROLL=1 \
+    run_node_installer --accept-terms --master http://127.0.0.1:8080 --advertise "$AUD_HTTP" \
+    >"$LAB/aud-out.txt" 2>"$LAB/aud-err.txt"
+  return $?
+}
+aud_leaks() { ls -A "$AUD_TMP" 2>/dev/null | grep -c '^tmp\.' || true; }
+aud_stderr_errors() { grep -c -e 'command not found' -e 'trap_no' "$LAB/aud-err.txt" || true; }
+
+# AUD1 — success path with an ACTIVE pair: exit 0, clean stderr, real
+# expiry, zero mktemp leftovers (pre-patch: trap_no on stderr + 3 leaks).
+aud_env "$AUD_HTTP"
+aud_tls "DNS:aud.node.example.test,IP:127.0.0.15"
+run_aud; rc=$?
+[ "$rc" = "0" ] && ok "AUD1 valid pair rerun exit 0" || bad "AUD1 rerun rc=$rc: $(grep -m1 'CONFIG_INVALID' "$LAB/aud-err.txt")"
+grep -q 'preflight: TLS pair valid and matching (expires:' "$LAB/aud-out.txt" \
+  && ! grep -q '(expires: unknown)' "$LAB/aud-out.txt" \
+  && ok "AUD1 preflight expiry line printed with a real date" \
+  || bad "AUD1 expiry line missing/unknown: $(grep 'TLS pair' "$LAB/aud-out.txt")"
+[ "$(aud_stderr_errors)" = "0" ] && ok "AUD1 stderr clean (no trap_no/command not found)" \
+  || bad "AUD1 stderr errors while exit $rc: $(grep -e 'command not found' -e trap_no "$LAB/aud-err.txt" | head -2)"
+[ "$(aud_leaks)" = "0" ] && ok "AUD1 no TLS scratch files leaked" \
+  || bad "AUD1 leaked $(aud_leaks) mktemp file(s): $(ls -A "$AUD_TMP" | head -3)"
+
+# AUD2 — SAN mismatch refused, preflight before any mutation.
+aud_env "https://other.example.test:8080"
+aud_tls "DNS:aud.node.example.test,IP:127.0.0.15"
+env_sum_before="$(md5sum "$AUDP/opt/speedtestserver-node/.env" | cut -d' ' -f1)"
+run_aud; rc=$?
+[ "$rc" = "11" ] && grep -q 'STATUS=CONFIG_INVALID' "$LAB/aud-out.txt" \
+  && ok "AUD2 SAN mismatch -> CONFIG_INVALID exit 11" \
+  || bad "AUD2 expected CONFIG_INVALID/11, got rc=$rc: $(echo "$(STATUS_OF < "$LAB/aud-out.txt")")"
+grep -q 'does not cover the advertised hostname' "$LAB/aud-err.txt" \
+  && ok "AUD2 refusal names the advertised hostname" || bad "AUD2 refusal message missing"
+[ "$(aud_leaks)" = "0" ] && ok "AUD2 failure path cleans TLS scratch files" || bad "AUD2 leaked $(aud_leaks) file(s)"
+[ "$(md5sum "$AUDP/opt/speedtestserver-node/.env" | cut -d' ' -f1)" = "$env_sum_before" ] \
+  && ok "AUD2 no mutation (.env untouched)" || bad "AUD2 .env mutated before preflight failure"
+curl -fsS -m 2 "$AUD_HTTP/swarm/v1/health" >/dev/null 2>&1 \
+  && ok "AUD2 live service untouched" || bad "AUD2 service disturbed"
+
+# AUD3 — exit-code independence: a stub openssl emulating the live V28b
+# §7.2 OpenSSL 3.0.22 defect (x509 -checkhost ALWAYS exits 0) must NOT let
+# the mismatch through (pre-patch: the gate was inert under this stub).
+AUD_STUB="$LAB/aud-openssl-stub"; mkdir -p "$AUD_STUB"
+AUD_REAL_OPENSSL="$(command -v openssl)"
+cat > "$AUD_STUB/openssl" <<AUDOSTUB
+#!/usr/bin/env bash
+# V31 AUD-11 stub: emulates OpenSSL 3.0.22 (V28b §7.2) where
+# `x509 -checkhost` ALWAYS exits 0 — even on "does NOT match".
+for a in "\$@"; do
+  [ "\$a" = "-checkhost" ] && exit 0
+done
+exec "$AUD_REAL_OPENSSL" "\$@"
+AUDOSTUB
+chmod +x "$AUD_STUB/openssl"
+PATH="$AUD_STUB:$PATH" run_aud; rc=$?
+[ "$rc" = "11" ] && grep -q 'does not cover the advertised hostname' "$LAB/aud-err.txt" \
+  && ok "AUD3 mismatch still refused under exit-code-inert openssl stub" \
+  || bad "AUD3 gate depended on -checkhost exit codes again (rc=$rc)"
+rm -rf "$AUD_STUB"
+
+# AUD4 — valid wildcard SAN passes (single-label subdomain only).
+aud_env "https://x.wild.example.test:8080"
+aud_tls "DNS:*.wild.example.test,IP:127.0.0.15"
+run_aud; rc=$?
+[ "$rc" = "0" ] && [ "$(aud_stderr_errors)" = "0" ] \
+  && ok "AUD4a wildcard SAN rerun exit 0, stderr clean" \
+  || bad "AUD4a wildcard rerun rc=$rc stderr_errs=$(aud_stderr_errors)"
+aud_env "https://wild.example.test:8080"
+run_aud; rc=$?
+[ "$rc" = "11" ] && grep -q 'does not cover the advertised hostname' "$LAB/aud-err.txt" \
+  && ok "AUD4b wildcard does NOT cover the apex" \
+  || bad "AUD4b apex accepted under wildcard (rc=$rc)"
+
+# AUD5 — IPv6 literal with brackets and port: https://[2001:db8::1]:8080
+# must advertise host 2001:db8::1 (pre-patch truncation produced "[2001").
+aud_env "https://[2001:db8::1]:8080"
+aud_tls "IP:2001:db8::1,IP:127.0.0.15"
+run_aud; rc=$?
+[ "$rc" = "0" ] && [ "$(aud_leaks)" = "0" ] \
+  && ok "AUD5 bracketed IPv6+port covered by IP SAN (exit 0, no leaks)" \
+  || bad "AUD5 IPv6 literal rejected (rc=$rc): $(grep 'advertised hostname' "$LAB/aud-err.txt" | head -1)"
+aud_env "https://[2001:db8::2]:8080"
+run_aud; rc=$?
+[ "$rc" = "11" ] && grep -q "advertised hostname '2001:db8::2'" "$LAB/aud-err.txt" \
+  && ok "AUD5b IPv6 mismatch refused naming the full literal" \
+  || bad "AUD5b IPv6 mismatch handling wrong (rc=$rc)"
+
+# AUD6 — corrupt input: unterminated "[" host refused as malformed.
+aud_env "https://[2001:db8::1:8080"
+run_aud; rc=$?
+[ "$rc" = "11" ] && grep -q "unterminated '\['" "$LAB/aud-err.txt" \
+  && ok "AUD6 unterminated bracket host refused as malformed" \
+  || bad "AUD6 malformed host not refused (rc=$rc): $(tail -1 "$LAB/aud-err.txt")"
+
+# AUD7 — DNS and IP SANs are SEPARATE: an IP literal is not covered by a
+# same-text DNS SAN (pre-patch: -checkhost matched the literal string).
+aud_env "https://192.0.2.15:8080"
+aud_tls "DNS:192.0.2.15"
+run_aud; rc=$?
+[ "$rc" = "11" ] && grep -q "advertised hostname '192.0.2.15'" "$LAB/aud-err.txt" \
+  && ok "AUD7a IP literal NOT covered by same-text DNS SAN" \
+  || bad "AUD7a IP matched a DNS SAN (rc=$rc)"
+aud_env "https://192.0.2.16.example.test:8080"
+aud_tls "IP:192.0.2.16"
+run_aud; rc=$?
+[ "$rc" = "11" ] && grep -q "advertised hostname '192.0.2.16.example.test'" "$LAB/aud-err.txt" \
+  && ok "AUD7b hostname NOT covered by an IP SAN" \
+  || bad "AUD7b hostname matched an IP SAN (rc=$rc)"
+
+# AUD8 — CN is NOT a fallback: a CN-only certificate (no SAN extension)
+# must be refused even when the CN string equals the advertised hostname
+# (pre-patch: -checkhost fell back to the subject CN).
+aud_env "https://aud.node.example.test:8080"
+aud_tls ""
+run_aud; rc=$?
+[ "$rc" = "11" ] && grep -q 'does not cover the advertised hostname' "$LAB/aud-err.txt" \
+  && ok "AUD8 CN-only cert refused (SAN-only, fail closed)" \
+  || bad "AUD8 CN fallback accepted a SAN-less certificate (rc=$rc)"
+
+# restore the pristine fixture so later steps see an unchanged node
+cp "$LAB/aud-props-orig" "$AUDP/opt/speedtestserver-node/OoklaServer.properties"
+
+
 # T6u — V20 5.2: the service-user read gate's permission math (the REAL
 # function body is extracted from the shipped installer and executed).
 sed -n '/^tls_mode_readable() {/,/^}/p' "$ROOT/installer/install-core.sh" > "$LAB/tlsfn.sh"
