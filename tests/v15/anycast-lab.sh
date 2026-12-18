@@ -907,13 +907,15 @@ done
 
 # ---- fabric agent (router ns) -------------------------------------------------
 log "starting the fabric agent (router ns; provider-side ECMP emulation)"
-# V27 continuation: -probe-timeout 5s -probe-dead 3 — under peak serving
-# load (multi-GB/s) a 2 s HI->HELLO probe can transiently time out and a
-# 2-fail withdrawal flapped the active set mid-session (fabric.log, run
-# 50196881899: spurious 3->2->3 rebuilds = RST storms). A real death is
-# still withdrawn within ~6-15 s (every F1/RB withdrawal wait tolerates
-# that comfortably).
-ip netns exec $NS_R "$LAB/fabric-agent" -listen "0.0.0.0:$FABRIC_PORT" -trust "$ANCHOR_HEX" -vip "$VIP" -probe-every 2s -probe-timeout 5s -probe-dead 3 \
+# V27 continuation: probe policy for a CPU-saturated lab. The workers
+# serve multi-GB/s sessions that saturate every core; an app-level
+# HI->HELLO probe with a short timeout transiently starves (runs
+# 50196881899 and 50200910196: spurious withdrawals mid-session = active
+# set flaps = RST storms and dead client flows). A KILLED daemon refuses
+# the TCP connect instantly (3 consecutive refusals in ~6 s -> withdrawn,
+# well inside every M1/F1/RB withdrawal wait), while a starved-but-alive
+# daemon now needs a sustained 45 s+ app-level silence before withdrawal.
+ip netns exec $NS_R "$LAB/fabric-agent" -listen "0.0.0.0:$FABRIC_PORT" -trust "$ANCHOR_HEX" -vip "$VIP" -probe-every 2s -probe-timeout 15s -probe-dead 3 \
   > "$LAB/fabric.log" 2>&1 &
 echo $! > "$LAB/fabric.pid.host"
 for _ in $(seq 1 30); do

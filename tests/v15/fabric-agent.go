@@ -93,6 +93,12 @@ type agent struct {
 	spreadLast  string
 }
 
+// flog is the timestamped fabric lifecycle log (stdout -> fabric.log in
+// the artifact — run postmortems read it without the multi-GB download).
+func flog(format string, args ...any) {
+	fmt.Printf(time.Now().UTC().Format("2006-01-02T15:04:05.000Z ")+format+"\n", args...)
+}
+
 func main() {
 	listen := flag.String("listen", "0.0.0.0:8090", "HTTP listen address")
 	trustHex := flag.String("trust", "", "controller public key (64 hex) — lease verification anchor")
@@ -115,7 +121,7 @@ func main() {
 	go a.expiryLoop(*sweepEvery)
 	http.HandleFunc("/announce", a.handleAnnounce)
 	http.HandleFunc("/state", a.handleState)
-	fmt.Printf("fabric-agent: listening on %s (vip %s, trust %s…)\n", *listen, *vip, (*trustHex)[:8])
+	flog("fabric-agent: listening on %s (vip %s, trust %s…)", *listen, *vip, (*trustHex)[:8])
 	if err := http.ListenAndServe(*listen, nil); err != nil {
 		fmt.Fprintf(os.Stderr, "fabric-agent: %v\n", err)
 		os.Exit(1)
@@ -222,7 +228,7 @@ func (a *agent) probeLoop(every, timeout time.Duration) {
 			} else {
 				w.Fails++
 				if w.Fails >= a.deadAfter {
-					fmt.Printf("fabric-agent: %s WITHDRAWN by the service-level probe (consecutive fails=%d)\n", id, w.Fails)
+					flog("fabric-agent: %s WITHDRAWN by the service-level probe (consecutive fails=%d)", id, w.Fails)
 					delete(a.workers, id)
 					changed = true
 				}
@@ -281,10 +287,10 @@ func (a *agent) expiryLoop(every time.Duration) {
 			// spread-overlay rebuild = RST storms and a client abort). Lease
 			// expiry alone only removes a worker that is ALSO probe-stale.
 			if now-w.LastOK <= 10 { // probes run every 2s: 5 consecutive misses
-				fmt.Printf("fabric-agent: %s lease expired but the service probe still passes (last_ok %ds ago) — kept pending renewal\n", id, now-w.LastOK)
+				flog("fabric-agent: %s lease expired but the service probe still passes (last_ok %ds ago) — kept pending renewal", id, now-w.LastOK)
 				continue
 			}
-			fmt.Printf("fabric-agent: %s removed by the lease-expiry sweep (expired AND probe-stale, last_ok %ds ago)\n", id, now-w.LastOK)
+			flog("fabric-agent: %s removed by the lease-expiry sweep (expired AND probe-stale, last_ok %ds ago)", id, now-w.LastOK)
 			delete(a.workers, id)
 			changed = true
 		}
@@ -319,7 +325,7 @@ func (a *agent) reprogram() {
 		out, _ := exec.Command("ip", "route", "del", a.vip+"/32").CombinedOutput()
 		a.lastOut = strings.TrimSpace(string(out))
 		a.routeRemoved = true
-		fmt.Printf("fabric-agent: reprogram: no active announcements — VIP route removed\n")
+		flog("fabric-agent: reprogram: no active announcements — VIP route removed")
 		a.teardownSpreadLocked()
 		a.mu.Unlock()
 		return
@@ -365,7 +371,7 @@ func (a *agent) reprogram() {
 		a.lastOut = strings.TrimSpace(string(out))
 		a.routeRemoved = false
 	}
-	fmt.Printf("fabric-agent: reprogram: %s -> %s (spread=%s)\n", cmd, a.lastOut, a.spreadState)
+	flog("fabric-agent: reprogram: %s -> %s (spread=%s)", cmd, a.lastOut, a.spreadState)
 	a.applySpreadLocked(ids)
 	a.mu.Unlock()
 }
@@ -439,7 +445,7 @@ func (a *agent) applySpreadLocked(ids []string) {
 		}
 	}
 	a.spreadState = "round-robin"
-	fmt.Printf("fabric-agent: spread overlay (re)built: round-robin mod %d over %v\n", n, ids)
+	flog("fabric-agent: spread overlay (re)built: round-robin mod %d over %v", n, ids)
 }
 
 // sameNexthopSetLocked reports whether the CURRENT route's nexthop IPs
