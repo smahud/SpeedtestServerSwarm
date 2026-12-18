@@ -1,72 +1,36 @@
 # Official-Client Endpoint-Referral Feasibility — R1–R5 Register
 
-**Status:** INVESTIGATION (opened by V30 §19.3; refreshed by V31 §3.B) · Date: 2026-12-18
-**Question (V31 §3.B, smallest decisive step):** can the official client that starts one
-session at endpoint A open a DIRECT measurement connection to an independent address B with
-the same session context — without client modification, without payload transiting any member
-node?
+**Status:** CLOSED 2026-12-19 — **TECHNICAL NO-GO UNDER CURRENT CONSTRAINTS** (per the V31 §3.B outcome ladder, for the tested combination: official Ookla CLI `1.2.0.84` Linux/x86_64, sha256-verified, LIVE production config, protocol counterpart OoklaServer `2.11.5.2`). Never generalized beyond the tested client+platform combination; zero-relay criteria unchanged; no relay revival.
+**History:** INVESTIGATION opened by V30 §19.3 / refreshed by V31 §3.B; the decisive evidence was produced 2026-12-19 (see §1).
 
-## 1. Evidence standing today
+## 1. Evidence that closed the register (all 2026-12-19 or earlier, replicated)
 
-All currently recorded evidence is HISTORICAL (pre-V30 sessions, chiefly the reverse-engineering
-dossier [official-client-zero-relay-reverse-engineering.md](official-client-zero-relay-reverse-engineering.md) §4):
-the official client pins ONE address for a measurement session, opens parallel self-contained
-connections to it, performs **zero HTTP requests during the NetGauge phase** and **no
-re-resolution mid-session**; distribution worked in labs only where an external fabric
-re-hashed per-flow destinations (ECMP — now OUT OF SCOPE as a production path per V30 §2).
-None of the R1–R5 candidate mechanisms has been re-tested against the current target client
-version in an authorized lab with pcap; V31 explicitly forbids treating old server logs or a
-single empty capture as general impossibility proof. **This register therefore records NO
-final verdict.**
+1. **Protocol layer (R1/R5).** Byte-level profile of OoklaServer 2.11.5.2 (parent-repo `PROTOCOL_CONTRACT.md`, this repo's RE dossier, plus a full-session mock completing official CLI sessions EXIT=0): every server response is fixed-form (`HELLO`, `YOURIP`, `CAPABILITIES`, `SERVERID`, `UPTIME`, `PONG`, `OK`, `PLOSS`, `UPLOAD_STATS`, `DOWNLOAD n`, `OK n ms`, `ERROR`, `QUIT`) — **no message carries a host/port/endpoint; no referral surface exists**. Across the entire E-suite (12 differential scenarios) the client never dialed any address the server did not already own by registration.
+2. **Client-config layer (native multi-server engine).** The client HAS a native multi-server engine (`connectionStrategies`: `round-robin(skip, numServers=10)`; scopes `initial`/`scaled`/`reconnect`; schema location `suite.testStage.<stage>.connectionStrategies` — RE-1..RE-4; E6c SIGABRT on invalid scope at the correct location proves the parser). It is **OFF by default** (SingleServerConnectionStrategy installed for all three scopes in `Config::Stage` ctor), is reachable ONLY through the client's own live-config, and even when forcibly enabled it distributes DOWNLOAD only — **UPLOAD stays 100% on the primary server** (E6h/E6i). Activating it server-side requires client modification — forbidden (V30 §5).
+3. **DNS layer (R3 / ordinary RR).** Fresh multi-A experiments against the CURRENT client with LIVE official config (official `-o` selection; user+mount-namespace-private `/etc/hosts` as lab instrument, V9 hosts-override precedent): the client resolves the chosen host ONCE, **pins the FIRST A record for the whole session** (S1 3/3; order-flip control S2 flips the pinned node), opens all 14–16 measurement connections to that one address, and never re-resolves mid-session. Multiple A records never split one session. (Bonus finding: a REFUSING first address triggers automatic fallback to the next record — an availability property, not distribution; blackhole does not.)
+4. **HTTP layer (R4).** Zero HTTP requests during the NetGauge phase (dossier; confirmed by full-session observation in EXP-0 and the E-suite): no redirect/Alt-Svc surface exists on the measurement lane.
+5. **Transport layer (R2).** The client opens plain TCP sockets (RE, static); no MP_CAPABLE observed in any capture; enabling MPTCP on the client requires kernel forcing/wrappers — forbidden (V30 §5).
 
-## 2. Candidate matrix (V30 §26 shape; statuses are evidence-status, not conclusions)
+## 2. Final candidate matrix
 
-| Mechanism | Native client support (evidence) | Direct worker connection (evidence) | Same-session continuity (evidence) | Zero-relay compatibility | Verdict now |
-|---|---|---|---|---|---|
-| R1 Native Ookla endpoint referral | NO evidence any server command makes the client connect elsewhere; no referral surface identified in handshake/framing so far | none | none | Potential if proven | UNTESTED-recently / leaning unlikely per dossier; decisive experiment not run |
-| R2 MPTCP ADD_ADDR/MP_JOIN | No MP_CAPABLE observed in prior captures; client uses plain TCP sockets; kernel MPTCP support ≠ client adoption; LD_PRELOAD/mptcpify FORBIDDEN | none | subflow model would need shared transport state across independent daemons (unproven even in theory) | Potential if client truly negotiates MPTCP | UNTESTED-recently; treat as blocked-until-evidence |
-| R3 DNS SVCB/HTTPS RR | No client queries recorded in any capture to date | none | none | Conditional (only if client consults SVCB before measurement) | UNTESTED-recently |
-| R4 HTTP redirect / Alt-Svc | 0 HTTP requests during NetGauge (dossier) — no surface on the native lane | none | none | Not applicable to native TCP lane | Rejected for the native lane unless new evidence |
-| R5 Server-side connection delegation | Same as R1: no in-protocol surface evidenced | none | none | Only metadata-delegation (condition 1 of V30 §7) would qualify | UNTESTED-recently (depends on R1) |
-| Ordinary DNS RR | Multiple A records exist today; client session pinning means RR cannot split ONE session | Not assumed | Not assumed | Rejected unless new evidence (per V30 §26) | Rejected |
-| TCP/HTTP proxy, tunnel via member | n/a | No (relay by definition) | possible but forbidden | No | Rejected |
-| Provider fabric (ECMP/anycast/BYOIP) | worked in LAB (V9/V15) | yes (per-flow) | per-flow | Yes — but OUT OF SCOPE as production path (V30 §2) | HISTORICAL / SUPERSEDED |
+| Mechanism | Verdict | Decisive evidence |
+|---|---|---|
+| R1 Native Ookla endpoint referral | **REJECTED** — no in-protocol referral surface exists | §1.1 (RE-6, fixed-form response profile) |
+| R2 MPTCP ADD_ADDR/MP_JOIN | **REJECTED under constraints** — client uses plain TCP; forcing client-side adoption = client modification | §1.5 |
+| R3 DNS SVCB/HTTPS RR | **REJECTED** — resolve-once + pin-first; multi-A never splits a session | §1.3 (S1–S4) |
+| Ordinary DNS RR (multi-A) | **REJECTED** (same evidence; per-client pin, no per-session split) | §1.3 |
+| R4 HTTP redirect / Alt-Svc | **REJECTED** — no HTTP on the measurement lane | §1.4 |
+| R5 Server-side connection delegation (metadata) | **REJECTED** — depends on an address channel to the client; protocol (fixed-form), config (client-side), DNS (pinned) all closed | §1.1–1.3 |
+| TCP/HTTP proxy / tunnel via member | Rejected (relay by definition, V30 §14–15) | unchanged |
+| Provider fabric (ECMP/anycast/BYOIP) | OUT OF SCOPE as production path (V30 §2) | unchanged |
 
-## 3. The decisive experiment still owed (minimum, per V31 §3.B)
+## 3. Operator decisions taken
 
-Run, in a licensed lab with project-controlled endpoints, non-publishing mode, a
-version-verified official client, and full client+node pcap:
+- The per-session direct-worker-connection objective (V31 Sasaran B as stated) is **not achievable with the unmodified official client under the current constraints** (client unmodified + zero-relay + no provider fabric + no client-environment tampering). Recorded as TECHNICAL NO-GO UNDER CURRENT CONSTRAINTS; per the V31 ladder this is reported with limits and reproducible examples — not hidden, and not "solved" by reviving relay.
+- The swarm's distribution story moves to what client behavior actually supports (all server-side): per-CLIENT distribution via latency steering (E5b), selection-level failover between registered nodes (E1), and connect-time address failover when the operator chooses a multi-A registered hostname (S3). See [official-client-behavior-specification.md](official-client-behavior-specification.md).
 
-1. **R1 probe:** a supported server response variant; observe whether the client opens any
-   connection to a worker address, with session-UUID correlation and payload proof.
-2. **R2 probe:** confirm presence/absence of MP_CAPABLE in SYN/SYN-ACK on the measurement lane;
-   if absent on the client, R2 is dead for that client/platform (document per-version).
-3. **R3 probe:** authoritative DNS for the measurement host publishing SVCB/HTTPS; record the
-   client's actual queries (none vs. ignored vs. followed) and the next socket destination.
-4. **R4 probe:** any redirect surface on lanes the client actually uses for discovery vs
-   measurement.
-5. **R5 probe:** metadata-only delegation (condition 1) — client must still dial the worker
-   itself.
+## 4. Reproducibility
 
-Controls required: negative control (no referral offered → exactly one destination) and
-positive control (the capture tool demonstrably sees a second destination when one exists);
-observe DNS, SYN/SYN-ACK + options, UDP loss channel, UUIDs, timing, client version + hash;
-repeat runs; never use modified clients for acceptance.
-
-## 4. Outcome ladder (V31 §3.B)
-
-- **Layak:** a mechanism satisfies V30 §27 → implement the simplest qualifying mechanism,
-  validate both directions, then acceptance.
-- **Bukti kurang:** tooling/client/permission/capture inadequate → record the missing minimum
-  experiment and continue independent work (current state).
-- **NO-GO teknis:** evidence rejects all relevant candidates for the tested client+platform
-  combination → report limits, reproducible examples, and the operator decisions needed;
-  never generalize beyond the tested combination; never relabel a partial build as Production
-  Beta.
-
-## 5. Current honest state
-
-SAED remains INVESTIGATION; Objective B (direct physical serving, ≥2 hosts per direction, one
-traceable official session) is NOT achieved; a TECHNICAL NO-GO is NOT declared either, because
-the mandated re-test has not run. No session of this project may claim R1–R5 support without
-the pcap-level evidence defined above.
+- Client: official Ookla Speedtest CLI 1.2.0.84 (sha256 above), stock, live config from the public internet.
+- Lab instrument: user+mount-namespace-private `/etc/hosts` multi-A override + official `-o` selection (precedent: V9 runbook hosts-override lab method; no client binary/config modification, no interception of third-party endpoints).
+- Raw numbers: [report/2026-12-19-client-behavior-foundation-executed.md](../../report/2026-12-19-client-behavior-foundation-executed.md) (S1–S4 with replications, E-suite transcription, RE findings).

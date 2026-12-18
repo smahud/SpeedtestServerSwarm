@@ -1,3 +1,14 @@
+> **[STATUS UPDATE 2026-12-19 — SAED CLOSED]** The referral question has been answered
+> with replicated evidence against the current stock client (LIVE official config):
+> no protocol referral surface (RE-6), the client's native multi-server engine is
+> config-gated and upload stays pinned even when forced (RE-1..RE-4, E6h/E6i), and the
+> client resolves once and **pins the FIRST A record for the whole session** (multi-A
+> experiments S1–S4). Verdict per V31 §3.B: **TECHNICAL NO-GO UNDER CURRENT
+> CONSTRAINTS** for per-session multi-node distribution with the unmodified official
+> client. The server-side target is restated in the
+> [client-behavior specification](../research/official-client-behavior-specification.md)
+> and the [operator addendum 2026-12-19](../context/OPERATOR_DECISION_ADDENDUM_2026-12-19_CLIENT_BEHAVIOR_FOUNDATION.md).
+
 > **[STATUS UPDATE 2026-12-18 — V30 §2]** Under the network-entropy operator decision
 > ([addendum](../context/OPERATOR_DECISION_ADDENDUM_2026-12-18_NETWORK_ENTROPY.md)) the
 > provider-fabric route to single-session distribution is OUT OF SCOPE as a production

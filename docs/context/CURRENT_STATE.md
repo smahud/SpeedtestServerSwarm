@@ -1,4 +1,30 @@
-# Current state — Phase 1 EVALUATOR-INTEGRITY closure EXECUTED (audit 2026-12-16: baseline re-verified, R1–R5 judge hardening + CI per-file syntax + R15 regression on main); §0.7 physical zero-relay remains NO-GO — BLOCKED on the operator fabric decision
+# Current state — CLIENT-BEHAVIOR FOUNDATION recorded & SAED CLOSED (2026-12-19: R1–R5 register → TECHNICAL NO-GO under current constraints; behavior spec B1–B14 is the mandatory design reference); earlier phases preserved below
+
+## 2026-12-19 — Client-behavior foundation + SAED closure
+
+Operator directive 2026-12-19 (all server-side; no BGP/DNS-modification/MITM;
+analyze the official client as the foundation) recorded in
+[OPERATOR_DECISION_ADDENDUM_2026-12-19_CLIENT_BEHAVIOR_FOUNDATION.md](OPERATOR_DECISION_ADDENDUM_2026-12-19_CLIENT_BEHAVIOR_FOUNDATION.md).
+Executed: multi-A experiments S1–S4 (stock client, LIVE official config,
+official `-o`, namespace-private hosts-override instrument, 3/3 replications
+on key scenarios) — client **pins the FIRST A record for the whole session**
+(no rotation, order-sensitive), **fails over to the next record only when the
+first REFUSES (RST)**, and **aborts on blackhole** — plus recovery of the
+E0–E6i server-side suite and RE-1..RE-7 binary findings. Consolidated into
+[docs/research/official-client-behavior-specification.md](../research/official-client-behavior-specification.md)
+(B1–B14 + server-side consequence per behavior).
+Consequence: the R1–R5 referral register is CLOSED —
+**TECHNICAL NO-GO UNDER CURRENT CONSTRAINTS** for per-session multi-node
+distribution with the unmodified official client (CLI 1.2.0.84 Linux/x86_64):
+no protocol referral surface (RE-6), client multi-server engine config-gated
++ upload pinned (RE-1..RE-4, E6h/E6i), DNS resolve-once/pin-first (S1–S4).
+The swarm target is restated server-side-only: drop-in replacement (Sasaran A),
+per-CLIENT distribution via PONG-latency steering (E5b), mandatory fail-fast
+(RST on unhealthy), optional connect-time failover via multi-A registration
+record (operator decision pending). Zero-relay unchanged. Open: real-machine
+VPS-1 validation (credentials unavailable this session), operator decision on
+multi-A. Full record:
+[report/2026-12-19-client-behavior-foundation-executed.md](../../report/2026-12-19-client-behavior-foundation-executed.md).
 
 ## 2026-12-18 — V31 checkpoint (installer AUD-10/11/12 closed + fleet read-only audit + AUD register opened; fabric decision superseded by V30)
 
