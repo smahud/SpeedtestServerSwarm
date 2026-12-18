@@ -907,7 +907,13 @@ done
 
 # ---- fabric agent (router ns) -------------------------------------------------
 log "starting the fabric agent (router ns; provider-side ECMP emulation)"
-ip netns exec $NS_R "$LAB/fabric-agent" -listen "0.0.0.0:$FABRIC_PORT" -trust "$ANCHOR_HEX" -vip "$VIP" -probe-every 2s -probe-dead 2 \
+# V27 continuation: -probe-timeout 5s -probe-dead 3 — under peak serving
+# load (multi-GB/s) a 2 s HI->HELLO probe can transiently time out and a
+# 2-fail withdrawal flapped the active set mid-session (fabric.log, run
+# 50196881899: spurious 3->2->3 rebuilds = RST storms). A real death is
+# still withdrawn within ~6-15 s (every F1/RB withdrawal wait tolerates
+# that comfortably).
+ip netns exec $NS_R "$LAB/fabric-agent" -listen "0.0.0.0:$FABRIC_PORT" -trust "$ANCHOR_HEX" -vip "$VIP" -probe-every 2s -probe-timeout 5s -probe-dead 3 \
   > "$LAB/fabric.log" 2>&1 &
 echo $! > "$LAB/fabric.pid.host"
 for _ in $(seq 1 30); do

@@ -98,7 +98,10 @@ func main() {
 	trustHex := flag.String("trust", "", "controller public key (64 hex) — lease verification anchor")
 	vip := flag.String("vip", "198.51.100.100", "the shared serving VIP this fabric routes")
 	probeEvery := flag.Duration("probe-every", 2*time.Second, "health probe cadence")
-	deadAfter := flag.Int("probe-dead", 2, "consecutive failed probes before nexthop removal")
+	// V27 continuation: under peak serving load a 2 s probe transiently times
+	// out (fabric.log of run 50196881899: spurious withdrawals mid-session).
+	probeTimeout := flag.Duration("probe-timeout", 5*time.Second, "per-probe HI->HELLO timeout")
+	deadAfter := flag.Int("probe-dead", 3, "consecutive failed probes before nexthop removal (V27: 2 flapped under load)")
 	sweepEvery := flag.Duration("sweep-every", 5*time.Second, "lease-expiry sweep cadence (V16-07)")
 	flag.Parse()
 
@@ -108,7 +111,7 @@ func main() {
 		os.Exit(2)
 	}
 	a := &agent{trust: ed25519.PublicKey(tb), vip: *vip, deadAfter: *deadAfter, workers: map[string]*workerState{}}
-	go a.probeLoop(*probeEvery)
+	go a.probeLoop(*probeEvery, *probeTimeout)
 	go a.expiryLoop(*sweepEvery)
 	http.HandleFunc("/announce", a.handleAnnounce)
 	http.HandleFunc("/state", a.handleState)
@@ -206,14 +209,14 @@ func (a *agent) handleState(w http.ResponseWriter, r *http.Request) {
 // reachable on the underlay is covered by the withdrawal retry on the
 // agent side + the expiry sweep below — the residual staleness window is
 // bounded by the lease TTL, never infinite.)
-func (a *agent) probeLoop(every time.Duration) {
+func (a *agent) probeLoop(every, timeout time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for range t.C {
 		a.mu.Lock()
 		changed := false
 		for id, w := range a.workers {
-			if probeOK(w.NodeIP) {
+			if probeOK(w.NodeIP, timeout) {
 				w.Fails = 0
 				w.LastOK = time.Now().Unix()
 			} else {
@@ -234,13 +237,15 @@ func (a *agent) probeLoop(every time.Duration) {
 
 // probeOK performs the service-level health probe: dial the worker's
 // serving port, send the NetGauge HELLO handshake, expect a HELLO reply.
-func probeOK(nodeIP string) bool {
-	c, err := net.DialTimeout("tcp", net.JoinHostPort(nodeIP, "8080"), 2*time.Second)
+// The timeout is caller-provided (V27: a 2 s fixed timeout transiently
+// failed under peak serving load and flapped the active set).
+func probeOK(nodeIP string, timeout time.Duration) bool {
+	c, err := net.DialTimeout("tcp", net.JoinHostPort(nodeIP, "8080"), timeout)
 	if err != nil {
 		return false
 	}
 	defer c.Close()
-	_ = c.SetDeadline(time.Now().Add(2 * time.Second))
+	_ = c.SetDeadline(time.Now().Add(timeout))
 	if _, err := c.Write([]byte("HI\n")); err != nil {
 		return false
 	}
@@ -337,6 +342,21 @@ func (a *agent) reprogram() {
 		a.mu.Unlock()
 		return // idempotent: identical route, no FIB churn, no rehash
 	}
+	// V27 continuation (run 50196881899 lesson): a WEIGHT-ONLY change (the
+	// controller recomputes lease weights from measured capacity on every
+	// renewal: 1->4->2->4 observed) must NOT reprogram the route: every
+	// `ip route replace` invalidates the FIB per-flow cache and rehashes
+	// ESTABLISHED connections mid-session (the verified V17 RST-storm class)
+	// — one such rehash killed the client's UPLOAD_STATS stream at D1
+	// (attribution 595.0%). Weights are a hint; with the deterministic
+	// flow-assignment overlay active, NEW flows are assigned uniformly
+	// regardless. The route is reprogrammed only when the NEXTHOP SET
+	// changes; the desired weights stay recorded in /state for evidence.
+	if a.sameNexthopSetLocked(ids) && !a.routeRemoved {
+		a.lastCmd = cmd
+		a.mu.Unlock()
+		return // weight-only delta: no FIB churn, no rehash
+	}
 	a.lastCmd = cmd
 	out, err := exec.Command("ip", args...).CombinedOutput()
 	if err != nil {
@@ -420,6 +440,31 @@ func (a *agent) applySpreadLocked(ids []string) {
 	}
 	a.spreadState = "round-robin"
 	fmt.Printf("fabric-agent: spread overlay (re)built: round-robin mod %d over %v\n", n, ids)
+}
+
+// sameNexthopSetLocked reports whether the CURRENT route's nexthop IPs
+// equal the given sorted-by-id set's NodeIPs (weights ignored; caller
+// holds a.mu).
+func (a *agent) sameNexthopSetLocked(ids []string) bool {
+	if a.routeRemoved || a.lastCmd == "" {
+		return false
+	}
+	cur := map[string]bool{}
+	for _, id := range ids {
+		cur[a.workers[id].NodeIP] = true
+	}
+	fields := strings.Fields(a.lastCmd)
+	nhs, total := 0, 0
+	for i := 0; i+1 < len(fields); i++ {
+		if fields[i] == "via" {
+			total++ // EVERY nexthop in the current route (stale ones too)
+			if cur[fields[i+1]] {
+				nhs++
+				delete(cur, fields[i+1])
+			}
+		}
+	}
+	return total == len(ids) && nhs == len(ids) && len(cur) == 0
 }
 
 // teardownSpreadLocked removes the overlay (caller holds a.mu).
