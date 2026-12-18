@@ -3,7 +3,7 @@
 **Doc ID:** SSC-DEPLOY-V28-EXEC · **Date:** 2026-12-18 (WIB)
 **Mandat:** arahan operator 18 Desember 2026 — "ulangi dan eksekusi semua perintah sebelumnya; keys dan data saya perbarui" — melanjutkan [SSC-BACKUP-PRE-V28](2026-12-18-pre-deploy-backup-vps0-vps1-vps2.md): (1) backup pra-deploy V28 §6.3 pada tiga host, (2) deploy/rekonsiliasi SpeedtestServerSwarm, (3) konfigurasi DNS Cloudflare. VPSxxx tetap DITUNDA sampai proyek siap (sesuai mandat; tidak disentuh).
 **Method:** eksekusi nyata via UAEG MCP (port 3902, Bearer kunci dirotasi operator, hak root di ketiga host), API Cloudflare (token terbatas zona `lumajangnetworks.my.id`; global key zona `an-group.my.id`), dan git `main` (PAT sekali pakai operator, alur commit → merge → push).
-**Status:** `BACKUP_EXECUTED=YES 3/3 (verify=OK, drift kritis 0)` · `DNS=controller dikoreksi ke IP publik baru VPS-0; dua record fleet lain diverifikasi benar` · `DEPLOY=VPS2 STATUS=ENROLLED, VPS0 STATUS=CONTROLLER_PLUS_NODE, VPS1 STATUS=ENROLLED; registry revision 393 semua healthy+reachable` · `VPSxxx=TIDAK DISENTUH`
+**Status:** `BACKUP_EXECUTED=YES 3/3 (verify=OK, drift kritis 0; checksum terverifikasi ulang 21:30 WIB)` · `DNS=controller dikoreksi ke IP publik baru VPS-0; dua record fleet lain diverifikasi benar` · `DEPLOY=VPS2 STATUS=ENROLLED, VPS0 STATUS=CONTROLLER_PLUS_NODE, VPS1 STATUS=ENROLLED; registry revision 393 semua healthy+reachable` · `V28b TINDAK LANJUT EKSEKUSI (§10): advertise VPS-2 ke https domain, deploy-hook LE VPS-1+VPS-2 terpasang teruji, cron legacy VPS-2 dinonaktifkan — registry revision 395 3/3 healthy+reachable dengan endpoint domain penuh` · `VPSxxx=TIDAK DISENTUH`
 
 ---
 
@@ -106,3 +106,25 @@ Semua host sudah menjalankan binary release identik pra-deploy, jadi eksekusi ya
 - "Urutan rollout" V28 (VPS2 → VPS0 → VPS1) → dieksekusi §5, hasil terverifikasi §6.
 - Bagian "Rollback dan pengendalian perubahan" → arsip + kunci + panduan restore §3.2, perubahan konfigurasi tercatat §5.
 - Status sebelumnya dari dokumen persiapan: `BACKUP_EXECUTED=NO` → kini **YES 3/3**; temuan akses kemarin (401/timeout) terkonfirmasi teratasi oleh rotasi kredensial operator.
+
+## 10. Tindak lanjut eksekusi (v28b, 2026-12-18 21:14–21:30 WIB) — temuan §7.2/§7.5 dieksekusi + dua risiko laten baru ditemukan dan dinetralkan
+
+Mandat operator: "lanjutkan sampai selesai dan pastikan target tercapai tanpa kendala dan masalah apapun". Sesi lanjutan memverifikasi ulang seluruh hasil §3–§6 dari vantage eksternal dan internal (registry, health, discovery, native plane, integritas checksum seluruh arsip backup — semua LULUS), lalu mengeksekusi perbaikan berikut di host:
+
+**10.1 Advertise VPS-2 disejajarkan ke domain HTTPS (mengeksekusi rekomendasi §7.2).**
+`STS_ADVERTISE_ENDPOINT` `http://157.20.207.213:8080` → **`https://kudus.an-group.my.id:8080`** (backup inline `/opt/speedtestserver-node/.env.bak-advertise-v28b-20261218-142033`; perpindahan via konfigurasi dengan pola §5-VPS1). SAN wildcard `*.an-group.my.id` diverifikasi mencakup `kudus.an-group.my.id`. Registry revision 393 → 394: endpoint anggota `n-d9da0edc…` berpindah via signed heartbeat (epoch 338→339), tetap healthy+reachable. Verifikasi eksternal CA-validated: `https://kudus.an-group.my.id:8080/swarm/v1/health` → 200 `ok` (rantai Let's Encrypt, CN `*.an-group.my.id`, valid s.d. 2027-02-03). Node kini tahan perubahan IP publik (akar masalah offline 16 Des tidak terulang selama record DNS kudus dijaga operator).
+
+**10.2 Deploy-hook certbot VPS-2 (mengeksekusi rekomendasi §7.5).**
+`/etc/letsencrypt/renewal-hooks/deploy/speedtestserver-node-tls.sh` (0755 root): setelah renewal `an-group.my.id` (dns-cloudflare), re-apply `chgrp speedtestserver-node` + 0750/0640 pada `live`/`archive` (berkas arsip renewal baru default `root:root 0600`), lalu restart `speedtestserver-node.service`. **Teruji end-to-end saat pemasangan**: perms dipulihkan, layanan restart, pasangan LE asli dimuat ulang (`TLS context initialized using user-defined certificate`), health `ok`, privkey terbaca user layanan (`runuser` OK), native HI→HELLO `HELLO 2.11 (2.11.5)`.
+
+**10.3 RISIKO BARU (belum tercatat §7) — cron legacy `ookla-daily-restart` di VPS-2.**
+`restart_if_running()` pada `ooklaserver.sh` resmi Ookla ternyata `stop_if_running` + `start` dengan **start tidak bersyarat** → cron `0 0 * * *` akan MENYALAKAN legacy `OoklaServer` pada 8080 tcp+udp setiap tengah malam — tabrakan langsung dengan node swarm (jendela bahaya nyata bila layanan sedang restart tepat saat itu; berkala setiap malam). **Dinonaktifkan** dengan penanda terdokumentasi di crontab; backup `/root/crontab.bak-v28b-20261218-142033`; pid basi `OoklaServer.pid` (276924, tidak hidup) dihapus (mencegah `kill` pada pid daur ulang). Cron monitoring operator pra-existing (`cron-speedtest.sh` jam-an, `cron-speedtest5.sh` 5-menitan — klien resmi ke endpoint kudus) dan `zt-moon-updater` sengaja dibiarkan. VPS-0/VPS-1 diperiksa bersih (crontab legacy sudah dikomentari / tidak ada).
+
+**10.4 RISIKO LATEN (baru) — deploy-hook lama VPS-1 menarget jalur mati.**
+Hook pra-existing `/etc/letsencrypt/renewal-hooks/deploy/speedtestserver` (23 Nov) menyalin hasil renewal ke `/var/lib/speedtestserver/certs/` milik user `speedtestserver` (era controller lama) — jalur yang **tidak dipakai layanan aktif** (`speedtestserver-node` membaca `/etc/speedtestserver/tls/le-*.pem`). Akibat: renewal ~8 Feb 2027 (cert berlaku s.d. 10 Mar 2027) tidak akan memperbarui sertifikat aktif → HTTPS advertise VPS-1 kedaluwarsa diam-diam. **Diganti** hook yang menginstal pasangan baru ke jalur aktif (`root:speedtestserver-node` 0644/0640) + restart layanan; hook lama diarsipkan `/root/speedtestserver-deploy-hook-legacy-20261218.sh`. **Teruji end-to-end**: layanan restart, LE asli dimuat, health `ok`, native `HELLO 2.11 (2.11.5)`, heartbeat lanjut (registry rev 395 healthy+reachable).
+
+**10.5 Catatan maintenance operator (jujur; tidak menghalangi hari ini).**
+- Pasangan TLS controller VPS-0 (`/etc/speedtestserver/tls/controller-*.pem`, CN `controller.lumajangnetworks.my.id`, berlaku s.d. **2027-03-11**) adalah **salinan statis** — tidak dikelola certbot VPS-0 mana pun (certbot VPS-0 hanya mengelola `speedtest.yapsidarussalam.or.id` untuk UAEG, dengan hook `uaeg.sh` tersendiri). Perlu penyegaran manual operator sebelum kedaluwarsa agar jalur controller TLS tetap sehat.
+- Native plane terverifikasi `HELLO 2.11 (2.11.5)` di **ketiga** node; journal `err` kosong; registry rev 395 3/3 healthy+reachable; seluruh checksum backup (plain `instalasi-lama` + terenkripsi `predeploy`) LULUS di ketiga host (`sha256sum -c`).
+
+**10.6 Yang tetap terbuka (jujur).** Sisi-kode dari §7.1 (`trap_no` baris 1342) dan §7.2 (gerbang SAN exit-code OpenSSL) menunggu kanal rilis berikutnya — keduanya tidak menghalangi operasi fleet saat ini. Tidak ada rilis baru dipotong, tidak ada sesi official-CLI baru, VPSxxx tidak disentuh.
