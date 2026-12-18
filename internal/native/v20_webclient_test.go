@@ -193,26 +193,60 @@ func TestUDPPortsIndependentBinding(t *testing.T) {
 		defer l.Close()
 		return l.LocalAddr().(*net.UDPAddr).Port
 	}
-	a, b, shared := free(), free(), free()
-	srv, err := NewServer(Config{Ports: []int{a, shared}, UDPPorts: []int{b, shared}})
-	if err != nil {
-		t.Fatal(err)
+	// V27 continuation (run 50204278728 flake): the readiness poll dropped
+	// ListenAndServe's return value, so a BIND failure (the classic
+	// ephemeral-port race — another socket grabs a free() port between the
+	// probe and the bind) surfaced only as "server not ready" after the
+	// full 30 s deadline. Start with FRESH ports and a bounded retry: a
+	// genuine bind error fails the test FAST with the real reason; a slow
+	// bind under -race load still gets the widened deadline (V21, run
+	// 49380210839).
+	var (
+		srv          *Server
+		a, b, shared int
+		started      bool
+	)
+	for try := 0; try < 3 && !started; try++ {
+		a, b, shared = free(), free(), free()
+		s, err := NewServer(Config{Ports: []int{a, shared}, UDPPorts: []int{b, shared}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		errCh := make(chan error, 1)
+		go func() { errCh <- s.ListenAndServe(ctx) }()
+		deadline := time.Now().Add(30 * time.Second)
+		for !s.Ready() && time.Now().Before(deadline) {
+			select {
+			case err := <-errCh:
+				if err != nil {
+					deadline = time.Now() // bind failed: retry with fresh ports
+					continue
+				}
+			default:
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if s.Ready() {
+			srv, started = s, true
+			defer cancel()
+			defer func() { srv.Close() }()
+		} else {
+			select {
+			case err := <-errCh:
+				if err == nil {
+					t.Fatal("listener never became ready without an error")
+				}
+				// bind failed after retries of its own: try fresh ports
+			default:
+				t.Fatal("server not ready (no bind error — starvation beyond 30 s)")
+			}
+			cancel()
+		}
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go srv.ListenAndServe(ctx)
-	// readiness deadline widened (V21 CI race flake, run 49380210839): under
-	// -race with all internal packages running in parallel the listener
-	// binds can starve past 3 s on the shared runner — the e2e battery
-	// uses the same bounded-retry pattern (its flake fix, CI 48838245965).
-	deadline := time.Now().Add(30 * time.Second)
-	for !srv.Ready() && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
+	if !started {
+		t.Fatal("server did not start after 3 port sets (bind races)")
 	}
-	if !srv.Ready() {
-		t.Fatal("server not ready")
-	}
-	defer func() { srv.Close() }()
 	if len(srv.listeners) != 2 || len(srv.udps) != 2 {
 		t.Fatalf("listener inventories: tcp=%d udp=%d", len(srv.listeners), len(srv.udps))
 	}
