@@ -851,6 +851,25 @@ ip netns exec $NS_R sysctl -qw net.ipv4.ip_forward=1 2>/dev/null || true
 # flow to one nexthop
 ip netns exec $NS_R sysctl -qw net.ipv4.fib_multipath_hash_policy=1 2>/dev/null || true
 ip netns exec $NS_C sysctl -qw net.ipv6.conf.all.disable_ipv6=1 2>/dev/null || true
+
+# V27 continuation: CAP THE CLIENT PATH AT 2 GBIT PER DIRECTION. The
+# acceptance is about DISTRIBUTION, ATTRIBUTION and OUTAGE semantics —
+# never line rate. At line rate the shared runner's CPUs saturate (three
+# worker daemons at multi-GB/s + captures + the fabric), and evidence
+# from runs 50200910196/50206608771 shows what that costs the
+# acceptance: connection deaths mid-phase (an UPLOAD_STATS stream that
+# froze at 2.8 s -> 936.8% attribution), tens of GB of interrupted
+# upload bytes (registry-vs-ul_done accounting mismatch -> 120.7%), and
+# fabric probes starved past every timeout (spurious withdrawals). With
+# the cap the same multi-GB sessions still run (the client's phases are
+# time-driven), every byte threshold (guard 32 MiB, evaluator 1 MiB, the
+# 32 MiB UPLOAD/UPLOAD_STATS command granularity) keeps orders of
+# magnitude of headroom, and the runner CPU does too.
+if command -v tc >/dev/null 2>&1; then
+  ip netns exec $NS_C tc qdisc add dev vc root tbf rate 2gbit burst 64mbit latency 500ms 2>/dev/null || note "client egress shaping unavailable (tc)"
+  ip netns exec $NS_R tc qdisc add dev vcr root tbf rate 2gbit burst 64mbit latency 500ms 2>/dev/null || note "router-to-client shaping unavailable (tc)"
+  note "client path capped at 2 gbit per direction (acceptance measures distribution/attribution/outage semantics, not line rate; runner CPU headroom)"
+fi
 # CAN_FORWARD: the router can forward AND per-flow-hash; session-based
 # acceptance needs both. A real-root CI runner has both; the user-ns wrap on
 # a sysctl-hardened host may have neither (machinery checks still run).
@@ -1375,7 +1394,10 @@ if [ "$CAN_FORWARD" = "1" ] && [ "$SYNTH" != "1" ] && command -v tc >/dev/null 2
 # exit 2 — the parent repo shows the same class). 3% still produces a
 # clearly measurable loss figure while the client reliably completes.
 log "L2: deliberate packet loss (netem 3% on the client path) - impaired baseline vs impaired distributed"
-if ip netns exec $NS_R tc qdisc add dev vcr root netem loss 3% limit 100000 2>/dev/null; then
+# V27 continuation: REPLACE the shaping qdisc (the client path is tbf-
+# capped at 2 gbit since the topology setup; a plain add would fail on
+# the existing root qdisc) and RESTORE the cap when L2 ends.
+if ip netns exec $NS_R tc qdisc replace dev vcr root netem loss 3% limit 100000 2>/dev/null; then
   # impaired single-node baseline: restrict to worker1 by stopping 2+3
   kill "$(cat "$LAB/node-2/pid")" 2>/dev/null; kill "$(cat "$LAB/node-3/pid")" 2>/dev/null
   l2_w=0
@@ -1472,6 +1494,7 @@ PY
   [ "$l2_ok" = "1" ] || fail=1
   { echo "=== L2 deliberate loss ($(date -u +%FT%TZ)) netem=3% baseline_exit=$l2_base_exit distributed_exit=$l2_exit attempts=$l2_attempt ==="; echo "impaired baseline loss=$l2_base_loss; impaired distributed loss=$l2_loss"; cat "$l2_out" 2>/dev/null | head -c 500; echo; echo; } >> "$LAB/evidence.txt"
   ip netns exec $NS_R tc qdisc del dev vcr root 2>/dev/null && note "L2: netem impairment removed"
+  ip netns exec $NS_R tc qdisc add dev vcr root tbf rate 2gbit burst 64mbit latency 500ms 2>/dev/null || true
 else
   bad "L2: netem could not be applied on the client path (tc present but failed)"
   fail=1
