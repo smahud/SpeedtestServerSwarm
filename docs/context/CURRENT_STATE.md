@@ -1,5 +1,52 @@
 # Current state — Phase 1 EVALUATOR-INTEGRITY closure EXECUTED (audit 2026-12-16: baseline re-verified, R1–R5 judge hardening + CI per-file syntax + R15 regression on main); §0.7 physical zero-relay remains NO-GO — BLOCKED on the operator fabric decision
 
+## 2026-12-18 — V31 checkpoint (installer AUD-10/11/12 closed + fleet read-only audit + AUD register opened; fabric decision superseded by V30)
+
+Executed against baseline `main @ 24757fd1` (re-verified: CI 50315813471
+4/4, tag v1.6.0-beta.2 → 41b5ad9, VERSION coherent). New session HEAD
+`93ab1b3` (fix + regression suite). Full record:
+[report/2026-12-18-v31-installer-regressions-and-fleet-audit-executed.md](../../report/2026-12-18-v31-installer-regressions-and-fleet-audit-executed.md).
+
+- **Operator decision recorded:** V30 network entropy — every node is an
+  independent network island; provider fabric (BGP/anycast/shared VIP/
+  pass-through L4) is OUT OF SCOPE as a solution path; solution space is
+  node/server-controlled only; SAED is the primary candidate, status
+  INVESTIGATION; client must stay unmodified; zero-relay criteria unchanged.
+  Addendum: [OPERATOR_DECISION_ADDENDUM_2026-12-18_NETWORK_ENTROPY.md](OPERATOR_DECISION_ADDENDUM_2026-12-18_NETWORK_ENTROPY.md);
+  superseded markers added to zero-relay-physical-fabric.md,
+  distributed-data-plane-research.md, single-session-distribution.md and the
+  reverse-engineering dossier; README/CONTRACT reconciled (fabric statements).
+- **Installer defects closed (AUD-10/11/12):** undefined `trap_no` on the
+  TLS success path (stderr noise + 3 leaked mktemp files on every install
+  with an ACTIVE TLS pair — shipped in the beta.2 channel) removed with
+  success-path cleanup; the V20 5.3 SAN gate no longer trusts
+  `openssl x509 -checkhost` exit codes (inert on OpenSSL 3.0.22 live on
+  VPS-2, enforced on 3.5.10) — SAN is parsed from the -text dump with DNS/IP
+  SANs separated, CN not a fallback, canonical IPv4/IPv6 matching, and
+  `https://[2001:db8::1]:8080` now parses to host `2001:db8::1`; a newly
+  proven defect class is fixed too: an IP-literal advertise with a VALID IP
+  SAN was rejected by -checkhost on 3.5.x. New AUD series in
+  tests/installer/run.sh (19 assertions, split-stderr + isolated TMPDIR):
+  verified FAILING pre-patch (10 FAIL lines) and ALL PASS post-patch with
+  the whole installer/updater lab green (207 PASS / 0 FAIL); go build/gofmt/
+  vet/unit green; per-file `bash -n` green.
+- **Fleet (read-only, live 2026-12-18):** 3/3 services active; 3/3 active
+  binaries match the signed beta.2 manifest digest `2e0ddb46…` (AUD-01
+  partial, RC pending); registry rev 395, 3/3 healthy+reachable on per-node
+  domain endpoints; VPS-2 runs OpenSSL 3.0.22 (new gate is version-proof);
+  VPS-0 controller TLS is a static pair expiring 2027-03-11 (AUD-13 open);
+  honest new findings: VPS-2 legacy 5-minute official-CLI cron +
+  nPerfServer (:8081/:8443, unrelated benchmark workload) + load ~4;
+  VPS-1 zt-moon-updater/php cron; VPS-2 stale duplicate install recorded
+  for operator cleanup.
+- **Still open (unchanged honesty):** SAED/R1–R5 decisive experiment not run
+  (needs authorized lab + verified client + pcap) — no NO-GO declared and no
+  mechanism proven; §0.7 physical zero-relay target NOT achieved; U-03,
+  U-14/U-15, U-16/U-17 register items, AUD-02..09 and AUD-13..20 open; no RC
+  cut, no signing, no live mutation, VPSxxx untouched. Live fleet keeps
+  running v1.6.0-beta.2 (pinned installers; next release must carry the
+  AUD-10/11/12 fixes before any reinstall campaign).
+
 ## 2026-12-16 — V25 checkpoint (pinned-ref differential + relay removal + session evaluator + fail-closed gate)
 
 Executed against the re-verified baseline `main @ 48041ea`. Full record

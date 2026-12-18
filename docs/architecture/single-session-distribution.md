@@ -1,3 +1,10 @@
+> **[STATUS UPDATE 2026-12-18 — V30 §2]** Under the network-entropy operator decision
+> ([addendum](../context/OPERATOR_DECISION_ADDENDUM_2026-12-18_NETWORK_ENTROPY.md)) the
+> provider-fabric route to single-session distribution is OUT OF SCOPE as a production
+> path; the open question is now whether the unmodified client can be pointed at
+> additional worker endpoints by the server itself
+> ([referral feasibility](../research/official-client-endpoint-referral-feasibility.md)).
+
 > STATUS UPDATE 2026-12-16 (V25): the V8 ingress-relay implementation
 > described here is REMOVED from the product (zero-relay mandate, F01; see
 > report/2026-12-16-v25-execution.md). This document is retained as

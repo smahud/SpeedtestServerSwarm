@@ -1,0 +1,24 @@
+== cron-speedtest.sh ==
+#!/bin/sh
+# Wrapper script untuk cron speedtest reporting
+# Dikelola oleh bagian6_automaintenance.sh
+sleep 29m
+speedtest -o "kudus.an-group.my.id"
+== cron-speedtest5.sh ==
+#!/bin/sh
+# Wrapper script untuk cron speedtest reporting (setiap 5 menit)
+# Dikelola oleh bagian6_automaintenance.sh
+if command -v systemd-run >/dev/null 2>&1; then
+  systemd-run --scope -p CPUQuota=10% speedtest -o "kudus.an-group.my.id"
+else
+  speedtest -o "kudus.an-group.my.id"
+fi
+== proses teratas ==
+USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND
+nperf-s+  140667  0.0 10.8 1289344 114036 ?      Ssl  Dec13  52:37 /usr/bin/nPerfServer -x --pidfile=/var/lib/nperf-server/nPerfServer.pid -p 8081 -t 8443 --uuidfile=/var/lib/nperf-server/nPerfServer.uuid
+zerotie+     171  0.0  0.7 458276  8360 ?        Ssl  Dec09  18:03 /usr/sbin/zerotier-one
+root          52  0.0  9.1 139724 96408 ?        Ss   Dec09   3:58 /lib/systemd/systemd-journald
+root           1  0.0  0.7 168028  7996 ?        Ss   Dec09   2:24 /sbin/init
+root      299056  0.0  6.1 290944 64376 ?        Ssl  13:13   1:44 /opt/uaeg/.venv/bin/python3 /opt/uaeg/.venv/bin/uaeg serve
+== layanan legacy ==
+inactive

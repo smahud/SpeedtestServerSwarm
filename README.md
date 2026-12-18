@@ -19,7 +19,10 @@ endpoint — consolidating the
 and the
 [fabric architecture](docs/architecture/zero-relay-physical-fabric.md)
 with its operator decision package (BYOIP+BGP or a provider pass-through
-L4). The §0.7 zero-relay physical target remains honestly NO-GO — blocked
+L4) — **[SUPERSEDED 2026-12-18, V30 §2 network entropy: the provider-fabric
+path is OUT OF SCOPE as a production solution; see
+[OPERATOR_DECISION_ADDENDUM_2026-12-18_NETWORK_ENTROPY.md](docs/context/OPERATOR_DECISION_ADDENDUM_2026-12-18_NETWORK_ENTROPY.md)]**.
+The §0.7 zero-relay physical target remains honestly NO-GO — blocked
 on the operator fabric decision; V8 stays the labeled INTERMEDIATE.
 Evidence: [report/2026-12-15-v23-execution.md](report/2026-12-15-v23-execution.md) ·
 [baseline matrix](report/2026-12-15-v23-baseline-matrix.md).
@@ -36,7 +39,12 @@ distribution serving both sessions across VPS-1 (ingress+local) and
 VPS-0 (backend). U-13 CLOSED PASS_REAL. Evidence:
 [report/2026-12-15-v22-fleet-reconciliation-and-acceptance.md](report/2026-12-15-v22-fleet-reconciliation-and-acceptance.md).
 U-14/U-15 (web client, Host Tester), the fabric decision and the VPSxxx
-beta deployment remain honestly open.
+beta deployment remain honestly open. **[Update 2026-12-18: the fabric
+decision is closed by V30 §2 — out of scope; the open technical question
+is client-usable endpoint referral
+([research](docs/research/official-client-endpoint-referral-feasibility.md)),
+and the V31 execution closed the installer AUD-10/11/12 defects
+([report](report/2026-12-18-v31-installer-regressions-and-fleet-audit-executed.md)).]**
 
 **V21 (2026-12-15, executed):** the V20 P0 differential campaign ran —
 the pinned reference binary (2.11.5.2, `f19e5ed2…`, verified on the
@@ -91,9 +99,13 @@ VPS-0/VPS-1/VPS-2 are the physical development cluster (VPS-2 newly
 authorized as the third development F-Node), the Production Beta is a
 FUTURE operator-selected host (`VPSxxx`) deployed manually by the operator,
 and the fabric must support heterogeneous ISP/provider/ASN membership with
-capacity-aware, zero-relay payload distribution. The final multi-worker
-public-endpoint objective still requires a provider fabric decision
-(BYOIP+BGP or provider anycast) — see
+capacity-aware, zero-relay payload distribution. **[SUPERSEDED 2026-12-18,
+V30 §2: the multi-worker public-endpoint objective no longer requires a
+provider fabric decision — that path is out of scope; the objective now
+rests on node-controlled endpoint delegation whose feasibility is not yet
+proven ([network-entropy architecture](docs/architecture/network-entropy-and-node-controlled-routing.md)).]**
+The final multi-worker public-endpoint objective previously required a
+provider fabric decision (BYOIP+BGP or provider anycast) — see
 [docs/architecture/distributed-data-plane-research.md](docs/architecture/distributed-data-plane-research.md).
 
 **Read first:** [CONTRACT.md](CONTRACT.md) is the binding product contract.

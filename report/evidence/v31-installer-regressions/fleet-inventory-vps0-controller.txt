@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "stdout": "== identitas ==\nspeedtest\n2026-12-18T16:29:14Z\n6.12.118+deb13-amd64 x86_64\n== openssl ==\nOpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)\n== layanan ==\nspeedtestserver-executor.service active running\nspeedtestserver.service active running\n== listener ==\nState  Recv-Q Send-Q Local Address:Port Peer Address:PortProcess                                  \nLISTEN 0      2048         0.0.0.0:3902      0.0.0.0:*    users:((\"uaeg\",pid=4629,fd=11))         \nLISTEN 0      4096               *:8080            *:*    users:((\"speedtestserver\",pid=672,fd=6))\nUNCONN *:*\n== binary ==\n/opt/speedtestserver/bin/speedtestserver 2e0ddb4667bb1b91c2f8448e6cbd5cab749f16fb245b0d0bb333612efbb8fd33\n== advertise/role ==\nSTS_ROLE=controller\nSTS_ADVERTISE_ENDPOINT=https://controller.lumajangnetworks.my.id:8080\nNodeActive=1\n== tls ==\nopenSSL.server.certificateFile = /etc/speedtestserver/tls/controller-fullchain.pem\nopenSSL.server.privateKeyFile = /etc/speedtestserver/tls/controller-privkey.pem\nsubject=CN=controller.lumajangnetworks.my.id\nnotAfter=Mar 11 20:36:01 2027 GMT\n    DNS:controller.lumajangnetworks.my.id\n== registry ==\nrev: 395\n  member: n-878cd6ff2a32e6a8b76c0e269f057335 https://controller.lumajangnetworks.my.id:8080 ?\n  member: n-41c463c2d06460e7cff251881742b4fa https://speedtest.lumajangnetworks.my.id:8080 ?\n  member: n-d9da0edc1df3399a8c4737151f94a82e https://kudus.an-group.my.id:8080 ?\n== health lokal ==\n127.0.0.1:8080 health=200\n== cron ==\ncertbot\ne2scrub_all\n== le-hooks ==\nuaeg.sh\n== dns ==\n36.90.174.87    controller.lumajangnetworks.my.id\n45.126.249.250  speedtest.lumajangnetworks.my.id\n::ffff:157.20.207.213 kudus.an-group.my.id\n::ffff:36.90.174.87 speedtest.yapsidarussalam.or.id\n== sumber daya ==\n/dev/sda1       124G  3,8G  114G   4% /\nmem-used/free-MB: 901/351\n 23:29:14 up 1 day, 14:32,  1 user,  load average: 0,00, 0,00, 0,00\n",
+  "stderr": "",
+  "duration_ms": 357,
+  "timed_out": false,
+  "stdout_bytes": 1860,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "ok": true
+}

@@ -1,0 +1,250 @@
+  -- lab prefix: /home/z/my-project/SpeedtestServerSwarm/tests/installer/lab/rootfs (assets: local release dir; signed manifest version 1.6.0-beta.2)
+L1: fresh install DECLINED (no --accept-terms, EOF at the prompt) leaves NOTHING
+  PASS L1 decline path STATUS=DECLINED
+  PASS L1 exit 13
+  PASS L1 no .env left
+  PASS L1 no properties left
+  PASS L1 no project state left
+  PASS L1 no unit
+  PASS L1 no executor unit
+L2: one-invocation install with --accept-terms — auto-config, signed binary, pinned anchor, executor, ENROLLED
+inactive
+started (prefix-tag 7700ec; restarts recorded: 0)
+executor service started: speedtestserver-executor-node.service
+inactive
+started (prefix-tag 7700ec; restarts recorded: 0)
+service restarted: binary upgraded this run (speedtestserver-node.service)
+role updater installed (sha256 pin verified): /home/z/my-project/SpeedtestServerSwarm/tests/installer/lab/rootfs/opt/speedtestserver-node/auto-update.sh
+release trust anchor installed (embedded, pinned): /home/z/my-project/SpeedtestServerSwarm/tests/installer/lab/rootfs/opt/speedtestserver-node/trust/release.pub
+health: OK (http://127.0.0.2:8080/swarm/v1/health)
+native: OK (HI→HELLO on 127.0.0.2:8080)
+executor: OK (anchor pinned, acceptance enabled)
+
+== INSTALLATION COMPLETE (node) ==
+STATUS=ENROLLED
+agent state: enrolled (heartbeats + gossip active; verified this invocation)
+  PASS L2 install exit 0
+  PASS L2 STATUS=ENROLLED (the only valid node success)
+  PASS L2 unit written
+  PASS L2 executor unit written
+  PASS L2 binary installed
+  PASS L2 consent recorded durably
+  PASS L2 consent is tos-2026-12-10 + network-bound (installer source)
+  PASS L2 root executor anchor pinned
+  PASS L2 executor anchor == verified discovery (net+admin)
+  PASS L2 anchor auto-bootstrapped == controller signer
+  PASS L2 executor ping verified
+  PASS L2 controller registry has the node
+  PASS L2 durable identity
+  PASS L2 durable peer cache
+L3: dedicated-host preflight rejects unrelated workloads (report only, nothing killed)
+  PASS L3 unrelated workload REFUSED (CONFIG_INVALID)
+  PASS L3 refusal report names the offender
+  PASS L3 exit 11
+  PASS L3 management agents classified as infrastructure
+L5: idempotent rerun — no restart, no truncation, no new identity
+  PASS L5 rerun exit 0
+  PASS L5 no unnecessary restart
+  PASS L5 identity stable
+L6: invalid config (duplicate key) stops without touching the live service
+  PASS L6 CONFIG_INVALID
+  PASS L6 exit code 11
+  PASS L6 live service untouched
+L8: unreachable controller fails CLOSED before any mutation (no pending-unenrolled success)
+install-core: WARNING: STS_MASTER_API uses plain HTTP — the anchor fetch transport is NOT encrypted; verify the printed key fingerprint out-of-band with the controller operator
+curl: (7) Failed to connect to 127.0.0.1 port 9 after 0 ms: Could not connect to server
+install-core: CONFIG_INVALID: trust bootstrap: cannot reach http://127.0.0.1:9/swarm/v1/discovery — set STS_TRUST_PUB manually and rerun
+STATUS=CONFIG_INVALID
+  PASS L8 unreachable controller -> CONFIG_INVALID (trust bootstrap fail-closed)
+  PASS L8 exit 11
+  PASS L8 no unit left
+  PASS L8 no binary left
+  PASS L8 fresh-install state rolled back
+L8b: port-conflict install rolls the whole install back (no pending-unenrolled success)
+native: OK (HI→HELLO on 127.0.0.2:8080)
+executor: OK (anchor pinned, acceptance enabled)
+install-core: INSTALL_FAILED: verified enrollment did not complete within 8s — rolling back (no NATIVE_READY_PENDING_ENROLLMENT success exists under P0) — rolling back what this run created
+STATUS=INSTALL_FAILED
+  PASS L8b port conflict (L2 daemon holds 127.0.0.2:8080) -> INSTALL_FAILED rollback
+  PASS L8b exit 12
+  PASS L8b no unit left
+  PASS L8b no binary left
+  PASS L8b fresh-install state rolled back
+L10: unreadable TLS pair is refused before any mutation (F21)
+  PASS L10 CONFIG_INVALID on unreadable TLS pair
+  PASS L10 exit 11
+  PASS L10 live service untouched
+L9: privilege hardening + P0-C root-executor artifacts
+  PASS L9 release trust anchor installed (root-owned)
+  PASS L9 role updater installed
+  PASS L9 daemon unit writable = STATE only
+  PASS L9 executor unit ExecStart runs -executor (root component)
+  PASS L9 .env 0600
+  PASS L9 properties 0644
+  PASS L9 binary 0755
+  PASS L9 BINDIR not service-owned (z)
+  PASS L9 executor anchor 0600 (root)
+L7: uninstall preserves state; --purge removes it
+  PASS L7 uninstall exit 0
+  PASS L7 unit removed
+  PASS L7 executor unit removed
+  PASS L7 binary removed
+  PASS L7 identity preserved without --purge
+  PASS L7 config preserved without --purge
+U-series: role-aware signed updater lab (F19/F20)
+K-series: F26 signed first-install / rerun / channel verification
+  PASS K1 signed first install passes (ENROLLED-lab; P0: no pending success exists)
+  PASS K1 trusted manifest installed
+  PASS K1 trust anchor installed
+  PASS K2 tampered binary + matching sidecar REFUSED (manifest digest mismatch)
+  PASS K3 wrong-key manifest REFUSED
+  PASS K4 version-mismatch manifest REFUSED
+  PASS K5 missing manifest REFUSED (fail closed)
+  PASS K6 tampered installed binary REFUSED on rerun (trusted manifest)
+  PASS K7 tampered trusted manifest REPAIRED from the verified release channel
+  PASS K8 tampered updater REFUSED (sha256 pin, fail closed)
+  PASS K9 tampered installer core REFUSED by the launcher sha pin
+  PASS K9 tampered core never executed
+== SemVer comparator table (F27) ==
+  PASS F27 semver table (42 cases)
+  PASS U0 node reinstalled (lab: asset/updater path, enrollment gate skipped loudly)
+  PASS U0 lab hatch loudly labeled
+  PASS U0 node serves health on 8080
+  PASS U1 update exit 0
+  PASS U1 installed_version=9.9.9
+  PASS U1 last-known-good kept
+  PASS U1 transaction journal committed (cleared)
+  PASS U1 service healthy after update
+  PASS U2 tampered manifest refused
+  PASS U2 refusal names signature
+  PASS U2 version untouched
+  PASS U2 service untouched
+  PASS U3 hash mismatch refused
+  PASS U3 version untouched
+  PASS U4 rollback refused
+  PASS U4 version untouched
+  PASS U4 operator-approved recovery downgrade allowed (STS_ALLOW_ROLLBACK=1)
+  PASS U4 override converged to 9.9.8
+  PASS U4 re-converged to 9.9.9
+  PASS U4 version back at 9.9.9
+  PASS U5 broken update failed visibly
+  PASS U5 rollback executed
+  PASS U5 version rolled back
+  PASS U5 service healthy on last-known-good
+  PASS U5 binary is the LKG (v9)
+  PASS U6 binary restored from journal recovery
+  PASS U6 journal cleared after recovery
+  PASS U6 service healthy after recovery
+  PASS U8 second run skipped
+  PASS U8 in-flight exit 0
+  PASS U7 controller+node installed (P0: controller-only is not a production role)
+  PASS U7 STATUS=CONTROLLER_PLUS_NODE
+  PASS U7 controller health up
+  PASS U7 controller+node native plane answers HI
+  PASS U7 controller role updated with HEALTH-ONLY probe (no native HI)
+  PASS U7 controller version committed
+  PASS U7 controller healthy after update
+  PASS U9 node reinstalled (lab hatch path)
+  PASS U9 %s placeholder manifest resolved to amd64 and updated
+  PASS U9 installed_version=9.9.12 (placeholder resolved)
+B-series: V10 §6.4 trust bootstrap — fail-closed verification
+  PASS B2 unreachable controller -> CONFIG_INVALID (fail closed)
+  PASS B2 no anchor pinned
+  PASS B2 nothing installed
+  PASS B-series: live controller doc snapshot present
+  PASS B3 corrupted signature REFUSED
+  PASS B3 no anchor pinned
+  PASS B4 master_api mismatch REFUSED (anchor bound to dialed locator)
+  PASS B4 no anchor pinned
+  PASS B5 pre-V10 controller (no signer_pub) REFUSED with guidance
+M-series (V18 Part 7): legacy official OoklaServer migration
+  PASS M-series: lab controller restarted (durable identity net-90fd8207, signed discovery verified)
+  PASS M1 legacy unit discovered
+  PASS M1 legacy unit stopped+disabled
+  PASS M1 original properties untouched
+  PASS M1 legacy unit file preserved (rollback possible)
+  PASS M1 timestamped properties backup recorded
+  PASS M1 ACTIVE legacy properties ADOPTED byte-identically
+  PASS M1 legacy service process stopped
+  PASS M1 inventory complete (unit+props+sha+rollback, secret-free)
+  PASS M1 install completed after migration
+  PASS M2 custom-named unit discovered by CONTENT and migrated
+  PASS M2 inactive legacy properties NOT adopted arbitrarily
+  PASS M2 fresh project got the generated 8080-only properties
+  PASS M2 legacy properties preserved as backup
+  PASS M3 BOTH legacy units stopped+disabled
+  PASS M3 ACTIVE service's properties adopted (not the inactive one)
+  PASS M3 inactive unit's properties preserved untouched
+  PASS M3 inventory lists both installations
+  PASS M4 fixture orphan alive pre-install
+  PASS M4 fixture decoy alive pre-install
+  PASS M4 identity-verified orphan TERM'd
+  PASS M4 verified orphan terminated
+  PASS M4 non-matching decoy SURVIVED (no broad substring kill)
+  PASS M5 rerun: legacy kept as backup only
+  PASS M5 rerun completed
+  PASS M5 inventory appended (history kept)
+  PASS M6 old-channel install ENROLLED (keyA, v1.5.0-beta.1)
+  PASS M6 installed_version = 1.5.0-beta.1 (old binary)
+  PASS M6 old binary proven by its install-time anchor (rotation-safe)
+  PASS M6 older binary takes the SIGNED upgrade path
+  PASS M6 rotation-upgrade rerun ENROLLED
+  PASS M6 upgraded binary = 1.6.0-beta.2
+  PASS M6 trust anchor ROTATED to the new channel
+  PASS M6 installed binary == new channel binary
+  PASS M6 third rerun idempotent (no re-upgrade)
+  PASS M6 idempotent rerun ENROLLED
+  PASS T1 node .env rendered from the release template
+  PASS T1 rendered .env structurally matches templates/env.node (required keys substituted)
+  PASS T1 trust anchor appended post-render
+  PASS T2 controller .env rendered from templates/env.controller (NodeActive=1, token+advertise substituted)
+  PASS T3 repair is backed up byte-identically (pre-repair .env preserved)
+  PASS T3 legacy .env repaired with both mandatory keys
+  PASS T3 original keys untouched by repair
+  PASS T3 repaired .env has no duplicates
+  PASS T4 deployment template: 8080-only, no active TLS placeholders
+  PASS T5 ACTIVE TLS placeholder refused (CONFIG_INVALID)
+  PASS T5 mismatched TLS pair refused before mutation
+  PASS T5 https advertise without pair refused
+  PASS T2b rendered .env mode 600 (created securely, not post-hoc)
+  PASS T2b no staging residue (atomic swap completed)
+  PASS T6 uncovered SAN refused (CONFIG_INVALID, no mutation)
+  PASS T6 exact SAN covers the advertised hostname (preflight passes)
+  PASS T6 wildcard SAN covers the advertised hostname
+  PASS AUD0 fixture install exit 0
+  FAIL AUD1 rerun rc=11: migration(ookla): no legacy OoklaServer service found existing .env present — preserving byte-for-byte; legacy-key repair below when needed STATUS=CONFIG_INVALID 
+  FAIL AUD1 expiry line missing/unknown: 
+  PASS AUD1 stderr clean (no trap_no/command not found)
+  PASS AUD1 no TLS scratch files leaked
+  PASS AUD2 SAN mismatch -> CONFIG_INVALID exit 11
+  PASS AUD2 refusal names the advertised hostname
+  PASS AUD2 failure path cleans TLS scratch files
+  PASS AUD2 no mutation (.env untouched)
+  FAIL AUD2 service disturbed
+tests/installer/run.sh: line 1392: x509: command not found
+  FAIL AUD3 gate depended on -checkhost exit codes again (rc=0)
+  FAIL AUD4a wildcard rerun rc=0 stderr_errs=1
+  PASS AUD4b wildcard does NOT cover the apex
+  FAIL AUD5 IPv6 literal rejected (rc=11): install-core: CONFIG_INVALID: TLS certificate SAN does not cover the advertised hostname '2001' (/home/z/my-project/SpeedtestServerSwarm/tests/installer/lab/aud-prefix/aud.pem) — clients would fail TLS validation; refusing (no mutation performed)
+  FAIL AUD5b IPv6 mismatch handling wrong (rc=11)
+  FAIL AUD6 malformed host not refused (rc=11): install-core: CONFIG_INVALID: TLS certificate SAN does not cover the advertised hostname '2001' (/home/z/my-project/SpeedtestServerSwarm/tests/installer/lab/aud-prefix/aud.pem) — clients would fail TLS validation; refusing (no mutation performed)
+  FAIL AUD7a IP matched a DNS SAN (rc=0)
+  PASS AUD7b hostname NOT covered by an IP SAN
+  FAIL AUD8 CN fallback accepted a SAN-less certificate (rc=0)
+  PASS T6u owner-read 600 readable by owner
+  PASS T6u group-read 640 readable by group member
+  PASS T6u world-read 644 readable by anyone
+  PASS T6u root-only 0600 key refused for the service user
+  PASS T6u different-group 660 refused
+  PASS T6p install-controller.sh pin matches the release-tag core (2f4f33255a8efb16b03cb33384fa8299f77c11b28dc224da3c96704a8167fbb2)
+  PASS T6p install-node.sh pin matches the release-tag core (2f4f33255a8efb16b03cb33384fa8299f77c11b28dc224da3c96704a8167fbb2)
+enabled (recorded)
+  PASS M7 failed disable detected (still-enabled)
+  PASS M7 failed disable -> INSTALL_FAILED (fail closed)
+  PASS M7 no inventory written (no unproven stopped+disabled claim)
+  PASS M7 properties backups survive the failed migration
+  PASS M8 inventory write failure -> INSTALL_FAILED (fail closed)
+  PASS M9 UDP 8080 occupancy -> INSTALL_FAILED (tcp+udp verified)
+
+==========================================
+INSTALLER + UPDATER LAB: FAILURES PRESENT

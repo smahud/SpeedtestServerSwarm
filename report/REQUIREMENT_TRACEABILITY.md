@@ -400,3 +400,33 @@ Mandate: V17 operator mandate (supplied in-session; decisions recorded in [docs/
 | Capacity telemetry honesty (live defect) | IMPLEMENTED | noise floor kills 3e-13-style residues; idle nodes report 0 |
 | V17-13 VPS-2 third development F-Node enrollment | IN_PROGRESS (deployment phase) | operator addendum §1; deployment report section |
 | V17-24 VPSxxx manual beta handoff package | PREPARED | docs/operations/vpsxxx-runbook.md; release candidate v1.6.0-beta.1 |
+
+## V31 — Register penutupan audit AUD-01..AUD-20 (mandat V31 §4, dibuka 2026-12-18)
+
+Definisi "bukti penutupan minimum" per ID mengikuti V31 §4. Status dievaluasi dari bukti nyata;
+tidak ada syarat yang diturunkan untuk memperoleh status hijau. Sesi referensi:
+[2026-12-18-v31-installer-regressions-and-fleet-audit-executed.md](2026-12-18-v31-installer-regressions-and-fleet-audit-executed.md)
+(kode: `93ab1b3`; bukti: [evidence/v31-installer-regressions/](evidence/v31-installer-regressions/)).
+
+| ID | Status | Bukti saat ini / yang masih hilang |
+|---|---|---|
+| AUD-01 | OPEN (bukti parsial) | 3/3 binary aktif (VPS-0/1/2) sha256 `2e0ddb46…` == manifest bertanda tangan v1.6.0-beta.2 amd64 (verifikasi live 2026-12-18); duplikat lama VPS-2 `e4b624…` tidak berjalan. Menunggu artefak RC per arsitektur untuk ditutup penuh. |
+| AUD-02 | OPEN | Satu sesi resmi direct-serving dua arah tanpa relay fisik belum pernah dibuktikan; menunggu kelayakan protokol (R1–R5). |
+| AUD-03 | OPEN | Matriks R1–R5 dibuka di [docs/research/official-client-endpoint-referral-feasibility.md](../docs/research/official-client-endpoint-referral-feasibility.md); verdict reviewer belum ada (eksperimen penentu belum dijalankan). |
+| AUD-04 | OPEN | Jalur sasaran tanpa fabric terlarang: control plane terbukti (registry/heartbeat/discovery bertanda tangan, rev 395 3/3 sehat); data-plane delegation belum ada mekanismenya. |
+| AUD-05 | OPEN | Empat kombinasi fisik V30 §30 belum diuji (memerlukan mekanisme layak + jadwal uji). |
+| AUD-06 | OPEN | VPS-0 sebagai worker langsung dengan identitas tetap: NodeActive=1 aktif live, kontribusi payload langsung belum terukur dalam sesi resmi. |
+| AUD-07 | OPEN (mesin siap) | Evaluator typed (sessioneval) + distributionguard (F04, opt-in) menolak sesi kurang terdistribusi PASS_LAB; belum terbukti pada sesi resmi production. |
+| AUD-08 | OPEN | Rekonsiliasi pcap/byte/UUID/counter transit per sesi resmi belum tersedia. |
+| AUD-09 | OPEN | RC bertanda tangan belum dipotong (signing menunggu otorisasi/operator key). |
+| AUD-10 | **CLOSED** | `trap_no` dihapus; cleanup jalur sukses; regresi AUD1/AUD4a (stderr terpisah + TMPDIR terisolasi) GAGAL pra-patch, LOLOS pascapatch pada installer nyata; CI menjalankan suite tiap push. |
+| AUD-11 | **CLOSED** | Gerbang SAN tidak lagi memercayai exit code OpenSSL (stub inert + vektor pemisahan DNS/IP); AUD2/3/7a/8 GAGAL pra-patch, LOLOS pascapatch. |
+| AUD-12 | **CLOSED** | `https://[2001:db8::1]:8080` → host `2001:db8::1` (AUD5); bracket tak tertutup ditolak (AUD6); vektor kanonik/case lulus 21/21. |
+| AUD-13 | OPEN (data live tercatat) | Cert controller VPS-0 salinan statis, notAfter 11 Mar 2027 (live 2026-12-18); prosedur renewal + verifikasi pemuatan belum teruji di replika. Deploy-hook LE VPS-1/VPS-2 terpasang (V28b). |
+| AUD-14 | OPEN (data live tercatat) | A-record controller terverifikasi 36.90.174.87 (benar sejak V28); pemulihan perubahan IP/DNS + penarikan endpoint usang belum diuji ulang end-to-end. |
+| AUD-15 | OPEN (sebagian) | Laporan V31 tersedia; dokumen V30 §19 (addendum network-entropy, arsitektur canonical, riset referral, SAED) dibuat sesi ini; laporan per-fase sisanya menunggu fase dijalankan. |
+| AUD-16 | OPEN (sebagian) | Penanda SUPERSEDED ditambahkan ke zero-relay-physical-fabric / distributed-data-plane-research / single-session-distribution / dossier lama; README/CONTRACT direkonsiliasi; CONSTITUTION tetap terkunci tanpa edit. |
+| AUD-17 | OPEN | Host Tester + langkah operator tetap menunggu gate kontrak (U-15). |
+| AUD-18 | OPEN | Kasus keamanan/recovery §37 belum dijalankan sebagai suite terpisah; bukti parsial ada di lab (M1/M2/F1/L1) berlabel PASS_LAB. |
+| AUD-19 | OPEN (data live tercatat) | Backup pra-deploy 3/3 terenkripsi + verify=OK (V28b); retensi/akses/risiko backup tambahan (cron nPerf/zt di VPS-1/2) belum direview operator. |
+| AUD-20 | OPEN | Update/rollback/pemulihan identitas pada cakupan fisik wajib belum diuji (menunggu RC + otorisasi rollout). |

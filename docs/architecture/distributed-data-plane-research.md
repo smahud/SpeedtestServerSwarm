@@ -1,5 +1,13 @@
 # Distributed data-plane research — V9 target (INVESTIGATION)
 
+> **[STATUS UPDATE 2026-12-18 — V30 §2]** The provider-fabric candidates (BGP/anycast/
+> pass-through L4) evaluated here are **OUT OF SCOPE as production paths** under the
+> network-entropy operator decision
+> ([addendum](../context/OPERATOR_DECISION_ADDENDUM_2026-12-18_NETWORK_ENTROPY.md)).
+> The research framework and lab evidence remain historical; the current feasibility
+> register for client-reachable distribution is
+> [official-client-endpoint-referral-feasibility.md](../research/official-client-endpoint-referral-feasibility.md).
+
 Status: **INVESTIGATION — no candidate is validated as FINAL.** This is
 the research framework for CONTRACT §0.7 (V9 owner decision, 2026-12-07):
 distribute ONE pinned official-client session's real DL/UL payload across

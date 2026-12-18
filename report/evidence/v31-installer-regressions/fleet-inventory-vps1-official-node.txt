@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "stdout": "== identitas ==\ndebian\n2026-12-18T16:29:15Z\n6.12.118+deb13-amd64 x86_64\n== openssl ==\nOpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)\n== layanan ==\nspeedtestserver-executor-node.service active running\nspeedtestserver-node.service active running\n== listener ==\nState  Recv-Q Send-Q Local Address:Port Peer Address:PortProcess                                     \nLISTEN 0      2048         0.0.0.0:3902      0.0.0.0:*    users:((\"uaeg\",pid=213685,fd=11))          \nLISTEN 0      4096               *:8080            *:*    users:((\"speedtestserver\",pid=221695,fd=7))\nUNCONN *:*\n== binary ==\n/opt/speedtestserver-node/bin/speedtestserver 2e0ddb4667bb1b91c2f8448e6cbd5cab749f16fb245b0d0bb333612efbb8fd33\n== advertise/role ==\nSTS_ROLE=node\nSTS_ADVERTISE_ENDPOINT=https://speedtest.lumajangnetworks.my.id:8080\n== tls ==\nopenSSL.server.certificateFile = /etc/speedtestserver/tls/le-fullchain.pem\nopenSSL.server.privateKeyFile = /etc/speedtestserver/tls/le-privkey.pem\nopenSSL.server.certificateFile = /etc/speedtestserver/tls/le-fullchain.pem\nopenSSL.server.privateKeyFile = /etc/speedtestserver/tls/le-privkey.pem\nsubject=CN=*.lumajangnetworks.my.id\nnotAfter=Mar 10 07:47:55 2027 GMT\n    DNS:*.lumajangnetworks.my.id, DNS:lumajangnetworks.my.id\n== registry ==\nnode-registry:\n[{\"id\":\"n-d9da0edc1df3399a8c4737151f94a82e\",\"name\":\"AN-GROUP\",\"endpoint\":\"https://kudus.an-group.my.id:8080\",\"role\":\"node\",\"city\":\"Kudus\",\"province\":\"Jawa Tengah\",\"country\":\"Indonesia\",\"version\":\"1.6.0-beta.2\",\"pub_key\":\"lD9cqGRQitLwesX0PJikAdCssLYmzGpj4TMGwMlIeVs=\",\"epoch\":339,\"last_seen\":\"2026-12-18T21:26:04.797595962+07:00\",\"health\":\"healthy\",\"reachable\":true,\"capacity_dl\":4.126662668948524,\"en\n== health lokal ==\n127.0.0.1:8080 health=200\n== cron ==\n*/15 * * * * /usr/local/bin/zt-moon-updater.sh\ncertbot\ne2scrub_all\nphp\n== le-hooks ==\nspeedtestserver\n== dns ==\n36.90.174.87    controller.lumajangnetworks.my.id\n127.0.0.1       speedtest.lumajangnetworks.my.id\n::ffff:157.20.207.213 kudus.an-group.my.id\n::ffff:36.90.174.87 speedtest.yapsidarussalam.or.id\n== sumber daya ==\n/dev/sda2       123G   12G  105G  11% /\nmem-used/free-MB: 900/343\n 23:29:15 up 8 days, 14:06,  1 user,  load average: 0,07, 0,02, 0,00\n",
+  "stderr": "",
+  "duration_ms": 236,
+  "timed_out": false,
+  "stdout_bytes": 2201,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "ok": true
+}

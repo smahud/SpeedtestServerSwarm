@@ -277,7 +277,12 @@ Distinguish three gates:
   new-node identity, membership, endpoint and capacity. The fabric
   automatically evaluates its serving eligibility; where its network path
   permits, it contributes real measurement payload to official-client
-  sessions. Prove actual results, not just enrollment. Test 8080-only
+  sessions. **[Superseded 2026-12-18 — operator decision V30 §2 (network
+  entropy): the provider-fabric route is out of scope; serving-eligibility
+  evaluation proceeds through node-controlled, signed control-plane state
+  (docs/architecture/network-entropy-and-node-controlled-routing.md), and
+  any multi-worker payload contribution still requires a proven
+  client-usable referral mechanism before a BETA gate may rely on it.]** Prove actual results, not just enrollment. Test 8080-only
   Swarm operation, signed lifecycle/update/rollback, restart/reboot,
   outage and recovery, accurate health and authorized management. The
   actual beta acceptance starts here, not at publication.

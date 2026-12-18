@@ -1,5 +1,14 @@
 # Zero-relay physical fabric — SpeedtestServerSwarm
 
+> **[SUPERSEDED 2026-12-18 — OPERATOR DECISION V30 §2]** The provider-fabric path
+> (BYOIP+BGP, cross-VPS anycast, provider pass-through L4, shared VIP) is **OUT OF SCOPE
+> as a production solution** under the network-entropy mandate
+> ([OPERATOR_DECISION_ADDENDUM_2026-12-18_NETWORK_ENTROPY.md](../context/OPERATOR_DECISION_ADDENDUM_2026-12-18_NETWORK_ENTROPY.md)).
+> This document is retained as HISTORICAL evidence (V9/V15 labs proved per-flow ECMP
+> distribution in LAB only). The forward path is node-controlled endpoint delegation —
+> see [network-entropy-and-node-controlled-routing.md](network-entropy-and-node-controlled-routing.md)
+> and [server-advertised-endpoint-delegation.md](server-advertised-endpoint-delegation.md).
+
 **Status:** BLOCKED on operator-owned network assets — live-proven on the
 current three-host fleet (V18 Phase A live audit, re-confirmed V19; nothing
 in this document changes that verdict). This document is the CANONICAL

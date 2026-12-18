@@ -1,5 +1,14 @@
 # Official-client zero-relay reverse engineering — dossier
 
+> **[STATUS UPDATE 2026-12-18 — V30/V31]** The captures and client-model findings in this
+> dossier remain HISTORICAL EVIDENCE. §4's conclusion that the provider fabric is "the only
+> viable zero-relay steering point" is **SUPERSEDED** by the network-entropy operator decision
+> (fabric paths OUT OF SCOPE, [addendum](../context/OPERATOR_DECISION_ADDENDUM_2026-12-18_NETWORK_ENTROPY.md));
+> the open question is now server-advertised endpoint referral to the unmodified client —
+> current register: [official-client-endpoint-referral-feasibility.md](official-client-endpoint-referral-feasibility.md)
+> (decisive R1–R5 experiment still owed; a re-test against the current target client version
+> is mandatory before any general NO-GO claim).
+
 **Document ID:** SSC-RE-V23-CLIENT · **Date:** 2026-12-15
 **Mandate:** V23 §4 — the central technical workstream: what the UNMODIFIED
 official Ookla client actually does on the wire, and exactly which of its

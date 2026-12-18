@@ -1,0 +1,22 @@
+  ok  exact DNS SAN (rc=0)
+  ok  exact IPv4 IP SAN (rc=0)
+  ok  mismatch hostname (rc=1)
+  ok  mismatch IPv4 (rc=1)
+  ok  wildcard satu label (rc=0)
+  ok  wildcard dua label ditolak (rc=1)
+  ok  apex tidak tercakup wildcard (rc=1)
+  ok  IP literal TIDAK dicakup DNS-SAN senama (rc=1)
+  ok  IPv6 exact (rc=0)
+  ok  IPv6 kanonik longgar (rc=0)
+  ok  IPv6 case-insensitive (rc=0)
+  ok  IPv4 kedua (rc=0)
+  ok  hostname nir-DNS-SAN ditolak (rc=1)
+  ok  cert tanpa SAN -> fail-closed (CN bukan fallback) (rc=2)
+  ok  DNS SAN case-insensitive (rc=0)
+  ok  trailing dot dinormalisasi (rc=0)
+  ok  hparse IPv6+port
+  ok  hparse IPv4+port
+  ok  hparse host+port+path
+  ok  hparse IPv6 tanpa port
+  ok  hparse bracket tak tertutup ditolak
+PASS=21 FAIL=0
