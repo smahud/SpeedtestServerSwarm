@@ -318,7 +318,7 @@ func (s *Server) serveNetGaugeChunk(c net.Conn, head []byte) {
 // serveNetGaugeReader is serveNetGauge with a pre-buffered reader (bytes
 // already consumed by the multiplexer are preserved).
 func (s *Server) serveNetGaugeReader(c net.Conn, br *bufio.Reader) {
-	cs := connState{probeShaped: true} // per-connection session identity (V17 exact correlation; V33 Phase 3: TCP-lane probe-shape default)
+	cs := connState{} // per-connection session identity (V17 exact correlation; AUD-35: probe-shape default removed with V33 steering)
 	defer c.Close()
 	var strikes int
 	for {
@@ -381,11 +381,25 @@ func (s *Server) unbindLocked() {
 	s.udps = nil
 }
 
-// bindAllLocked binds every configured TCP and UDP port, starts their
-// accept loops and UDP responders, and records them on the server.
-// closeMu must be held. On error everything bound so far is unbound
-// (fail-closed: never serve a partial port set).
+// bindAllLocked binds every configured TCP and UDP port first, and only
+// after the FULL set is bound does it start the accept loops and UDP
+// responders (AUD-34, V34 §6.1: a collision on the LAST port must never
+// leave the FIRST port accepting connections during the startup or
+// resume window — "bind everything, then serve"). closeMu must be held.
+// On error everything bound so far is closed again (fail-closed: never
+// serve a partial port set) and nothing is recorded on the server.
 func (s *Server) bindAllLocked() error {
+	var listeners []net.Listener
+	var udps []*net.UDPConn
+	fail := func(err error) error {
+		for _, l := range listeners {
+			l.Close()
+		}
+		for _, u := range udps {
+			u.Close()
+		}
+		return err
+	}
 	for _, port := range s.cfg.Ports {
 		// V23 §3.1: net.JoinHostPort is the ONLY correct construction —
 		// fmt.Sprintf("%s:%d") produced malformed addresses for every
@@ -394,12 +408,9 @@ func (s *Server) bindAllLocked() error {
 		addr := net.JoinHostPort(s.cfg.BindHost, strconv.Itoa(port))
 		l, err := net.Listen("tcp", addr)
 		if err != nil {
-			s.unbindLocked()
-			return fmt.Errorf("tcp bind %s: %w", addr, err)
+			return fail(fmt.Errorf("tcp bind %s: %w", addr, err))
 		}
-		s.listeners = append(s.listeners, l)
-		s.wg.Add(1)
-		go s.acceptLoop(l)
+		listeners = append(listeners, l)
 	}
 	udpPorts := s.cfg.UDPPorts
 	if len(udpPorts) == 0 {
@@ -409,11 +420,20 @@ func (s *Server) bindAllLocked() error {
 		addr := net.JoinHostPort(s.cfg.BindHost, strconv.Itoa(port)) // V23 §3.1 (see the TCP loop above)
 		uc, err := net.ListenPacket("udp", addr)
 		if err != nil {
-			s.unbindLocked()
-			return fmt.Errorf("udp bind %s: %w", addr, err)
+			return fail(fmt.Errorf("udp bind %s: %w", addr, err))
 		}
-		s.udps = append(s.udps, uc.(*net.UDPConn))
-		go s.ServeUDP(uc.(*net.UDPConn))
+		udps = append(udps, uc.(*net.UDPConn))
+	}
+	// The full endpoint set is bound — NOW record it and start serving.
+	// (AUD-34: nothing accepted a connection before this point.)
+	for _, l := range listeners {
+		s.listeners = append(s.listeners, l)
+		s.wg.Add(1)
+		go s.acceptLoop(l)
+	}
+	for _, u := range udps {
+		s.udps = append(s.udps, u)
+		go s.ServeUDP(u)
 	}
 	return nil
 }

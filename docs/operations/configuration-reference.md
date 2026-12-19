@@ -93,22 +93,18 @@ stays closed. Default unset = development standalone serving (the
 operator fabric decision F05 is open; production templates do not set it
 yet).
 
-`STS_PONG_STEER_CAPACITY_MBPS` (optional, V33 Phase 3 / B2/E5b — per-CLIENT
-selection steering): the node's REAL serving capacity in Mbps. UNSET
-(default) = no steering, the daemon never delays a PONG. When set, the
-native plane answers PROBE-shaped selection pings (`HI` + `PING x3-5`
-with no session command — evidence B2/E0) with a bounded, deterministic
-+200 ms delay (the magnitude proven to flip official-client selection,
-E5b) while its real measured throughput (the same EWMA the heartbeat
-capacity fields report) stays at/above 70% of the configured capacity for
-5 seconds; the delay stops after it falls below 50% for 5 seconds
-(hysteresis). No jitter, no spoofed PONG values, no ranking fabrication;
-established measurement connections are NEVER delayed (the session latency
-lane sends `GETIP` before its PINGs — d1/c1/f1 captures; the WS lane is
-excluded entirely). Invalid value = CONFIG_INVALID at startup.
-Implementation: `internal/native/pongsteer.go` + `dispatchCommand`
-discriminator; wiring in `cmd/speedtestserver/main.go` (1 s observation
-tick, shared capacityTracker).
+`STS_PONG_STEER_CAPACITY_MBPS` — **REMOVED (AUD-35, V34 §2, 2026-12-19)**:
+the V33 bounded PONG-delay steering was removed from the product — an
+artificial delay that influences official-client server selection is
+ranking/latency manipulation, banned in production and in evidence runs
+alike. ANY value of this key is now `CONFIG_INVALID` at startup (a legacy
+`.env` can never silently re-enable a selection-affecting delay); remove
+the key from existing deployments. Regression proof: `cmd/speedtestserver`
+`TestValidateNoSelectionDelayConfig` (rejection matrix) and
+`internal/native/pong_ban_test.go` (PONG round-trips stay immediate —
+25 consecutive probe-shaped PINGs, worst RTT far below the E5b-proven
+200 ms steering magnitude). The legitimate capacity telemetry (the
+heartbeat capacity fields' REAL measured-throughput EWMA) is unchanged.
 
 `SPEEDTESTSERVER_METRICS`, `STS_ROUTE_ENABLED` (route leases; default OFF,
 fail-closed — only for a verified production fabric),

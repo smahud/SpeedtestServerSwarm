@@ -119,7 +119,8 @@ jobs:
   #   - source lifecycle: native Close()/Suspend()/Resume() listener
   #     supervision — the F1 forensic fix (run 50393120119) and the V33
   #     fail-fast mandate: internal/native/failfast_lifecycle_test.go
-  #   - zero-relay config rejection matrix (F01): cmd/speedtestserver
-  #   - bounded PONG steering policy + probe discriminator (V33 Phase 3):
-  #     internal/native/pongsteer_test.go
+  #   - zero-relay config rejection matrix (F01) + AUD-35 selection-delay
+  #     ban (STS_PONG_STEER_CAPACITY_MBPS rejected for any value): cmd/speedtestserver
+  #   - AUD-35 PONG-immediacy regression (no artificial PONG delay under
+  #     any condition): internal/native/pong_ban_test.go
   # The full unit/race/e2e/scale matrix above is unchanged.

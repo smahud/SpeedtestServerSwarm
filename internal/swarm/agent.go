@@ -126,9 +126,16 @@ type AgentConfig struct {
 	// immediately, offline leave included (ToS §8).
 	OnRevoked func(reason string)
 
-	// OnDirective, if set, is invoked after a directive is APPLIED (tests
-	// and diagnostics observe drain/resume transitions).
-	OnDirective func(MaintenanceDirective)
+	// OnDirective, if set, is invoked INSIDE the durable application
+	// critical path (AUD-32, V34 §6.1): it performs the listener
+	// transition for drain/resume. A non-nil error REFUSES the whole
+	// directive — nothing is applied, acked or persisted, the previous
+	// drain state and listeners stay in place, and the controller sees
+	// the op still pending (idempotent retry). A successful transition
+	// whose durable persist later fails is compensated by a second
+	// invocation with the opposite action, so the listener never
+	// diverges from the durable state.
+	OnDirective func(MaintenanceDirective) error
 
 	// OnHeartbeat, if set, is invoked after each heartbeat request is
 	// built (observers see the honest self-reported health).
@@ -1282,6 +1289,20 @@ func (a *Agent) applyDirectiveOp(env *Signed) {
 		}
 	}
 	a.mu.Unlock()
+	// AUD-32 (V34 §6.1): the listener transition is part of the
+	// application. A failed transition (e.g. a Resume rebind refused
+	// because a port is busy) refuses the directive: no durable write,
+	// no ack advance, the drain state and the closed port stay — the
+	// controller sees the op pending and retries (recoverable).
+	if a.cfg.OnDirective != nil {
+		if herr := a.cfg.OnDirective(d); herr != nil {
+			a.mu.Lock()
+			a.draining, a.opHigh, a.appliedOp = prevDraining, prevOpHigh, prevApplied
+			a.mu.Unlock()
+			a.setState(a.State(), fmt.Errorf("directive refused: listener transition failed (OpID %d): %v", d.OpID, herr))
+			return
+		}
+	}
 	if err := a.persistMaintenance(); err != nil {
 		// rollback: NOT applied, NOT acked (fail-visible; the
 		// controller re-delivers on the next heartbeat). V16-04: the
@@ -1295,6 +1316,20 @@ func (a *Agent) applyDirectiveOp(env *Signed) {
 			a.setRouteLease(prevRoute)
 		}
 		a.mu.Unlock()
+		// AUD-32: the listener already transitioned — compensate it
+		// back to the PREVIOUS drain state (Resume-done → re-Suspend,
+		// Drain-done → re-Resume) so the listener never diverges from
+		// the rolled-back durable state.
+		if a.cfg.OnDirective != nil && (d.Action == ActionResume || d.Action == ActionDrain) {
+			revert := MaintenanceDirective{NodeID: string(a.id.NodeID()), OpID: d.OpID, Action: ActionDrain}
+			if d.Action == ActionDrain {
+				revert.Action = ActionResume
+			}
+			if cerr := a.cfg.OnDirective(revert); cerr != nil {
+				a.setState(a.State(), fmt.Errorf("directive rollback: listener compensation failed (OpID %d): %v", d.OpID, cerr))
+				return
+			}
+		}
 		a.setState(a.State(), fmt.Errorf("directive refused: durable application failed (OpID %d): %v", d.OpID, err))
 		return
 	}
@@ -1335,9 +1370,6 @@ func (a *Agent) applyDirectiveOp(env *Signed) {
 	}
 	if RouteAction(d.Action) {
 		a.routeEvent("route_"+d.Action+"_applied", map[string]any{"op_id": d.OpID, "note": d.Note})
-	}
-	if a.cfg.OnDirective != nil {
-		a.cfg.OnDirective(d)
 	}
 }
 

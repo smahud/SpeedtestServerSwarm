@@ -36,3 +36,21 @@ func TestValidateNoRelayConfig(t *testing.T) { // F01 rejection matrix
 		t.Fatal(err)
 	}
 }
+
+func TestValidateNoSelectionDelayConfig(t *testing.T) { // AUD-35 rejection matrix (V34 §2)
+	// ANY value of the former V33 opt-in knob is rejected — including
+	// values that were VALID in V33 (a legacy .env must never silently
+	// re-enable a selection-affecting artificial delay), malformed ones,
+	// and whitespace-only ones.
+	for _, v := range []string{"100", "1", "0.5", "abc", "-5", "0", "  250  "} {
+		t.Setenv("STS_PONG_STEER_CAPACITY_MBPS", v)
+		if err := validateNoSelectionDelayConfig(); err == nil {
+			t.Fatalf("STS_PONG_STEER_CAPACITY_MBPS=%q must be rejected (AUD-35, V34 §2)", v)
+		}
+	}
+	// accept: unset
+	t.Setenv("STS_PONG_STEER_CAPACITY_MBPS", "")
+	if err := validateNoSelectionDelayConfig(); err != nil {
+		t.Fatalf("unset knob must be accepted: %v", err)
+	}
+}

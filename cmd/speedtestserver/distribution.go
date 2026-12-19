@@ -55,6 +55,22 @@ func validateNoRelayConfig() error {
 	return nil
 }
 
+// validateNoSelectionDelayConfig enforces AUD-35 (V34 §2, 2026-12-19):
+// the V33 bounded PONG-delay steering was REMOVED from the product — an
+// artificial delay that influences official-client server selection is
+// ranking/latency manipulation, banned in production and in evidence runs
+// alike. The former opt-in knob STS_PONG_STEER_CAPACITY_MBPS is therefore
+// CONFIG_INVALID for ANY value (including legacy values that were valid in
+// V33), so an old .env can never silently re-enable a selection-affecting
+// delay. The legitimate capacity telemetry (capacityTracker EWMA feeding
+// the heartbeat capacity fields) is NOT affected.
+func validateNoSelectionDelayConfig() error {
+	if v := strings.TrimSpace(os.Getenv("STS_PONG_STEER_CAPACITY_MBPS")); v != "" {
+		return fmt.Errorf("STS_PONG_STEER_CAPACITY_MBPS: artificial PONG-delay steering is REMOVED from the product (AUD-35, V34 §2 — selection manipulation); this key is rejected for any value; remove it from the configuration")
+	}
+	return nil
+}
+
 // capacityTracker converts cumulative byte counters into an EWMA Mbps
 // rate pair (REAL measured throughput for the heartbeat capacity
 // fields — never a fabricated number).

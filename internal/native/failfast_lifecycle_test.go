@@ -18,8 +18,10 @@ package native
 import (
 	"bufio"
 	"context"
+	"errors"
 	"net"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -77,15 +79,21 @@ func helloRound(t *testing.T, c net.Conn) string {
 	return strings.TrimSpace(line)
 }
 
-// dialRefused reports whether a TCP dial to the port fails (RST /
-// connection refused) rather than connecting.
+// dialRefused reports whether a TCP dial to the port is REFUSED FAST
+// (ECONNREFUSED — the kernel RST of a closed listener). AUD-33 (V34
+// §6.1): the old helper treated ANY dial error as a refusal, so a
+// BLACKHOLED port (timeout — filtered or accept-then-silence, the exact
+// B6/S4 killer condition) would have passed as "refused". Now the
+// outcome classes are distinct: fast econnrefused = refused; timeout or
+// any other error = NOT refused (fail-closed: the test fails, it never
+// silently passes).
 func dialRefused(port int) bool {
 	c, err := net.DialTimeout("tcp", addr(port), 500*time.Millisecond)
-	if err != nil {
-		return true
+	if err == nil {
+		c.Close()
+		return false
 	}
-	c.Close()
-	return false
+	return errors.Is(err, syscall.ECONNREFUSED)
 }
 
 // waitRefused polls until the port refuses or the deadline passes.
