@@ -280,12 +280,18 @@ func (s *Server) startUploadStatsWS(cs *connState, uuid string, dur, interval, i
 //   - WITH attributed session bytes at stream start: the first line
 //     {"b":N,"e":idx*100,"i":idx,"t":"u"} is emitted immediately,
 //     then one line every 100 ms with e += 100 and i += 1; the stream
-//     does NOT stop at dur — it runs until the client disconnects;
-//     every other command arriving on the connection (including a
-//     second UPLOAD_STATS, HI, PING, UPLOAD, INITPLOSS, DOWNLOAD)
-//     is consumed and DISCARDED silently — no reply, no close, no
-//     replacement (corrected 2026-12-19; the V25 close-on-command
-//     claim was the F-case dur/4 grace ambiguity);
+//     does NOT stop at dur — and it does NOT run until the client
+//     disconnects either: the pinned reference CAPS it at ~15 s from
+//     stream start (AUD-38, V34 §6.2 differential 2026-12-19: measured
+//     clean closes at 15011–15016 ms across dur 2000/4000/8000 and
+//     late-upload variants, 151 samples e=0..15000, robust to upload
+//     activity at t=10 s; the previous "runs until the client
+//     disconnects" registration was measured only inside <8 s windows
+//     and is superseded); every other command arriving on the
+//     connection (including a second UPLOAD_STATS, HI, PING, UPLOAD,
+//     INITPLOSS, DOWNLOAD) is consumed and DISCARDED silently — no
+//     reply, no close, no replacement (corrected 2026-12-19; the V25
+//     close-on-command claim was the F-case dur/4 grace ambiguity);
 //   - WITHOUT attributed bytes at stream start: ack only — NO data
 //     lines, and the connection is CLOSED cleanly at exactly dur/4 ms
 //     from the stream start (deterministic 7-point reference evidence
@@ -302,6 +308,8 @@ func (s *Server) startUploadStatsWS(cs *connState, uuid string, dur, interval, i
 //     i=0 b-lag race and its occasional dead-stream windows are
 //     NON-REPLICATED races (registered deviation U-16): "b" here is the
 //     deterministic session registry value (local + merged peer share).
+const uploadStatsStreamCap = 15 * time.Second // AUD-38: pinned-reference ~15 s stats-stream cap (see the comment block above)
+
 func (s *Server) startUploadStatsTCP(cs *connState, uuid string, dur, interval, idx int64, local, remote string, writeLine func(string) bool, finish func()) bool {
 	if s.uploadSessions == nil || uuid == "" {
 		return false
@@ -368,6 +376,18 @@ func (s *Server) startUploadStatsTCP(cs *connState, uuid string, dur, interval, 
 	if !writeLine(`{"t":"u"}`) {
 		return true // started; transport already gone
 	}
+	// AUD-38: the first sample line is emitted IMMEDIATELY at stream
+	// start when session bytes already exist (reference: 151 samples for
+	// idx=0, e=0..15000, close at ~15.01 s — the first line cannot wait
+	// for the first 100 ms tick or the cap lands one sample early).
+	firstEmitted := false
+	if b := sessionBytes(); b > 0 {
+		if !writeObs(fmt.Sprintf(`{"b":%d,"e":%d,"i":%d,"t":"u"}`, b, idx*100, idx), b, idx*100, idx) {
+			s.emitStatsTerminal(cs, local, remote, "client-close", dur, interval)
+			return true
+		}
+		firstEmitted = true
+	}
 	// idle-grace (pinned-reference parity, corrected 2026-12-19): a
 	// stream that starts with ZERO attributed session bytes closes
 	// cleanly at dur/4 ms UNLESS session bytes exist at that moment
@@ -382,6 +402,7 @@ func (s *Server) startUploadStatsTCP(cs *connState, uuid string, dur, interval, 
 		grace = graceTimer.C
 	}
 	go func() {
+		streamStart := time.Now() // AUD-38: the ~15 s cap anchors at stream start
 		t := time.NewTicker(100 * time.Millisecond)
 		defer t.Stop()
 		defer func() {
@@ -390,7 +411,10 @@ func (s *Server) startUploadStatsTCP(cs *connState, uuid string, dur, interval, 
 			}
 		}()
 		i := idx
-		first := true
+		if firstEmitted {
+			i++ // the immediate start line already used idx
+		}
+		first := !firstEmitted
 		for {
 			select {
 			case <-cancel:
@@ -435,6 +459,16 @@ func (s *Server) startUploadStatsTCP(cs *connState, uuid string, dur, interval, 
 					return
 				}
 				i++
+				// AUD-38 (pinned 2.11.5.2, 2026-12-19): once the stream has
+				// been emitting for ~15 s the reference closes it cleanly
+				// (151 samples for idx=0; robust to late uploads). Cap AFTER
+				// emitting the crossing sample, then finish — matching the
+				// measured close 11–16 ms behind the last line.
+				if time.Since(streamStart) >= uploadStatsStreamCap {
+					s.emitStatsTerminal(cs, local, remote, "cap-15s", dur, interval)
+					finish()
+					return
+				}
 			}
 		}
 	}()
