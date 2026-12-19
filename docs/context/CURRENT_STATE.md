@@ -1,4 +1,85 @@
-# Current state — V33 EXECUTED: F1 lifecycle repair, fail-fast listener supervision, bounded PONG steering, fabric-lab CI retired (2026-12-19); client-behavior foundation & SAED closure earlier that day; earlier phases preserved below
+# Current state — V34 EXECUTED: single-session acceptance mandate — AUD-32..44 closed (PONG-delay steering REMOVED per V34 §2, resume-ack lifecycle, bind-all-then-serve, honest dial classification, pinned-reference UPLOAD_STATS 15s-cap parity), §4 endpoint-decision NO-GO re-confirmed with fresh primary evidence, fleet read-only inventory (VPS1 residual relay FOUND — operator action), BETA_READY NO / VPSxxx LOCKED (2026-12-19); earlier phases preserved below
+
+## 2026-12-19 — V34 checkpoint (single-session acceptance mandate: AUD-32..44, §4 research verdict, fleet inventory, release-gate status)
+
+Master prompt V34 (this session; mandate transcript + evidence in
+[report/evidence/v34/](../../report/evidence/v34/), register in
+[REQUIREMENT_TRACEABILITY.md](../../report/REQUIREMENT_TRACEABILITY.md)
+§V34). Baseline `0d61f05` (CI `50449392873` green).
+
+**§4 research verdict (the determining question).** Re-verified with
+FRESH primary evidence (hash-verified pinned client binary from the
+official CDN; static RE; live-config passive capture; the NEW official
+client 1.3.0.102 analyzed differentially): NO lawful server-side action
+can make a stock official client send UL payload to a second physical
+address while still sending UL to the first within one session 75239.
+H1/H2 refuted for the tested combination, H3 investigated (1.3.0.102 =
+platform/transport fixes only; connection-strategy machinery, protocol
+surface and CLI options identical; no nonpublishing mode). Full chain
+of endpoint-decision sources: 7 links, each evidence-backed
+([aud43-endpoint-decision-sources.md](../../report/evidence/v34/aud43-endpoint-decision-sources.md)).
+**Objective B verdict: TECHNICAL NO-GO UNDER CURRENT CONSTRAINTS
+(unchanged, now with fresh primary evidence). Objective B is NOT
+replaced by population distribution (mandate §1) — the V33 PONG-steering
+feature was REMOVED from the product (AUD-35; V34 §2 bans artificial
+selection delay in production AND evidence runs).**
+
+**AUD-32..44 (source fixes, all regression-proven, red/green where
+reproducible):**
+- AUD-35: pongsteer.go deleted; `STS_PONG_STEER_CAPACITY_MBPS` =
+  CONFIG_INVALID for ANY value; capacity telemetry unchanged.
+- AUD-32: the drain/resume LISTENER transition now runs inside the
+  durable directive application — a failed Resume rebind (busy port)
+  REFUSES the directive (no false ack; drain state kept; controller
+  re-delivers; recoverable); persist-failure compensates the listener.
+- AUD-34: bind-all-endpoints-then-serve in `mux.go` (no partial port
+  set can ever serve; TCP+UDP collision regressions).
+- AUD-33: honest TCP dial classification (ECONNREFUSED only = refused;
+  timeout/blackhole and other errors fail the fail-fast tests closed).
+- AUD-38: LIVE differential vs the pinned OoklaServer 2.11.5.2
+  (available in-repo via the parent repo, hash-verified) — NEW parity
+  gap found and FIXED: the ~15 s UPLOAD_STATS stream cap (151 samples,
+  clean close; the V31b "runs until disconnect" claim is DISPROVEN and
+  superseded); U-16 swallow refined (deterministic per-UUID ~64 KiB
+  first-burst discard; remains a registered deviation — byte-exact
+  replication is impossible across TCP chunkings).
+- AUD-39: the V31b claims lawfully re-produced with primary evidence.
+- AUD-42: paired scale-lab repetition (30 nodes; sandbox-limited)
+  reported with variance + CPU/byte + runner conditions.
+- AUD-36/AUD-44: official-client acceptance BLOCKED — no nonpublishing
+  mode exists in either CLI version; hosts-file/DNS mocking banned by
+  V34 §2; the 7-published-results incident must not repeat.
+
+**Fleet read-only inventory (2026-12-19T09:25Z snapshot; evidence
+[evidence/v34/fleet-inventory-*](../../report/evidence/v34/)).** All
+three nodes healthy on v1.6.0-beta.2 (process digest `2e0ddb46…` ==
+release manifest), 3/3 membership, fresh heartbeats, TLS certs valid
+into 2027 (controller static pair — operator renewal decision pending).
+**CRITICAL FINDING: VPS1 (the official endpoint, ID 75239) runs with
+the V8 ingress-relay ENABLED** — residual `STS_DISTRIBUTOR_BACKENDS=
+vps0@125.164.211.195:8080` in its `.env`; the beta.2 binary's journal
+proves "distribution: enabled" at every start. No transit observed at
+snapshot time (no established backend connections), but the machinery
+is live on the production official endpoint — a zero-relay contract
+violation. The session's fleet access is READ-ONLY by mandate, so this
+is recorded as the #1 operator action: remove the key (the next
+release's guard rejects it CONFIG_INVALID — VPS1's upgrade runbook must
+remove the key first or the daemon will refuse to start). Also pending
+operator review (carried from V31): VPS2 measurement crons (official
+CLI 1.3.0.102 every 5 min + hourly against its own endpoint — ~288
+published results/day), nPerf + ZeroTier companion services on VPS1/2,
+VPS2 residual duplicate install dir, VPS1 legacy OoklaServer tree.
+
+**Release engineering.** Next release number per procedure:
+**v1.6.0-beta.3** (source changes since beta.2: V33 fail-fast/lifecycle
++ V34 AUD fixes). NOT cut this session: (a) the signing key (keypair #6)
+is operator-held on VPS-0 and fleet access is read-only by mandate;
+(b) the G-gates FAIL (G1 BLOCKED nonpublishing; G3 Objective B NO-GO).
+CI green on the exact pushed SHA is verified post-push (see the V34
+report). **BETA_READY = NO (NO-GO). VPSxxx LOCKED. BETA_DEPLOYED /
+PRODUCTION_FINAL = NO.**
+
+
 
 ## 2026-12-19 — V33 checkpoint (server-side parity workstream: CI F1 forensic fix + fail-fast + PONG steering + acceptance-CI path change)
 

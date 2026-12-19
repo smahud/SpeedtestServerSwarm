@@ -1,0 +1,34 @@
+{
+ "generated": "2026-12-19 (WIB)",
+ "session": "V34 single-session acceptance mandate",
+ "files": {
+  "aud38-ngp12-differential-raw.json": {
+   "sha256": "a868d29a218a86aedfc8bc207f11fc6528d57fc66708da11f67970906377c48b",
+   "bytes": 12958
+  },
+  "aud43-endpoint-decision-sources.md": {
+   "sha256": "6f5d8cd9739491d846d6922823d5fb6d497d9a725de7c7e4a9f810ed617be649",
+   "bytes": 6829
+  },
+  "fleet-inventory-vps0-2026-12-19.txt": {
+   "sha256": "f2a4caad371e8f7e6471cb2fac39c31d2c83b2c3c7dce92e146ed9f4211ca293",
+   "bytes": 11663
+  },
+  "fleet-inventory-vps1-2026-12-19.txt": {
+   "sha256": "450033c03e8f1a0018a350694954703e38e2d96cbc4a4749a1c3dfc994cb7416",
+   "bytes": 25766
+  },
+  "fleet-inventory-vps2-2026-12-19.txt": {
+   "sha256": "fcf47303e75d7a50cc3e59ac764fa499893f21c1f2b5f917750152173284b10f",
+   "bytes": 18191
+  },
+  "mandate-transcript.md": {
+   "sha256": "424afa3105837eb523c4abba0c18c3194788a2f3f23403203740b8c53472f458",
+   "bytes": 28696
+  },
+  "scale-lab-paired-2026-12-19.json": {
+   "sha256": "3a6222bc0b6419e5da1845c24d9ecb379e44adcd7d06694f2f82343a35f59d12",
+   "bytes": 4841
+  }
+ }
+}
