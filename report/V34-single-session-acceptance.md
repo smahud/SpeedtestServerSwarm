@@ -10,7 +10,7 @@
 ## 0. V34 EXECUTION SUMMARY (format §9 mandat)
 
 ```text
-HEAD / RC SHA / DIGEST / URL CI = 0d61f05 (awal) -> <SHA-final-push-sesi-ini> (lihat §12); RC TIDAK dipotong (signing key di bawah operator + gate G gagal); CI pada SHA final: lihat §12
+HEAD / RC SHA / DIGEST / URL CI = 0d61f05 (awal) -> 78d12ba7c5bce27491a8ed027d6dfcebf1b5c77c (akhir, 3 commit sesi ini); CI run 50476702719 pada exact SHA 78d12ba = SUCCESS (build-test + scale-lab, https://github.com/smahud/SpeedtestServerSwarm/actions/runs/50476702719); RC TIDAK dipotong (signing key di bawah operator + gate G1/G3/G5/G6 gagal)
 BUKTI CLIENT DAN PROFIL DEFAULT / ID 75239 = TIDAK ADA sesi client resmi baru (peluncuran DIBLOKIR — AUD-44: tidak ada mode nonpublishing pada CLI 1.2.0.84 maupun 1.3.0.102; mocking hosts/DNS dilarang V34 §2; insiden 7-hasil-ter-publish tidak diulang). Profil default diverifikasi ulang secara PASIF: config LIVE 2026-12-19 (evidence AUD-43 §3) — tanpa connectionStrategies, tanpa field baru
 SUMBER TUJUAN SOCKET UL DAN DL = rantai 7 mata rantai berbukti (evidence/v34/aud43-endpoint-decision-sources.md): daftar kandidat = config LIVE milik Ookla (bukan server); seleksi = latensi PONG terendah; resolusi SEKALI + pin A record PERTAMA; SEMUA koneksi DL/UL/loss/stats ke alamat ter-pin; reconnect ke server yang sama; failover antar-alamat hanya saat RST connect-time (memindahkan seluruh sesi); UL 100% primer bahkan saat mesin multi-server native dipaksa. SERVER TIDAK PUNYA KENDALI atas pilihan tujuan
 TINDAKAN SAH SERVER / HASIL KONTROL–VARIAN–PEMBALIKAN = TIDAK ADA varian sah yang tersisa: protokol tanpa field alamat (RE-6 + verifikasi statis segar), config client di luar kendali server, DNS ter-pin. Eksperimen differential DAEMON tetap dijalankan sah (AUD-38: acuan ter-pin LIVE di lab) — kontrol-vs-kandidat penuh dengan bukti primer
@@ -128,7 +128,9 @@ Differential campaign AUD-38 menutup satu divergensi perilaku baru dan mempertaj
 
 ## 12. Verifikasi dan CI
 
-Matriks lokal lengkap pada pohon akhir (pra-push): gofmt bersih; build; vet; unit ×12 paket (×2 run); race ×12 paket; e2e daemon suite (4/4 bersih — kegagalan awal terbukti environmental: server lab diferensial memegang port; baseline 0d61f05 3/3 sebagai kontrol); installer+updater lab ALL PASS (M7–M9 termasuk); config parity; r15 evaluator-integrity (R1–R11+R10c); NGP-12 probe self-test; cross-build amd64+arm64; scale-lab berpasangan. CI pada exact SHA push diverifikasi pasca-push (hasil tercatat pada commit/§laporan).
+Matriks lokal lengkap pada pohon akhir (pra-push): gofmt bersih; build; vet; unit ×12 paket (×2 run); race ×12 paket; e2e daemon suite (4/4 bersih — kegagalan awal terbukti environmental: server lab diferensial memegang port; baseline 0d61f05 3/3 sebagai kontrol); installer+updater lab ALL PASS (M7–M9 termasuk); config parity; r15 evaluator-integrity (R1–R11+R10c); NGP-12 probe self-test; cross-build amd64+arm64; scale-lab berpasangan.
+
+**CI pasca-push: run [50476702719](https://github.com/smahud/SpeedtestServerSwarm/actions/runs/50476702719) pada exact SHA `78d12ba` = SUCCESS** (build-test hijau penuh — termasuk regresi baru pong-ban/resume-ack/bind-all/cap-15s — dan scale-lab 100-node CI hijau dengan seluruh target F23 terpenuhi). Setiap push sesi ini hijau (disiplin CONTRACT §0.5).
 
 ## 13. Release engineering
 
