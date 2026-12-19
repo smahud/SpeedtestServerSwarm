@@ -1,0 +1,33 @@
+{
+ "package": "report/evidence/v33 \u2014 V33 session evidence (F1 forensic closure)",
+ "generated_utc": "2026-12-19T05:27:51Z",
+ "source_commit_at_audit": "d6c433c53b3f07afa51fb5a62aeb82c6aa980447",
+ "upstream_evidence": {
+  "github_run": 50393120119,
+  "artifact_id": 17270145493,
+  "artifact_name": "v15-anycast-lab-evidence",
+  "artifact_zip_sha256": "9e1befb3f102f82a4786132cccd4f474e06131b1e0ce45625034fd1a6dfab43e",
+  "artifact_retention": "GitHub Actions default (~90 days from 2026-12-18); retrieval: run 50393120119 artifacts page (authenticated), verified against the sha256 above",
+  "note": "The full artifact (pcaps, per-node metrics, fabric log) is too large for the repo; only sanitized extractions are committed here, with digests."
+ },
+ "environment": {
+  "os": "Linux x86_64 (agent sandbox)",
+  "go": "go1.23.4 linux/amd64",
+  "git": "2.47.3",
+  "python": "3.12.16"
+ },
+ "artifacts": {
+  "f1-attempt-1-judge-evidence.json": {
+   "sha256": "48a6d7181bbe19a34f771a2a5054b7eae6435244dc59bae85840bf232ac038ed"
+  },
+  "f1-node2-postwithdraw-events.jsonl": {
+   "sha256": "48cfd3d69618071fc5c4101ae3778467d7f40e1c3d844adb22f648d0f149cc8f"
+  },
+  "ci-run-50393120119-v15lab-job-155476033500.log": {
+   "sha256": "55cb034eb819013e679a3b402149a02f2f7769c185cad53f1943be4d3f8aa101"
+  },
+  "f1-chronology.json": {
+   "sha256": "dd4b90d5d7a009e1b219bdfd184bd358fbf25f073fcc8c63689bafe0dbbff31e"
+  }
+ }
+}

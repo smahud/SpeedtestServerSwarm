@@ -99,99 +99,27 @@ jobs:
             scale-report.json
           if-no-files-found: ignore
 
-  v15-lab:
-    # V15 zero-relay data plane (MASTER_PROMPT_V15): enrolled swarm workers
-    # receive controller-signed route leases automatically (capacity-weighted
-    # scheduler), apply the anycast VIP locally, announce ONLY against verified
-    # leases to the provider-emulating fabric agent, which health-probes and
-    # programs per-flow ECMP. The unmodified official Ookla CLI (sha256-pinned)
-    # then runs distributed sessions through the ECMP route. Requires root/
-    # CAP_NET_ADMIN (GitHub runner provides it via sudo); the sandbox/local
-    # fallbacks are V15_LAB_SELFTEST=1 (plumbing, no netns) and the machinery
-    # checks (S1 leases/announcements/ECMP, C1 renewal, F1 withdrawal/recovery,
-    # RB reduction) which degrade honestly when the host denies forwarding.
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
-        with:
-          go-version: '1.23'
-      - name: V15 zero-relay anycast lab (netns + official client, LAB acceptance protocol)
-        run: |
-          sudo env "PATH=$PATH" V15_LAB_REQUIRE=1 V15_LAB_DIR="$PWD/.v15-lab" bash tests/v15/anycast-lab.sh
-      - name: "V15 diagnostic summary + machine manifest (always; audit 2026-12-17 §2.3)"
-        # One run must be diagnosable WITHOUT downloading the multi-GB
-        # artifact: a masked per-attempt summary (including FAILED attempts)
-        # goes to the log AND the job summary, and one machine manifest is
-        # stored in the existing artifact. Never masks the lab's own result.
-        if: always()
-        run: |
-          sudo chmod -R a+rX "$PWD/.v15-lab" 2>/dev/null || true
-          # V27 continuation: the .v15-lab tree is created by the lab under
-          # `sudo unshare`, so the runner user cannot CREATE files in it —
-          # writing manifest.json as the runner failed SILENTLY (the artifact
-          # upload uses if-no-files-found: ignore), and the machine manifest
-          # never reached the artifact on any run so far. Write it as root
-          # (the script only reads lab files and writes this one file), and
-          # the script now prints a visible failure line if the write fails.
-          sudo python3 tests/v15/lab_manifest.py "$PWD/.v15-lab" --out "$PWD/.v15-lab/manifest.json" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
-      - name: Archive V15 lab evidence
-        if: always()
-        uses: actions/upload-artifact@694cdabd8bdb0f10b2cea11669e1bf5453eed0a6 # v4.2.0
-        with:
-          name: v15-anycast-lab-evidence
-          path: |
-            .v15-lab/manifest.json
-            .v15-lab/session-*.json
-            .v15-lab/session-*.err
-            .v15-lab/evidence.txt
-            .v15-lab/diag-sessions.txt
-            .v15-lab/fabric.log
-            .v15-lab/hosts.orig
-            .v15-lab/resolv.orig
-            .v15-lab/node-*/metrics.jsonl
-            .v15-lab/node-*/daemon.log
-            .v15-lab/node-*/cap-*.pcap
-            .v15-lab/node-*/cap-*.tcpdump.log
-            .v15-lab/controller/daemon.log
-            .v15-lab/controller/routes.json
-            .v15-lab/controller/ops.json
-            .v15-lab/eval/*.json
-            .v15-lab/eval/*.summary
-            .v15-lab/eval/*.inventory.jsonl
-            .v15-lab/cap-*.meta.json
-          if-no-files-found: ignore
-
-  v9-lab:
-    # V9 CONTRACT §0.7 / C-1 candidate (anycast/ECMP VIP): netns ECMP
-    # topology + the unmodified official Ookla CLI (sha256-pinned download
-    # from the parent repo, non-publishing). Produces the LAB-label
-    # acceptance evidence for the true-distributed-payload investigation
-    # (docs/architecture/distributed-data-plane-research.md). Requires
-    # root/CAP_NET_ADMIN — the GitHub runner provides it via sudo; the
-    # sandbox/local fallback is V9_LAB_SELFTEST=1 (plumbing without netns).
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
-        with:
-          go-version: '1.23'
-      - name: V9 C-1 ECMP lab (netns + official client, LAB acceptance protocol)
-        run: |
-          sudo env "PATH=$PATH" V9_LAB_REQUIRE=1 V9_LAB_DIR="$PWD/.v9-lab" bash tests/v9/ecmp-lab.sh
-      - name: Archive V9 lab evidence
-        if: always()
-        uses: actions/upload-artifact@694cdabd8bdb0f10b2cea11669e1bf5453eed0a6 # v4.2.0
-        with:
-          name: v9-ecmp-lab-evidence
-          path: |
-            .v9-lab/session-*.json
-            .v9-lab/session-*.err
-            .v9-lab/diag-*.txt
-            .v9-lab/hosts.orig
-            .v9-lab/resolv.orig
-            .v9-lab/node-*/metrics.jsonl
-            .v9-lab/node-*/daemon.log
-          if-no-files-found: ignore
+  # V33 master prompt Phase 1 (2026-12-19): the v15-lab and v9-lab jobs are
+  # REMOVED from the acceptance CI. They exercised the provider-fabric /
+  # per-flow-ECMP solution path (V9 CONTRACT C-1 / V15 anycast), which the
+  # operator network-entropy addendum 2026-12-18 (V30/V31) closed as OUT OF
+  # SCOPE — a GitHub-runner netns+fabric emulation can never be production
+  # acceptance evidence for the network-island architecture, and its runs
+  # were never PASS_REAL. The harness scripts remain in-tree as history
+  # (tests/v15/anycast-lab.sh, tests/v9/ecmp-lab.sh — banners mark them
+  # HISTORICAL / NOT AN APPROVED SOLUTION PATH) and can still be run
+  # manually for regression archaeology.
+  #
+  # The invariants those labs checked are preserved by HERMETIC gates in
+  # build-test, all fail-closed and evaluator-delegated (no thresholds
+  # were lowered to make CI green):
+  #   - R1-R11 evaluator integrity incl. R10 withdrawal lifecycle and the
+  #     R10c clock-skew case: tests/v15/r15_regression.sh (production
+  #     sessioneval binary, synthetic evidence only)
+  #   - source lifecycle: native Close()/Suspend()/Resume() listener
+  #     supervision — the F1 forensic fix (run 50393120119) and the V33
+  #     fail-fast mandate: internal/native/failfast_lifecycle_test.go
+  #   - zero-relay config rejection matrix (F01): cmd/speedtestserver
+  #   - bounded PONG steering policy + probe discriminator (V33 Phase 3):
+  #     internal/native/pongsteer_test.go
+  # The full unit/race/e2e/scale matrix above is unchanged.

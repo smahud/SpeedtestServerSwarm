@@ -1,0 +1,411 @@
+﻿2026-12-18T21:35:05.1254213Z Current runner version: '2.338.2'
+2026-12-18T21:35:05.1271696Z ##[group]Runner Image Provisioner
+2026-12-18T21:35:05.1272430Z Hosted Compute Agent
+2026-12-18T21:35:05.1272852Z Version: 20261207.648
+2026-12-18T21:35:05.1273322Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-18T21:35:05.1273851Z Build Date: 2026-12-07T12:11:09Z
+2026-12-18T21:35:05.1274379Z Worker ID: {c6f40b44-12c1-4bc1-8366-d630b021f927}
+2026-12-18T21:35:05.1274890Z Region: us-west-2
+2026-12-18T21:35:05.1275279Z Cloud: AWS
+2026-12-18T21:35:05.1275694Z ##[endgroup]
+2026-12-18T21:35:05.1276574Z ##[group]Operating System
+2026-12-18T21:35:05.1277002Z Ubuntu
+2026-12-18T21:35:05.1277599Z 26.04.1
+2026-12-18T21:35:05.1277980Z LTS
+2026-12-18T21:35:05.1278351Z ##[endgroup]
+2026-12-18T21:35:05.1278763Z ##[group]Runner Image
+2026-12-18T21:35:05.1279191Z Image: ubuntu-26.04
+2026-12-18T21:35:05.1279587Z Version: 20261214.36.1
+2026-12-18T21:35:05.1280497Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-18T21:35:05.1281585Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+2026-12-18T21:35:05.1282258Z ##[endgroup]
+2026-12-18T21:35:05.1283134Z ##[group]GITHUB_TOKEN Permissions
+2026-12-18T21:35:05.1284664Z Contents: read
+2026-12-18T21:35:05.1285379Z Metadata: read
+2026-12-18T21:35:05.1285771Z Packages: read
+2026-12-18T21:35:05.1286147Z ##[endgroup]
+2026-12-18T21:35:05.1287977Z Secret source: Actions
+2026-12-18T21:35:05.1288631Z Cache mode: write
+2026-12-18T21:35:05.1289162Z Prepare workflow directory
+2026-12-18T21:35:05.1511674Z Prepare all required actions
+2026-12-18T21:35:05.1561963Z Getting action download info
+2026-12-18T21:35:05.6350279Z Download action repository 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-12-18T21:35:06.6134458Z Download action repository 'actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff' (SHA:40f1582b2485089dde7abd97c1529aa768e1baff)
+2026-12-18T21:35:07.0196120Z Download action repository 'actions/upload-artifact@694cdabd8bdb0f10b2cea11669e1bf5453eed0a6' (SHA:694cdabd8bdb0f10b2cea11669e1bf5453eed0a6)
+2026-12-18T21:35:07.2014349Z Complete job name: v15-lab
+2026-12-18T21:35:07.2662608Z ##[group]Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+2026-12-18T21:35:07.2663546Z with:
+2026-12-18T21:35:07.2663973Z   repository: smahud/SpeedtestServerSwarm
+2026-12-18T21:35:07.2669690Z   token: ***
+2026-12-18T21:35:07.2670121Z   ssh-strict: true
+2026-12-18T21:35:07.2670559Z   ssh-user: git
+2026-12-18T21:35:07.2670983Z   persist-credentials: true
+2026-12-18T21:35:07.2671440Z   clean: true
+2026-12-18T21:35:07.2671892Z   sparse-checkout-cone-mode: true
+2026-12-18T21:35:07.2672427Z   fetch-depth: 1
+2026-12-18T21:35:07.2672878Z   fetch-tags: false
+2026-12-18T21:35:07.2673303Z   show-progress: true
+2026-12-18T21:35:07.2673705Z   lfs: false
+2026-12-18T21:35:07.2674106Z   submodules: false
+2026-12-18T21:35:07.2674546Z   set-safe-directory: true
+2026-12-18T21:35:07.2675092Z   allow-unsafe-pr-checkout: false
+2026-12-18T21:35:07.2675942Z ##[endgroup]
+2026-12-18T21:35:07.3459992Z Syncing repository: smahud/SpeedtestServerSwarm
+2026-12-18T21:35:07.3462216Z ##[group]Getting Git version info
+2026-12-18T21:35:07.3463180Z Working directory is '/home/runner/work/SpeedtestServerSwarm/SpeedtestServerSwarm'
+2026-12-18T21:35:07.3472574Z [command]/usr/bin/git version
+2026-12-18T21:35:07.3505123Z git version 2.56.1
+2026-12-18T21:35:07.3519604Z ##[endgroup]
+2026-12-18T21:35:07.3534632Z Temporarily overriding HOME='/home/runner/work/_temp/7c22c99b-8801-4440-921d-1c1bfbae093c' before making global git config changes
+2026-12-18T21:35:07.3536938Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-18T21:35:07.3539425Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/SpeedtestServerSwarm/SpeedtestServerSwarm
+2026-12-18T21:35:07.3951115Z Deleting the contents of '/home/runner/work/SpeedtestServerSwarm/SpeedtestServerSwarm'
+2026-12-18T21:35:07.3953282Z ##[group]Initializing the repository
+2026-12-18T21:35:07.3957433Z [command]/usr/bin/git init /home/runner/work/SpeedtestServerSwarm/SpeedtestServerSwarm
+2026-12-18T21:35:07.4812532Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-18T21:35:07.4813853Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-18T21:35:07.4814891Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-18T21:35:07.4815681Z hint: call:
+2026-12-18T21:35:07.4816068Z hint:
+2026-12-18T21:35:07.4816605Z hint: 	git config --global init.defaultBranch <name>
+2026-12-18T21:35:07.4817443Z hint:
+2026-12-18T21:35:07.4818050Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-18T21:35:07.4819034Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-18T21:35:07.4819814Z hint:
+2026-12-18T21:35:07.4820189Z hint: 	git branch -m <name>
+2026-12-18T21:35:07.4820695Z hint:
+2026-12-18T21:35:07.4821313Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-18T21:35:07.4838363Z Initialized empty Git repository in /home/runner/work/SpeedtestServerSwarm/SpeedtestServerSwarm/.git/
+2026-12-18T21:35:07.4847046Z [command]/usr/bin/git remote add origin https://github.com/smahud/SpeedtestServerSwarm
+2026-12-18T21:35:07.4917887Z ##[endgroup]
+2026-12-18T21:35:07.4919370Z ##[group]Disabling automatic garbage collection
+2026-12-18T21:35:07.4920471Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-18T21:35:07.4951147Z ##[endgroup]
+2026-12-18T21:35:07.4952281Z ##[group]Setting up auth
+2026-12-18T21:35:07.4956389Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-18T21:35:07.4981065Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-18T21:35:07.8204113Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-18T21:35:07.8231030Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-18T21:35:07.8414604Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-18T21:35:07.8436120Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-18T21:35:07.8608575Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-18T21:35:07.8633368Z ##[endgroup]
+2026-12-18T21:35:07.8634071Z ##[group]Fetching the repository
+2026-12-18T21:35:07.8639553Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +d6c433c53b3f07afa51fb5a62aeb82c6aa980447:refs/remotes/origin/main
+2026-12-18T21:35:08.5629378Z From https://github.com/smahud/SpeedtestServerSwarm
+2026-12-18T21:35:08.5630101Z  * [new ref]         d6c433c53b3f07afa51fb5a62aeb82c6aa980447 -> origin/main
+2026-12-18T21:35:08.5632982Z ##[endgroup]
+2026-12-18T21:35:08.5633471Z ##[group]Determining the checkout info
+2026-12-18T21:35:08.5634539Z ##[endgroup]
+2026-12-18T21:35:08.5639308Z [command]/usr/bin/git sparse-checkout disable
+2026-12-18T21:35:08.5693466Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-18T21:35:08.5714889Z ##[group]Checking out the ref
+2026-12-18T21:35:08.5717471Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+2026-12-18T21:35:08.6031314Z Switched to a new branch 'main'
+2026-12-18T21:35:08.6041256Z branch 'main' set up to track 'origin/main'.
+2026-12-18T21:35:08.6045031Z ##[endgroup]
+2026-12-18T21:35:08.6091413Z [command]/usr/bin/git log -1 --format=%H
+2026-12-18T21:35:08.6108768Z d6c433c53b3f07afa51fb5a62aeb82c6aa980447
+2026-12-18T21:35:08.6303062Z ##[group]Run actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+2026-12-18T21:35:08.6303456Z with:
+2026-12-18T21:35:08.6303728Z   go-version: 1.23
+2026-12-18T21:35:08.6304000Z   check-latest: false
+2026-12-18T21:35:08.6305917Z   token: ***
+2026-12-18T21:35:08.6306294Z   cache: true
+2026-12-18T21:35:08.6306570Z ##[endgroup]
+2026-12-18T21:35:08.7268367Z Setup go version spec 1.23
+2026-12-18T21:35:08.7850217Z Attempting to download 1.23...
+2026-12-18T21:35:08.7933233Z (node:2309) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-18T21:35:08.7934588Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-18T21:35:09.4239010Z matching 1.23...
+2026-12-18T21:35:09.4257540Z Acquiring 1.23.12 from https://github.com/actions/go-versions/releases/download/1.23.12-16792118003/go-1.23.12-linux-x64.tar.gz
+2026-12-18T21:35:11.0541841Z Extracting Go...
+2026-12-18T21:35:11.0633432Z [command]/usr/bin/tar xz --warning=no-unknown-keyword --overwrite -C /home/runner/work/_temp/9f0808ce-387c-4c3b-a71f-58b32d11a810 -f /home/runner/work/_temp/1a8297bf-15ad-44cd-b98c-e577a3a68c80
+2026-12-18T21:35:11.8917115Z Successfully extracted go to /home/runner/work/_temp/9f0808ce-387c-4c3b-a71f-58b32d11a810
+2026-12-18T21:35:11.8917975Z Adding to the cache ...
+2026-12-18T21:35:14.0090066Z Successfully cached go to /opt/hostedtoolcache/go/1.23.12/x64
+2026-12-18T21:35:14.0093197Z Added go to the path
+2026-12-18T21:35:14.0093657Z Successfully set up Go version 1.23
+2026-12-18T21:35:14.0241870Z [command]/opt/hostedtoolcache/go/1.23.12/x64/bin/go env GOMODCACHE
+2026-12-18T21:35:14.0266766Z [command]/opt/hostedtoolcache/go/1.23.12/x64/bin/go env GOCACHE
+2026-12-18T21:35:14.0290178Z /home/runner/go/pkg/mod
+2026-12-18T21:35:14.0300905Z /home/runner/.cache/go-build
+2026-12-18T21:35:14.0321126Z ##[warning]Restore cache failed: Dependencies file is not found in /home/runner/work/SpeedtestServerSwarm/SpeedtestServerSwarm. Supported file pattern: go.sum
+2026-12-18T21:35:14.0344630Z go version go1.23.12 linux/amd64
+2026-12-18T21:35:14.0344915Z 
+2026-12-18T21:35:14.0345388Z ##[group]go env
+2026-12-18T21:35:15.0904475Z GO111MODULE=''
+2026-12-18T21:35:15.0905229Z GOARCH='amd64'
+2026-12-18T21:35:15.0905617Z GOBIN=''
+2026-12-18T21:35:15.0905921Z GOCACHE='/home/runner/.cache/go-build'
+2026-12-18T21:35:15.0906412Z GOENV='/home/runner/.config/go/env'
+2026-12-18T21:35:15.0906712Z GOEXE=''
+2026-12-18T21:35:15.0907022Z GOEXPERIMENT=''
+2026-12-18T21:35:15.0907484Z GOFLAGS=''
+2026-12-18T21:35:15.0907767Z GOHOSTARCH='amd64'
+2026-12-18T21:35:15.0908049Z GOHOSTOS='linux'
+2026-12-18T21:35:15.0908330Z GOINSECURE=''
+2026-12-18T21:35:15.0908685Z GOMODCACHE='/home/runner/go/pkg/mod'
+2026-12-18T21:35:15.0909101Z GONOPROXY=''
+2026-12-18T21:35:15.0909377Z GONOSUMDB=''
+2026-12-18T21:35:15.0909686Z GOOS='linux'
+2026-12-18T21:35:15.0909974Z GOPATH='/home/runner/go'
+2026-12-18T21:35:15.0910286Z GOPRIVATE=''
+2026-12-18T21:35:15.0910687Z GOPROXY='https://proxy.golang.org,direct'
+2026-12-18T21:35:15.0911063Z GOROOT='/opt/hostedtoolcache/go/1.23.12/x64'
+2026-12-18T21:35:15.0911442Z GOSUMDB='sum.golang.org'
+2026-12-18T21:35:15.0911738Z GOTMPDIR=''
+2026-12-18T21:35:15.0912067Z GOTOOLCHAIN='auto'
+2026-12-18T21:35:15.0912472Z GOTOOLDIR='/opt/hostedtoolcache/go/1.23.12/x64/pkg/tool/linux_amd64'
+2026-12-18T21:35:15.0912868Z GOVCS=''
+2026-12-18T21:35:15.0913157Z GOVERSION='go1.23.12'
+2026-12-18T21:35:15.0913442Z GODEBUG=''
+2026-12-18T21:35:15.0913712Z GOTELEMETRY='local'
+2026-12-18T21:35:15.0914068Z GOTELEMETRYDIR='/home/runner/.config/go/telemetry'
+2026-12-18T21:35:15.0914446Z GCCGO='gccgo'
+2026-12-18T21:35:15.0914745Z GOAMD64='v1'
+2026-12-18T21:35:15.0915003Z AR='ar'
+2026-12-18T21:35:15.0915298Z CC='gcc'
+2026-12-18T21:35:15.0915581Z CXX='g++'
+2026-12-18T21:35:15.0915881Z CGO_ENABLED='1'
+2026-12-18T21:35:15.0916471Z GOMOD='/home/runner/work/SpeedtestServerSwarm/SpeedtestServerSwarm/go.mod'
+2026-12-18T21:35:15.0916891Z GOWORK=''
+2026-12-18T21:35:15.0917532Z CGO_CFLAGS='-O2 -g'
+2026-12-18T21:35:15.0918012Z CGO_CPPFLAGS=''
+2026-12-18T21:35:15.0918285Z CGO_CXXFLAGS='-O2 -g'
+2026-12-18T21:35:15.0918566Z CGO_FFLAGS='-O2 -g'
+2026-12-18T21:35:15.0918879Z CGO_LDFLAGS='-O2 -g'
+2026-12-18T21:35:15.0919167Z PKG_CONFIG='pkg-config'
+2026-12-18T21:35:15.0919977Z GOGCCFLAGS='-fPIC -m64 -pthread -Wl,--no-gc-sections -fmessage-length=0 -ffile-prefix-map=/tmp/go-build2740852140=/tmp/go-build -gno-record-gcc-switches'
+2026-12-18T21:35:15.0920527Z 
+2026-12-18T21:35:15.0921005Z ##[endgroup]
+2026-12-18T21:35:15.1044158Z ##[group]Run sudo env "PATH=$PATH" V15_LAB_REQUIRE=1 V15_LAB_DIR="$PWD/.v15-lab" bash tests/v15/anycast-lab.sh
+2026-12-18T21:35:15.1044852Z [36;1msudo env "PATH=$PATH" V15_LAB_REQUIRE=1 V15_LAB_DIR="$PWD/.v15-lab" bash tests/v15/anycast-lab.sh[0m
+2026-12-18T21:35:15.4246966Z shell: /usr/bin/bash -e {0}
+2026-12-18T21:35:15.4247520Z ##[endgroup]
+2026-12-18T21:35:15.4531038Z == V15 ZERO-RELAY anycast lab (netns; official-client acceptance; LAB) ==
+2026-12-18T21:35:24.0579570Z   -- official CLI: Speedtest by Ookla 1.2.0.84 (ea6b6773cf) Linux/x86_64-linux-musl 7.0.0-1021-aws x86_64
+2026-12-18T21:35:24.0593482Z   -- daemon: d6c433c
+2026-12-18T21:35:24.0629708Z [v15-lab] building netns topology (client / fabric-router / 3 workers)
+2026-12-18T21:35:24.2891004Z   -- client path capped at 2 gbit per direction (acceptance measures distribution/attribution/outage semantics, not line rate; runner CPU headroom)
+2026-12-18T21:35:24.2978834Z [v15-lab] starting the controller (router ns; automatic route scheduler ENABLED)
+2026-12-18T21:35:24.8325200Z   -- controller anchor: 1181f23f238f12be… network: net-8e7fee05
+2026-12-18T21:35:24.8393668Z [v15-lab] starting the fabric agent (router ns; provider-side ECMP emulation)
+2026-12-18T21:35:24.8520502Z [v15-lab] starting worker1 (A0 single-path baseline runs BEFORE workers 2+3 join)
+2026-12-18T21:35:25.3743068Z   PASS  worker1 native plane serves HI->HELLO
+2026-12-18T21:35:25.3922879Z   PASS  worker1 ENROLLED (durable consent verified)
+2026-12-18T21:35:25.8452337Z   -- server alias FALLBACK: 74648 (speedtest1-knwcwaxa.as20055.net.prod.hosts.ooklaserver.net) — the operator's 75239 is NOT in this network's server list (third-party entry recorded honestly, V16-20)
+2026-12-18T21:35:25.8520852Z   -- hosts override bind-mounted (speedtest1-knwcwaxa.as20055.net.prod.hosts.ooklaserver.net -> 198.51.100.100; results.speedtest.net -> 127.0.0.1)
+2026-12-18T21:35:25.8537245Z   -- resolv.conf bind-mounted (upstream resolvers preserved)
+2026-12-18T21:35:25.8544279Z [v15-lab] client connectivity probe
+2026-12-18T21:35:25.9500066Z   PASS  client ns reaches the config endpoint through the NAT
+2026-12-18T21:35:25.9501414Z [v15-lab] A0: baseline session (single AUTOMATIC path — worker1 is the only announced worker; V16-10)
+2026-12-18T21:35:31.4716883Z   PASS  worker1 holds a VERIFIED signed route lease (route_lease.json applied)
+2026-12-18T21:35:31.4745022Z   PASS  worker1 announces 198.51.100.100/32 locally (lease applied via typed applier)
+2026-12-18T21:35:31.4895391Z   PASS  fabric: worker1's verified announcement accepted (automatic single path)
+2026-12-18T21:35:31.4929522Z   PASS  A0: single-path route established AUTOMATICALLY (no manual ip route)
+2026-12-18T21:35:31.4930030Z   -- A0 route: 198.51.100.100 via 10.99.1.2 dev vn1r 
+2026-12-18T21:35:31.5036734Z   PASS  A0: VIP reachable via the single automatic path
+2026-12-18T21:35:42.1595117Z   -- A0 baseline: EXIT=0 persisted=false loss=0.7751937984496124 conns=24 dl=960.0MB ul=1504.0MB udp=291 events
+2026-12-18T21:35:42.1595746Z   PASS  A0 official session EXIT=0 (single-node reference)
+2026-12-18T21:35:42.1596554Z   PASS  A0 baseline packetLoss PRESENT (0.7751937984496124) — the reference for L1/L2 (V17-02)
+2026-12-18T21:35:42.1640094Z [v15-lab] starting workers 2+3 (fabric will reprogram to ECMP automatically)
+2026-12-18T21:35:42.6971659Z   PASS  worker2 native plane serves HI->HELLO
+2026-12-18T21:35:42.7039828Z   PASS  worker3 native plane serves HI->HELLO
+2026-12-18T21:35:42.7218419Z   PASS  worker2 ENROLLED (durable consent verified)
+2026-12-18T21:35:42.7382639Z [v15-lab] S1: waiting for automatic leases, announcements and the ECMP route
+2026-12-18T21:35:42.7383244Z   PASS  worker3 ENROLLED (durable consent verified)
+2026-12-18T21:35:49.2308995Z   PASS  worker2 holds a VERIFIED signed route lease (route_lease.json applied)
+2026-12-18T21:35:49.2339966Z   PASS  worker2 announces 198.51.100.100/32 locally (lease applied via typed applier)
+2026-12-18T21:35:49.2504573Z   PASS  worker3 holds a VERIFIED signed route lease (route_lease.json applied)
+2026-12-18T21:35:49.2531968Z   PASS  worker3 announces 198.51.100.100/32 locally (lease applied via typed applier)
+2026-12-18T21:35:49.2687626Z   PASS  fabric: 3 verified announcements accepted (controller-signed leases)
+2026-12-18T21:35:49.2936213Z   PASS  S1 ECMP route carries all 3 weighted worker nexthops
+2026-12-18T21:35:49.2936811Z   -- S1 route: 198.51.100.100 
+2026-12-18T21:35:49.2937190Z 	nexthop via 10.99.3.2 dev vn3r weight 1 
+2026-12-18T21:35:49.2937825Z 	nexthop via 10.99.1.2 dev vn1r weight 4 
+2026-12-18T21:35:49.2938248Z 	nexthop via 10.99.2.2 dev vn2r weight 1 
+2026-12-18T21:35:49.2939040Z [v15-lab] D1/L1: distributed sessions on the AUTOMATIC fabric route (up to 5 attempts; every attempt recorded; NO manual route programming)
+2026-12-18T21:35:49.2995591Z   PASS  D1 precondition: the AUTOMATIC ECMP route carries all 3 weighted nexthops (no manual programming)
+2026-12-18T21:35:49.3144349Z   PASS  S1: fabric flow-assignment overlay ACTIVE (round-robin over the active nexthops; per-flow affinity preserved; >=2 hosts per direction becomes deterministic)
+2026-12-18T21:35:49.5776891Z   -- d1 attempt 1: per-worker capture window opened at 2026-12-18T21:35:49.361Z (ready; filtered host 10.99.0.2)
+2026-12-18T21:36:14.5768520Z   -- attempt 1: EXIT=0 dl=1911.6Mbps ul=2387.7Mbps loss=0.3257328990228013 persisted=false
+2026-12-18T21:36:14.6134084Z   --   worker1: dl=768.0MB ul=992.0MB udp=307 nic_rx=1001.7MB nic_tx=799.8MB
+2026-12-18T21:36:14.6502743Z   --   worker2: dl=0.0MB ul=1664.0MB udp=135 nic_rx=1676.2MB nic_tx=1.9MB
+2026-12-18T21:36:14.6863055Z   --   worker3: dl=800.0MB ul=992.0MB udp=135 nic_rx=1001.3MB nic_tx=832.9MB
+2026-12-18T21:36:15.0630963Z   -- packet capture: w1=59925 w2=53584 w3=61433 
+2026-12-18T21:36:15.0873977Z   -- attempt 1 evaluator verdict (rc=0): EVAL PASS sessions=3 916d0006:dl=2,ul=3 0256675b:dl=0,ul=0 91974aef:dl=0,ul=0 attr=101.2%/106.3% client exit=0 result=916d0006-7918-46a7-9c09-f0ebd6ecab88 persisted=false; attribution session 916d0006: node DL 1627244580 vs client 1607756131 = 101.2% (tolerance 95..110%); node UL 3672657058 vs client 3456000000 = 106.3% (tolerance 90..115%) - within tolerance
+2026-12-18T21:36:15.1165059Z   -- D1 all-attempts: attempts=1 ever_pass=1 violations=0
+2026-12-18T21:36:15.1167928Z   PASS  D1 attempt 1: >= 2 workers contributed BOTH DL and UL payload DIRECTLY in ONE session (production evaluator PASS; all 1 attempts compliant)
+2026-12-18T21:36:15.1183015Z   PASS  official client completed the distributed session (EXIT=0)
+2026-12-18T21:36:15.1183569Z   PASS  non-publishing (persisted=false, typed reader)
+2026-12-18T21:36:15.1228124Z   -- D1 evaluator verdict trail (R11, every attempt recorded): a1:PASS
+2026-12-18T21:36:15.1229033Z   -- attribution: PASS per the production evaluator (attempt 1, DL 95..110% / UL 90..115% of client totals; summary in /home/runner/work/SpeedtestServerSwarm/SpeedtestServerSwarm/.v15-lab/eval/d1-attempt-1.json)
+2026-12-18T21:36:15.1304164Z   PASS NO-TRANSIT (per-direction): rx bounded by own UL, tx bounded by own DL (w1 rx 1001.7/tx 799.8 MB for ul 992.0/dl 768.0; w2 rx 1676.2/tx 1.9 for ul 1664.0/dl 0.0; w3 rx 1001.3/tx 832.9 for ul 992.0/dl 800.0)
+2026-12-18T21:36:15.1322657Z   -- packet-capture evidence available (tcpdump) - see node-*/cap-<phase>-attempt-<n>.pcap in the artifact (every judged D1/C1/F1 attempt has its own window, V26)
+2026-12-18T21:36:15.1323346Z   -- L1 loss channel: UDP flows landed on 3 worker(s) (per-flow affinity; per-flow coherence checked below)
+2026-12-18T21:36:15.1632703Z   PASS L1 (a): distributed packetLoss present: 0.3257328990228013
+2026-12-18T21:36:15.1633693Z   PASS L1 (b): all 3 UDP flow(s) each terminated by exactly ONE worker (per-flow affinity)
+2026-12-18T21:36:15.1634509Z   PASS L1 (c): every echo answered by the flow's own worker (442 RECV ok, 0 failed)
+2026-12-18T21:36:15.1635142Z   PASS L1 (d): INITPLOSS bound the exact session UUID (mode=exact)
+2026-12-18T21:36:15.1635776Z   PASS L1 (d): PLOSS answered per-UUID (mode=exact; max merged count=135 dupes=1)
+2026-12-18T21:36:15.1637070Z   PASS L1 band: baseline=0.7751937984496124 distributed=0.3257328990228013 (band <= 30.78% incl. cross-worker metadata propagation lag)
+2026-12-18T21:36:15.1681727Z [v15-lab] L2: deliberate packet loss (netem 3% on the client path) - impaired baseline vs impaired distributed
+2026-12-18T21:37:18.3657675Z   PASS L2 deliberate-loss: impaired baseline=0.7692307692307693 impaired distributed=0.6535947712418301 (band <= 30.77% incl. cross-worker metadata propagation lag)
+2026-12-18T21:37:18.3739888Z   -- L2: netem impairment removed
+2026-12-18T21:37:18.3761709Z [v15-lab] M1: killing worker3 DURING an official session (established-flow behavior)
+2026-12-18T21:37:27.3940200Z   -- M1: worker3 SIGKILLed at 2026-12-18T21:37:27.393Z (mid-session; hard death - a graceful SIGTERM drain would legitimately complete in-flight transfers)
+2026-12-18T21:37:37.9166081Z   PASS  M1: fabric automatically withdrew the dead worker's nexthop mid-session
+2026-12-18T21:37:37.9362389Z   PASS M1: dead worker served nothing after its death
+2026-12-18T21:37:37.9363118Z   PASS M1: surviving workers kept serving established/new flows after the kill (w1: 35, w2: 42 events)
+2026-12-18T21:37:37.9363603Z   -- M1 client outcome (recorded honestly, V17-19): EXIT=0
+2026-12-18T21:37:39.9626074Z   PASS  M1: worker3 recovered and re-announced after the mid-session kill
+2026-12-18T21:37:39.9626771Z [v15-lab] M2: killing the controller DURING an official session (control plane is not a data-plane dependency)
+2026-12-18T21:37:45.9739333Z   -- M2 attempt 1: controller killed at 2026-12-18T21:37:45Z (mid-session)
+2026-12-18T21:38:02.3617882Z   PASS  M2: official session COMPLETED with the controller killed mid-session (EXIT=0; 1 attempt(s), every one recorded)
+2026-12-18T21:38:04.3644068Z [v15-lab] C1: controller outage (the controller must NOT be a data-plane dependency)
+2026-12-18T21:38:04.3644735Z   -- M2: controller restarted (C1 below re-verifies renewal)
+2026-12-18T21:38:05.3726834Z   PASS  C1: controller STOPPED (API dead)
+2026-12-18T21:38:05.5165650Z   -- c1 attempt 1: per-worker capture window opened at 2026-12-18T21:38:05.401Z (ready; filtered host 10.99.0.2)
+2026-12-18T21:38:27.7911461Z   -- C1 session attempt 1: EXIT=0 persisted=false dl_nodes=2 ul_nodes=3 evaluator_rc=0
+2026-12-18T21:38:27.8176895Z   -- C1 all-attempts: attempts=1 ever_pass=1 violations=0
+2026-12-18T21:38:27.8178129Z   PASS  C1: with the controller DOWN, the data plane kept serving with >=2 workers on BOTH directions (dl_workers=2 ul_workers=3 union=3 diagnostic-only; established leases honored until TTL; production evaluator PASS; all 1 attempts compliant)
+2026-12-18T21:38:47.9566806Z [v15-lab] F1: worker outage (fabric health withdrawal) + recovery (re-announce)
+2026-12-18T21:38:47.9567885Z   PASS  C1: after controller restart the scheduler RENEWED the leases automatically (fresh TTL observed on worker1 within 100s)
+2026-12-18T21:38:47.9663975Z   PASS  F1: fabric health probe WITHDREW the dead worker's nexthop (no controller involvement; provider-like BFD behavior)
+2026-12-18T21:38:47.9736146Z   -- F1: withdrawal marked at worker2 metrics offset 458448
+2026-12-18T21:38:48.1216604Z   -- f1 attempt 1: per-worker capture window opened at 2026-12-18T21:38:48.171Z (ready; filtered host 10.99.0.2)
+2026-12-18T21:39:12.7201217Z   -- F1 session attempt 1: EXIT=0 w1dl=1088.0MB w2dl=0.0MB w3dl=416.0MB evaluator_rc=1
+2026-12-18T21:39:12.8671585Z   -- f1 attempt 2: per-worker capture window opened at 2026-12-18T21:39:12.752Z (ready; filtered host 10.99.0.2)
+2026-12-18T21:39:35.1252462Z   -- F1 session attempt 2: EXIT=0 w1dl=640.0MB w2dl=0.0MB w3dl=320.0MB evaluator_rc=0
+2026-12-18T21:39:35.1524072Z   -- F1 all-attempts: attempts=2 ever_pass=1 violations=1
+2026-12-18T21:39:35.1525494Z   FAIL  F1: a client-successful outage attempt violated the evaluator (attempts=2 ever_pass=1 violations=1) — retry does not erase a standing violation (V26; last: exit=0 persisted=false verdict_rc=0)
+2026-12-18T21:39:39.1777835Z [v15-lab] RB: rollback-to-single-path (workers 2+3 stopped -> fabric drops to one path)
+2026-12-18T21:39:39.1778548Z   PASS  F1: recovered worker re-announced (valid durable lease re-applied; fabric re-added the nexthop)
+2026-12-18T21:39:45.2066144Z   PASS  RB: fabric automatically reduced to a single path
+2026-12-18T21:39:59.2296169Z   -- RB session: EXIT=0 worker1 dl=896.0MB
+2026-12-18T21:39:59.2296837Z   PASS  RB: single-path session served correctly after rollback
+2026-12-18T21:39:59.2497046Z 
+2026-12-18T21:39:59.2498079Z == V15 anycast lab summary (official client; LAB labels; physical pilot operator-gated) ==
+2026-12-18T21:39:59.2514382Z commit: d6c433c53b3f07afa51fb5a62aeb82c6aa980447
+2026-12-18T21:39:59.2525124Z V15 ANYCAST LAB: FAILURES PRESENT (evidence: /home/runner/work/SpeedtestServerSwarm/SpeedtestServerSwarm/.v15-lab/evidence.txt, diag-sessions.txt)
+2026-12-18T21:39:59.3287089Z ##[error]Process completed with exit code 1.
+2026-12-18T21:39:59.3318279Z ##[group]Run sudo chmod -R a+rX "$PWD/.v15-lab" 2>/dev/null || true
+2026-12-18T21:39:59.3318761Z [36;1msudo chmod -R a+rX "$PWD/.v15-lab" 2>/dev/null || true[0m
+2026-12-18T21:39:59.3319166Z [36;1m# V27 continuation: the .v15-lab tree is created by the lab under[0m
+2026-12-18T21:39:59.3319561Z [36;1m# `sudo unshare`, so the runner user cannot CREATE files in it —[0m
+2026-12-18T21:39:59.3319967Z [36;1m# writing manifest.json as the runner failed SILENTLY (the artifact[0m
+2026-12-18T21:39:59.3320423Z [36;1m# upload uses if-no-files-found: ignore), and the machine manifest[0m
+2026-12-18T21:39:59.3320814Z [36;1m# never reached the artifact on any run so far. Write it as root[0m
+2026-12-18T21:39:59.3321287Z [36;1m# (the script only reads lab files and writes this one file), and[0m
+2026-12-18T21:39:59.3321694Z [36;1m# the script now prints a visible failure line if the write fails.[0m
+2026-12-18T21:39:59.3322326Z [36;1msudo python3 tests/v15/lab_manifest.py "$PWD/.v15-lab" --out "$PWD/.v15-lab/manifest.json" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"[0m
+2026-12-18T21:39:59.3350903Z shell: /usr/bin/bash -e {0}
+2026-12-18T21:39:59.3351185Z ##[endgroup]
+2026-12-18T21:39:59.4098745Z ## V15 lab diagnostic summary (V27, audit 2026-12-17 §2.3 — masked; per attempt incl. failures)
+2026-12-18T21:39:59.4099201Z 
+2026-12-18T21:39:59.4099469Z ### d1 attempt 1 — verdict `PASS` exit `0` persisted `false`
+2026-12-18T21:39:59.4100106Z - session `3021c025e8fc`: DL hosts 2 ['w1', 'w3'], UL hosts 3 ['w1', 'w2', 'w3']; stats owners []
+2026-12-18T21:39:59.4100811Z - per-worker: w1 dl=768000000 ul=992000000 intr=36814889; w2 dl=0 ul=1664000000 intr=10165010; w3 dl=800000000 ul=992000000 intr=36921739
+2026-12-18T21:39:59.4101673Z - observations: w1 recv_ok=1797 stats_streams=4; w2 recv_ok=1230 stats_streams=3; w3 recv_ok=823 stats_streams=1
+2026-12-18T21:39:59.4102577Z - distribution_guard (w1): session `c8b07a21be38` closed by concentrated-dl+ul — local dl=978350116 ul=1545897980 vs peer dl=0 ul=0 (peers=2 announced=2)
+2026-12-18T21:39:59.4103381Z - distribution_guard (w1): session `5d493c6a5b0e` closed by concentrated-dl+ul — local dl=12644700196 ul=3119632060 vs peer dl=0 ul=0 (peers=2 announced=2)
+2026-12-18T21:39:59.4104161Z - distribution_guard (w1): session `8837b1c1c5ea` closed by concentrated-dl+ul — local dl=797360146 ul=999454743 vs peer dl=0 ul=0 (peers=2 announced=2)
+2026-12-18T21:39:59.4104942Z - distribution_guard (w1): session `a7bbe053bdc7` closed by concentrated-dl+ul — local dl=6734661650 ul=1743120248 vs peer dl=0 ul=0 (peers=1 announced=1)
+2026-12-18T21:39:59.4105754Z - distribution_guard (w1): session `5fc85c93a647` closed by concentrated-dl+ul — local dl=495710226 ul=1401282130 vs peer dl=0 ul=0 (peers=1 announced=1)
+2026-12-18T21:39:59.4106726Z - capture (stopped(early-exit=0)): w1 present=True pkts=59925 drop=0; w2 present=True pkts=53584 drop=0; w3 present=True pkts=61433 drop=0
+2026-12-18T21:39:59.4107497Z   - client exit=0 result=916d0006-7918-46a7-9c09-f0ebd6ecab88 persisted=false
+2026-12-18T21:39:59.4108261Z   - attribution session 916d0006: node DL 1627244580 vs client 1607756131 = 101.2% (tolerance 95..110%); node UL 3672657058 vs client 3456000000 = 106.3% (tolerance 90..115%) - within tolerance
+2026-12-18T21:39:59.4108970Z   - all-sessions done sums: dl=1568000000 ul=3648000000 across 3 session(s) (cross-session leakage check)
+2026-12-18T21:39:59.4109777Z ### c1 attempt 1 — verdict `PASS` exit `0` persisted `false`
+2026-12-18T21:39:59.4110228Z - session `e4608b9045c7`: DL hosts 2 ['w1', 'w3'], UL hosts 3 ['w1', 'w2', 'w3']; stats owners []
+2026-12-18T21:39:59.4110760Z - per-worker: w1 dl=480000000 ul=800000000 intr=38927675; w2 dl=0 ul=832000000 intr=11989465; w3 dl=448000000 ul=1984000000 intr=80943868
+2026-12-18T21:39:59.4111336Z - observations: w1 recv_ok=974 stats_streams=2; w2 recv_ok=83 stats_streams=1; w3 recv_ok=436 stats_streams=1
+2026-12-18T21:39:59.4112142Z - distribution_guard (w1): session `a7bbe053bdc7` closed by concentrated-dl+ul — local dl=6734661650 ul=1743120248 vs peer dl=0 ul=0 (peers=1 announced=1)
+2026-12-18T21:39:59.4112949Z - distribution_guard (w1): session `5fc85c93a647` closed by concentrated-dl+ul — local dl=495710226 ul=1401282130 vs peer dl=0 ul=0 (peers=1 announced=1)
+2026-12-18T21:39:59.4113611Z - capture (stopped(early-exit=0)): w1 present=True pkts=44733 drop=0; w2 present=True pkts=27623 drop=0; w3 present=True pkts=81149 drop=0
+2026-12-18T21:39:59.4114154Z   - client exit=0 result=775421ef-cbae-41fa-85dd-ddd8327fb5f1 persisted=false
+2026-12-18T21:39:59.4114838Z   - attribution session 775421ef: node DL 1003497508 vs client 976287539 = 102.8% (tolerance 95..110%); node UL 3672363500 vs client 3584000000 = 102.5% (tolerance 90..115%) - within tolerance
+2026-12-18T21:39:59.4115551Z   - all-sessions done sums: dl=928000000 ul=3616000000 across 3 session(s) (cross-session leakage check)
+2026-12-18T21:39:59.4116030Z ### f1 attempt 1 — verdict `FAILED` exit `0` persisted `false`
+2026-12-18T21:39:59.4116467Z - session `42b8b6b2e2ab`: DL hosts 2 ['w1', 'w3'], UL hosts 2 ['w1', 'w3']; stats owners []
+2026-12-18T21:39:59.4116935Z - per-worker: w1 dl=1088000000 ul=2592000000 intr=62282086; w3 dl=416000000 ul=1056000000 intr=13666602
+2026-12-18T21:39:59.4117588Z - observations: w1 recv_ok=667 stats_streams=2; w2 recv_ok=0 stats_streams=0; w3 recv_ok=436 stats_streams=1
+2026-12-18T21:39:59.4118313Z - distribution_guard (w1): session `a7bbe053bdc7` closed by concentrated-dl+ul — local dl=6734661650 ul=1743120248 vs peer dl=0 ul=0 (peers=1 announced=1)
+2026-12-18T21:39:59.4119087Z - distribution_guard (w1): session `5fc85c93a647` closed by concentrated-dl+ul — local dl=495710226 ul=1401282130 vs peer dl=0 ul=0 (peers=1 announced=1)
+2026-12-18T21:39:59.4119757Z - capture (stopped(early-exit=1)): w1 present=True pkts=100000 drop=0; w2 present=True pkts=0 drop=0; w3 present=True pkts=50623 drop=0
+2026-12-18T21:39:59.4120328Z   - client exit=0 result=64c5401e-3dc1-4598-8f5d-7defda1269f9 persisted=false
+2026-12-18T21:39:59.4121023Z   - attribution session 64c5401e: node DL 1555904548 vs client 1535231147 = 101.3% (tolerance 95..110%); node UL 3672044140 vs client 3552000000 = 103.4% (tolerance 90..115%) - within tolerance
+2026-12-18T21:39:59.4121816Z   - all-sessions done sums: dl=1504000000 ul=3648000000 across 4 session(s) (cross-session leakage check)
+2026-12-18T21:39:59.4122298Z   - post-withdraw NEW FLOW on w2 after offset 458448: conn_open x1 (R10)
+2026-12-18T21:39:59.4122702Z ### f1 attempt 2 — verdict `PASS` exit `0` persisted `false`
+2026-12-18T21:39:59.4123085Z - session `75d5702cd21f`: DL hosts 2 ['w1', 'w3'], UL hosts 2 ['w1', 'w3']; stats owners []
+2026-12-18T21:39:59.4123591Z - per-worker: w1 dl=640000000 ul=2208000000 intr=81554675; w3 dl=320000000 ul=1408000000 intr=13664905
+2026-12-18T21:39:59.4124173Z - observations: w1 recv_ok=667 stats_streams=2; w2 recv_ok=0 stats_streams=0; w3 recv_ok=0 stats_streams=0
+2026-12-18T21:39:59.4124751Z - capture (stopped(early-exit=0)): w1 present=True pkts=94537 drop=0; w2 present=True pkts=0 drop=0; w3 present=True pkts=57489 drop=0
+2026-12-18T21:39:59.4125289Z   - client exit=0 result=21672499-a057-4bed-810e-81250b9d6691 persisted=false
+2026-12-18T21:39:59.4125943Z   - attribution session 21672499: node DL 1003515940 vs client 979661507 = 102.4% (tolerance 95..110%); node UL 3667703640 vs client 3488000000 = 105.2% (tolerance 90..115%) - within tolerance
+2026-12-18T21:39:59.4126655Z   - all-sessions done sums: dl=960000000 ul=3616000000 across 3 session(s) (cross-session leakage check)
+2026-12-18T21:39:59.4127111Z 
+2026-12-18T21:39:59.4127373Z ### diagnostic (non-judged) sessions: 10 file(s)
+2026-12-18T21:39:59.4127553Z 
+2026-12-18T21:39:59.4205548Z ##[group]Run actions/upload-artifact@694cdabd8bdb0f10b2cea11669e1bf5453eed0a6
+2026-12-18T21:39:59.4205924Z with:
+2026-12-18T21:39:59.4206163Z   name: v15-anycast-lab-evidence
+2026-12-18T21:39:59.4207547Z   path: .v15-lab/manifest.json
+.v15-lab/session-*.json
+.v15-lab/session-*.err
+.v15-lab/evidence.txt
+.v15-lab/diag-sessions.txt
+.v15-lab/fabric.log
+.v15-lab/hosts.orig
+.v15-lab/resolv.orig
+.v15-lab/node-*/metrics.jsonl
+.v15-lab/node-*/daemon.log
+.v15-lab/node-*/cap-*.pcap
+.v15-lab/node-*/cap-*.tcpdump.log
+.v15-lab/controller/daemon.log
+.v15-lab/controller/routes.json
+.v15-lab/controller/ops.json
+.v15-lab/eval/*.json
+.v15-lab/eval/*.summary
+.v15-lab/eval/*.inventory.jsonl
+.v15-lab/cap-*.meta.json
+
+2026-12-18T21:39:59.4208751Z   if-no-files-found: ignore
+2026-12-18T21:39:59.4209034Z   compression-level: 6
+2026-12-18T21:39:59.4209282Z   overwrite: false
+2026-12-18T21:39:59.4209509Z ##[endgroup]
+2026-12-18T21:39:59.5390192Z (node:6187) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-18T21:39:59.5391071Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-18T21:39:59.5586638Z With the provided path, there will be 71 files uploaded
+2026-12-18T21:39:59.5590112Z Artifact name is valid!
+2026-12-18T21:39:59.5590597Z Root directory input is valid!
+2026-12-18T21:39:59.9413890Z Beginning upload of artifact content to blob storage
+2026-12-18T21:40:00.4755214Z (node:6187) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-18T21:40:01.5297259Z Uploaded bytes 8388608
+2026-12-18T21:40:02.0626546Z Uploaded bytes 16777216
+2026-12-18T21:40:02.5349028Z Uploaded bytes 25165824
+2026-12-18T21:40:02.6572002Z Uploaded bytes 27097156
+2026-12-18T21:40:02.7474376Z Finished uploading artifact content to blob storage!
+2026-12-18T21:40:02.7477091Z SHA256 hash of uploaded artifact zip is 9e1befb3f102f82a4786132cccd4f474e06131b1e0ce45625034fd1a6dfab43e
+2026-12-18T21:40:02.7478692Z Finalizing artifact upload
+2026-12-18T21:40:03.1570689Z Artifact v15-anycast-lab-evidence.zip successfully finalized. Artifact ID 17270145493
+2026-12-18T21:40:03.1571552Z Artifact v15-anycast-lab-evidence has been successfully uploaded! Final size is 27097156 bytes. Artifact ID is 17270145493
+2026-12-18T21:40:03.1574789Z Artifact download URL: https://github.com/smahud/SpeedtestServerSwarm/actions/runs/50393120119/artifacts/17270145493
+2026-12-18T21:40:03.1760114Z Post job cleanup.
+2026-12-18T21:40:03.2386536Z [command]/usr/bin/git version
+2026-12-18T21:40:03.2416975Z git version 2.56.1
+2026-12-18T21:40:03.2441464Z Temporarily overriding HOME='/home/runner/work/_temp/f0e3f66a-fc1c-4574-95d5-de422805de29' before making global git config changes
+2026-12-18T21:40:03.2442484Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-18T21:40:03.2445316Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/SpeedtestServerSwarm/SpeedtestServerSwarm
+2026-12-18T21:40:03.2475628Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-18T21:40:03.2500878Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-18T21:40:03.2709569Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-18T21:40:03.2740248Z http.https://github.com/.extraheader
+2026-12-18T21:40:03.2748659Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-18T21:40:03.2770554Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-18T21:40:03.2976688Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-18T21:40:03.2998010Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-18T21:40:03.3277216Z Cleaning up orphan processes
+2026-12-18T21:40:03.3538219Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@11d5960a326750d5838078e36cf38b85af677262, actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff, actions/upload-artifact@694cdabd8bdb0f10b2cea11669e1bf5453eed0a6. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

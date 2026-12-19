@@ -53,6 +53,14 @@ func connOpen() string {
 	return `{"ts":"2026-12-16T12:00:00Z","event":"conn_open","ip":"10.99.0.2","port":51234}`
 }
 
+// connOpenBackdated is a post-withdraw conn_open whose TIMESTAMP predates
+// the withdrawal marker (V33 Phase 1: clock-skew / late-event hermetic
+// case). Classification authority is the FILE OFFSET, never the wall
+// clock — a skewed or backdated timestamp cannot hide a new flow.
+func connOpenBackdated() string {
+	return `{"ts":"2026-12-16T11:00:00Z","event":"conn_open","ip":"10.99.3.2","port":52728}`
+}
+
 func initplossNoSession() string {
 	return `{"ts":"2026-12-16T12:00:00Z","event":"initploss","uuid":"","ip":"10.99.0.2","port":51234,"mode":"no-session-error"}`
 }
@@ -474,6 +482,25 @@ func TestR10WithdrawRules(t *testing.T) {
 		}
 		if !strings.Contains(joined(res), "post-withdraw NEW FLOW on w2") {
 			t.Fatalf("reasons must name the new flow: %v", res.Reasons)
+		}
+	})
+
+	// V33 Phase 1 (run 50393120119 forensics, mandate §2.1 item 4): an
+	// unattributable post-withdraw conn_open with a BACKDATED timestamp
+	// (clock skew) is still a violation — the withdraw OFFSET is the
+	// classification authority, a timestamp can never hide a new flow,
+	// and the event is NEVER excluded by IP/source whitelisting (the
+	// real event's source was a swarm peer, 10.99.3.2, not the client).
+	t.Run("backdated conn_open after withdraw stays a violation", func(t *testing.T) {
+		w1, w3, client := baseline(t)
+		w2, ends := tmpMetrics(t, connOpen(), connOpenBackdated())
+		res := Judge(Config{}, client, []WorkerInput{
+			wi("w1", w1), wiAt("w2", w2, 0, ends[0]), wi("w3", w3)})
+		if res.Verdict != VerdictFailed {
+			t.Fatalf("verdict = %s, want FAILED (clock skew must not hide a post-withdraw new flow)", res.Verdict)
+		}
+		if got := sessionByUUID(t, res, uuidA).PostWithdrawNewFlows; got != 1 {
+			t.Fatalf("PostWithdrawNewFlows = %d, want 1 (the backdated event is post-offset)", got)
 		}
 	})
 

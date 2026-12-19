@@ -27,37 +27,24 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	}
 	go s.lossGC()
 	go s.ipStatsGC()
-	for _, port := range s.cfg.Ports {
-		// V23 §3.1: net.JoinHostPort is the ONLY correct construction —
-		// fmt.Sprintf("%s:%d") produced malformed addresses for every
-		// IPv6 literal ("::1:8080" is unparseable; explicit literals
-		// and the useIPv6 wildcard both failed closed at bind time).
-		addr := net.JoinHostPort(s.cfg.BindHost, strconv.Itoa(port))
-		l, err := net.Listen("tcp", addr)
+	if s.suspended {
+		// V33 Phase 4: start-suspended (durable drain restored before the
+		// server was built). The measurement port is NEVER opened: new
+		// connections are refused from the first moment, not
+		// accepted-then-idle (B6). Resume() binds after the caller's
+		// health preflight passes.
+		s.emit(EventServingGate, map[string]any{"allowed": false, "reason": "start-suspended:durable-drain"})
+	} else {
+		s.closeMu.Lock()
+		err := s.bindAllLocked()
+		s.closeMu.Unlock()
 		if err != nil {
-			s.closeAll()
-			return fmt.Errorf("tcp bind %s: %w", addr, err)
+			s.Close()
+			return err
 		}
-		s.listeners = append(s.listeners, l)
-		s.wg.Add(1)
-		go s.acceptLoop(l)
+		// all TCP+UDP listeners bound: the native plane is READY (F29 signal)
+		s.ready.Store(true)
 	}
-	udpPorts := s.cfg.UDPPorts
-	if len(udpPorts) == 0 {
-		udpPorts = s.cfg.Ports
-	}
-	for _, port := range udpPorts {
-		addr := net.JoinHostPort(s.cfg.BindHost, strconv.Itoa(port)) // V23 §3.1 (see the TCP loop above)
-		uc, err := net.ListenPacket("udp", addr)
-		if err != nil {
-			s.closeAll()
-			return fmt.Errorf("udp bind %s: %w", addr, err)
-		}
-		s.udps = append(s.udps, uc.(*net.UDPConn))
-		go s.ServeUDP(uc.(*net.UDPConn))
-	}
-	// all TCP+UDP listeners bound: the native plane is READY (F29 signal)
-	s.ready.Store(true)
 	<-ctx.Done()
 	s.Close()
 	return nil
@@ -331,7 +318,7 @@ func (s *Server) serveNetGaugeChunk(c net.Conn, head []byte) {
 // serveNetGaugeReader is serveNetGauge with a pre-buffered reader (bytes
 // already consumed by the multiplexer are preserved).
 func (s *Server) serveNetGaugeReader(c net.Conn, br *bufio.Reader) {
-	cs := connState{} // per-connection session identity (V17 exact correlation)
+	cs := connState{probeShaped: true} // per-connection session identity (V17 exact correlation; V33 Phase 3: TCP-lane probe-shape default)
 	defer c.Close()
 	var strikes int
 	for {
@@ -381,23 +368,114 @@ func (s *Server) acquireConn() bool {
 
 func (s *Server) releaseConn() { atomic.AddInt64(&s.conns, -1) }
 
-func (s *Server) closeAll() {
+// unbindLocked closes every currently-bound listener/UDP socket and
+// forgets them. closeMu must be held.
+func (s *Server) unbindLocked() {
 	for _, l := range s.listeners {
 		l.Close()
 	}
 	for _, u := range s.udps {
 		u.Close()
 	}
-	close(s.closed)
+	s.listeners = nil
+	s.udps = nil
+}
+
+// bindAllLocked binds every configured TCP and UDP port, starts their
+// accept loops and UDP responders, and records them on the server.
+// closeMu must be held. On error everything bound so far is unbound
+// (fail-closed: never serve a partial port set).
+func (s *Server) bindAllLocked() error {
+	for _, port := range s.cfg.Ports {
+		// V23 §3.1: net.JoinHostPort is the ONLY correct construction —
+		// fmt.Sprintf("%s:%d") produced malformed addresses for every
+		// IPv6 literal ("::1:8080" is unparseable; explicit literals
+		// and the useIPv6 wildcard both failed closed at bind time).
+		addr := net.JoinHostPort(s.cfg.BindHost, strconv.Itoa(port))
+		l, err := net.Listen("tcp", addr)
+		if err != nil {
+			s.unbindLocked()
+			return fmt.Errorf("tcp bind %s: %w", addr, err)
+		}
+		s.listeners = append(s.listeners, l)
+		s.wg.Add(1)
+		go s.acceptLoop(l)
+	}
+	udpPorts := s.cfg.UDPPorts
+	if len(udpPorts) == 0 {
+		udpPorts = s.cfg.Ports
+	}
+	for _, port := range udpPorts {
+		addr := net.JoinHostPort(s.cfg.BindHost, strconv.Itoa(port)) // V23 §3.1 (see the TCP loop above)
+		uc, err := net.ListenPacket("udp", addr)
+		if err != nil {
+			s.unbindLocked()
+			return fmt.Errorf("udp bind %s: %w", addr, err)
+		}
+		s.udps = append(s.udps, uc.(*net.UDPConn))
+		go s.ServeUDP(uc.(*net.UDPConn))
+	}
+	return nil
+}
+
+// Suspend closes every measurement listener and UDP responder so NEW
+// connections are refused fast (RST / connection-refused) instead of
+// accepted-then-idle (V33 Phase 4; B6/S4: a blackholed port kills client
+// tests, a refusing one lets the client fail over). In-flight handlers
+// are per-connection goroutines: they keep draining and are NOT killed.
+// Idempotent; a no-op when already suspended or closed.
+func (s *Server) Suspend(reason string) {
+	s.ready.Store(false) // F29: readiness is honest through suspension too
+	s.closeMu.Lock()
+	defer s.closeMu.Unlock()
+	if s.closeDone || s.suspended {
+		return
+	}
+	s.unbindLocked()
+	s.suspended = true
+	s.emit(EventServingGate, map[string]any{"allowed": false, "reason": reason})
+}
+
+// Resume rebinds the measurement listeners after a Suspend (V33 Phase
+// 4): the CALLER owns the health preflight — Resume only performs the
+// rebind when told, and reports bind failures instead of serving on a
+// partial port set. Idempotent; an error after Close.
+func (s *Server) Resume() error {
+	s.closeMu.Lock()
+	defer s.closeMu.Unlock()
+	if s.closeDone {
+		return errors.New("native: server closed")
+	}
+	if !s.suspended {
+		return nil
+	}
+	if err := s.bindAllLocked(); err != nil {
+		return err
+	}
+	s.suspended = false
+	s.emit(EventServingGate, map[string]any{"allowed": true, "reason": "resume"})
+	s.ready.Store(true) // F29: all listeners bound again
+	return nil
 }
 
 // Close stops all listeners and UDP responders.
+//
+// F1 REGRESSION FIX (run 50393120119, v15-lab, 2026-12-18): Close
+// previously closed only the `closed` channel — the TCP/UDP listeners
+// stayed BOUND. The accept loops kept accepting NEW connections for
+// the whole shutdown window (main.go lingers 50 ms after cancel), and
+// the lab's R10 evaluator correctly flagged a post-SIGTERM conn_open
+// from a peer (evidence: node-2 metrics offset 458448, source 10.99.3.2,
+// +40 ms after SIGTERM, 371 µs lifetime, zero payload; artifact
+// 17270145493). The listeners must actually CLOSE so new connections
+// get RST immediately; in-flight handlers keep draining per-conn.
 func (s *Server) Close() {
 	s.ready.Store(false) // F29: readiness is honest through shutdown too
 	s.closeMu.Lock()
 	defer s.closeMu.Unlock()
 	if !s.closeDone {
 		s.closeDone = true
+		s.unbindLocked()
 		close(s.closed)
 	}
 }

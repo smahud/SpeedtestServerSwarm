@@ -93,6 +93,23 @@ stays closed. Default unset = development standalone serving (the
 operator fabric decision F05 is open; production templates do not set it
 yet).
 
+`STS_PONG_STEER_CAPACITY_MBPS` (optional, V33 Phase 3 / B2/E5b — per-CLIENT
+selection steering): the node's REAL serving capacity in Mbps. UNSET
+(default) = no steering, the daemon never delays a PONG. When set, the
+native plane answers PROBE-shaped selection pings (`HI` + `PING x3-5`
+with no session command — evidence B2/E0) with a bounded, deterministic
++200 ms delay (the magnitude proven to flip official-client selection,
+E5b) while its real measured throughput (the same EWMA the heartbeat
+capacity fields report) stays at/above 70% of the configured capacity for
+5 seconds; the delay stops after it falls below 50% for 5 seconds
+(hysteresis). No jitter, no spoofed PONG values, no ranking fabrication;
+established measurement connections are NEVER delayed (the session latency
+lane sends `GETIP` before its PINGs — d1/c1/f1 captures; the WS lane is
+excluded entirely). Invalid value = CONFIG_INVALID at startup.
+Implementation: `internal/native/pongsteer.go` + `dispatchCommand`
+discriminator; wiring in `cmd/speedtestserver/main.go` (1 s observation
+tick, shared capacityTracker).
+
 `SPEEDTESTSERVER_METRICS`, `STS_ROUTE_ENABLED` (route leases; default OFF,
 fail-closed — only for a verified production fabric),
 `STS_GUEST_BOOTSTRAP`, `STS_EXTRA_ENDPOINT_PORTS` (controller).

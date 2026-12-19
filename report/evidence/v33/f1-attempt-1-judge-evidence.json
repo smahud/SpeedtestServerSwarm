@@ -1,0 +1,131 @@
+{
+ "Verdict": "FAILED",
+ "Integrity": {
+  "ParseErrors": null,
+  "UnattributedPayload": 0,
+  "InvalidValues": null,
+  "UnclassifiedEvents": 0,
+  "Gaps": null,
+  "MissingFiles": null
+ },
+ "Sessions": [
+  {
+   "UUID": "64c5401e-3dc1-4598-8f5d-7defda1269f9",
+   "DLHosts": [
+    "w1",
+    "w3"
+   ],
+   "ULHosts": [
+    "w1",
+    "w3"
+   ],
+   "PerWorker": {
+    "w1": {
+     "Conns": 0,
+     "DL": 1088000000,
+     "UL": 2592000000,
+     "UDPEvents": 129,
+     "UDPBytes": 7243,
+     "Intr": 62282086,
+     "IntrDL": 43515931,
+     "IntrUL": 18766155
+    },
+    "w3": {
+     "Conns": 0,
+     "DL": 416000000,
+     "UL": 1056000000,
+     "UDPEvents": 0,
+     "UDPBytes": 0,
+     "Intr": 13666602,
+     "IntrDL": 8388617,
+     "IntrUL": 5277985
+    }
+   },
+   "IntrBytes": {
+    "w1": 62282086,
+    "w3": 13666602
+   },
+   "DrainBytes": {},
+   "PostWithdrawNewFlows": 1
+  },
+  {
+   "UUID": "52ae2bc7-ccf4-4276-b0ce-c67591935689",
+   "DLHosts": null,
+   "ULHosts": null,
+   "PerWorker": {
+    "w3": {
+     "Conns": 0,
+     "DL": 0,
+     "UL": 0,
+     "UDPEvents": 307,
+     "UDPBytes": 20152,
+     "Intr": 0,
+     "IntrDL": 0,
+     "IntrUL": 0
+    }
+   },
+   "IntrBytes": {},
+   "DrainBytes": {},
+   "PostWithdrawNewFlows": 0
+  },
+  {
+   "UUID": "a59bc172-a04d-46ae-8a39-e4a352515cfe",
+   "DLHosts": null,
+   "ULHosts": null,
+   "PerWorker": {
+    "w1": {
+     "Conns": 0,
+     "DL": 0,
+     "UL": 0,
+     "UDPEvents": 0,
+     "UDPBytes": 0,
+     "Intr": 14270090,
+     "IntrDL": 0,
+     "IntrUL": 14270090
+    }
+   },
+   "IntrBytes": {
+    "w1": 14270090
+   },
+   "DrainBytes": {},
+   "PostWithdrawNewFlows": 0
+  },
+  {
+   "UUID": "f4748d21-a714-41ce-86ec-9cc347bde136",
+   "DLHosts": null,
+   "ULHosts": null,
+   "PerWorker": {
+    "w3": {
+     "Conns": 0,
+     "DL": 0,
+     "UL": 0,
+     "UDPEvents": 129,
+     "UDPBytes": 8533,
+     "Intr": 0,
+     "IntrDL": 0,
+     "IntrUL": 0
+    }
+   },
+   "IntrBytes": {},
+   "DrainBytes": {},
+   "PostWithdrawNewFlows": 0
+  }
+ ],
+ "AttrDL": 101.34659859138462,
+ "AttrUL": 103.37962105855856,
+ "Client": {
+  "ResultID": "64c5401e-3dc1-4598-8f5d-7defda1269f9",
+  "DLBytes": 1535231147,
+  "ULBytes": 3552000000,
+  "ExitCode": 0,
+  "Persisted": false,
+  "PersistedMissing": false,
+  "PersistedInvalid": ""
+ },
+ "Reasons": [
+  "client exit=0 result=64c5401e-3dc1-4598-8f5d-7defda1269f9 persisted=false",
+  "attribution session 64c5401e: node DL 1555904548 vs client 1535231147 = 101.3% (tolerance 95..110%); node UL 3672044140 vs client 3552000000 = 103.4% (tolerance 90..115%) - within tolerance",
+  "all-sessions done sums: dl=1504000000 ul=3648000000 across 4 session(s) (cross-session leakage check)",
+  "post-withdraw NEW FLOW on w2 after offset 458448: conn_open x1 (R10)"
+ ]
+}

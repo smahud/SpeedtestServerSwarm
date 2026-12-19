@@ -322,6 +322,18 @@ func (a *Agent) State() string {
 	return a.state
 }
 
+// Draining reports the current durable drain state (F22, V33 Phase 4):
+// true after a verified drain directive is durably applied — including
+// the state restored across a restart — until a resume directive lands.
+// The daemon consults it BEFORE the native server starts so a node
+// restarting into drain never opens its measurement port (fail-fast:
+// closed port / RST, never accept-then-idle).
+func (a *Agent) Draining() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.draining
+}
+
 func (a *Agent) setState(s string, err error) {
 	a.mu.Lock()
 	a.state, a.lastErr = s, err

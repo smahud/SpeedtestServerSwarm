@@ -33,8 +33,12 @@ type Server struct {
 	udps      []*net.UDPConn
 	wg        sync.WaitGroup
 	closed    chan struct{}
+	// closeMu guards closeDone/suspended and every mutation of the
+	// listeners/udps sets (Close/Suspend/Resume are rare operations;
+	// accept loops and UDP readers only ever touch their OWN sockets).
 	closeMu   sync.Mutex
 	closeDone bool
+	suspended bool // V33 Phase 4: listeners unbound (drain/health); rebinding waits for Resume
 
 	// TLS identity for the multiplexer (optional: nil disables TLS path)
 	tlsConf *tls.Config
@@ -55,6 +59,10 @@ type Server struct {
 	// gate is the optional F02 fail-closed serving gate callback
 	// (nil = no gate; mirrors cfg.ServingGate).
 	gate func() (bool, string)
+
+	// steer is the optional V33 Phase 3 bounded PONG-steering policy
+	// (nil = disabled; mirrors cfg.PongSteer).
+	steer *PongSteer
 
 	// F04 distribution guard state (opt-in; see distributionguard.go).
 	guardMu     sync.Mutex
@@ -150,6 +158,17 @@ type Config struct {
 	// session. Opt-in (STS_DISTRIBUTION_GUARD=1); default false keeps
 	// the development behavior unchanged.
 	DistributionGuard bool
+	// StartSuspended (V33 Phase 4, fail-fast): when true, ListenAndServe
+	// binds NOTHING until Resume() succeeds — a node restarting into a
+	// durable drain state must refuse new measurement connections from
+	// the first moment (closed port = RST), never accept-then-idle.
+	StartSuspended bool
+	// PongSteer (V33 Phase 3, B2/E5b): optional bounded, load-based
+	// selection-probe steering policy. nil = disabled (default; a node
+	// without a configured capacity reference never delays anything).
+	// Applies ONLY to probe-shaped PINGs on the TCP NetGauge lanes —
+	// see pongsteer.go and dispatchCommand for the discriminator.
+	PongSteer *PongSteer
 	// RemoteGuardCensus is the per-UUID peer census the guard consults
 	// (the daemon wires the agent's signed P2P peer-loss round). It must
 	// be safe to call from the guard's background goroutine; ok=false
@@ -251,6 +270,8 @@ func NewServer(cfg Config) (*Server, error) {
 	s.guardConns = map[string]map[net.Conn]struct{}{}
 	s.guardHits = map[string]int{}
 	s.guardKilled = map[string]time.Time{}
+	s.suspended = cfg.StartSuspended
+	s.steer = cfg.PongSteer
 	s.pool = makeDownloadPool()
 	return s, nil
 }

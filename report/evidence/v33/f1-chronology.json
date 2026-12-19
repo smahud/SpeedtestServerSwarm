@@ -1,0 +1,60 @@
+{
+ "run": 50393120119,
+ "run_number": 840,
+ "head_sha": "d6c433c53b3f07afa51fb5a62aeb82c6aa980447",
+ "job": {
+  "id": 155476033500,
+  "name": "v15-lab",
+  "conclusion": "failure"
+ },
+ "phase": "F1 (worker outage: fabric health withdrawal + recovery)",
+ "timeline_utc": [
+  {
+   "t": "2026-12-18T21:38:47.956Z",
+   "e": "F1 phase starts; lab sends SIGTERM to worker2 daemon (graceful kill)"
+  },
+  {
+   "t": "2026-12-18T21:38:47.966Z",
+   "e": "fabric health probe WITHDREW worker2's nexthop (log line)"
+  },
+  {
+   "t": "2026-12-18T21:38:47.973Z",
+   "e": "withdraw offset recorded: worker2 metrics.jsonl byte offset 458448"
+  },
+  {
+   "t": "2026-12-18T21:38:48.002591Z",
+   "e": "conn_open on worker2, source 10.99.3.2:52728 (worker3, a swarm peer; NOT the client 10.99.0.2)"
+  },
+  {
+   "t": "2026-12-18T21:38:48.002983Z",
+   "e": "conn_close same tuple; lifetime 371 microseconds; zero payload bytes; no UUID (conn_open never carries one)"
+  },
+  {
+   "t": "2026-12-18T21:38:48.171Z",
+   "e": "f1 attempt-1 per-worker capture window opens (event predates the window; w2 pcap shows 0 packets)"
+  },
+  {
+   "t": "2026-12-18T21:39:12.720Z",
+   "e": "f1 attempt-1 done: client EXIT=0; evaluator rc=1 (FAILED) on the post-withdraw conn_open (R10)"
+  },
+  {
+   "t": "2026-12-18T21:39:35.125Z",
+   "e": "f1 attempt-2 done: EXIT=0, evaluator rc=0 (PASS)"
+  },
+  {
+   "t": "2026-12-18T21:39:35.152Z",
+   "e": "all-attempts scan: attempts=2 ever_pass=1 violations=1 -> F1 FAIL (retry does not erase a standing violation, V26)"
+  },
+  {
+   "t": "2026-12-18T21:39:39.17Z",
+   "e": "worker2 restarted; durable lease re-verified; fabric re-added the nexthop (recovery PASS)"
+  }
+ ],
+ "root_cause": "native.Server.Close() closed only the 'closed' channel; TCP/UDP listeners stayed BOUND, so accept loops kept accepting new connections during the shutdown linger (main.go sleeps 50ms after ctx cancel). The conn_open is the still-open listener accepting a peer connection ~40ms after SIGTERM.",
+ "classification": "Unattributable post-withdrawal connection on the withdrawn worker: not provably a client measurement connection (source is a swarm peer, zero bytes, sub-handshake lifetime) and not provably an allowed category either (metrics schema carries no connection role; the pcap window missed it). Under the mandated R10 rule the violation STANDS (fail-closed). No IP whitelist is added.",
+ "verdict": {
+  "evaluator": "CORRECT (fail-closed by design)",
+  "source_lifecycle": "DEFECT -> fixed in this session (Close() unbinds; Suspend/Resume supervision added)"
+ },
+ "repair": "internal/native/mux.go Close() fix + Suspend/Resume; regression: internal/native/failfast_lifecycle_test.go; evaluator-side clock-skew case R10c added to tests/v15/r15_regression.sh + internal/sessioneval tests"
+}

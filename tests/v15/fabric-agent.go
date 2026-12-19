@@ -31,6 +31,16 @@
 // Build: go build -o fabric-agent tests/v15/fabric-agent.go  (via
 // 'go build tests/v15' is NOT used — this file uses the ignore tag so the
 // module build ignores it; the lab script builds it explicitly).
+// ============================================================================
+// HISTORICAL / NOT AN APPROVED SOLUTION PATH (V30/V31/V33, 2026-12-19)
+// ----------------------------------------------------------------------------
+// This fabric agent emulates a provider-side ECMP fabric for the historical
+// V15/V9 labs. Provider fabric is OUT OF SCOPE for the production solution
+// (network-entropy addendum 2026-12-18); the V33 master prompt removed the
+// labs from the acceptance CI. Retained in-tree as historical lab machinery
+// only — never a production component, never a relay, never PASS_REAL
+// evidence for the network-island architecture.
+// ============================================================================
 package main
 
 import (

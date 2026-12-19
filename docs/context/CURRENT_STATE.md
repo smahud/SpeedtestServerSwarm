@@ -1,4 +1,90 @@
-# Current state — CLIENT-BEHAVIOR FOUNDATION recorded & SAED CLOSED (2026-12-19: R1–R5 register → TECHNICAL NO-GO under current constraints; behavior spec B1–B14 is the mandatory design reference); earlier phases preserved below
+# Current state — V33 EXECUTED: F1 lifecycle repair, fail-fast listener supervision, bounded PONG steering, fabric-lab CI retired (2026-12-19); client-behavior foundation & SAED closure earlier that day; earlier phases preserved below
+
+## 2026-12-19 — V33 checkpoint (server-side parity workstream: CI F1 forensic fix + fail-fast + PONG steering + acceptance-CI path change)
+
+Master prompt V33 (this session). Baseline verified live: `main` `d6c433c`,
+release `v1.6.0-beta.2`, latest CI run `50393120119` on exactly `d6c433c` =
+**FAILURE** with only `v15-lab` red (build-test/scale-lab/v9-lab green).
+
+**F1 forensic closure (root cause at source level, evaluator correct).**
+Artifact `17270145493` downloaded and hash-verified (`9e1befb3…` matches the
+job log). The attempt-1 R10 violation is ONE post-withdrawal conn_open on
+worker2: source `10.99.3.2` (worker3, a swarm peer — NOT the client
+`10.99.0.2`), 371 µs lifetime, zero payload bytes, no UUID (conn_open never
+carries one), +40 ms after the SIGTERM, 169 ms BEFORE the attempt's capture
+window opened (w2 pcap: 0 packets). Root cause: `native.Server.Close()`
+closed only the `closed` channel — the TCP/UDP listeners stayed BOUND, so
+the accept loops kept accepting during the shutdown linger (`main.go` sleeps
+50 ms after ctx cancel). The R10 evaluator is CORRECT (fail-closed by
+design: an unattributable post-withdrawal conn_open is a new-flow
+violation; it was never excluded by IP, and the new R10c regression proves
+a backdated timestamp cannot hide it either). The fix is in the SOURCE
+LIFECYCLE, exactly where the mandate points: `Close()` now unbinds all
+listeners, and the accept path gained `Suspend(reason)`/`Resume()` listener
+supervision. Regression-proven hermetically
+(`internal/native/failfast_lifecycle_test.go`): post-Close and
+post-Suspend dials are refused fast, no conn_open is recorded, in-flight
+connections keep serving (drain semantics), UDP rebinds on resume.
+
+**Fail-fast (V33 Phase 4, operator addendum 2026-12-19 §4.4) IMPLEMENTED.**
+The durable drain state (F22) now translates into a CLOSED measurement
+port: drain directive → `Suspend` (RST for new connections, in-flight
+sessions untouched), resume directive → `Resume` (rebind after the health
+preflight, bind failure keeps the port closed), and a node restarting into
+durable drain starts with the measurement port never opened
+(`Config.StartSuspended`, wired from `agent.Draining()` restored from
+`maintenance.json`). Controller/Guest/peers are NOT dependencies for a
+healthy local native plane (a standalone node serves; the drain state is
+the only local no-serve condition). All transitions emit the existing
+`serving_gate` metrics event with a reason + are logged.
+
+**Per-CLIENT PONG steering (V33 Phase 3, B2/E5b) IMPLEMENTED (opt-in,
+disabled by default).** `internal/native/pongsteer.go`: the node's REAL
+serving load (the same capacityTracker EWMA the heartbeat reports, ticked
+every second) drives a bounded, deterministic +200 ms PONG response delay
+(the E5b-proven magnitude) while load stays ≥70% of a configured capacity
+reference (`STS_PONG_STEER_CAPACITY_MBPS`; unset = no steering, no
+fabricated "busy"), hysteresis exit <50%, 5 s dwell both ways. The
+probe-vs-session discriminator is evidence-backed: official selection
+probes are exactly `HI + PING x3-5` (E0/B2), while every session
+connection type issues a non-PING command first (session latency lane
+`GETIP|PING x5` — d1/c1/f1 captures; DL `HI|DOWNLOAD`; UL `HI|UPLOAD`;
+loss `HI|INITPLOSS`; stats `HI|CAPABILITIES|UPLOAD_STATS`) — so steering
+touches probe-shaped connections only, never measurement connections,
+never the PONG payload, never DL/UL/loss/stats traffic, never the WS lane;
+per-connection cap 8 pongs bounds unknown client variants. Tests:
+`internal/native/pongsteer_test.go` (thresholds, boundary, hysteresis,
+dwell, recovery, disabled fail-safe, negative clamp, concurrency,
+probe-vs-session, cap, idle no-op).
+
+**Acceptance-CI path change (V33 §2.1 items 6–8 / Phase 1 item 6).**
+`v15-lab` and `v9-lab` jobs are REMOVED from `.github/workflows/ci.yml`:
+they gate the provider-fabric/ECMP emulation that the network-entropy
+addendum (V30/V31) closed as OUT OF SCOPE — a runner emulation can never
+be PASS_REAL for the network-island architecture. The harnesses stay
+in-tree with `HISTORICAL / NOT AN APPROVED SOLUTION PATH` banners. Their
+invariants are preserved hermetically with UNCHANGED strictness: R1–R11
+evaluator regressions incl. the new R10c clock-skew case
+(`tests/v15/r15_regression.sh` + sessioneval unit tests), the native
+listener-lifecycle regressions, and the F01 zero-relay rejection matrix.
+No thresholds were lowered; the failing F1 evidence and its run stay in
+history untouched.
+
+**Local verification (sandbox):** gofmt/build/vet clean; full unit
+`./internal/... ./cmd/...` green; e2e green; race green; cross-build
+amd64/arm64 green; config parity green; r15 regression green (incl.
+R10c); installer+updater lab green; guest typecheck+vitest green.
+Scale-lab is NOT reproducible in this 2-vCPU sandbox (100-daemon
+convergence starved: 0/100 enrolled in 300 s) — environmental, not a
+source regression (the scale job was green on `d6c433c` at GitHub infra,
+run 50393120119, and this session's diff does not touch the
+enrollment/convergence path); the authoritative gate is CI on the pushed
+SHA.
+
+**No live-host mutation this session** (no VPS credentials in scope):
+fleet inventory, VPS-1 real-client validation, RC signing and any
+deployment remain operator-gated. Full record:
+[report/V33-server-side-parity-per-client-steering-fleet-readiness.md](../../report/V33-server-side-parity-per-client-steering-fleet-readiness.md).
 
 ## 2026-12-19 — Client-behavior foundation + SAED closure
 

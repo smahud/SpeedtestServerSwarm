@@ -480,13 +480,14 @@ func main() {
 
 	// node agent (consent-gated) + node control mux with gossip
 	var nodeAgent *swarm.Agent
+	var steerStats *capacityTracker // shared EWMA feed: heartbeat capacity + PONG steering (V33 Phase 3)
 	var gossipMux *http.ServeMux
 	if role == "node" {
 		if masterAPI == "" {
 			log.Printf("swarm agent: standalone (no STS_MASTER_API configured; native service unaffected)")
 		} else {
 			var cerr error
-			nodeAgent, cerr = newConsentedAgent(state, masterAPI, advertise, geo)
+			nodeAgent, steerStats, cerr = newConsentedAgent(state, masterAPI, advertise, geo)
 			if cerr != nil {
 				log.Printf("CONFIG_INVALID: swarm agent: %v", cerr)
 				os.Exit(exitConfigInvalid)
@@ -604,6 +605,40 @@ func main() {
 		log.Printf("serving gate: ENABLED (fail-closed; measurement refused until an active fabric route lease exists)")
 	}
 
+	// ---- V33 Phase 3 (B2/E5b): bounded, load-based PONG steering ----
+	// Opt-in via ONE REAL capacity reference (Mbps). Without it the
+	// policy is nil — no "busy" verdict is ever fabricated (fail-safe
+	// no-op). The delay itself is a bounded, deterministic 200 ms (the
+	// magnitude proven to flip official-client selection, E5b) applied
+	// ONLY to probe-shaped PINGs — never to measurement connections,
+	// never to the PONG payload, never to DL/UL/loss/stats traffic.
+	var pongSteer *native.PongSteer
+	if v := strings.TrimSpace(os.Getenv("STS_PONG_STEER_CAPACITY_MBPS")); v != "" {
+		capRef, perr := strconv.ParseFloat(v, 64)
+		if perr != nil || capRef <= 0 {
+			log.Printf("CONFIG_INVALID: STS_PONG_STEER_CAPACITY_MBPS must be a positive number (got %q)", v)
+			os.Exit(exitConfigInvalid)
+		}
+		pongSteer = native.NewPongSteer(capRef)
+		if steerStats == nil {
+			// standalone node (no master API) or the controller+node role:
+			// no agent tracker exists — sample the same REAL counters.
+			steerStats = newCapacityTracker(func() (int64, int64) {
+				if srv := nativeSrvPtr.Load(); srv != nil {
+					return srv.ThroughputTotals()
+				}
+				return 0, 0
+			})
+		}
+		log.Printf("pong steer: ENABLED capacity=%.0f Mbps — probe-shaped PINGs only, bounded 200ms delay, enter>=70%%/exit<50%% sustained 5s", capRef)
+	} else {
+		log.Printf("pong steer: disabled (STS_PONG_STEER_CAPACITY_MBPS not configured — no capacity reference, no steering)")
+	}
+	if nodeAgent != nil && nodeAgent.Draining() {
+		// V33 Phase 4: durable drain restored across the restart — the
+		// measurement port must not open until a resume directive lands.
+		log.Printf("fail-fast: node restarted into DURABLE DRAIN — measurement listeners start SUSPENDED (port closed, RST) until resume")
+	}
 	cfg := native.Config{
 		Ports:             portList,
 		UDPPorts:          udpPortList,
@@ -652,6 +687,13 @@ func main() {
 		// the census is incomplete, no peer holds an applied lease, or
 		// the agent is absent. Default off keeps dev behavior unchanged.
 		DistributionGuard: os.Getenv("STS_DISTRIBUTION_GUARD") == "1",
+		// V33 Phase 4 (fail-fast): a node restarting into a durable
+		// drain state never opens its measurement port; Resume()
+		// (resume directive) rebinds after the health preflight.
+		StartSuspended: nodeAgent != nil && nodeAgent.Draining(),
+		// V33 Phase 3 (B2/E5b): bounded probe-steering policy
+		// (nil = disabled — no capacity reference configured).
+		PongSteer: pongSteer,
 		RemoteGuardCensus: func(uuid string) (native.GuardCensus, bool) {
 			ag := nodeAgentPtr.Load()
 			if ag == nil {
@@ -694,6 +736,36 @@ func main() {
 	if nodeAgent != nil {
 		nodeAgentPtr.Store(nodeAgent) // V17 §5: native RemoteLossLookup -> LossPeers
 		go nodeAgent.Run(ctx)
+	}
+	if pongSteer != nil {
+		// V33 Phase 3: feed the steering policy from the SHARED
+		// capacity EWMA every second (the same REAL counters the
+		// heartbeat reports; the policy dwell is calibrated to this
+		// cadence). Transition logging keeps the steering decision
+		// observable (load snapshot + basis; no client data).
+		go func() {
+			t := time.NewTicker(time.Second)
+			defer t.Stop()
+			lastBusy := false
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+					dlMbps, ulMbps := steerStats.rates()
+					pongSteer.Observe(dlMbps, ulMbps)
+					if busy := pongSteer.Busy(); busy != lastBusy {
+						lastBusy = busy
+						_, dlNow, ulNow, capNow := pongSteer.Snapshot()
+						if busy {
+							log.Printf("pong steer: BUSY (dl=%.1f ul=%.1f of %.0f Mbps, sustained) — probe-shaped PONGs get the bounded 200ms delay so clients pick a less-loaded listed node", dlNow, ulNow, capNow)
+						} else {
+							log.Printf("pong steer: not busy (dl=%.1f ul=%.1f of %.0f Mbps, sustained) — steering delay off", dlNow, ulNow, capNow)
+						}
+					}
+				}
+			}
+		}()
 	}
 	if ctrl != nil && role == "controller" {
 		ctrl.StartSweeper(ctx)
@@ -845,21 +917,24 @@ func nodeHTTPClient() *http.Client {
 // maintenance directives on the SAME durable consent record — a directive
 // applies only when the operator recorded admin authorization explicitly
 // (--accept-terms --admin-authorized); nil wiring would refuse everything.
-func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string) (*swarm.Agent, error) {
+// V33 Phase 4: the returned capacityTracker is the SAME instance feeding
+// the heartbeat capacity fields — the daemon reuses it for PONG steering
+// (one EWMA, two consumers; never a fabricated load number).
+func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string) (*swarm.Agent, *capacityTracker, error) {
 	store := consent.NewStore(state)
 	id, err := swarm.LoadIdentity(state)
 	if err != nil {
-		return nil, fmt.Errorf("identity: %w", err)
+		return nil, nil, fmt.Errorf("identity: %w", err)
 	}
 	// P0-A: the consent record's fleet binding is enforced on every
 	// applied snapshot (a verified document from a foreign network is
 	// refused); the enrollment gate itself checks the same record.
 	consentRec, err := store.Load()
 	if err != nil {
-		return nil, fmt.Errorf("consent: %w", err)
+		return nil, nil, fmt.Errorf("consent: %w", err)
 	}
 	if consentRec == nil {
-		return nil, fmt.Errorf("consent: no explicit ToS acceptance on record")
+		return nil, nil, fmt.Errorf("consent: no explicit ToS acceptance on record")
 	}
 	execClient := executor.NewClient(os.Getenv("STS_EXECUTOR_SOCKET"))
 	// REAL measured throughput (EWMA over the native plane's cumulative
@@ -967,12 +1042,35 @@ func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string
 		},
 		OnDirective: func(d swarm.MaintenanceDirective) {
 			log.Printf("maintenance directive applied: op=%d action=%s note=%q", d.OpID, d.Action, d.Note)
+			// V33 Phase 4 (fail-fast, operator addendum 2026-12-19 §4.4):
+			// translate the DURABLE drain/resume state into the measurement
+			// LISTENER. A draining node must refuse new connections with a
+			// CLOSED PORT (RST / connection-refused) — never accept-then-idle
+			// (B6: a blackholed port kills client tests) — while in-flight
+			// sessions keep draining on their own connections. A resumed node
+			// rebinds only when the bind succeeds; a bind failure is logged and
+			// the port stays closed (fail-closed, no partial port set).
+			switch d.Action {
+			case swarm.ActionDrain:
+				if srv := nativeSrvPtr.Load(); srv != nil {
+					srv.Suspend("maintenance-drain")
+					log.Printf("fail-fast: measurement listeners CLOSED (drain) — new connections refused (RST), in-flight sessions drain")
+				}
+			case swarm.ActionResume:
+				if srv := nativeSrvPtr.Load(); srv != nil {
+					if err := srv.Resume(); err != nil {
+						log.Printf("fail-fast: resume rebind FAILED, port stays closed: %v", err)
+					} else {
+						log.Printf("fail-fast: measurement listeners REBOUND (resume) — port open again")
+					}
+				}
+			}
 		},
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return agent, nil
+	return agent, capacityStats, nil
 }
 
 // resolveConsentNetworkID returns the canonical NetworkID a consent record

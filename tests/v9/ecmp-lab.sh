@@ -1,5 +1,21 @@
 #!/usr/bin/env bash
 # ============================================================================
+# HISTORICAL / NOT AN APPROVED SOLUTION PATH (V30/V31/V33, 2026-12-19)
+# ----------------------------------------------------------------------------
+# This harness emulates a PROVIDER-SIDE FABRIC (per-flow ECMP over an anycast
+# VIP). The operator network-entropy addendum 2026-12-18 closed the provider
+# fabric as OUT OF SCOPE for the production solution (every node is an
+# independent network island), and the V33 master prompt removed this lab
+# from the acceptance CI. It is preserved in-tree as HISTORICAL evidence
+# machinery only: it may still be run MANUALLY for regression archaeology,
+# but its results are PASS_LAB at best and can never be production
+# acceptance evidence (PASS_REAL) for the network-island architecture.
+# The invariants it used to gate in CI are preserved hermetically in
+# build-test (R1-R11 evaluator regressions incl. the R10 withdrawal
+# lifecycle and R10c clock-skew case, the native Close/Suspend/Resume
+# listener-lifecycle tests, the F01 zero-relay rejection matrix).
+# ============================================================================
+# ============================================================================
 # tests/v9/ecmp-lab.sh — V9 C-1 (anycast/ECMP VIP) distributed-data-plane lab
 # ----------------------------------------------------------------------------
 # CONTRACT §0.7 (V9 owner decision, 2026-12-07): one unmodified official

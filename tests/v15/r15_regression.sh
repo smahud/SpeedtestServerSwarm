@@ -270,6 +270,20 @@ jrun -worker "id=w1,file=$w1" -worker "id=w2,file=$w2,offset=0,withdraw=$r10_dra
 say "R10b judge said: $JOUT (exit=$JRC)"
 if [ "$JRC" = "0" ]; then r_ok "R10b: drain after withdraw on a pre-withdraw session is reported, not failed (PASS)"
 else r_bad "R10b: drain alone failed the attempt (rc=$JRC)"; fi
+# R10c (V33 Phase 1, run 50393120119 forensics): a post-withdraw conn_open
+# with a BACKDATED timestamp (clock skew / late event) stays a violation —
+# the withdraw OFFSET is the classification authority, never the wall
+# clock, and no IP/source whitelist excludes it (the real F1 event's
+# source was a swarm peer, 10.99.3.2, not the client).
+w2="$WORK/r10c-w2.jsonl"
+{ conn_open; } > "$w2"
+r10c_withdraw="$(stat -c %s "$w2" 2>/dev/null)"
+printf '{"ts":"2026-12-16T11:00:00Z","event":"conn_open","ip":"10.99.3.2","port":52728}\n' >> "$w2"
+jrun -worker "id=w1,file=$w1" -worker "id=w2,file=$w2,offset=0,withdraw=$r10c_withdraw" -worker "id=w3,file=$w3" \
+  -client-dl 4000002 -client-ul 4000002 -client-exit 0 -client-persisted-raw false
+say "R10c judge said: $JOUT (exit=$JRC)"
+if [ "$JRC" = "1" ]; then r_ok "R10c: backdated (clock-skewed) post-withdraw conn_open stays a NEW FLOW -> FAILED"
+else r_bad "R10c: a backdated timestamp evaded the withdraw window (rc=$JRC)"; fi
 
 # ---- R11: every session in the window is judged; any violation fails ---
 w1="$WORK/r11-w1.jsonl"; w2="$WORK/r11-w2.jsonl"

@@ -49,6 +49,21 @@ func makeDownloadPool() []byte {
 // exact identity is known).
 type connState struct {
 	uuid string
+	// V33 Phase 3 (B2/E5b): probe-shape tracking for bounded PONG
+	// steering. probeShaped starts TRUE on the TCP NetGauge lanes
+	// (the only lanes where the probe-vs-session discriminator is
+	// evidence-backed) and flips FALSE at the first session command —
+	// official selection probes are exactly `HI + PING x3-5` (E0/B2)
+	// while every session connection type issues a non-PING command
+	// first (captures d1/c1/f1: latency `GETIP|PING x5`, download
+	// `HI|DOWNLOAD`, upload `HI|UPLOAD`, loss `HI|INITPLOSS`, stats
+	// `HI|CAPABILITIES|UPLOAD_STATS`). The WS lane (web client) starts
+	// FALSE: its measured latency lane opens with `PING ` directly
+	// (V24) and no probe/session discriminator evidence exists there.
+	// pongs counts answered PONGs; steering is capped per connection
+	// so an unknown client variant can only ever see a bounded delay.
+	probeShaped bool
+	pongs       int
 	// cancelStats stops an active UPLOAD_STATS stream when a second
 	// UPLOAD_STATS replaces it or the connection ends (verified replace
 	// semantics, production 2026-11-27). Only the owning read-loop goroutine
@@ -457,7 +472,7 @@ func (s *Server) serveNetGauge(c net.Conn) {
 
 	br := bufio.NewReaderSize(c, 64<<10)
 	var strikes int
-	cs := connState{}
+	cs := connState{probeShaped: true} // V33 Phase 3: TCP-lane probe-shape default
 	// F04 guard: the connection leaves its session's tracked set when
 	// the serving goroutine ends (whatever the exit path).
 	defer func() {
@@ -634,6 +649,18 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 		return nil, false, false
 	}
 	ip, sport := connAttribution(c)
+	// V33 Phase 3 (B2/E5b): the probe-vs-session discriminator. ANY
+	// session command marks this connection as CHOSEN/measurement —
+	// from that moment PONG steering never applies to it again. HI
+	// does NOT flip the flag (selection probes open with HI too) and
+	// neither do malformed-input ERROR replies (the official client's
+	// encrypted-binary hello gets ERROR before the plaintext fallback
+	// on the same probe connection — B8).
+	switch fields[0] {
+	case "GETIP", "CAPABILITIES", "SERVERID", "UPTIME", "INITPLOSS", "PLOSS",
+		"UPLOAD_STATS", "DOWNLOAD", "UPLOAD":
+		cs.probeShaped = false
+	}
 	switch fields[0] {
 	case "HI":
 		if len(fields) == 1 {
@@ -682,6 +709,19 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 		// "PING\t123" -> ERROR).
 		if !strings.HasPrefix(line, "PING ") {
 			return []byte("ERROR\n"), false, false
+		}
+		cs.pongs++
+		// V33 Phase 3 (B2/E5b): bounded, deterministic, load-based steering
+		// on PROBE-shaped connections only. The delay is a plain sleep before
+		// the reply: the PONG payload is the true write-time timestamp (no
+		// spoofing, no jitter); established measurement connections never see
+		// it (discriminator above); the per-connection cap bounds unknown
+		// client variants; a disabled policy (no capacity reference) is a
+		// no-op. See pongsteer.go for the full policy contract.
+		if s.steer != nil && cs.probeShaped && cs.pongs <= steerMaxPongs {
+			if d := s.steer.Delay(); d > 0 {
+				time.Sleep(d)
+			}
 		}
 		return []byte("PONG " + strconv.FormatInt(time.Now().UnixMilli(), 10) + "\n"), false, false
 	case "INITPLOSS":
