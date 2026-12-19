@@ -1,0 +1,456 @@
+# MASTER REQUIREMENTS — SpeedtestServerSwarm
+
+> **Catatan cross-check terbaru — V34 (19 Desember 2026)**  
+> Naskah konsolidasi di bawah dipertahankan sebagaimana jawaban sebelumnya. Catatan ini ditambahkan agar klaim yang sudah berubah setelah V33 tidak terbaca sebagai status terkini. Bila terdapat pertentangan, catatan V34 ini yang menjelaskan status terbaru; isi sebelumnya tetap dipertahankan sebagai naskah yang diminta.
+
+## A. Hasil verifikasi silang terbaru
+
+Audit dilakukan terhadap repository `smahud/SpeedtestServerSwarm`, branch `main`, pada commit `267ba84658f184849399d4378f500d0b2ba8177d` (19 Desember 2026). Sumber utama: `docs/context/CURRENT_STATE.md`, `docs/context/START_HERE.md`, `docs/context/MASTER_PROMPT_V34_SINGLE_SESSION_ZERO_RELAY.md`, `report/V34-single-session-acceptance.md`, `report/REQUIREMENT_TRACEABILITY.md`, `docs/research/official-client-behavior-specification.md`, dan `docs/operations/configuration-reference.md`.
+
+### Perubahan status yang wajib dibaca bersama naskah sebelumnya
+
+1. **Target satu sesi resmi dilayani banyak VPS tanpa relay tetap menjadi target wajib.** V34 secara eksplisit melarang penggantian target ini dengan distribusi populasi client, beberapa sesi terpisah, failover satu node, atau hanya distribusi download sementara upload tetap di primer.
+2. **Status kelayakan Sasaran B tetap `TECHNICAL NO-GO UNDER CURRENT CONSTRAINTS`.** V34 memperkuat bukti sebelumnya dengan analisis client resmi 1.3.0.102 selain CLI 1.2.0.84. Untuk kombinasi yang diuji (CLI 1.2.0.84 dan 1.3.0.102 Linux/x86_64, protokol OoklaServer 2.11.5.2), tidak ditemukan tindakan server-side yang sah untuk membuat upload satu sesi dikirim ke alamat fisik kedua sementara upload tetap dikirim ke node pertama. Ini adalah kesimpulan terikat versi, platform, konfigurasi, dan bukti yang diuji; bukan klaim universal atas seluruh versi/platform masa depan.
+3. **PONG-delay steering sudah dihapus dari produk.** V33 sebelumnya mencatat fitur PONG steering sebagai `IMPLEMENTED + PASS_LAB`. V34 melalui AUD-35 menghapus implementasi dan wiring-nya. `STS_PONG_STEER_CAPACITY_MBPS` sekarang harus ditolak sebagai `CONFIG_INVALID` untuk semua nilai. Delay PONG buatan dilarang karena memengaruhi pemilihan/ranking server. Dengan demikian, bagian sebelumnya yang menyebut PONG steering sebagai mekanisme distribusi client merupakan status historis V33, bukan requirement/fitur aktif.
+4. **Distribusi populasi client tidak boleh menggantikan Sasaran B.** V34 menegaskan bahwa distribusi client ke server berbeda bukan pemenuhan target satu client/satu sesi dilayani banyak VPS. Client memilih dari kandidat yang disediakan konfigurasi resmi Ookla dan berdasarkan hasil pengukuran client; server tidak boleh merekayasa PONG atau ranking untuk memengaruhi pilihan itu.
+5. **Uji client resmi baru diblokir.** CLI 1.2.0.84 dan 1.3.0.102 tidak menyediakan mode non-publishing yang sah. Konfigurasi live memuat `saveTestResultUrl`, sehingga hasil dapat dipublikasikan secara default. V34 juga melarang mocking/intersepsi hosts-file atau DNS untuk menghindari publikasi. Akibatnya, peluncuran client resmi baru tidak dilakukan; acceptance fisik terkait tetap `BLOCKED`, bukan `PASS_REAL`. Insiden tujuh hasil lab yang pernah terpublikasi pada Server ID 43356 tidak boleh terulang.
+6. **Temuan kritikal pada VPS-1: konfigurasi relay V8 masih aktif.** Snapshot read-only fleet pada `2026-12-19T09:25Z` menemukan `/opt/speedtestserver-node/.env` VPS-1 masih memuat `STS_DISTRIBUTOR_BACKENDS=vps0@125.164.211.195:8080`. Journal binary `v1.6.0-beta.2` menunjukkan `V8 ingress-relay` dan `distribution: enabled` pada setiap start. Pada saat snapshot tidak ditemukan koneksi backend aktif, tetapi mekanisme relay masih hidup pada endpoint resmi Server ID 75239 dan merupakan pelanggaran kontrak zero-relay. Aksi operator nomor satu adalah menghapus key tersebut dari `.env` VPS-1. Build baru menolak konfigurasi tersebut (`CONFIG_INVALID`), sehingga key harus dihapus sebelum upgrade agar service tidak gagal start.
+7. **Kondisi fleet pada snapshot V34:** VPS-0, VPS-1, dan VPS-2 tercatat 3/3 sehat, menjalankan `v1.6.0-beta.2`, digest proses sesuai manifest, membership dan heartbeat segar. Status sehat ini tidak menghapus temuan residual relay VPS-1.
+8. **Production Beta belum siap.** `BETA_READY = NO`; `VPSxxx` tetap terkunci; `BETA_DEPLOYED = NO`; `PRODUCTION_FINAL = NO`. Release berikutnya menurut prosedur adalah `v1.6.0-beta.3`, tetapi belum dipotong karena signing key berada di bawah operator dan gate wajib G1/G3/G5/G6 belum lulus.
+9. **CI V34:** laporan mencatat GitHub Actions run `50476702719` sukses pada exact source SHA `78d12ba7c5bce27491a8ed027d6dfcebf1b5c77c` (build-test dan scale-lab). Commit `main` saat cross-check adalah `267ba84658f184849399d4378f500d0b2ba8177d`, yaitu commit dokumentasi yang memperbarui laporan V34 dengan SHA dan bukti CI tersebut.
+10. **Perbaikan teknis V34 yang tercatat:** AUD-32 resume acknowledgement/lifecycle, AUD-33 klasifikasi refused vs timeout, AUD-34 bind seluruh endpoint sebelum melayani, AUD-35 penghapusan PONG-delay steering, AUD-38 differential baru untuk `UPLOAD_STATS` cap sekitar 15 detik, AUD-39 pengulangan evidence, AUD-40 rekonsiliasi register, AUD-41 kronologi F1, AUD-42 scale-lab berpasangan, AUD-43 keputusan endpoint berbasis bukti, dan AUD-44 preflight non-publishing. Penutupan audit/code tidak sama dengan kelulusan acceptance fisik.
+11. **Paritas `UPLOAD_STATS`:** klaim lama V31b bahwa stream berjalan sampai client disconnect telah digugurkan. V34 menemukan acuan OoklaServer menutup stream sekitar 15 detik; implementasi Go dikoreksi agar mengikuti batas tersebut. Deviasi U-16 terkait swallow first-burst sekitar 64 KiB per UUID tetap tercatat sebagai deviasi, bukan diklaim byte-identik.
+12. **Dokumen repo belum seluruhnya sinkron.** `CURRENT_STATE.md` dan `START_HERE.md` sudah mencatat V34, tetapi `CONTRACT.md` dan `README.md` masih memuat narasi V8 ingress-relay/INTERMEDIATE dan status lama pada bagian terkait. Karena itu, dokumen kanonis tersebut masih memerlukan rekonsiliasi dokumentasi agar tidak bertentangan dengan keputusan dan temuan V34. `configuration-reference.md` sudah mencatat PONG steering sebagai dihapus dan menolak key lamanya.
+
+### Implikasi langsung bagi requirement
+
+- Jangan menghidupkan kembali PONG-delay steering.
+- Jangan menggunakan BGP, anycast, ECMP, shared VIP, provider L4, DNS/resolver/hosts-file manipulation, NAT steering, MITM, packet steering, relay, tunnel, proxy, gateway payload, atau forwarding payload antarnode.
+- Jangan menganggap satu sesi berhasil didistribusikan hanya karena beberapa node menerima metadata, statistik, probe, atau koneksi non-payload.
+- Jangan menjalankan client resmi untuk acceptance sampai ada jalur pengujian non-publishing yang sah dan disetujui; jangan membuat jalur tersebut melalui manipulasi jaringan/client.
+- Jangan deploy ke VPSxxx sebelum seluruh gate wajib benar-benar lulus dan operator menyetujui deployment.
+- Periksa dan hapus residual `STS_DISTRIBUTOR_BACKENDS` pada VPS-1 melalui tindakan operator yang berwenang sebelum upgrade ke build yang menolak key tersebut.
+
+### Referensi cross-check
+
+- [Repository — main](https://github.com/smahud/SpeedtestServerSwarm/tree/main)
+- [V34 execution report](https://github.com/smahud/SpeedtestServerSwarm/blob/main/report/V34-single-session-acceptance.md)
+- [V34 operator mandate](https://github.com/smahud/SpeedtestServerSwarm/blob/main/docs/context/MASTER_PROMPT_V34_SINGLE_SESSION_ZERO_RELAY.md)
+- [V34 endpoint decision evidence](https://github.com/smahud/SpeedtestServerSwarm/blob/main/report/evidence/v34/aud43-endpoint-decision-sources.md)
+- [Current state](https://github.com/smahud/SpeedtestServerSwarm/blob/main/docs/context/CURRENT_STATE.md)
+- [Start here](https://github.com/smahud/SpeedtestServerSwarm/blob/main/docs/context/START_HERE.md)
+- [Requirement traceability](https://github.com/smahud/SpeedtestServerSwarm/blob/main/report/REQUIREMENT_TRACEABILITY.md)
+- [Official client behavior specification](https://github.com/smahud/SpeedtestServerSwarm/blob/main/docs/research/official-client-behavior-specification.md)
+- [Configuration reference](https://github.com/smahud/SpeedtestServerSwarm/blob/main/docs/operations/configuration-reference.md)
+- [CONTRACT.md](https://github.com/smahud/SpeedtestServerSwarm/blob/main/CONTRACT.md) — perlu rekonsiliasi dengan V34 pada status relay/acceptance.
+- [README.md](https://github.com/smahud/SpeedtestServerSwarm/blob/main/README.md) — masih memuat narasi historis V8/V23 yang perlu direkonsiliasi.
+
+---
+
+# MASTER REQUIREMENTS — SpeedtestServerSwarm
+
+Saya sudah memeriksa repository **[smahud/SpeedtestServerSwarm](https://github.com/smahud/SpeedtestServerSwarm)** pada branch `main`, termasuk `CONTRACT.md`, architecture, operator decisions 18–19 Desember 2026, reverse-engineering client, requirement traceability, dan laporan eksekusi V33.
+
+Berikut daftar requirement dan target proyek yang sudah digabungkan dengan arahan terbaru Anda.
+
+## 1. Tujuan utama proyek
+
+1. Menggantikan OoklaServer binary resmi dengan implementasi sendiri berbasis Go.
+2. Menghasilkan server Speedtest yang kompatibel dengan client resmi Ookla.
+3. Membangun satu Swarm yang terdiri dari banyak VPS/server fisik.
+4. Memungkinkan satu client Speedtest dilayani oleh banyak node secara bersamaan.
+5. Setiap node harus mampu menyumbangkan kapasitas download dan upload secara langsung.
+6. Tidak boleh ada node yang menjadi perantara atau bottleneck seluruh trafik.
+7. Seluruh pengaturan, koordinasi, pemilihan kapasitas dan distribusi ditangani dari sisi server.
+8. Tidak membutuhkan modifikasi client resmi.
+9. Tidak bergantung pada manipulasi infrastruktur jaringan eksternal.
+10. Target akhirnya adalah sistem yang benar-benar berfungsi dan bisa dipasang pada VPS produksi, bukan sekadar simulasi atau proof of concept.
+
+## 2. Target utama: satu client dilayani banyak node
+
+Ini adalah target inti yang tidak boleh hilang.
+
+1. Satu client menjalankan satu sesi Speedtest.
+2. Satu sesi dapat menggunakan lebih dari satu VPS/node fisik.
+3. Setiap node melayani koneksi pengukuran secara langsung.
+4. Download dari satu sesi dapat dikerjakan beberapa node.
+5. Upload dari satu sesi dapat dikerjakan beberapa node.
+6. Minimal dua node harus benar-benar menyumbangkan payload pada masing-masing arah.
+7. Tidak boleh menggunakan relay, proxy, tunnel, atau forwarding payload antarnode.
+8. Tidak boleh ada agregasi beberapa sesi Speedtest terpisah untuk menghasilkan kesan satu sesi.
+9. Setiap kontribusi node harus bisa diidentifikasi dan diukur secara independen.
+10. Hasil pengukuran harus tetap autentik dan dihitung oleh client resmi.
+11. Tidak boleh ada manipulasi hasil, throughput, packet loss, maupun ranking.
+12. Throughput agregat tidak boleh dibatasi oleh kapasitas satu node yang menjadi jalur transit.
+
+**Kriteria keberhasilan akhirnya:** satu sesi client resmi, minimal dua node fisik, download dan upload langsung dari node masing-masing, tanpa relay dan tanpa manipulasi hasil.
+
+## 3. Reverse engineering perilaku client resmi
+
+Ini menjadi fondasi pengembangan berikutnya.
+
+1. Mempelajari binary resmi Speedtest CLI.
+2. Menganalisis protokol komunikasi client dengan OoklaServer.
+3. Mengidentifikasi bagaimana client memilih server.
+4. Mengidentifikasi bagaimana client melakukan probing dan mengukur latency.
+5. Menganalisis bagaimana client membuka dan mengelola banyak koneksi TCP.
+6. Menganalisis mekanisme download dan upload.
+7. Menganalisis mekanisme packet loss TCP dan UDP.
+8. Mengidentifikasi mekanisme handshake dan fallback.
+9. Menganalisis bagaimana client melakukan retry ketika koneksi gagal.
+10. Mempelajari bagaimana client menangani server yang lambat, mati, atau tidak merespons.
+11. Menganalisis bagaimana client menentukan endpoint dan mempertahankannya selama sesi.
+12. Mengidentifikasi bagian perilaku client yang bisa ditangani atau dikendalikan melalui respons server.
+13. Mencari kemungkinan distribusi koneksi melalui perilaku protokol yang benar-benar didukung client.
+14. Mengutamakan metode server-side tanpa mengubah konfigurasi maupun binary client.
+15. Semua hasil reverse engineering harus didukung capture, eksperimen, differential test, dan bukti yang dapat direproduksi.
+
+**Prinsip:** jangan berasumsi bagaimana client bekerja. Pelajari perilakunya, temukan celah kemampuan yang memang tersedia, kemudian implementasikan dari sisi server.
+
+## 4. Larangan dan batasan arsitektur
+
+Semua solusi wajib mengikuti ketentuan berikut.
+
+| Area | Ketentuan |
+|---|---|
+| BGP | Dilarang menjadi solusi |
+| Anycast | Dilarang menjadi solusi |
+| Shared VIP | Dilarang |
+| Shared L2/L3 | Dilarang |
+| Provider packet steering | Dilarang |
+| Provider L4 forwarding | Dilarang |
+| Manipulasi DNS | Dilarang |
+| DNS round-robin | Bukan mekanisme distribusi sesi |
+| MITM | Dilarang |
+| Modifikasi client | Dilarang |
+| Modifikasi konfigurasi live client | Dilarang |
+| MPTCP forcing/wrapper | Dilarang |
+| Payload relay | Dilarang |
+| Proxy/tunnel antarnode | Dilarang |
+| Manipulasi hasil Speedtest | Dilarang |
+| Agregasi beberapa sesi | Dilarang |
+
+Catatan: mekanisme multi-A untuk failover saat koneksi ditolak masih tercatat sebagai opsi dalam penelitian repo. Namun, arahan terbaru Anda tidak mengizinkan perubahan DNS, sehingga mekanisme tersebut bukan bagian dari solusi yang ditargetkan sekarang.
+
+## 5. Prinsip network entropy dan independensi node
+
+1. Setiap VPS merupakan independent network island.
+2. Setiap node memiliki karakteristik jaringan sendiri.
+3. Setiap node bisa berada pada ISP berbeda.
+4. Setiap node bisa berada pada ASN berbeda.
+5. Setiap node memiliki public IP berbeda.
+6. Setiap node dapat memiliki kondisi NAT, firewall dan MTU berbeda.
+7. Setiap node memiliki kapasitas CPU, bandwidth dan karakteristik jaringan berbeda.
+8. Tidak boleh mengasumsikan seluruh node berada dalam satu provider atau satu routing domain.
+9. Tidak boleh membuat solusi yang memerlukan keseragaman infrastruktur jaringan.
+10. Setiap node harus memiliki identitas kriptografis unik.
+11. Setiap node mengelola koneksi dan kapasitas pengukurannya sendiri.
+12. Seluruh koordinasi dilakukan melalui software SpeedtestServerSwarm.
+13. Tidak ada ketergantungan terhadap perubahan infrastruktur jaringan milik provider.
+
+**Prinsip utama:** jaringan eksternal tidak menjadi alat untuk mengendalikan distribusi. Kontrol harus berasal dari kemampuan dan perilaku software pada setiap node.
+
+## 6. Perilaku client yang sudah berhasil diidentifikasi
+
+Repo memiliki spesifikasi B1–B14 berdasarkan pengujian resmi CLI 1.2.0.84 Linux/x86_64.
+
+| Perilaku | Hasil penelitian | Implikasi |
+|---|---|---|
+| B1 | Client mengambil konfigurasi resmi | Server harus menangani jumlah koneksi sesuai konfigurasi |
+| B2 | Pemilihan server berdasarkan PONG terendah | PONG bisa digunakan untuk steering client |
+| B3 | Client mem-pin satu IP selama sesi | Semua koneksi sesi menuju satu node |
+| B4 | Multi-A tidak melakukan round-robin | Tidak dapat membagi satu sesi |
+| B5 | RST memungkinkan failover ke A berikutnya | Potensi availability |
+| B6 | Blackhole menyebabkan tes gagal | Node wajib fail-fast |
+| B7 | Retry tetap ke server yang sama | Node harus menjaga stabilitas sesi |
+| B8 | Setiap koneksi menggunakan sesi NetGauge independen | Protokol harus kompatibel pada setiap koneksi |
+| B9 | Tidak ada field referral endpoint dalam protokol | Server tidak memiliki jalur referral yang terbukti |
+| B10 | Loss TCP dan UDP harus berada pada backend yang sama | Integritas packet loss harus dipertahankan |
+| B11 | Auto-selection dapat memilih server lain sebelum tes | Resiliensi saat pemilihan server |
+| B12 | Multi-server engine tersedia tetapi dikendalikan konfigurasi client | Tidak bisa diaktifkan hanya dari server |
+| B13 | Timeout umum 10 detik dan latency stage 15 detik | Respons server wajib memenuhi batas waktu |
+| B14 | Result JSON mencatat IP server aktual | Atribusi node harus dapat diverifikasi |
+
+### Konsekuensi penting dari reverse engineering
+
+Penelitian tanggal 19 Desember 2026 memberikan hasil:
+
+- Client mem-pin A record pertama untuk seluruh sesi.
+- Seluruh koneksi pengukuran tetap menuju node yang sama.
+- Client tidak melakukan distribusi satu sesi melalui beberapa A record.
+- Tidak ditemukan mekanisme referral alamat worker dari protokol OoklaServer.
+- Multi-server engine memang tersedia, tetapi harus diaktifkan dari sisi konfigurasi client.
+- Ketika dipaksakan dalam eksperimen, upload tetap 100% berada di server primer.
+
+Dengan demikian, target distribusi satu sesi ke banyak node mendapatkan status:
+
+**TECHNICAL NO-GO UNDER CURRENT CONSTRAINTS**
+
+Artinya, **belum ditemukan metode yang memenuhi seluruh batasan tersebut untuk client dan konfigurasi yang diuji**. Bukan berarti target proyek dibatalkan.
+
+Pembukaan kembali penelitian harus didasarkan pada bukti material baru, misalnya perubahan versi client resmi, konfigurasi resmi, protokol, atau transport platform yang belum diuji.
+
+## 7. Distribusi client melalui Swarm
+
+Selain target satu sesi banyak node, proyek juga membutuhkan distribusi populasi client.
+
+1. Setiap node melayani client secara native.
+2. Setiap node melaporkan kapasitas aktual.
+3. Controller mengetahui kapasitas dan kondisi setiap node.
+4. Node yang mendekati kapasitas dapat mengurangi daya tariknya bagi client baru.
+5. Pemilihan client menggunakan mekanisme PONG latency steering.
+6. Steering harus berdasarkan beban dan kapasitas aktual.
+7. Tidak boleh memanipulasi nilai hasil pengukuran.
+8. Tidak boleh mengganggu koneksi pengukuran yang sedang berjalan.
+9. Node harus kembali menerima client ketika kapasitasnya tersedia.
+
+Status implementasi saat ini:
+
+- PONG steering sudah IMPLEMENTED dan PASS_LAB.
+- Delay terkontrol 200 ms hanya berlaku untuk probe pemilihan server.
+- Beban menggunakan EWMA throughput aktual.
+- Ambang masuk 70% selama 5 detik.
+- Ambang keluar 50% selama 5 detik.
+- Default OFF.
+- Membutuhkan beberapa kandidat server yang memang tersedia di daftar client resmi.
+
+**Penting:** ini adalah distribusi antar-client, bukan distribusi satu sesi antar-node.
+
+## 8. Fail-fast dan keandalan node
+
+1. Node harus mendeteksi kegagalan layanan.
+2. Ketika tidak sehat, port measurement harus segera ditutup.
+3. Client harus menerima penolakan koneksi RST, bukan koneksi yang diam tanpa respons.
+4. Tidak boleh menerima koneksi baru ketika sedang drain.
+5. Koneksi yang sedang berjalan harus ditangani sesuai kebijakan lifecycle.
+6. Node harus bisa melakukan resume.
+7. Port harus dibuka kembali setelah layanan sehat.
+8. Kegagalan bind harus tetap dalam kondisi fail-closed.
+9. Status drain harus bertahan melewati restart.
+10. Kegagalan satu node tidak boleh merusak layanan node lainnya.
+
+Status: lifecycle fail-fast dan sejumlah pengujian sudah PASS_LAB di V33. Validasi fisik pada fleet masih diperlukan.
+
+## 9. Arsitektur Controller dan Swarm
+
+```text
+                    MASTER CONTROLLER
+                           VPS-0
+              Control plane + measurement node
+                             |
+       Signed discovery / heartbeat / P2P metadata
+                             |
+           +-----------------+-----------------+
+           |                 |                 |
+         VPS-1             VPS-2             VPSxxx
+      Official F-Node    Development Node    Future Beta Node
+       ID 75239
+
+ Setiap node melayani measurement secara mandiri.
+ Tidak ada transit payload melalui node lain.
+```
+
+Requirement arsitektur:
+
+1. Hanya ada satu Master Controller.
+2. VPS-0 wajib menjadi Controller sekaligus native measurement node.
+3. VPS-1 tetap mempertahankan identitas Ookla resmi Server ID 75239.
+4. VPS-2 merupakan node development.
+5. VPSxxx merupakan target deployment Production Beta.
+6. Semua node masuk ke satu NetworkID.
+7. Tidak boleh ada instalasi production yang berdiri sendiri tanpa keanggotaan Swarm.
+8. Controller memiliki otoritas membership dan kebijakan.
+9. Node memiliki kemampuan P2P untuk bertukar informasi terverifikasi.
+10. Informasi Swarm tetap menyebar ketika Controller sementara tidak tersedia.
+11. Node tidak boleh mempromosikan dirinya menjadi Controller.
+12. Discovery harus self-healing dan mendukung perubahan IP/locator.
+13. Target skala hingga 1.000 anggota dalam satu NetworkID.
+14. Identitas dan membership harus tetap stabil saat upgrade atau restart.
+
+## 10. P2P dan self-healing
+
+1. Setiap node memiliki NodeID dan key sendiri.
+2. Menggunakan identitas Ed25519.
+3. Private key tidak boleh keluar dari node.
+4. Membership harus berasal dari snapshot bertanda tangan Controller.
+5. P2P gossip harus bisa menyebarkan informasi secara transitive.
+6. Harus mendukung node yang lama offline.
+7. Harus mampu memulihkan informasi dari peer yang masih tersedia.
+8. Harus menangani perubahan alamat Controller.
+9. Harus menangani perubahan public IP node.
+10. Harus menangani stale locator dan membership.
+11. Harus memiliki replay protection.
+12. Harus melakukan reconciliation setelah jaringan pulih.
+13. Tidak boleh ada peer yang bisa memalsukan membership atau mengambil otoritas Controller.
+
+## 11. Cloudflare Guest Discovery
+
+1. Cloudflare Worker bersifat opsional.
+2. Fungsinya hanya cache/courier metadata discovery.
+3. Bukan measurement node.
+4. Bukan payload relay.
+5. Bukan Controller cadangan.
+6. Tidak memiliki kewenangan administrasi VPS.
+7. Hanya menerima data discovery bertanda tangan.
+8. Harus mendukung cache last-known-good.
+9. Harus mengenali data stale, expired dan revoked.
+10. Tidak boleh menyimpan private key, token admin, root password atau rahasia VPS.
+11. Sistem harus tetap berfungsi tanpa Cloudflare.
+12. Tidak boleh membutuhkan layanan Cloudflare berbayar sebagai ketergantungan wajib.
+
+## 12. Administrasi dan keamanan
+
+1. Controller menjadi satu-satunya otoritas administrasi seluruh VPS.
+2. Controller memiliki full root-level host administration.
+3. Berlaku untuk VPS-0, VPS-1, VPS-2 dan seluruh node berikutnya.
+4. Bisa melakukan update OS dan dependency.
+5. Bisa melakukan update dan repair aplikasi.
+6. Bisa mengelola systemd dan service.
+7. Bisa mengelola firewall dan konfigurasi jaringan host.
+8. Bisa melakukan diagnosis, recovery dan rollback.
+9. Mendukung eksekusi perintah/script administratif melalui mekanisme aman.
+10. Setiap perintah harus ditandatangani Controller.
+11. Task harus terikat NetworkID dan NodeID tujuan.
+12. Harus memiliki expiry, nonce dan replay protection.
+13. Semua aktivitas harus masuk audit log.
+14. Output harus melakukan secret redaction.
+15. Privileged executor harus terpisah dari daemon yang menghadap jaringan.
+16. Tidak boleh menggunakan shared root password.
+17. Tidak boleh membuka public unauthenticated shell.
+18. Peer biasa dan Guest tidak boleh menjalankan perintah administrasi.
+19. Local leave harus langsung menonaktifkan executor.
+20. Revocation Controller harus mencegah task baru.
+
+## 13. Installer, konfigurasi dan deployment
+
+**Installer**
+
+1. Dua entrypoint: `install-controller.sh` dan `install-node.sh`.
+2. Menggunakan satu installer core.
+3. Satu kali eksekusi instalasi.
+4. Menampilkan ToS sebelum melakukan perubahan host.
+5. Memvalidasi dedicated-host/no-mixed-workload.
+6. Mengumpulkan metadata yang diperlukan.
+7. Membuat identitas node.
+8. Memverifikasi trust Controller.
+9. Menginstal service dan Agent.
+10. Melakukan enrollment otomatis.
+11. Memastikan health dan membership berhasil.
+12. Gagal secara aman dan rollback apabila persyaratan tidak terpenuhi.
+13. Tidak boleh meninggalkan instalasi production tanpa membership.
+14. Upgrade dan repair mempertahankan identitas serta konfigurasi valid.
+
+**Dua konfigurasi utama**
+
+- `.env`: konfigurasi Swarm, Controller, identitas dan Agent.
+- `OoklaServer.properties`: konfigurasi native OoklaServer, port dan protokol.
+
+Keduanya harus tervalidasi, konsisten dengan runtime dan dipertahankan byte-for-byte saat upgrade kecuali ada migrasi yang memang diperlukan.
+
+**Deployment**
+
+1. Dedicated VPS, tanpa workload aplikasi lain.
+2. Debian/Linux server yang didukung.
+3. Native service menggunakan systemd.
+4. Port 8080 merupakan port inbound Swarm wajib.
+5. Port tambahan hanya jika benar-benar diperlukan dan dikonfigurasi melalui `OoklaServer.properties`.
+6. Harus mendukung restart, reboot, repair dan rollback.
+7. UAEG tetap boleh digunakan sebagai management infrastructure, tetapi bukan runtime dependency.
+
+## 14. Update, release dan Production Beta
+
+1. Menggunakan signed release manifest.
+2. Validasi signature, versi, arsitektur dan SHA256.
+3. Mendukung AMD64 dan ARM64.
+4. Tidak menjalankan binary/script yang tidak terverifikasi.
+5. Melakukan staged update bila diperlukan.
+6. Memiliki health check setelah update.
+7. Bisa rollback ke versi sehat terakhir.
+8. Backup dan restore harus bisa dibuktikan.
+9. Identitas node tidak boleh hilang ketika upgrade.
+10. Setiap commit harus melewati CI pada SHA yang sama.
+11. Tidak boleh menurunkan standar tes demi membuat CI hijau.
+12. Seluruh laporan harus memiliki bukti dan status yang jelas.
+
+**Tahapan rilis:**
+
+- `BETA_READY`: implementasi, CI, keamanan, installer, kompatibilitas dan seluruh gate wajib siap.
+- `BETA_DEPLOYED`: operator memasang release candidate pada VPSxxx baru.
+- `PRODUCTION_FINAL`: seluruh acceptance dan uji stabilitas nyata telah lulus.
+
+## 15. Pengujian dan pembuktian
+
+Pengujian wajib mencakup:
+
+1. Differential test dengan binary OoklaServer resmi.
+2. Official Speedtest CLI tanpa modifikasi.
+3. Official web client.
+4. Official desktop dan mobile client sesuai transport yang berlaku.
+5. Download dan upload.
+6. Packet loss TCP/UDP.
+7. Latency dan PONG.
+8. Koneksi bersamaan.
+9. Node failure dan recovery.
+10. Controller outage.
+11. P2P convergence.
+12. Restart dan reboot.
+13. Installer dan updater.
+14. Backup dan restore.
+15. Update dan rollback.
+16. Keamanan executor.
+17. Skala dan kapasitas Swarm.
+18. Pengujian fisik antarnode pada jaringan heterogen.
+
+Status pengujian harus dibedakan:
+
+- `IMPLEMENTED`
+- `PASS_LAB`
+- `PASS_REAL`
+- `PARTIAL`
+- `FAIL`
+- `BLOCKED`
+- `NOT_RUN`
+- `INVESTIGATION`
+- `TECHNICAL NO-GO`
+
+---
+
+# 16. Status penting berdasarkan audit terbaru
+
+| Target | Status repo |
+|---|---|
+| Go native OoklaServer | Implementasi tersedia, masih ada gate paritas |
+| Reverse engineering CLI | B1–B14 terdokumentasi |
+| Referral endpoint SAED | Technical NO-GO untuk client yang diuji |
+| Satu sesi multi-node zero-relay | Belum tercapai |
+| Per-client PONG steering | Implemented + PASS_LAB |
+| Fail-fast node | Implemented + PASS_LAB |
+| Zero-relay enforcement | Relay dihapus dan konfigurasi relay ditolak |
+| P2P dan signed discovery | Sudah memiliki implementasi dan bukti lab |
+| Cloudflare Guest | Implementasi dan pengujian lab tersedia; deployment opsional |
+| Installer/updater | Pengujian lokal tersedia; gate produksi belum semuanya tertutup |
+| Fleet VPS-0/1/2 | Terakhir diverifikasi 18 Desember 2026, harus dicek kembali |
+| Uji riil Go vs OoklaServer di VPS-1 | BLOCKED |
+| Production Beta | Belum BETA_READY |
+| Signed RC | Belum dipotong |
+
+**Kesimpulan arsitektur:** proyek memiliki dua target distribusi yang berbeda dan jangan sampai dicampur:
+
+1. **Per-client distribution:** banyak client tersebar ke banyak node. PONG steering sudah menjadi fondasi implementasinya.
+2. **Per-session distribution:** satu client dilayani banyak node secara bersamaan dengan payload langsung dari masing-masing node. Inilah target utama yang masih belum ditemukan mekanismenya.
+
+Target kedua tidak boleh diam-diam diganti dengan target pertama.
+
+---
+
+## Referensi utama repo
+
+Dokumen yang menjadi dasar konsolidasi ini:
+
+1. [CONTRACT.md — Binding Product Requirements](https://github.com/smahud/SpeedtestServerSwarm/blob/main/CONTRACT.md).
+2. [Operator Decision — Network Entropy](https://github.com/smahud/SpeedtestServerSwarm/blob/main/docs/context/OPERATOR_DECISION_ADDENDUM_2026-12-18_NETWORK_ENTROPY.md).
+3. [Operator Decision — Client Behavior Foundation](https://github.com/smahud/SpeedtestServerSwarm/blob/main/docs/context/OPERATOR_DECISION_ADDENDUM_2026-12-19_CLIENT_BEHAVIOR_FOUNDATION.md).
+4. [Official Client Behavior Specification](https://github.com/smahud/SpeedtestServerSwarm/blob/main/docs/research/official-client-behavior-specification.md).
+5. [V33 — Server-side parity, fail-fast, PONG steering, and fleet readiness](https://github.com/smahud/SpeedtestServerSwarm/blob/main/report/V33-server-side-parity-per-client-steering-fleet-readiness.md).
+
+**Catatan arah pengembangan:** requirement satu client dilayani banyak node tetap menjadi tujuan final. Fokus penelitian selanjutnya harus menemukan kemampuan yang benar-benar dapat dimanfaatkan dari perilaku client resmi dan protokolnya, tanpa mengubah client, tanpa relay, serta tanpa manipulasi infrastruktur jaringan. Jangan menghabiskan waktu mengulang solusi BGP, DNS, anycast atau relay yang sudah tidak sesuai dengan keputusan proyek.
