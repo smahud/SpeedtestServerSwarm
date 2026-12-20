@@ -31,7 +31,9 @@ DIBALIK (saklar `scalelab -ab-reverse`) — 6 run dilaporkan bersama:
 median regresi 6,27%, median CPU overhead +1,00%, seluruh ≤5% target;
 urutan bukan penjelas sebaran (run terbalik 2,25% di dalam sebaran lokal
 0,00–6,49%); selisih CI 100-node = runner-dependent (konsisten V34),
-tanpa ambang baru; (6) fleet re-check BLOCKED dari lingkungan eksekusi
+tanpa ambang baru; (SHA eksekusi 053a8fa; CI run 50619917697 pada exact SHA = SUCCESS,
+https://github.com/smahud/SpeedtestServerSwarm/actions/runs/50619917697).
+(6) fleet re-check BLOCKED dari lingkungan eksekusi
 (endpoint VPS tidak terjangkau dari sandbox — egress; inventaris
 2026-12-19 tetap bukti terakhir; **aksi operator #1 belum terverifikasi
 terhapus**); (7) draft pertanyaan Ookla disiapkan (nonpublishing,

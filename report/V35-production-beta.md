@@ -10,7 +10,7 @@
 ## 0. V35 EXECUTION SUMMARY (format §5 mandat)
 
 ```text
-HEAD / RC SHA / DIGEST / URL CI = 73aa70e (awal; tanpa commit lain saat mulai) -> SHA akhir sesi = HEAD baru setelah commit V35 ini di main (lihat §12; CI diverifikasi pasca-push). RC TIDAK dipotong (signing key operator + gate G1/G3/G5/G6 tidak lulus); digest per arsitektur belum ada karena RC belum ada. CI pada SHA awal: 50532171536 + 50575381759 = SUCCESS (keduanya pada 73aa70e)
+HEAD / RC SHA / DIGEST / URL CI = 73aa70e (awal) -> 053a8fa (komit eksekusi V35) + komit finalisasi dokumentasi ini; CI run 50619917697 pada exact SHA 053a8fa = SUCCESS (build-test + scale-lab, https://github.com/smahud/SpeedtestServerSwarm/actions/runs/50619917697); RC TIDAK dipotong (signing key operator + gate G1/G3/G5/G6 tidak lulus); digest per arsitektur belum ada karena RC belum ada. CI pada SHA awal: 50532171536 + 50575381759 = SUCCESS (keduanya pada 73aa70e)
 BUKTI CLIENT DAN PROFIL DEFAULT / ID 75239 = TIDAK ADA sesi client resmi baru (AUD-44 tetap berlaku: CLI 1.2.0.84 dan 1.3.0.102 tanpa mode nonpublishing resmi; peluncuran DIBLOKIR; insiden 7-hasil-ter-publish tidak terulang). Profil default terverifikasi ulang secara PASIF di bukti primer aud43 (V34) — masih berlaku; V35 menambah alat preflight offline yang menolak peluncuran pada kondisi saat ini (evidence/v35/preflight-demo-current-reality.txt)
 SUMBER TUJUAN SOCKET UL DAN DL = rantai keputusan 7 mata rantai berbukti (evidence/v34/aud43-endpoint-decision-sources.md; register tertutup R1–R5, AUD-03 CLOSED): daftar kandidat = config LIVE milik Ookla (bukan server), seleksi = PONG terendah, resolusi SEKALI + pin A record PERTAMA, seluruh koneksi DL/UL/loss/stats ke alamat ter-pin, reconnect ke server sama, failover antar-alamat hanya saat RST connect-time (memindahkan seluruh sesi), UL 100% primer. SERVER TIDAK PUNYA KENDALI atas pilihan tujuan — ditegaskan dengan bukti diferensial segar V35 terhadap biner acuan ter-pin (§4)
 TINDAKAN SAH SERVER / HASIL KONTROL–VARIAN–PEMBALIKAN = TIDAK ADA tindakan server sah baru yang ditemukan (protokol 2.11.5.2 tetap tanpa field alamat — diverifikasi segar §4); eksperimen client dilarang ulang (register tertutup). Kampanye diferensial ACUAN-VS-DAEMON dijalankan sah (§4): 10 skenario, data mentah per skenario tersimpan — menutup celah "E/D hanya diringkas" (mandat §4.1). NGP-12 diuji: tanpa byte (E1), byte terlambat t=10 s (E4), batas 15 s (E2/E3 + regresi baru late+paralel), koneksi paralel (E6), perintah selama stream (E5), U-16 (D1/D3)
@@ -145,7 +145,7 @@ Eksekusi `sessioneval gate -bundle evidence/v35/gate-bundle-current.json -json e
 
 ## 14. Pekerjaan tersisa spesifik
 
-1. Verifikasi CI hijau pada SHA push sesi ini (tiap push wajib hijau) — status pasca-push dicatat pada register V35 setelah verifikasi.
+1. VERIFIED: CI run 50619917697 pada exact SHA 053a8fa = SUCCESS (build-test + scale-lab) — setiap push sesi ini hijau (disiplin CONTRACT §0.5); komit finalisasi dokumentasi ini juga wajib hijau (verifikasi ulang pasca-push-final).
 2. Bila akses VPS tersedia (lingkungan berwenang): inventaris read-only ulang + verifikasi aksi #1.
 3. Item Sasaran A yang butuh host (U-14/U-15/U-03) menunggu otorisasi.
 4. Pantau pasif permukaan bukti baru (config live / versi client / protokol acuan > 2.11.5.2 / platform belum teruji) — tanpa membuka ulang register tanpa bukti material; alat attempttimeline siap dipakai pada log tersanitasi berikutnya.
