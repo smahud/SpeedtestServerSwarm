@@ -6,11 +6,11 @@
 //
 //	sessioneval judge    evaluate one client attempt against worker windows
 //	sessioneval nodebytes legacy node_bytes parity for the bash lab
-//
-// judge exit codes: 0 PASS, 1 FAILED, 2 NOT_VERIFIED, 3 usage/IO error,
-// 4 MISSING. nodebytes exit codes: 0 ok, 1 MISSING, 3 usage/IO error,
-// 5 integrity signal (parse errors / invalid values / unattributed
-// payload / gaps encountered in the window).
+//	sessioneval gate      G1–G6 release-gate aggregate (V35 §4.4): reads a
+//	                      gate bundle JSON, re-derives every check from
+//	                      actual judge evidence on disk, prints the JSON
+//	                      verdict; exit 0 ONLY on a complete PASS
+//	                      (NO_GO=1, NOT_VERIFIED=2, usage/IO=3)
 package main
 
 import (
@@ -20,13 +20,15 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/smahud/SpeedtestServerSwarm/internal/sessioneval"
 )
 
-const usageText = `sessioneval - v15 session evidence evaluator (audit R1-R11)
+const usageText = `sessioneval - v15 session evidence evaluator (audit R1-R11) + V35 G1-G6 gate
 
 usage:
   sessioneval judge -worker id=w1,file=metrics.jsonl[,offset=N][,withdraw=N][,host=LABEL] \
@@ -34,9 +36,12 @@ usage:
       [-client-result-id ID] [-client-persisted] [-client-persisted-raw true|false|missing|<other>] \
       [-min-hosts 2] [-min-bytes 1000000] [-expect-uuid UUID] [-allow-missing] [-json result.json]
   sessioneval nodebytes -file metrics.jsonl [-offset 0] [-uuid UUID]
+  sessioneval gate -bundle gate-bundle.json [-json gate.json] [-max-age-hours 336] \
+      [-target-server-id 75239]
 
 judge exit codes:    0 PASS | 1 FAILED | 2 NOT_VERIFIED | 3 usage/IO | 4 MISSING
 nodebytes exit codes: 0 ok | 1 MISSING | 3 usage/IO | 5 integrity signal
+gate exit codes:     0 full PASS | 1 NO_GO | 2 NOT_VERIFIED | 3 usage/IO
 
 host= labels the PHYSICAL host of a worker process (two processes on one
 machine share the label; the >=min-hosts minimum counts physical hosts).
@@ -49,6 +54,85 @@ on a client-successful attempt an unknown, wrong-typed or TRUE persisted
 value blocks the verdict at NOT_VERIFIED (true is a PUBLISHING run — the
 attempt is invalid and retries must halt).
 `
+
+type cmdGateConfig struct {
+	bundle         string
+	jsonPath       string
+	maxAgeHours    float64
+	targetServerID int64
+}
+
+// cmdGate evaluates the V35 §4.4 G1-G6 aggregate from a gate bundle file.
+func cmdGate(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("sessioneval gate", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	cfg := cmdGateConfig{}
+	fs.StringVar(&cfg.bundle, "bundle", "", "gate bundle JSON file (the decision package)")
+	fs.StringVar(&cfg.jsonPath, "json", "", "write the full structured GateResult JSON to this path")
+	fs.Float64Var(&cfg.maxAgeHours, "max-age-hours", 336, "evidence freshness bound in hours (default 336 = 14 days)")
+	fs.Int64Var(&cfg.targetServerID, "target-server-id", 75239, "official endpoint that must be selected explicitly")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 3
+	}
+	if cfg.bundle == "" {
+		fmt.Fprintln(stderr, "gate requires -bundle (the decision package JSON)")
+		return 3
+	}
+	raw, err := os.ReadFile(cfg.bundle)
+	if err != nil {
+		fmt.Fprintf(stderr, "read %s: %v\n", cfg.bundle, err)
+		return 3
+	}
+	var bundle sessioneval.GateBundle
+	if err := json.Unmarshal(raw, &bundle); err != nil {
+		fmt.Fprintf(stderr, "parse %s: %v\n", cfg.bundle, err)
+		return 3
+	}
+	opts := sessioneval.GateOptions{
+		MaxAge:         time.Duration(cfg.maxAgeHours * float64(time.Hour)),
+		TargetServerID: cfg.targetServerID,
+		BaseDir:        filepath.Dir(cfg.bundle),
+	}
+	res := sessioneval.EvaluateGate(bundle, opts)
+
+	if cfg.jsonPath != "" {
+		b, err := json.MarshalIndent(res, "", "  ")
+		if err == nil {
+			err = os.WriteFile(cfg.jsonPath, b, 0o644)
+		}
+		if err != nil {
+			fmt.Fprintf(stderr, "write %s: %v\n", cfg.jsonPath, err)
+			return 3
+		}
+	}
+	fmt.Fprintf(stdout, "GATE %s", res.Overall)
+	for _, c := range []struct {
+		name  string
+		check *sessioneval.GateCheck
+	}{{"G1", res.Gates["G1"]}, {"G2", res.Gates["G2"]}, {"G3", res.Gates["G3"]}, {"G4", res.Gates["G4"]}, {"G5", res.Gates["G5"]}, {"G6", res.Gates["G6"]}} {
+		if c.check == nil {
+			continue
+		}
+		fmt.Fprintf(stdout, " %s=%s", c.name, c.check.Status)
+	}
+	fmt.Fprintln(stdout)
+	for _, r := range res.Reasons {
+		fmt.Fprintf(stdout, "  - %s\n", r)
+	}
+
+	switch res.Overall {
+	case sessioneval.GatePass:
+		return 0
+	case "NO_GO":
+		return 1
+	case sessioneval.GateNotVerified:
+		return 2
+	}
+	return 3
+}
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
@@ -64,6 +148,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return cmdJudge(args[1:], stdout, stderr)
 	case "nodebytes":
 		return cmdNodeBytes(args[1:], stdout, stderr)
+	case "gate":
+		return cmdGate(args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "unknown subcommand %q\n", args[0])
 		fmt.Fprint(stderr, usageText)

@@ -1,0 +1,31 @@
+{
+  "candidate": {
+    "sha": "73aa70eca4469272e687480847b536290b71a310",
+    "version": "1.6.0-beta.2 (fleet) — next release per procedure: v1.6.0-beta.3; RC NOT CUT (signing key with operator)",
+    "digests": {},
+    "manifest": {"verified": false, "digest": ""},
+    "ci": {"url": "https://github.com/smahud/SpeedtestServerSwarm/actions/runs/50575381759", "sha": "73aa70eca4469272e687480847b536290b71a310", "conclusion": "success"},
+    "installer_lab": "PASS",
+    "updater_lab": "PASS"
+  },
+  "hosts": {"vps0": "0", "vps1": "1", "vps2": "2"},
+  "attempts": [],
+  "g1": {
+    "incidents_resolved": false,
+    "pinned_client_sha256": ["31f1124c5ab8acdae6b9fe1741e704df420f9f2e7d429679fabe62075453c051"]
+  },
+  "g2": {
+    "parity_status": "PASS",
+    "differential_evidence": [
+      {"ref": "report/evidence/v35/aud38-campaign/raw.json", "sha256": "b8d2aa90390b77bfe0de261eb15267bf60fb2c183d30b08e2bb81dbe075c2128"},
+      {"ref": "report/evidence/v34/aud38-ngp12-differential-raw.json", "sha256": "a868d29a218a86aedfc8bc207f11fc6528d57fc66708da11f67970906377c48b"}
+    ],
+    "open_acceptance_items": ["U-03", "U-14 (official web client)", "U-15 (Host Tester)", "encrypted-engine", "U-16 deviation ratification", "V35-obs-01 E5 close-terminal (ref RST vs Go FIN)"]
+  },
+  "g4": {
+    "security": "PASS_LAB", "outage": "PASS_LAB", "recovery": "PASS_LAB", "rejoin": "PASS_LAB",
+    "rollback": "PASS_LAB", "negative_tests": "PASS",
+    "open_blockers": []
+  },
+  "g6": {"traceability_consistent": true, "reviewer_primary_evidence": false, "runbook_vpsxxx_complete": false, "operator_acceptance": false}
+}

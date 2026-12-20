@@ -89,6 +89,7 @@ func main() {
 	bin := flag.String("bin", "", "speedtestserver binary")
 	work := flag.String("work", "", "working dir")
 	n := flag.Int("nodes", 100, "node daemon count")
+	abReverse := flag.Bool("ab-reverse", false, "V35 §4.3 paired-rerun order: measure the SWARM phase first, then the baseline, in every interleaved round")
 	out := flag.String("report", "", "report JSON path")
 	flag.Parse()
 	if *bin == "" || *work == "" || *out == "" {
@@ -231,7 +232,7 @@ func main() {
 
 	// ---------- throughput: INTERLEAVED A/B rounds (F23) ----------
 	fmt.Println("[6/7] native DOWNLOAD: interleaved baseline/swarm rounds (controller down/up)")
-	rep.BaseMbps, rep.SwarmMbps, rep.BaseCPUMsPerMB, rep.SwarmCPUMsPerMB = measureThroughputAB(*bin, ctrlDir, &ctrlProc, nodes[0], 3)
+	rep.BaseMbps, rep.SwarmMbps, rep.BaseCPUMsPerMB, rep.SwarmCPUMsPerMB = measureThroughputAB(*bin, ctrlDir, &ctrlProc, nodes[0], 3, *abReverse)
 	if rep.BaseMbps > 0 {
 		rep.RegressionPct = (rep.BaseMbps - rep.SwarmMbps) / rep.BaseMbps * 100
 	}
@@ -684,22 +685,14 @@ func throughputTrial(host string, dur time.Duration) float64 {
 // ticks are far below error at that volume; per-round accounting was
 // rejected: thread churn makes small deltas unreliable). Mbps medians are
 // reported alongside.
-func measureThroughputAB(bin, ctrlDir string, ctrlProc **exec.Cmd, target *nodeProc, rounds int) (baseMbps, swarmMbps, baseCPU, swarmCPU float64) {
+func measureThroughputAB(bin, ctrlDir string, ctrlProc **exec.Cmd, target *nodeProc, rounds int, reverse bool) (baseMbps, swarmMbps, baseCPU, swarmCPU float64) {
+	if reverse {
+		fmt.Println("      A/B order REVERSED (V35 §4.3 paired rerun): swarm phase measured first, then baseline")
+	}
 	var baseL, swarmL []float64
 	var baseTicks, swarmTicks int64
 	var baseBytes, swarmBytes float64
-	for r := 0; r < rounds; r++ {
-		// baseline: controller DOWN (nodes pending; same daemon set)
-		stopDaemon(*ctrlProc)
-		time.Sleep(4 * time.Second) // let nodes go pending + quiesce
-		t0 := procCPU(target.cmd.Process.Pid)
-		for t := 0; t < 2; t++ {
-			baseL = append(baseL, throughputTrial(target.ip, 2*time.Second))
-		}
-		baseTicks += procCPU(target.cmd.Process.Pid) - t0
-		baseBytes += (baseL[len(baseL)-1] + baseL[len(baseL)-2]) * 1e6 / 8 * 2
-
-		// swarm: controller UP, converged, heartbeats + gossip active
+	startCtrl := func(r int) {
 		*ctrlProc = startDaemon(bin, ctrlDir, map[string]string{
 			"STS_ROLE":                    "controller",
 			"STS_ALLOW_CONTROLLER_ONLY":   "1", // lab: controller-only fixture (P0: never a production role)
@@ -711,12 +704,49 @@ func measureThroughputAB(bin, ctrlDir string, ctrlProc **exec.Cmd, target *nodeP
 		}, filepath.Join(ctrlDir, fmt.Sprintf("daemon-round-%d.log", r)))
 		waitHealth("127.100.0.1", 15*time.Second)
 		waitAllEnrolled(target, 60*time.Second)
-		t1 := procCPU(target.cmd.Process.Pid)
-		for t := 0; t < 2; t++ {
-			swarmL = append(swarmL, throughputTrial(target.ip, 2*time.Second))
+	}
+	for r := 0; r < rounds; r++ {
+		if !reverse {
+			// baseline: controller DOWN (nodes pending; same daemon set)
+			stopDaemon(*ctrlProc)
+			time.Sleep(4 * time.Second) // let nodes go pending + quiesce
+			t0 := procCPU(target.cmd.Process.Pid)
+			for t := 0; t < 2; t++ {
+				baseL = append(baseL, throughputTrial(target.ip, 2*time.Second))
+			}
+			baseTicks += procCPU(target.cmd.Process.Pid) - t0
+			baseBytes += (baseL[len(baseL)-1] + baseL[len(baseL)-2]) * 1e6 / 8 * 2
+
+			// swarm: controller UP, converged, heartbeats + gossip active
+			startCtrl(r)
+			t1 := procCPU(target.cmd.Process.Pid)
+			for t := 0; t < 2; t++ {
+				swarmL = append(swarmL, throughputTrial(target.ip, 2*time.Second))
+			}
+			swarmTicks += procCPU(target.cmd.Process.Pid) - t1
+			swarmBytes += (swarmL[len(swarmL)-1] + swarmL[len(swarmL)-2]) * 1e6 / 8 * 2
+		} else {
+			// V35 §4.3 reversed order: SWARM first, then baseline, with a
+			// symmetric 4 s settle before each first measurement of the pair.
+			stopDaemon(*ctrlProc)
+			time.Sleep(4 * time.Second) // symmetric quiesce
+			startCtrl(r)
+			t1 := procCPU(target.cmd.Process.Pid)
+			for t := 0; t < 2; t++ {
+				swarmL = append(swarmL, throughputTrial(target.ip, 2*time.Second))
+			}
+			swarmTicks += procCPU(target.cmd.Process.Pid) - t1
+			swarmBytes += (swarmL[len(swarmL)-1] + swarmL[len(swarmL)-2]) * 1e6 / 8 * 2
+
+			stopDaemon(*ctrlProc)
+			time.Sleep(4 * time.Second) // nodes pending + quiesce
+			t0 := procCPU(target.cmd.Process.Pid)
+			for t := 0; t < 2; t++ {
+				baseL = append(baseL, throughputTrial(target.ip, 2*time.Second))
+			}
+			baseTicks += procCPU(target.cmd.Process.Pid) - t0
+			baseBytes += (baseL[len(baseL)-1] + baseL[len(baseL)-2]) * 1e6 / 8 * 2
 		}
-		swarmTicks += procCPU(target.cmd.Process.Pid) - t1
-		swarmBytes += (swarmL[len(swarmL)-1] + swarmL[len(swarmL)-2]) * 1e6 / 8 * 2
 	}
 	if baseBytes <= 0 || swarmBytes <= 0 || baseTicks < 50 || swarmTicks < 50 {
 		fatal("throughput A/B: CPU accounting unreadable (too few ticks)")

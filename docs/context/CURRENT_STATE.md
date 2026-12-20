@@ -1,4 +1,45 @@
-# Current state — V34 EXECUTED: single-session acceptance mandate — AUD-32..44 closed (PONG-delay steering REMOVED per V34 §2, resume-ack lifecycle, bind-all-then-serve, honest dial classification, pinned-reference UPLOAD_STATS 15s-cap parity), §4 endpoint-decision NO-GO re-confirmed with fresh primary evidence, fleet read-only inventory (VPS1 residual relay FOUND — operator action), BETA_READY NO / VPSxxx LOCKED (2026-12-19); earlier phases preserved below
+# Current state — V35 EXECUTED: G1–G6 aggregate gate evaluator + offline nonpublishing preflight + sanitized per-attempt log reader built (all tested, gate = machine-checkable NOT_VERIFIED), fresh pinned-reference differential campaign with per-scenario raw data (U-16 re-measured; new E5 close-terminal observation registered), paired scale-lab rerun with REVERSED order, fleet re-check BLOCKED from the execution environment (egress), BETA_READY NO / VPSxxx LOCKED (2026-12-20); V34 and earlier phases preserved below
+
+## 2026-12-20 — V35 checkpoint (production-beta mandate: baseline re-verified at 73aa70e, mandatory engineering results §4, gate tooling, Ookla questions draft)
+
+Master prompt V35 (this session; execution record
+[report/V35-production-beta.md](../../report/V35-production-beta.md), register
+[REQUIREMENT_TRACEABILITY.md](../../report/REQUIREMENT_TRACEABILITY.md) §V35
++ pemetaan Master-Requirements §1–16; bukti
+[report/evidence/v35/](../../report/evidence/v35/)). Baseline `73aa70e`
+(CI `50532171536` + `50575381759` SUKSES pada SHA sama; angka 21,94%/13,25%
+diverifikasi dari log job scale-lab).
+
+**Hasil sesi (semua dapat direproduksi):** (1) evaluator agregat G1–G6
+(`sessioneval gate`) dengan keluaran JSON per-syarat + exit nonzero selain
+PASS penuh + 15+ tes negatif §4.5 — dijalankan pada paket status aktual:
+**NOT_VERIFIED exit 2** (konsisten BETA_READY=NO); (2) preflight offline
+nonpublishing (`internal/preflight`) — peluncur tiruan membuktikan NOL
+panggilan pada setiap kasus gagal; pada realita AUD-44 preflight MENOLAK;
+(3) alat pembaca log tersanitasi per-percobaan (`cmd/attempttimeline`) —
+urutan kandidat→pilihan→kontak→tambahan→unggah→finalisasi, endpoint
+pra-kontak vs pasca-respons (kausalitas tidak dibuktikan oleh urutan waktu),
+dua sisi, unknown eksplisit; (4) kampanye diferensial segar vs biner acuan
+ter-pin (sha256 `f19e5ed2…` diverifikasi) — 10 skenario (S1, E1–E6,
+D1–D3) data MENTAH per skenario tersimpan (`evidence/v35/aud38-campaign/`)
+— menutup celah "E/D hanya diringkas"; semua MATCH kecuali deviasi U-16
+terdaftar (diukur segar: 65502 pada burst 200k; 112 pada chunk-kecil) dan
+**V35-obs-01 baru** (E5: acuan menutup stream dengan RST, Go dengan FIN —
+terdaftar, tidak diakali); regresi Go baru: atribusi terlambat + koneksi
+paralel di bawah cap 15 s (LULUS); (5) scale-lab berpasangan urutan
+DIBALIK (saklar `scalelab -ab-reverse`) — 6 run dilaporkan bersama:
+median regresi 6,27%, median CPU overhead +1,00%, seluruh ≤5% target;
+urutan bukan penjelas sebaran (run terbalik 2,25% di dalam sebaran lokal
+0,00–6,49%); selisih CI 100-node = runner-dependent (konsisten V34),
+tanpa ambang baru; (6) fleet re-check BLOCKED dari lingkungan eksekusi
+(endpoint VPS tidak terjangkau dari sandbox — egress; inventaris
+2026-12-19 tetap bukti terakhir; **aksi operator #1 belum terverifikasi
+terhapus**); (7) draft pertanyaan Ookla disiapkan (nonpublishing,
+multihost UL/DL, koordinator tanpa payload, daemon drop-in) — TIDAK
+dikirim tanpa mandat. Matriks lokal penuh hijau (unit/race/e2e/parity/
+r15/probe/cross-build/installer/guest 16/16). RC v1.6.0-beta.3 TIDAK
+dipotong (signing operator + gate gagal). Sasaran B tetap TECHNICAL NO-GO
+UNDER CURRENT CONSTRAINTS; target tidak diubah.
 
 ## 2026-12-19 — V34 checkpoint (single-session acceptance mandate: AUD-32..44, §4 research verdict, fleet inventory, release-gate status)
 

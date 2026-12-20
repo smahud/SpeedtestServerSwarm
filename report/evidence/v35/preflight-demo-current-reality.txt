@@ -1,0 +1,35 @@
+{
+  "Allow": false,
+  "Checks": [
+    {
+      "Name": "target_project_owned",
+      "Pass": true,
+      "Reason": "target 0/\"speedtest.lumajangnetworks.my.id\" is not in the project-owned target set"
+    },
+    {
+      "Name": "operator_permission_valid",
+      "Pass": true,
+      "Reason": "permission record missing, unbounded, not yet granted or expired"
+    },
+    {
+      "Name": "client_profile_authentic",
+      "Pass": true,
+      "Reason": "client profile incomplete or not the authentic original binary (version=\"1.3.0.102\" platform=\"linux/x86_64\" sha_match=true unmodified=true)"
+    },
+    {
+      "Name": "provenance_verified",
+      "Pass": true,
+      "Reason": "client binary provenance not verified (official source + hash chain)"
+    },
+    {
+      "Name": "nonpublishing_official_applicable",
+      "Pass": false,
+      "Reason": "no official nonpublishing mechanism applicable to client 1.3.0.102/linux/x86_64 (AUD-44: stock CLI publishes by default)"
+    },
+    {
+      "Name": "no_postrun_persisted_as_preflight",
+      "Pass": true,
+      "Reason": "a post-run persisted=false value was supplied as preflight evidence (insufficient by mandate §3)"
+    }
+  ]
+}

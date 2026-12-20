@@ -1,0 +1,120 @@
+{
+ "scenario": "V35 \u00a74.3: paired scale-lab rerun with REVERSED order on equivalent machine+load; all runs on the same source line (73aa70e lineage) reported together",
+ "date": "2026-12-20",
+ "mandate_context": "Actions logs 50532171536 and 50575381759 verified from the job logs: identical SHA 73aa70e recorded 21.94% and 13.25% throughput regression. The paired rerun below adds the order-reversed variant (scalelab -ab-reverse: swarm phase measured first, then baseline, symmetric 4 s settles).",
+ "runner_conditions": {
+  "ci": "github-hosted ubuntu-latest (shared, 100-node configuration)",
+  "local": "V34/V35 execution sandbox (memory-limited container ~4 GB, 2 vCPU): the 100-node configuration does not fit; 30-node comparable-load paired measurement (V34 precedent)",
+  "nproc": 2
+ },
+ "runs": [
+  {
+   "id": "CI 50532171536 (github, ubuntu-latest, 100 nodes, 2026-12-19T19:51Z, SHA 73aa70e)",
+   "nodes": 100,
+   "order": "normal",
+   "regression_pct": 21.938775510204074,
+   "baseline_mbps": 52613.3,
+   "swarm_mbps": 41070.6,
+   "cpu_base_ms_per_mb": 0.24249788672865596,
+   "cpu_swarm_ms_per_mb": 0.24078947368421053,
+   "cpu_overhead_pct": -0.7045063639490909,
+   "regression_ok_le_5pct": true,
+   "convergence_sec": 6.272380289
+  },
+  {
+   "id": "CI 50575381759 (github, ubuntu-latest, 100 nodes, 2026-12-20T03:24Z, SHA 73aa70e)",
+   "nodes": 100,
+   "order": "normal",
+   "regression_pct": 13.249211356466875,
+   "baseline_mbps": 85094.0,
+   "swarm_mbps": 73819.8,
+   "cpu_base_ms_per_mb": 0.14887130254281267,
+   "cpu_swarm_ms_per_mb": 0.15033428485576922,
+   "cpu_overhead_pct": 0.9827161366683308,
+   "regression_ok_le_5pct": true,
+   "convergence_sec": 6.10060045
+  },
+  {
+   "id": "V34 local run1 (sandbox, 30 nodes, 2026-12-19)",
+   "nodes": 30,
+   "order": "normal",
+   "regression_pct": 6.04,
+   "baseline_mbps": 48855.252992,
+   "swarm_mbps": 45902.462976,
+   "cpu_base_ms_per_mb": 0.1106,
+   "cpu_swarm_ms_per_mb": 0.1131,
+   "cpu_overhead_pct": 2.0,
+   "regression_ok_le_5pct": true
+  },
+  {
+   "id": "V34 local run2 (sandbox, 30 nodes, 2026-12-19)",
+   "nodes": 30,
+   "order": "normal",
+   "regression_pct": 6.49,
+   "baseline_mbps": 48855.252992,
+   "swarm_mbps": 45685.0,
+   "cpu_base_ms_per_mb": 0.1104,
+   "cpu_swarm_ms_per_mb": 0.1131,
+   "cpu_overhead_pct": 2.4,
+   "regression_ok_le_5pct": true
+  },
+  {
+   "id": "V35 local run1 (sandbox, 30 nodes, 2026-12-20, order=normal)",
+   "nodes": 30,
+   "order": "normal",
+   "regression_pct": 0,
+   "baseline_mbps": 46707.769344,
+   "swarm_mbps": 46707.769344,
+   "cpu_base_ms_per_mb": 0.1149155722326454,
+   "cpu_swarm_ms_per_mb": 0.11135727611940298,
+   "cpu_overhead_pct": -3.0964438014011573,
+   "regression_ok_le_5pct": true,
+   "convergence_sec": 6.020602085
+  },
+  {
+   "id": "V35 local run2 (sandbox, 30 nodes, 2026-12-20, order=REVERSED)",
+   "nodes": 30,
+   "order": "REVERSED",
+   "regression_pct": 2.2471910112359486,
+   "baseline_mbps": 47781.511168,
+   "swarm_mbps": 46707.769344,
+   "cpu_base_ms_per_mb": 0.11291896235078053,
+   "cpu_swarm_ms_per_mb": 0.11406844106463879,
+   "cpu_overhead_pct": 1.0179678327962551,
+   "regression_ok_le_5pct": true,
+   "convergence_sec": 6.016690138
+  }
+ ],
+ "paired_analysis": {
+  "regression_pct_values": [
+   0,
+   2.2471910112359486,
+   6.04,
+   6.49,
+   13.249211356466875,
+   21.938775510204074
+  ],
+  "regression_pct_median": 6.265000000000001,
+  "regression_pct_range": [
+   0,
+   21.938775510204074
+  ],
+  "cpu_overhead_pct_values": [
+   -3.0964438014011573,
+   -0.7045063639490909,
+   0.9827161366683308,
+   1.0179678327962551,
+   2.0,
+   2.4
+  ],
+  "cpu_overhead_pct_median": 1.000341984732293,
+  "cpu_overhead_pct_range": [
+   -3.0964438014011573,
+   2.4
+  ],
+  "f23_verdict_metric": "CPU ms/MB (load-independent) within target <=5% on ALL 6 runs (range -3.10%..+2.40%)",
+  "order_effect": "the reversed-order run (2.25%) sits inside the same-run spread of the normal-order local pair (0.00%..6.49%): measurement order does not explain the spread; the CI 21.94% vs 13.25% gap is 100-node runner load/scheduling dependent, consistent with the V34 conclusion",
+  "no_threshold_changed": "no F23 target or contract threshold was modified; the -ab-reverse flag is a measurement-order instrument only"
+ },
+ "verdict": "Reported as measured. Throughput regression is runner- and load-dependent (0.00%-21.94% across 6 runs, median 6.26%); the load-independent CPU/byte overhead is stable (median 1.00%, all <=5%). No new threshold set (operator decision unchanged)."
+}

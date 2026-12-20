@@ -1,0 +1,318 @@
+{
+  "attempt": "synthetic-a1",
+  "synthetic": true,
+  "banner": "SYNTHETIC FIXTURE — parser/tool test input only; NOT an observation of any real client or server",
+  "client": {
+    "version": "1.2.0.84",
+    "sha256": "31f1124c5ab8acdae6b9fe1741e704df420f9f2e7d429679fabe62075453c051",
+    "selection_mode": "explicit",
+    "server_id": 75239,
+    "result_id": "synthetic-result-1"
+  },
+  "phases": [
+    {
+      "phase": "candidates",
+      "events": [
+        1,
+        2
+      ]
+    },
+    {
+      "phase": "selection",
+      "events": [
+        3,
+        4
+      ]
+    },
+    {
+      "phase": "first_contact",
+      "events": [
+        5
+      ]
+    },
+    {
+      "phase": "in_session",
+      "events": [
+        6,
+        7
+      ]
+    },
+    {
+      "phase": "download_phase",
+      "events": [
+        8
+      ]
+    },
+    {
+      "phase": "upload_phase",
+      "events": [
+        9,
+        10
+      ]
+    },
+    {
+      "phase": "finalization",
+      "events": [
+        11
+      ]
+    }
+  ],
+  "events": [
+    {
+      "seq": 1,
+      "phase": "candidates",
+      "activity": "discovery",
+      "event": "server_list_entry",
+      "sources": [
+        "cfg-live@1"
+      ],
+      "t": "2026-12-20T03:00:00Z",
+      "unc_ms": 2,
+      "conn": "",
+      "uuid": null,
+      "host": null,
+      "dst": "speedtest.lumajangnetworks.my.id:8080",
+      "dl_bytes": null,
+      "ul_bytes": null,
+      "known_before_contact": null,
+      "confidence": "high",
+      "side": "client"
+    },
+    {
+      "seq": 2,
+      "phase": "candidates",
+      "activity": "discovery",
+      "event": "server_list_entry",
+      "sources": [
+        "cfg-live@2"
+      ],
+      "t": "2026-12-20T03:00:00Z",
+      "unc_ms": 2,
+      "conn": "",
+      "uuid": null,
+      "host": null,
+      "dst": "other-candidate.example.net:8080",
+      "dl_bytes": null,
+      "ul_bytes": null,
+      "known_before_contact": null,
+      "confidence": "high",
+      "side": "client"
+    },
+    {
+      "seq": 3,
+      "phase": "selection",
+      "activity": "probe",
+      "event": "PING",
+      "sources": [
+        "cli-verbose@10"
+      ],
+      "t": "2026-12-20T03:00:01Z",
+      "unc_ms": 3,
+      "conn": "p1",
+      "uuid": null,
+      "host": null,
+      "dst": "speedtest.lumajangnetworks.my.id:8080",
+      "dl_bytes": null,
+      "ul_bytes": null,
+      "known_before_contact": null,
+      "confidence": "high",
+      "side": "client"
+    },
+    {
+      "seq": 4,
+      "phase": "selection",
+      "activity": "selection",
+      "event": "explicit_selection_75239",
+      "sources": [
+        "cli-verbose@12"
+      ],
+      "t": "2026-12-20T03:00:02Z",
+      "unc_ms": 3,
+      "conn": "",
+      "uuid": null,
+      "host": null,
+      "dst": "speedtest.lumajangnetworks.my.id:8080",
+      "dl_bytes": null,
+      "ul_bytes": null,
+      "known_before_contact": null,
+      "confidence": "high",
+      "side": "client"
+    },
+    {
+      "seq": 5,
+      "phase": "first_contact",
+      "activity": "control",
+      "event": "connect",
+      "sources": [
+        "cli-verbose@20",
+        "vps1-metrics@100"
+      ],
+      "t": "2026-12-20T03:00:03Z",
+      "unc_ms": 3,
+      "conn": "c1",
+      "uuid": null,
+      "host": "vps1",
+      "dst": "speedtest.lumajangnetworks.my.id:8080",
+      "dl_bytes": null,
+      "ul_bytes": null,
+      "known_before_contact": true,
+      "confidence": "high",
+      "side": "both"
+    },
+    {
+      "seq": 6,
+      "phase": "in_session",
+      "activity": "response",
+      "event": "GETIP",
+      "sources": [
+        "vps1-metrics@105"
+      ],
+      "t": "2026-12-20T03:00:04Z",
+      "unc_ms": 1,
+      "conn": "c1",
+      "uuid": null,
+      "host": "vps1",
+      "dst": "speedtest.lumajangnetworks.my.id:8080",
+      "dl_bytes": null,
+      "ul_bytes": null,
+      "known_before_contact": true,
+      "confidence": "high",
+      "side": "server"
+    },
+    {
+      "seq": 7,
+      "phase": "in_session",
+      "activity": "control",
+      "event": "conn_open",
+      "sources": [
+        "vps1-metrics@110"
+      ],
+      "t": "2026-12-20T03:00:05Z",
+      "unc_ms": 1,
+      "conn": "c2",
+      "uuid": null,
+      "host": "vps1",
+      "dst": "speedtest.lumajangnetworks.my.id:8080",
+      "dl_bytes": null,
+      "ul_bytes": null,
+      "known_before_contact": true,
+      "confidence": "high",
+      "side": "server"
+    },
+    {
+      "seq": 8,
+      "phase": "download_phase",
+      "activity": "measurement_dl",
+      "event": "client_dl_received",
+      "sources": [
+        "cli-result@5",
+        "vps1-metrics@115"
+      ],
+      "t": "2026-12-20T03:00:06Z",
+      "unc_ms": 4,
+      "conn": "c2",
+      "uuid": "11111111-2222-3333-4444-555555555555",
+      "host": "vps1",
+      "dst": "speedtest.lumajangnetworks.my.id:8080",
+      "dl_bytes": 2000000,
+      "ul_bytes": null,
+      "known_before_contact": true,
+      "confidence": "high",
+      "side": "both"
+    },
+    {
+      "seq": 9,
+      "phase": "upload_phase",
+      "activity": "measurement_ul",
+      "event": "ul_done",
+      "sources": [
+        "vps1-metrics@120"
+      ],
+      "t": "2026-12-20T03:00:07Z",
+      "unc_ms": 1,
+      "conn": "c3",
+      "uuid": "11111111-2222-3333-4444-555555555555",
+      "host": "vps1",
+      "dst": "speedtest.lumajangnetworks.my.id:8080",
+      "dl_bytes": null,
+      "ul_bytes": 1500000,
+      "known_before_contact": true,
+      "confidence": "high",
+      "side": "server"
+    },
+    {
+      "seq": 10,
+      "phase": "upload_phase",
+      "activity": "stats",
+      "event": "upload_stats_done",
+      "sources": [
+        "vps1-metrics@130"
+      ],
+      "t": "2026-12-20T03:00:08Z",
+      "unc_ms": 1,
+      "conn": "c4",
+      "uuid": "11111111-2222-3333-4444-555555555555",
+      "host": "vps1",
+      "dst": "speedtest.lumajangnetworks.my.id:8080",
+      "dl_bytes": null,
+      "ul_bytes": null,
+      "known_before_contact": true,
+      "confidence": "high",
+      "side": "server"
+    },
+    {
+      "seq": 11,
+      "phase": "finalization",
+      "activity": "finalization",
+      "event": "result_json",
+      "sources": [
+        "cli-result@30"
+      ],
+      "t": "2026-12-20T03:00:09Z",
+      "unc_ms": 4,
+      "conn": "",
+      "uuid": "11111111-2222-3333-4444-555555555555",
+      "host": "vps1",
+      "dst": null,
+      "dl_bytes": null,
+      "ul_bytes": null,
+      "known_before_contact": null,
+      "confidence": "high",
+      "side": "client"
+    }
+  ],
+  "endpoint_chain": {
+    "candidates": [
+      "speedtest.lumajangnetworks.my.id:8080",
+      "other-candidate.example.net:8080"
+    ],
+    "selected": "speedtest.lumajangnetworks.my.id:8080",
+    "first_contact_at": "2026-12-20T03:00:03Z",
+    "addresses": [
+      {
+        "addr": "speedtest.lumajangnetworks.my.id:8080",
+        "host": "vps1",
+        "first_used_at": "2026-12-20T03:00:03Z",
+        "first_conn": "c1",
+        "known_before_contact": true,
+        "post_response": false,
+        "causality": "response_not_trigger: responses arrived only after this connection already existed — they cannot be its trigger"
+      }
+    ]
+  },
+  "per_host_bytes": {
+    "vps1": {
+      "dl": 2000000,
+      "ul": 1500000
+    }
+  },
+  "two_sided_connections": 2,
+  "unilateral_connections": 3,
+  "unknowns": [
+    "event cli-verbose@20: uuid absent (unknown, not empty-string semantics)",
+    "event vps1-metrics@100: uuid absent (unknown, not empty-string semantics)",
+    "event vps1-metrics@105: uuid absent (unknown, not empty-string semantics)",
+    "event vps1-metrics@110: uuid absent (unknown, not empty-string semantics)"
+  ],
+  "integrity": null
+}

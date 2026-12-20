@@ -1,0 +1,69 @@
+{
+  "overall": "NOT_VERIFIED",
+  "gates": {
+    "G1": {
+      "status": "NOT_VERIFIED",
+      "reasons": [
+        "publication-incident handling not proven resolved",
+        "no non-synthetic attempt rows (no client-integrity evidence at all)"
+      ]
+    },
+    "G2": {
+      "status": "FAIL",
+      "reasons": [
+        "open Sasaran A acceptance items: U-03, U-14 (official web client), U-15 (Host Tester), encrypted-engine, U-16 deviation ratification, V35-obs-01 E5 close-terminal (ref RST vs Go FIN)"
+      ]
+    },
+    "G3": {
+      "status": "NOT_VERIFIED",
+      "reasons": [
+        "combination \"01\" not covered by a fully valid non-synthetic attempt",
+        "combination \"12\" not covered by a fully valid non-synthetic attempt",
+        "combination \"02\" not covered by a fully valid non-synthetic attempt",
+        "combination \"012\" not covered by a fully valid non-synthetic attempt",
+        "no attempt rows at all (empty data)"
+      ]
+    },
+    "G4": {
+      "status": "FAIL",
+      "reasons": [
+        "resilience security: PASS_LAB",
+        "resilience outage: PASS_LAB",
+        "resilience recovery: PASS_LAB",
+        "resilience rejoin: PASS_LAB",
+        "resilience rollback: PASS_LAB"
+      ]
+    },
+    "G5": {
+      "status": "NOT_VERIFIED",
+      "reasons": [
+        "digest for amd64 missing",
+        "digest for arm64 missing",
+        "signed release manifest not verified/absent"
+      ]
+    },
+    "G6": {
+      "status": "NOT_VERIFIED",
+      "reasons": [
+        "reviewer has not checked primary evidence",
+        "VPSxxx runbook incomplete",
+        "operator acceptance missing"
+      ]
+    }
+  },
+  "attempts": null,
+  "combinations_covered": {
+    "01": false,
+    "012": false,
+    "02": false,
+    "12": false
+  },
+  "reasons": [
+    "G6 NOT_VERIFIED: reviewer has not checked primary evidence; VPSxxx runbook incomplete; operator acceptance missing",
+    "G1 NOT_VERIFIED: publication-incident handling not proven resolved; no non-synthetic attempt rows (no client-integrity evidence at all)",
+    "G2 FAIL: open Sasaran A acceptance items: U-03, U-14 (official web client), U-15 (Host Tester), encrypted-engine, U-16 deviation ratification, V35-obs-01 E5 close-terminal (ref RST vs Go FIN)",
+    "G3 NOT_VERIFIED: combination \"01\" not covered by a fully valid non-synthetic attempt; combination \"12\" not covered by a fully valid non-synthetic attempt; combination \"02\" not covered by a fully valid non-synthetic attempt; combination \"012\" not covered by a fully valid non-synthetic attempt; no attempt rows at all (empty data)",
+    "G4 FAIL: resilience security: PASS_LAB; resilience outage: PASS_LAB; resilience recovery: PASS_LAB; resilience rejoin: PASS_LAB; resilience rollback: PASS_LAB",
+    "G5 NOT_VERIFIED: digest for amd64 missing; digest for arm64 missing; signed release manifest not verified/absent"
+  ]
+}

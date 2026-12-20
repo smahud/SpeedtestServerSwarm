@@ -1,0 +1,36 @@
+{
+ "label": "S1",
+ "ref": {
+  "uuid": "AAAA1001-0001-0002-0003-000000000005",
+  "data": {
+   "hello": "HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d",
+   "getip": "YOURIP 127.0.0.1",
+   "capabilities": "CAPABILITIES SERVER_HOST_AUTH UPLOAD_STATS",
+   "serverid": "SERVERID f38aa39f-f725-4b3c-9a70-c154196ca405",
+   "uptime": "UPTIME 0",
+   "pong": "PONG 1797765133357"
+  },
+  "wall_s": 0.0
+ },
+ "cand": {
+  "uuid": "AAAA1001-0001-0002-0003-000000000005",
+  "data": {
+   "hello": "HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d",
+   "getip": "YOURIP 127.0.0.1",
+   "capabilities": "CAPABILITIES SERVER_HOST_AUTH UPLOAD_STATS",
+   "serverid": "SERVERID 6e1b40de-24fe-4725-bead-e223948f5b61",
+   "uptime": "UPTIME 86",
+   "pong": "PONG 1797765218934"
+  },
+  "wall_s": 0.0
+ },
+ "reference": {
+  "binary": "OoklaServer-linux-x86_64",
+  "sha256": "f19e5ed240dc185bcaf6ca96e0fa40d5ee53e3a543f4c562082ac0d8d92f027a",
+  "version": "2.11.5.2 build 2026-06-04.1737.7d0993d (pinned)"
+ },
+ "candidate": {
+  "binary": "cand_native (internal/native production engine)",
+  "repo_sha": "73aa70e"
+ }
+}

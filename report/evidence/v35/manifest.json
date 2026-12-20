@@ -1,0 +1,90 @@
+{
+ "generated": "2026-12-20 (WIB)",
+ "session": "V35 production-beta mandate",
+ "files": {
+  "README.md": {
+   "sha256": "d8a221d24e77e9786d00b801b0bda5f4f546d92cbeef87cb6329f4d641a10a54",
+   "bytes": 3115
+  },
+  "attempttimeline-demo-synthetic.json": {
+   "sha256": "a638670820afd3966ec35fa5985d1d170e74c7b24cbd1b87a1035849c60474eb",
+   "bytes": 7603
+  },
+  "aud38-campaign/raw.json": {
+   "sha256": "b8d2aa90390b77bfe0de261eb15267bf60fb2c183d30b08e2bb81dbe075c2128",
+   "bytes": 180413
+  },
+  "aud38-campaign/scenarios/D1.json": {
+   "sha256": "57fca65be3d9e5c82a0f48a8c9df862e8bd1b92d69a1bba5a332681017345ebf",
+   "bytes": 13612
+  },
+  "aud38-campaign/scenarios/D2.json": {
+   "sha256": "e2a208f1578b830aa849e3d6261064f9aae260586b9b4929fcb0eaad772bf56e",
+   "bytes": 737
+  },
+  "aud38-campaign/scenarios/D3.json": {
+   "sha256": "a51f0669b0ec9bfec5229dc9b3a727ff3a620e9951960113f9ab8941c89c726f",
+   "bytes": 7324
+  },
+  "aud38-campaign/scenarios/E1.json": {
+   "sha256": "a68eba6072a0db2c709adf898cf55e12df07a8cde6babf69e0883231b955c586",
+   "bytes": 821
+  },
+  "aud38-campaign/scenarios/E2.json": {
+   "sha256": "0405de743c7a703aeb963af053103cac000d608c47094dc23b011e1ec5f8ce5e",
+   "bytes": 30149
+  },
+  "aud38-campaign/scenarios/E3.json": {
+   "sha256": "3fa035f8dceb6068f47e2d225e9dbc4104e3d8e20173796b7a82c40c56c4a2ce",
+   "bytes": 30245
+  },
+  "aud38-campaign/scenarios/E4.json": {
+   "sha256": "9390ae74a487a45042e75727abeffa909c20694e8677fc0d37bd2b26464cfc69",
+   "bytes": 30434
+  },
+  "aud38-campaign/scenarios/E5.json": {
+   "sha256": "f1b10a7137b4ff875efff6d5d8470cf9024fe7f1bfa685427d3712b716ef76c3",
+   "bytes": 28548
+  },
+  "aud38-campaign/scenarios/E6.json": {
+   "sha256": "25c0eb28b16e3f87108abc5a1fa4d182852b1c29dd2409ca8f2f11b637affbf1",
+   "bytes": 26519
+  },
+  "aud38-campaign/scenarios/S1.json": {
+   "sha256": "38805f7f5f8b2b932fd1e71ac875e7c3def170f03d6f2b63f1ad2232d0c6150a",
+   "bytes": 1078
+  },
+  "gate-bundle-current.json": {
+   "sha256": "e8cdcefa7aed29e3adac1d104d5fe5506c1776f7aa182b8d37dc27e7c5ed0a49",
+   "bytes": 1611
+  },
+  "gate-current.json": {
+   "sha256": "29fe826514f5e3bb9c4c7612bfca576592678727fa6d705289b21d81f054fb8c",
+   "bytes": 2892
+  },
+  "mandate-transcript.md": {
+   "sha256": "dcaead0a1b1c59abe8d0d48d8a7f60b951aeefacf96914a16721bd05640d1601",
+   "bytes": 39254
+  },
+  "ookla-questions-draft.md": {
+   "sha256": "cadf4e44adee7dff6d13d465ca8370ceb5658c3c8c0ad78bed1d47ee9bac9165",
+   "bytes": 3493
+  },
+  "preflight-demo-current-reality.txt": {
+   "sha256": "03d5a87d50d73d9a546fc34f284b00e2f769857470a009b9c4a0dfdab896c5b5",
+   "bytes": 1190
+  },
+  "scale-lab-paired-reversed-2026-12-20.json": {
+   "sha256": "46b38177fa1f9986afc17f440b92492282ef9198ad17007156716ba09b9616d2",
+   "bytes": 4507
+  },
+  "scale-lab-run1-normal-30n.json": {
+   "sha256": "007b1f66b253f5788a8d3e9c5a9c8e01ffef5444c9e8da64ed10314c3a693c1f",
+   "bytes": 1012
+  },
+  "scale-lab-run2-reversed-30n.json": {
+   "sha256": "0c6ab829c4d8490fb7bf10030a3838e8a3423069dcb695db5cc17aff2cbd8ea9",
+   "bytes": 1031
+  }
+ }
+}

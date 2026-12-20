@@ -1,0 +1,27 @@
+{
+  "attempt": "synthetic-a1",
+  "synthetic": true,
+  "client": {
+    "version": "1.2.0.84",
+    "sha256": "31f1124c5ab8acdae6b9fe1741e704df420f9f2e7d429679fabe62075453c051",
+    "selection_mode": "explicit",
+    "server_id": 75239,
+    "result_id": "synthetic-result-1"
+  },
+  "expected_uuid": "11111111-2222-3333-4444-555555555555",
+  "records": [
+    {"source": "cfg-live", "pos": 1, "t": "2026-12-20T03:00:00Z", "unc_ms": 2, "side": "client", "conn": "", "event": "server_list_entry", "uuid": "", "host": "", "dst": "speedtest.lumajangnetworks.my.id:8080", "activity": "discovery"},
+    {"source": "cfg-live", "pos": 2, "t": "2026-12-20T03:00:00Z", "unc_ms": 2, "side": "client", "conn": "", "event": "server_list_entry", "uuid": "", "host": "", "dst": "other-candidate.example.net:8080", "activity": "discovery"},
+    {"source": "cli-verbose", "pos": 10, "t": "2026-12-20T03:00:01Z", "unc_ms": 3, "side": "client", "conn": "p1", "event": "PING", "uuid": "", "host": "", "dst": "speedtest.lumajangnetworks.my.id:8080", "activity": "probe"},
+    {"source": "cli-verbose", "pos": 12, "t": "2026-12-20T03:00:02Z", "unc_ms": 3, "side": "client", "conn": "", "event": "explicit_selection_75239", "uuid": "", "host": "", "dst": "speedtest.lumajangnetworks.my.id:8080", "activity": "selection"},
+    {"source": "vps1-metrics", "pos": 100, "t": "2026-12-20T03:00:03Z", "unc_ms": 1, "side": "server", "conn": "c1", "event": "conn_open", "uuid": "", "host": "vps1", "dst": "speedtest.lumajangnetworks.my.id:8080", "activity": "control"},
+    {"source": "cli-verbose", "pos": 20, "t": "2026-12-20T03:00:03Z", "unc_ms": 3, "side": "client", "conn": "c1", "event": "connect", "uuid": "", "host": "vps1", "dst": "speedtest.lumajangnetworks.my.id:8080", "activity": "control"},
+    {"source": "vps1-metrics", "pos": 105, "t": "2026-12-20T03:00:04Z", "unc_ms": 1, "side": "server", "conn": "c1", "event": "GETIP", "uuid": "", "host": "vps1", "dst": "speedtest.lumajangnetworks.my.id:8080", "activity": "response"},
+    {"source": "vps1-metrics", "pos": 110, "t": "2026-12-20T03:00:05Z", "unc_ms": 1, "side": "server", "conn": "c2", "event": "conn_open", "uuid": "", "host": "vps1", "dst": "speedtest.lumajangnetworks.my.id:8080", "activity": "control"},
+    {"source": "vps1-metrics", "pos": 115, "t": "2026-12-20T03:00:06Z", "unc_ms": 1, "side": "server", "conn": "c2", "event": "dl_done", "uuid": "11111111-2222-3333-4444-555555555555", "host": "vps1", "dst": "speedtest.lumajangnetworks.my.id:8080", "activity": "measurement_dl", "dl_bytes": 2000000},
+    {"source": "cli-result", "pos": 5, "t": "2026-12-20T03:00:06Z", "unc_ms": 4, "side": "client", "conn": "c2", "event": "client_dl_received", "uuid": "11111111-2222-3333-4444-555555555555", "host": "vps1", "dst": "speedtest.lumajangnetworks.my.id:8080", "activity": "measurement_dl", "dl_bytes": 2000000},
+    {"source": "vps1-metrics", "pos": 120, "t": "2026-12-20T03:00:07Z", "unc_ms": 1, "side": "server", "conn": "c3", "event": "ul_done", "uuid": "11111111-2222-3333-4444-555555555555", "host": "vps1", "dst": "speedtest.lumajangnetworks.my.id:8080", "activity": "measurement_ul", "ul_bytes": 1500000},
+    {"source": "vps1-metrics", "pos": 130, "t": "2026-12-20T03:00:08Z", "unc_ms": 1, "side": "server", "conn": "c4", "event": "upload_stats_done", "uuid": "11111111-2222-3333-4444-555555555555", "host": "vps1", "dst": "speedtest.lumajangnetworks.my.id:8080", "activity": "stats"},
+    {"source": "cli-result", "pos": 30, "t": "2026-12-20T03:00:09Z", "unc_ms": 4, "side": "client", "conn": "", "event": "result_json", "uuid": "11111111-2222-3333-4444-555555555555", "host": "vps1", "dst": "", "activity": "finalization"}
+  ]
+}
