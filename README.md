@@ -2,6 +2,35 @@
 
 Native, cooperative speedtest server infrastructure in Go. One project fleet and one NetworkID cover VPS-0, VPS-1, VPS-2 and every future project VPS. Each project host is dedicated; the Master Controller has full root-level administration authority over every project VPS, including itself. 8080 is the only mandatory inbound Swarm port.
 
+**V36 (2026-12-21, executed):** fleet re-verification and the execution of
+operator action #1. The V35 session's environment blocker (fleet endpoints
+unreachable) is resolved: all three uaeg MCP endpoints are reachable and
+authenticated from the authorized execution environment, the read-only
+inventory is refreshed (3/3 nodes healthy on `v1.6.0-beta.2`, binary digest ==
+release manifest on every host, membership revision 399, fresh heartbeats,
+signed discovery serving, native planes externally reachable), and the
+**residual V8 relay configuration on VPS-1 is REMOVED and VERIFIED**: the
+`STS_DISTRIBUTOR_BACKENDS` key in `/opt/speedtestserver-node/.env` (present
+with the "V8 ingress-relay / distribution: enabled" journal banner at every
+start — the V34 critical finding) was deleted with a byte-exact backup
+(`cp -a`), the node service restarted, and the journal is now clean of every
+relay/distribution line while membership re-enrolls normally (epoch 35) —
+the zero-relay contract violation on the official endpoint 75239 is CLOSED
+on the fleet, and the VPS-1 upgrade prerequisite is satisfied. No official
+client was launched (AUD-36/44 still binding), no RC was cut, and the
+acceptance status is unchanged: **BETA_READY = NO, VPSxxx LOCKED, gate G1–G6
+NOT_VERIFIED** (Objective B stays TECHNICAL NO-GO UNDER CURRENT
+CONSTRAINTS). Execution record:
+[report/V36-fleet-reconciliation-and-relay-removal.md](report/V36-fleet-reconciliation-and-relay-removal.md)
+· evidence: [report/evidence/v36/](report/evidence/v36/).
+**Reconciliation note (2026-12-21):** the V8 ingress-relay implementation was
+REMOVED from the product by the V25 zero-relay mandate (F01) — the
+`STS_DISTRIBUTOR*` keys are CONFIG_INVALID (exit 78) on any build after
+beta.2 — and the last fleet residual (VPS-1) was removed on 2026-12-21. The
+V8 PASS_REAL proof (2026-12-07) below remains historical evidence; every
+"V8 ingress-relay is live/INTERMEDIATE data plane" statement predating V25
+reads as history, not current product state.
+
 **V23 (2026-12-15, executed):** P0 correctness closure + the official-client
 reverse-engineering dossier + the canonical zero-relay physical-fabric
 architecture. Two real defects found at HEAD are closed: the IPv6-unsafe
@@ -136,7 +165,8 @@ VPS-2 with a new P0-compliant signed installer, explicit same-invocation ToS acc
 **V8 (2026-12-07):** single-session multi-node distribution (CONTRACT
 §0.6) is implemented, deployed live on the VPS-0 ingress and
 official-client-proven (PASS_REAL) as an INTERMEDIATE ingress-relay
-implementation; the FINAL V9 target (CONTRACT §0.7: actual DL/UL payload
+implementation **[historical: the relay was removed from the product by
+V25 (F01) and from the fleet by V36]**; the FINAL V9 target (CONTRACT §0.7: actual DL/UL payload
 on multiple physical nodes with no single-node payload-transit
 bottleneck) is OPEN — see
 [docs/architecture/single-session-distribution.md](docs/architecture/single-session-distribution.md),
@@ -149,11 +179,15 @@ and the V9 audit/execution reports in `report/`.
 reference). It never relays measurement payload through the controller,
 peers, or the Cloudflare guest as an authority; measurement results are
 never manipulated. Single-session multi-node distribution WITHIN one
-pinned endpoint is implemented per the V8 owner decision (CONTRACT
+pinned endpoint was implemented per the V8 owner decision (CONTRACT
 §0.6), deployed live on the VPS-0 ingress and live-proven (PASS_REAL,
 recorded 2026-12-07) as an INTERMEDIATE ingress-relay implementation —
+**[SUPERSEDED 2026-12-16, V25 zero-relay mandate F01: the ingress-relay
+was REMOVED from the product (keys are CONFIG_INVALID on post-beta.2
+builds) and the last fleet residual (VPS-1) was removed 2026-12-21 (V36);
+the 2026-12-07 PASS_REAL record remains historical evidence only]** —
 the FINAL V9 target (CONTRACT §0.7: no single-node payload-transit
-bottleneck) is open; see `docs/architecture/single-session-distribution.md`,
+bottleneck) remains open; see `docs/architecture/single-session-distribution.md`,
 `docs/architecture/distributed-data-plane-research.md` and
 `docs/architecture/feasibility.md`.
 
@@ -354,6 +388,9 @@ operator-gated** — evidence and the architecture in
 [report/2026-12-12-v15-zero-relay-data-plane.md](report/2026-12-12-v15-zero-relay-data-plane.md).
 The V8 ingress above remains the LIVE **INTERMEDIATE** baseline (rollback
 path); it is never evidence for the final objective.
+**[SUPERSEDED 2026-12-16, V25: the V8 ingress-relay no longer exists in
+the product — the INTERMEDIATE rollback path is gone from current code;
+see the V36 reconciliation note above.]**
 
 **V17 update (2026-12-13):** the V16 forensic audit's P0/P1 corrections are
 implemented (see [report/2026-12-13-v17-evidence-integrity-corrections.md](report/2026-12-13-v17-evidence-integrity-corrections.md)):
