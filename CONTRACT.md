@@ -325,20 +325,33 @@ INTERMEDIATE: it proves connection-level distribution, remote backend
 payload processing, per-node attribution and official-client completion
 — NOT the final no-transit-bottleneck target.
 
+**[Status update 2026-12-16, V25 zero-relay mandate F01 — and fleet
+closure 2026-12-21, V36: the V8 ingress-relay implementation was REMOVED
+from the product. The `STS_DISTRIBUTOR*` keys are CONFIG_INVALID (exit
+78) on every build after v1.6.0-beta.2, and the last fleet residual
+(the `STS_DISTRIBUTOR_BACKENDS` key on VPS-1, with the relay banner at
+every service start) was removed and verified clean on 2026-12-21 with
+a byte-exact backup and a verified clean restart. The 2026-12-07
+PASS_REAL record above therefore reads as HISTORICAL EVIDENCE of the
+superseded intermediate, not as a live product capability; the §0.7
+target itself is unchanged and remains open. See
+report/2026-12-16-v25-execution.md and
+report/V36-fleet-reconciliation-and-relay-removal.md.]**
+
 Binding invariants of this decision:
 - Official clients only, unmodified; the client's own aggregation and
   result semantics are preserved (§0.1 unchanged).
 - No result inflation or manipulation of any kind; per-node traffic is
   attributable and honestly reported.
 - The aggregate-session-throughput bound is the INGRESS node's port
-capacity (relayed backend traffic transits the ingress); this limit is
-documented, not hidden.
+  capacity (relayed backend traffic transits the ingress); this limit is
+  documented, not hidden.
 - The Guest Discovery Worker remains discovery-only; the Controller's
-policy authority, signed membership and endpoint admission are
-unchanged; distribution backends are operator-configured or derived
-only from controller-SIGNED snapshots.
+  policy authority, signed membership and endpoint admission are
+  unchanged; distribution backends are operator-configured or derived
+  only from controller-SIGNED snapshots.
 - VPS-1's production service and registration are protected; live
-changes require the backup/rollback procedure of the runbook.
+  changes require the backup/rollback procedure of the runbook.
 
 ### 0.7 True distributed payload (owner decision V9, 2026-12-07)
 
@@ -541,7 +554,10 @@ behavior (docs/research/ssl-props, tests/e2e). Protocol parity is NOT
 official Ookla platform acceptance. Per-session multi-node distribution
 WITHIN one pinned endpoint is implemented (V8 owner decision §0.6) and
 live-proven PASS_REAL (recorded 2026-12-07) as an INTERMEDIATE
-ingress-relay implementation; the V9 §0.7 true-distributed-payload
+ingress-relay implementation **[superseded: the relay was removed from
+the product by V25 (F01) and from the fleet by V36 (2026-12-21) — see the
+§0.6 status update; the PASS_REAL record is historical evidence]**; the
+V9 §0.7 true-distributed-payload
 target remains OPEN (INVESTIGATION; nothing validated — see
 docs/architecture/distributed-data-plane-research.md); cross-endpoint or
 DNS round-robin single-session schemes remain unsupported, and
@@ -552,7 +568,11 @@ Measurement results are never manipulated.
 
 - The V9 §0.7 target is NOT achieved: V8 relays every remote backend
   connection through the ingress node (measured live: aggregate DL
-  bounded by the ingress egress pipe). The distributed data-plane
+  bounded by the ingress egress pipe). **[Superseded 2026-12-16 (V25)
+  and 2026-12-21 (V36): the ingress-relay implementation no longer exists
+  in the product or on the fleet — the residual VPS-1 configuration was
+  removed and verified; the §0.7 target is unchanged and remains open.]**
+  The distributed data-plane
   investigation is INVESTIGATION status — no candidate validated; NO-GO
   for the §0.7 acceptance criteria until real tests pass on physical
   nodes.
