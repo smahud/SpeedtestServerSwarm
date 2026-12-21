@@ -262,6 +262,8 @@ func EvaluateGate(b GateBundle, opts GateOptions) *GateResult {
 		Combinations: map[string]bool{},
 	}
 
+	labels := map[string]bool{}
+	results := map[string]bool{}
 	uuidUse := map[string]string{} // canonical UUID -> attempt label
 	fileUse := map[string]string{} // judge result file -> attempt label
 	var g1, g2, g3, g4, g5, g6 *GateCheck
@@ -274,6 +276,17 @@ func EvaluateGate(b GateBundle, opts GateOptions) *GateResult {
 			Attempt: a.Attempt, Combination: a.Combination, UUID: a.UUID,
 			SHA: a.SHA, Run: a.Run, Permission: a.Permission,
 			EvidenceTime: a.EvidenceTime, Synthetic: a.Synthetic,
+		}
+		if !a.Synthetic {
+			label := strings.TrimSpace(a.Attempt)
+			id := strings.TrimSpace(a.Client.ResultID)
+			if label == "" || labels[label] {
+				out.Reasons = append(out.Reasons, "client attempt label missing or reused")
+			}
+			if id == "" || results[id] {
+				out.Reasons = append(out.Reasons, "client result ID missing or reused")
+			}
+			labels[label], results[id] = true, true
 		}
 		judge(a, &out, b, opts, uuidUse, fileUse)
 		g1AttemptChecks(a, &out, b, opts)

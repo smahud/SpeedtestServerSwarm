@@ -606,3 +606,21 @@ func TestGateBundleLevelNegatives(t *testing.T) {
 		t.Fatal("G6 must flag missing operator acceptance")
 	}
 }
+
+func TestGateUniqueEvidenceKeys(t *testing.T) {
+	for _, key := range []string{"label", "result"} {
+		t.Run(key, func(t *testing.T) {
+			dir := t.TempDir()
+			b, _ := happyBundle(t, dir)
+			if key == "label" {
+				b.Attempts[1].Attempt = b.Attempts[0].Attempt
+			} else {
+				b.Attempts[1].Client.ResultID = b.Attempts[0].Client.ResultID
+			}
+			res := EvaluateGate(b, gateOpts(t, dir))
+			if res.Overall == GatePass || res.Gates["G1"].Status == GatePass || res.Attempts[1].Valid {
+				t.Fatalf("accepted reused %s", key)
+			}
+		})
+	}
+}
