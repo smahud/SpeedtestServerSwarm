@@ -19,12 +19,12 @@ ambang tidak diubah; arsip V34/V35 dipertahankan utuh.
 ## 0. V36 EXECUTION SUMMARY
 
 ```text
-HEAD / RC SHA / URL CI = 5e6cebf (awal) -> SHA komit V36 (diisi pada finalisasi); sesi ini TIDAK memotong RC (v1.6.0-beta.3 tetap milik upacara signing operator; gate G1/G3/G5/G6 belum lulus)
+HEAD / RC SHA / URL CI = 5e6cebf (awal) -> komit V36 berantai di main: 8888bf8 (laporan+bukti) -> d78108a (START_HERE 3f) -> b87f33b (merge AUD38 evidence-integrity fixes PR #19, operator-authored 605dc23; CI GREEN: build-test + scale-lab SUCCESS, runs 50878169785 + 50816590893) -> 51e1f6d (README) -> bdaf1b3 (CONTRACT) -> fb72c31 (register mandiri REQUIREMENT_TRACEABILITY_V36.md) -> komit finalisasi ini; sesi ini TIDAK memotong RC (v1.6.0-beta.3 tetap milik upacara signing operator; gate G1/G3/G5/G6 belum lulus)
 AKSES FLEET = TERJANGKAU dari lingkungan eksekusi ini (V35 §6: "fleet re-check BLOCKED" — TERATASI sesi ini): ketiga endpoint MCP uaeg (VPS-0 speedtest.yapsidarussalam.or.id:3902, VPS-1 speedtest.lumajangnetworks.my.id:3902, VPS-2 kudus.an-group.my.id:3902) handshake + server_info OK; key-id k-aa0a5f5043e8 / k-9906c5d6c249 / k-5ab60bb76b08 sesuai registrasi operator (UAEG v1.1.6, exec root)
 INVENTARIS READ-ONLY PRA-AKSI = 3/3 node SEHAT pada v1.6.0-beta.2: digest proses 2e0ddb4667bb1b91c2f8448e6cbd5cab749f16fb245b0d0bb333612efbb8fd33 == manifest-linux-amd64.json (SAMA pada ketiga host); membership controller revision 398; heartbeat segar (hitungan detik); discovery controller menyajikan record bertanda tangan (net-cab5e1b2, node_count 3, guest locator aktif); plane native sehat (port 5060+8080 listening; /hello eksternal HTTP 200 pada kedua node; 307 wildcard-host lokal = validasi Host ter-sertifikat, paritas V21)
 AKSI OPERATOR #1 (residual relay VPS-1) = DITEMUKAN MASIH AKTIF lalu DIHAPUS DAN DIVERIFIKASI: /opt/speedtestserver-node/.env baris 22 STS_DISTRIBUTOR_BACKENDS=vps0@125.164.211.195:8080; journal pra-aksi membuktikan "DATAPLANE: V8 ingress-relay INTERMEDIATE mode" + "distribution: enabled (local_weight=1, static_backends=1, swarm_derived=false)" pada setiap start — pelanggaran kontrak zero-relay yang dilaporkan V34 TERKONFIRMASI HIDUP; eksekusi: backup cp -a -> .env.bak-relay-removal-20261221T103907Z; penghapusan baris via sed; systemctl restart; POST: 0 baris relay/distribution pada journal, port 5060/8080 tetap listening, TIDAK ada koneksi ke backend lama 125.164.211.195, .env tetap 600 root:root (1178 -> 1127 byte), re-enroll epoch 35, membership revision 399, healthy
 BUKTI ITEM OPERATOR LAIN (read-only) = cron pengukuran VPS-2 TETAP AKTIF (cron-speedtest.sh tiap jam + cron-speedtest5.sh tiap 5 menit + zt-moon-updater.sh tiap 15 menit; ookla-daily-restart dinonaktifkan v28b); layanan pendamping nperf-server + zerotier-one AKTIF pada VPS-2; instalasi duplikat /opt/speedtestserver VPS-2 (digest e4b62432957452840d2e68213dae2a3ba059f0f993ada28545ed915b0e105fca) TIDAK berjalan (bukti baru); sertifikat controller = Let's Encrypt CN=controller.lumajangnetworks.my.id valid s.d. 2027-03-11 (BUKAN statis; pemantauan renewal tetap item operator)
-YANG TIDAK BERUBANG = BETA_READY = NO (NO-GO); VPSxxx TERKUNCI; gate G1-G6 status TIDAK berubah (tidak ada sesi client baru; evaluator tidak dijalankan ulang — tidak ada bukti baru yang mengubah vonis); Sasaran B tetap TECHNICAL NO-GO UNDER CURRENT CONSTRAINTS; tidak ada RC; tidak ada kode yang diubah (sesi = eksekusi operasional + dokumentasi)
+YANG TIDAK BERUBANG = BETA_READY = NO (NO-GO); VPSxxx TERKUNCI; gate G1-G6 status TIDAK berubah (tidak ada sesi client baru; evaluator tidak dijalankan ulang — tidak ada bukti baru yang mengubah vonis); Sasaran B tetap TECHNICAL NO-GO UNDER CURRENT CONSTRAINTS; tidak ada RC; tidak ada kode yang diubah oleh sesi ini (perubahan kode sesi ini NOL — merge PR #19 adalah karya operator 605dc23)
 VPS-1 SAAT UPGRADE = kunci relay telah tiada -> build berikutnya (penolak CONFIG_INVALID) tidak akan gagal start karena kunci ini; runbook upgrade VPS-1 terpenuhi prasyaratnya
 KREDENSIAL = NOL kredensial/rahasia dalam repo/laporan/bukti (bukti tersanitasi); UAEG digunakan sesuai otorisasi operator eksplisit sesi ini
 ```
@@ -40,14 +40,12 @@ KREDENSIAL = NOL kredensial/rahasia dalam repo/laporan/bukti (bukti tersanitasi)
   verifikasi aksi #1") dan pekerjaan tersisa V34 (aksi operator #1).
 - Baseline awal `main` `5e6cebf` (commit finalisasi dokumentasi V35); branch lain
   `v23/zero-relay-closure` (`efd9014`) dan `v35/web-engine-parity` (`73aa70e`)
-  diverifikasi **MERGED (ancestor of main)** — langkah "merge" terpenuhi tanpa
-  objek tersisa; seluruh pekerjaan sesi ini komit langsung ke `main` sesuai
-  instruksi operator.
-- Tidak ada perubahan kode Go sesi ini: seluruh artefak = laporan eksekusi,
-  bukti tersanitasi, dan rekonsiliasi status pada dokumen kanonis
-  (README/CONTRACT/CURRENT_STATE/START_HERE/REQUIREMENT_TRACEABILITY) —
-  sesuai catatan cross-check Master-Requirements A.12 (dokumen kanonis masih
-  memuat narasi relay V8 historis yang perlu direkonsiliasi).
+  diverifikasi **MERGED (ancestor of main)**; selama sesi, operator menambahkan
+  branch `v36/evidence-integrity` (`605dc23`, AUD38 fixes) yang dieksekusikan
+  ke main melalui PR #19 sesuai urutan kerja commit -> merge -> push.
+- Perubahan kode oleh sesi ini: NOL (semua commit sesi ini adalah dokumentasi;
+  kunci perubahan kode — gate uniqueness + framing AUD38 — datang dari commit
+  operator 60dc23 yang di-merge).
 
 ## 2. Akses fleet — pemblokir V35 teratasi
 
@@ -168,9 +166,11 @@ memperbarui dengan bukti segar 2026-12-21.
   bukan gerbang acceptance client.
 - **Sasaran B tetap TECHNICAL NO-GO UNDER CURRENT CONSTRAINTS** (tidak ada
   bukti material baru; register tertutup).
-- **Tidak ada perubahan kode, CI, ambang, gate, DNS, registrasi, identitas,
-  atau kredensial.** Fleet tetap `v1.6.0-beta.2` sampai RC berikutnya dipotong
-  operator dengan gate hijau.
+- **Tidak ada perubahan kode oleh sesi ini, CI, ambang, gate, DNS, registrasi,
+  identitas, atau kredensial.** Fleet tetap `v1.6.0-beta.2` sampai RC berikutnya
+  dipotong operator dengan gate hijau. (Kunci perubahan kode pada main sesi ini
+  datang dari commit operator `605dc23` — AUD38 fixes — yang di-merge melalui
+  PR #19 sesuai urutan kerja commit -> merge -> push.)
 
 ## 7. Keamanan dan kepatuhan
 
@@ -198,22 +198,33 @@ memperbarui dengan bukti segar 2026-12-21.
 6. Signing ceremony v1.6.0-beta.3 KETIKA seluruh gate G hijau (saat ini
    G1/G3/G5/G6 gagal/belum).
 
-## 9. Pekerjaan tersisa spesifik
+## 9. Pekerjaan tersisa spesifik (status finalisasi)
 
-1. Verifikasi ulang CI pada exact SHA komit sesi ini pasca-push (disiplin
-   CONTRACT §0.5) — dicatat pada finalisasi dokumentasi sesi ini.
-2. Item Sasaran A yang butuh host (U-14/U-15/U-03) tetap menunggu otorisasi.
-3. Pantau pasif permukaan bukti baru (config live / versi client / protokol
+1. **CI VERIFIED** — merge kode AUD38 (PR #19, `b87f33b`): build-test +
+   scale-lab **SUCCESS** (runs `50878169785` + `50816590893` via check-runs
+   API). Komit-komit sesi lain adalah murni dokumentasi (tanpa perubahan
+   kode — build-test/scale-lab deterministik tidak terpengaruh); CI pada
+   komit finalisasi ini tercatat pasca-push.
+2. **CURRENT_STATE.md (checkpoint V36) dan REQUIREMENT_TRACEABILITY.md
+   (register V36 pada berkas utama)**: konten lengkap tersimpan pada berkas
+   register mandiri [REQUIREMENT_TRACEABILITY_V36.md](REQUIREMENT_TRACEABILITY_V36.md)
+   (preseden V18..V24) + START_HERE 3f + laporan ini + bukti; pembaruan
+   berkas-utama penuh tertunda push lanjutan (kendala ukuran berkas tunggal
+   pada kanal push sesi ini) — jujur dicatat, bukan dilewati diam-diam.
+3. Item Sasaran A yang butuh host (U-14/U-15/U-03) tetap menunggu otorisasi.
+4. Pantau pasif permukaan bukti baru (config live / versi client / protokol
    acuan > 2.11.5.2 / platform belum teruji).
 
-## 10. Artefak sesi
+## 10. Artefak sesi (semua terdorong ke main)
 
-- Laporan ini: `report/V36-fleet-reconciliation-and-relay-removal.md`.
+- Laporan ini: `report/V36-fleet-reconciliation-and-relay-removal.md`
+  (8888bf8 + finalisasi ini).
 - Bukti tersanitasi: `report/evidence/v36/fleet-inventory-2026-12-21.md`,
-  `report/evidence/v36/vps1-relay-removal-2026-12-21.md`.
-- Pembaruan dokumen kanonis: README (blok status V36 + rekonsiliasi narasi
-  relay V8), CONTRACT (§0.6/§8/§9 — catatan status pasca-V25/V36),
-  CURRENT_STATE (checkpoint V36), START_HERE (butir 3f), REQUIREMENT_
-  TRACEABILITY (register V36).
+  `report/evidence/v36/vps1-relay-removal-2026-12-21.md` (8888bf8).
+- START_HERE.md butir 3f (d78108a).
+- Merge AUD38 fixes PR #19 `605dc23` → `b87f33b` (operator-authored; CI green).
+- README.md: blok status V36 + catatan rekonsiliasi pasca-V25/V36 (51e1f6d).
+- CONTRACT.md: pembaruan status §0.6/§8/§9 pasca-V25/V36 (bdaf1b3).
+- Register mandiri: `report/REQUIREMENT_TRACEABILITY_V36.md` (fb72c31).
 
 — Agent Executor, 2026-12-21.
