@@ -211,6 +211,13 @@ memperbarui dengan bukti segar 2026-12-21.
    (preseden V18..V24) + START_HERE 3f + laporan ini + bukti; pembaruan
    berkas-utama penuh tertunda push lanjutan (kendala ukuran berkas tunggal
    pada kanal push sesi ini) — jujur dicatat, bukan dilewati diam-diam.
+   **[TINDAK LANJUT 2026-12-22: SELESAI — kedua berkas utama diperbarui
+   dan didorong ke main (commit → merge → push) oleh sesi tindak lanjut,
+   dengan verifikasi ulang fleet read-only pra-push: 3/3 sehat pada
+   v1.6.0-beta.2, registry revision 401 (3/3 reachable), relay VPS-1
+   tetap tiada pasca-reboot host. Koreksi kecil: sel port VPS-2 "5060"
+   pada tabel bukti inventaris V36 adalah salah-salin kolom VPS-1 —
+   port efektif VPS-2 = 8080-only per banner startup `ports=[8080]`]**.
 3. Item Sasaran A yang butuh host (U-14/U-15/U-03) tetap menunggu otorisasi.
 4. Pantau pasif permukaan bukti baru (config live / versi client / protokol
    acuan > 2.11.5.2 / platform belum teruji).

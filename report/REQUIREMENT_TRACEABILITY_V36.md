@@ -3,9 +3,9 @@
 Standalone register snapshot for session V36 (2026-12-21), following the
 REQUIREMENT_TRACEABILITY_V18/V19/V20/V21/V23/V24 snapshot precedent. The live
 register remains [REQUIREMENT_TRACEABILITY.md](REQUIREMENT_TRACEABILITY.md)
-(the V36 section is appended there in the session's working tree and pending
-a follow-up full-file push; this standalone file preserves the register
-content immediately).
+(the V36 section is appended there and pushed to main by the 2026-12-22
+follow-up session; this standalone file remains the preserved register
+snapshot per the V18..V24 precedent).
 
 Sesi referensi: [V36-fleet-reconciliation-and-relay-removal.md](V36-fleet-reconciliation-and-relay-removal.md).
 Bukti: [evidence/v36/](evidence/v36/). Baseline `5e6cebf` (finalisasi V35; CI

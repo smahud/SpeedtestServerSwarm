@@ -1,4 +1,67 @@
-# Current state — V35 EXECUTED: G1–G6 aggregate gate evaluator + offline nonpublishing preflight + sanitized per-attempt log reader built (all tested, gate = machine-checkable NOT_VERIFIED), fresh pinned-reference differential campaign with per-scenario raw data (U-16 re-measured; new E5 close-terminal observation registered), paired scale-lab rerun with REVERSED order, fleet re-check BLOCKED from the execution environment (egress), BETA_READY NO / VPSxxx LOCKED (2026-12-20); V34 and earlier phases preserved below
+# Current state — V36 EXECUTED: fleet re-verification over authorized MCP uaeg (3/3 healthy on v1.6.0-beta.2) + operator action #1 EXECUTED & VERIFIED (VPS-1 residual V8 relay key removed, clean journal verified incl. a post-reboot restart), AUD38 evidence-integrity fixes merged (PR #19, CI green), BETA_READY NO / VPSxxx LOCKED unchanged (2026-12-21; main-file follow-up completed 2026-12-22); V35 and earlier phases preserved below
+
+## 2026-12-21/22 — V36 checkpoint (fleet re-verification over authorized MCP uaeg + operator action #1: VPS-1 residual V8 relay key REMOVED and VERIFIED)
+
+Mandat operator langsung (eksekusi ke semua VPS via MCP uaeg dari lingkungan
+berwenang; commit → merge → push, main only). Laporan eksekusi:
+[report/V36-fleet-reconciliation-and-relay-removal.md](../../report/V36-fleet-reconciliation-and-relay-removal.md),
+register §V36 pada [REQUIREMENT_TRACEABILITY.md](../../report/REQUIREMENT_TRACEABILITY.md)
++ register mandiri [REQUIREMENT_TRACEABILITY_V36.md](../../report/REQUIREMENT_TRACEABILITY_V36.md),
+bukti [report/evidence/v36/](../../report/evidence/v36/). Baseline `5e6cebf`
+(finalisasi V35) → komit berantai di main: `8888bf8` (laporan+bukti) →
+`d78108a` (START_HERE 3f) → `b87f33b` (merge AUD38 evidence-integrity fixes
+PR #19 — operator-authored `605dc23`; CI GREEN runs `50878169785` +
+`50816590893`) → `51e1f6d` (README) → `bdaf1b3` (CONTRACT) → `fb72c31`
+(register mandiri) → finalisasi `7b66a55`.
+
+**Hasil sesi (semua dapat direproduksi):** (1) **pemblokir V35 §6 TERATASI**
+— ketiga endpoint MCP uaeg (VPS-0/VPS-1/VPS-2 :3902) terjangkau dan
+terautentikasi dari lingkungan eksekusi berwenang (UAEG v1.1.6; key-id
+k-aa0a5f5043e8 / k-9906c5d6c249 / k-5ab60bb76b08 sesuai registrasi
+operator); (2) inventaris read-only: 3/3 node sehat pada v1.6.0-beta.2,
+digest proses `2e0ddb46…` == manifest pada ketiga host, membership
+revision 398, heartbeat segar, discovery bertanda tangan (net-cab5e1b2,
+node_count 3), port 5060/8080 listening pada VPS-1, VPS-2 = 8080-only
+sesuai kebijakan port node Swarm (banner startup daemon `ports=[8080]`
+otoritatif; sel port VPS-2 "5060" pada tabel bukti V36 adalah salah-salin
+kolom VPS-1), `/hello` eksternal 200; (3) **aksi operator #1 EXECUTED &
+VERIFIED** — residual `STS_DISTRIBUTOR_BACKENDS=vps0@125.164.211.195:8080`
+pada `/opt/speedtestserver-node/.env` VPS-1 (baris 22; banner journal "V8
+ingress-relay / distribution: enabled" pada setiap start — temuan V34
+terkonfirmasi hidup) DIHAPUS dengan backup byte-exact `cp -a` →
+`.env.bak-relay-removal-20261221T103907Z`, restart service, dan
+diverifikasi: 0 baris relay/distribusi pada journal pasca-restart, port
+tetap listening, nol koneksi ke backend lama, `.env` tetap 600 root:root
+(1178→1127 byte), re-enroll epoch 35, registry revision 399, 3/3 healthy
+— pelanggaran kontrak zero-relay pada endpoint resmi 75239 DITUTUP di
+fleet, dan prasyarat runbook upgrade VPS-1 (V35 §12) terpenuhi; (4) bukti
+read-only item operator lain (cron pengukuran VPS-2, layanan pendamping
+nPerf/ZeroTier, instalasi duplikat VPS-2 tidak berjalan, cert controller
+LE `CN=controller.lumajangnetworks.my.id` notAfter 2027-03-11 — koreksi
+atas catatan "static pair" V34); (5) AUD38 evidence-integrity fixes (karya
+operator `605dc23`) di-merge ke main melalui PR #19 dengan CI GREEN;
+(6) nol peluncuran client resmi (AUD-36/44 tetap binding), nol RC
+dipotong, nol perubahan kode/DNS/registrasi/identitas oleh sesi.
+
+**Tindak lanjut berkas-utama (2026-12-22, SELESAI):** pembaruan yang
+tertunda pada laporan V36 §9.2 (kendala ukuran berkas tunggal pada kanal
+push sesi sebelumnya — jujur dicatat, bukan dilewati diam-diam)
+diselesaikan: checkpoint V36 ini pada CURRENT_STATE.md, register §V36
+pada berkas utama REQUIREMENT_TRACEABILITY.md, dan catatan penyelesaian
+pada laporan + register mandiri, semuanya didorong ke main melalui
+commit → merge → push. Pra-push, fleet diverifikasi ulang read-only:
+ketiga endpoint MCP uaeg masih terjangkau; layanan aktif 3/3 pada
+v1.6.0-beta.2 dengan digest manifest utuh; registry controller revision
+401 dengan 3/3 reachable; discovery bertanda tangan menyaji node_count 3
+(locator_rev 5); `/hello` eksternal 200 pada VPS-1/VPS-2; **penghapusan
+relay VPS-1 BERTAHAN melewati restart pasca-reboot host** (startup bersih
+2026-12-22 03:25 WIB, 0 baris relay/distribusi sejak penghapusan, kunci
+`.env` tetap tiada).
+
+**Status acceptance TIDAK BERUBAH: BETA_READY = NO (NO-GO); VPSxxx
+TERKUNCI; gate G1–G6 NOT_VERIFIED (tidak ada bukti baru yang mengubah
+vonis `evidence/v35/gate-current.json`); Sasaran B tetap TECHNICAL NO-GO
+UNDER CURRENT CONSTRAINTS.**
 
 ## 2026-12-20 — V35 checkpoint (production-beta mandate: baseline re-verified at 73aa70e, mandatory engineering results §4, gate tooling, Ookla questions draft)
 
