@@ -50,6 +50,8 @@ jobs:
       - name: "V26 differential-probe framing self-test (audit 2026-12-17, master prompt Phase 1)"
         run: |
           python3 tests/differential/test_ngp12_probe.py
+      - name: AUD38 offline framing and timing
+        run: python3 tests/differential/test_aud38.py
       - name: Vet
         run: go vet ./...
       - name: Unit tests (full, internal + cmd)

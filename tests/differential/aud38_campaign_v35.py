@@ -76,6 +76,7 @@ class Peer:
     def __init__(self, port, host="127.0.0.1"):
         self.sock = socket.create_connection((host, port), timeout=10)
         self.rd = FramedReader()
+        self.pending = []
         self.start = time.monotonic()
 
     def send(self, data):
@@ -85,10 +86,19 @@ class Peer:
         """Read exactly one newline-terminated record."""
         if deadline is None:
             deadline = time.monotonic() + 10.0
-        recs, term = recv_records(self.sock, self.rd, deadline)
-        for stamp, r in recs:
-            return r, None
-        return None, term or "timeout"
+        while not self.pending:
+            records, term = recv_records(self.sock, self.rd, deadline)
+            if term:
+                return None, term
+            self.pending.extend(records)
+        return self.pending.pop(0)[1], None
+
+    def records(self, deadline):
+        """Drain coalesced records before another recv, preserving arrival time."""
+        if self.pending:
+            records, self.pending = self.pending, []
+            return records, None
+        return recv_records(self.sock, self.rd, deadline)
 
     def close(self):
         try:
@@ -130,14 +140,15 @@ def stats_open(p, uuid, dur, interval, deadline_s=None):
     return ack
 
 
-def read_stream(p, wait_s):
+def read_stream(p, wait_s, start=None):
     """Read the stats window to terminal; per-record stamps from stream start."""
-    start = time.monotonic()
-    deadline = start + wait_s
+    if start is None:
+        start = p.pending[0][0] if p.pending else time.monotonic()
+    deadline = time.monotonic() + wait_s
     samples, terminal, close_ms = [], None, None
     last_stamp = None
     while True:
-        recs, term = recv_records(p.sock, p.rd, deadline)
+        recs, term = p.records(deadline)
         for stamp, r in recs:
             samples.append({"t_ms": round((stamp - start) * 1000, 3), "raw": r})
             last_stamp = stamp
@@ -206,12 +217,12 @@ def scenario_E4(port, uuid):
     p = Peer(port)
     hi(p, uuid)
     ack = stats_open(p, uuid, 16000, 100)
-    start = time.monotonic()
+    start = p.pending[0][0] if p.pending else time.monotonic()
     # read for 10 s in chunks, then upload from a third connection
     buf_samples = []
     deadline = start + 10.0
     while time.monotonic() < deadline:
-        recs, term = recv_records(p.sock, p.rd, deadline)
+        recs, term = p.records(deadline)
         for stamp, r in recs:
             buf_samples.append({"t_ms": round((stamp - start) * 1000, 3), "raw": r})
         if term:
@@ -220,9 +231,7 @@ def scenario_E4(port, uuid):
     hi(p3, uuid)
     late_reply = upload(p3, uuid, 100000)
     late_at_ms = round((time.monotonic() - start) * 1000, 3)
-    stream = read_stream(p, 15.0 - 10.0 + 6.0)  # remaining window
-    for s in stream["samples"]:
-        s["t_ms"] = round(s["t_ms"] + 10000.0, 3)
+    stream = read_stream(p, 15.0 - 10.0 + 6.0, start=start)  # remaining window
     p.close(); p2.close(); p3.close()
     return {"upload_reply": ok, "late_upload_reply": late_reply,
             "late_at_ms": late_at_ms, "pre_samples": buf_samples,
@@ -235,12 +244,12 @@ def scenario_E5(port, uuid):
     p = Peer(port)
     hi(p, uuid)
     ack = stats_open(p, uuid, 8000, 200)
-    start = time.monotonic()
+    start = p.pending[0][0] if p.pending else time.monotonic()
     # read 2 s of samples, then send commands mid-stream
     deadline = start + 2.0
     pre = []
     while time.monotonic() < deadline:
-        recs, term = recv_records(p.sock, p.rd, deadline)
+        recs, term = p.records(deadline)
         for stamp, r in recs:
             pre.append(r)
         if term:
@@ -248,9 +257,7 @@ def scenario_E5(port, uuid):
     p.send(b"PING 123\n")
     p.send(b"UPLOAD_STATS 4000 500\n")
     p.send(b"GETIP\n")
-    stream = read_stream(p, 15.0 + 6.0 - 2.0)
-    for s in stream["samples"]:
-        s["t_ms"] = round(s["t_ms"] + 2000.0, 3)
+    stream = read_stream(p, 15.0 + 6.0 - 2.0, start=start)
     p.close(); p2.close()
     return {"upload_reply": ok, "ack": ack, "pre_samples": pre, **stream}
 
@@ -261,18 +268,23 @@ def scenario_E6(port, uuid):
     p = Peer(port)
     hi(p, uuid)
     ack = stats_open(p, uuid, 8000, 200)
-    start = time.monotonic()
+    start = p.pending[0][0] if p.pending else time.monotonic()
     deadline = start + 2.0
+    pre = []
     while time.monotonic() < deadline:
-        recs, term = recv_records(p.sock, p.rd, deadline)
-        if term:
+        recs, term = p.records(deadline)
+        pre.extend({"t_ms": round((ts - start) * 1000, 3), "raw": r}
+                   for ts, r in recs)
+        if term == "timeout":
             break
+        if term:
+            raise RuntimeError("E6 premature terminal: " + term)
     p3 = Peer(port)
     hi(p3, uuid)
     ok2 = upload(p3, uuid, 100000)
-    stream = read_stream(p, 15.0 + 6.0 - 2.0)
+    stream = read_stream(p, 15.0 + 6.0 - 2.0, start=start)
     p.close(); p2.close(); p3.close()
-    return {"upload1_reply": ok1, "upload2_reply": ok2, "ack": ack, **stream}
+    return {"upload1_reply": ok1, "upload2_reply": ok2, "ack": ack, "pre_samples": pre, **stream}
 
 
 def b_values(stream):
