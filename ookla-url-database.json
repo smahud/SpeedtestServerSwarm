@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0.0",
+  "agent_instructions": {
+    "language": "en",
+    "rules": [
+      "Before using or updating URLs, check the latest version at the official source for each category.",
+      "If a new version is verified, add a new version entry without deleting history, then update latest_version and the download URLs for each available architecture.",
+      "Compare versions numerically, not lexicographically. Never guess URLs or versions.",
+      "Verify download URLs and architectures against official sources. Do not claim a version is the latest if the source cannot be accessed.",
+      "For OoklaServer, read the official installer as text and extract binary URLs or URL patterns from its code; do not execute the script. Record resolved URLs by platform and version when available.",
+      "If verification fails, preserve existing data and report the status. Keep the JSON valid and update the check date only after a successful check."
+    ]
+  },
+  "categories": {
+    "speedtest_cli": {
+      "name": "Speedtest CLI Client Official",
+      "source_url": "https://www.speedtest.net/apps/cli",
+      "latest_version": "1.3.0",
+      "versions": {
+        "1.3.0": {
+          "linux": {
+            "i386": "https://install.speedtest.net/app/cli/ookla-speedtest-1.3.0-linux-i386.tgz",
+            "x86_64": "https://install.speedtest.net/app/cli/ookla-speedtest-1.3.0-linux-x86_64.tgz",
+            "armel": "https://install.speedtest.net/app/cli/ookla-speedtest-1.3.0-linux-armel.tgz",
+            "armhf": "https://install.speedtest.net/app/cli/ookla-speedtest-1.3.0-linux-armhf.tgz",
+            "aarch64": "https://install.speedtest.net/app/cli/ookla-speedtest-1.3.0-linux-aarch64.tgz"
+          }
+        }
+      }
+    },
+    "ookla_server": {
+      "name": "OoklaServer Binary Official",
+      "source_url": "https://www.ookla.com/host-tester",
+      "installer_url": "https://install.speedtest.net/ooklaserver/ooklaserver.sh",
+      "latest_version": null,
+      "versions": {},
+      "binary_url_resolution": {
+        "method": "inspect_installer_source",
+        "installer_url": "https://install.speedtest.net/ooklaserver/ooklaserver.sh",
+        "status": "pending_source_inspection",
+        "note": "Extract binary URLs from the official installer source code; do not guess versions or architectures."
+      }
+    }
+  }
+}
