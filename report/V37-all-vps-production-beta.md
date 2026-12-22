@@ -237,8 +237,11 @@ memenuhi kombinasi; label PASS telanjang ditolak dengan re-derivasi).
    [evidence/v37/local-matrix-2026-12-22.md](evidence/v37/local-matrix-2026-12-22.md).
    Scale-lab lokal tidak direproduksi (sandbox 2 vCPU — kelas
    lingkungan sama dengan V27); **gerbang otoritatif = CI pada SHA
-   final** (verifikasi pasca-push dicatat pada tindak lanjut laporan
-   ini; run #852 dianalisis §2).
+   final** (run #852 dianalisis §2). **[TINDAK LANJUT PASCA-PUSH
+   2026-12-22 ~01:50Z: run `50946345616` pada SHA eksekusi `8f42c79` =
+   SUCCESS penuh — build-test 01:37:39Z→01:48:16Z, scale-lab
+   01:37:40Z→01:39:34Z; SHA final dokumentasi ini adalah komit
+   finalisasi di atasnya.]**
 3. **Tidak ada RC baru**: signing key operator; G1/G3/G5/G6 belum lulus.
    Migrasi beta.2/beta.3 dan pemulihan tanpa relay tetap menunggu RC.
 4. Nol kredensial dalam artefak; nol perubahan DNS/registrasi/
@@ -254,7 +257,7 @@ memenuhi kombinasi; label PASS telanjang ditolak dengan re-derivasi).
 | ALL_VPS | **NOT_VERIFIED** — tidak ada attempt fisik; evaluator menolak dua-dari-tiga per-arah pada 012 (tes negatif bukti) |
 | ADAPTIVE | **NOT_RUN (digerbang §3)** — tidak ada kendali server yang dipahami client yang terbukti (Q1/Q2 = TIDAK); tidak ada klaim alokasi byte |
 | G4 | **FAIL** — resilience PASS_LAB (bukan PASS penuh); tanpa blocker kode baru; tes negatif V37 lulus (5 kasus baru) |
-| G5 | **NOT_VERIFIED** — RC belum dipotong (signing operator); CI pada SHA integrasi terverifikasi termasuk run gagal #852 (transient, terdokumentasi); CI pada SHA final = bukti pasca-push |
+| G5 | **NOT_VERIFIED** — RC belum dipotong (signing operator); CI pada SHA integrasi terverifikasi termasuk run gagal #852 (transient, terdokumentasi); CI pada SHA eksekusi 8f42c79 = SUCCESS penuh (run 50946345616: build-test + scale-lab, diverifikasi 2026-12-22T01:50Z) |
 | G6 | **NOT_VERIFIED** — reviewer memeriksa bukti primer sesi ini (laporan + bukti tautan); runbook VPSxxx & penerimaan operator belum selesai; register konsisten |
 
 **ALL_TARGETS_PASSED = NO · BETA_READY = NO → NO-GO. VPSxxx tetap
