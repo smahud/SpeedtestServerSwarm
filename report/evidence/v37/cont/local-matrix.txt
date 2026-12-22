@@ -1,0 +1,176 @@
+LOCAL PRE-PUSH MATRIX — SpeedtestServerSwarm
+tree: 8bb32fa9a21f88a77df4c26c4911921bc1da3e40 (8bb32fa), date 2026-12-22 UTC, host: local lab sandbox
+go: go version go1.23.12 linux/amd64
+sequence: run AFTER the E5 mechanism lab (no concurrent race load)
+
+$ gofmt -l cmd internal   [expect EMPTY output]
+exit=0, output empty -> PASS
+
+$ go build ./...
+exit=0 -> PASS
+
+$ go vet ./...
+exit=0 -> PASS
+
+$ go test ./internal/... ./cmd/... -count=1
+exit=0 -> PASS
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/attempttimeline	0.002s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/configfile	0.005s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/consent	0.007s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/control	4.886s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/executor	0.456s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/httpapi	18.072s
+?   	github.com/smahud/SpeedtestServerSwarm/cmd/attempttimeline	[no test files]
+?   	github.com/smahud/SpeedtestServerSwarm/cmd/preflight	[no test files]
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/native	50.203s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/preflight	0.001s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/routeplan	0.003s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/sessioneval	0.047s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/swarm	32.710s
+ok  	github.com/smahud/SpeedtestServerSwarm/cmd/sessioneval	0.010s
+ok  	github.com/smahud/SpeedtestServerSwarm/cmd/speedtestserver	0.002s
+
+$ go test ./tests/e2e/ -count=1
+exit=0 -> PASS
+ok  	github.com/smahud/SpeedtestServerSwarm/tests/e2e	7.840s
+
+$ go test ./internal/... ./cmd/... -race -count=1
+exit=0 -> PASS
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/attempttimeline	1.006s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/configfile	1.010s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/consent	1.018s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/control	4.044s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/executor	1.526s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/httpapi	21.145s
+?   	github.com/smahud/SpeedtestServerSwarm/cmd/attempttimeline	[no test files]
+?   	github.com/smahud/SpeedtestServerSwarm/cmd/preflight	[no test files]
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/native	54.741s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/preflight	1.008s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/routeplan	1.014s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/sessioneval	1.301s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/swarm	41.554s
+ok  	github.com/smahud/SpeedtestServerSwarm/cmd/sessioneval	1.025s
+ok  	github.com/smahud/SpeedtestServerSwarm/cmd/speedtestserver	1.007s
+
+$ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /dev/null ./cmd/speedtestserver
+exit=0 -> PASS
+
+$ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o /dev/null ./cmd/speedtestserver
+exit=0 -> PASS
+
+$ bash tests/config/parity.sh
+exit=0 -> PASS
+  PASS deployment udpPorts 8080-only (matches tcpPorts)
+  PASS deployment template ships NO active TLS pair (placeholders stay commented; installer validates real pairs)
+  PASS useLetsEncrypt stays commented in the deployment profile (the daemon has no internal LE issuer — V19 5.2)
+  PASS reference TLS placeholders located (classified NEVER-SHIP in the matrix)
+  PASS reference /root logging path located (classified UPSTREAM REFERENCE ONLY; the Go daemon logs to the systemd journal)
+  PASS env templates agree on the canonical controller locator (https://controller.lumajangnetworks.my.id:8080)
+  PASS canonical locator is HTTPS (valid pair configured on the live controller)
+  PASS controller template pins STS_ROLE=controller
+  PASS controller template pins NodeActive=1 (no controller-only production mode)
+  PASS node template pins STS_ROLE=node
+  PASS both env templates carry the mandatory STS_MANIFEST_URL channel key
+  PASS both env templates carry the mandatory STS_EXECUTOR_SOCKET key
+  PASS env.node pre-V10 bootstrap note removed (VPS-0 serves signer_pub since v1.6.0-beta.1)
+
+CONFIG PARITY: ALL PASS
+
+$ bash tests/v15/r15_regression.sh
+exit=0 -> PASS
+  PASS  V27-T5: unparseable client report -> missing
+  -- V27-S1 scanner said: attempts=1 ever_pass=1 violations=0
+  PASS  V27-S1: compliant phase -> 0 violations (positive control)
+  -- V27-S2 scanner said: attempts=2 ever_pass=1 violations=1
+  PASS  V27-S2: crashed attempt-1 (inventory open, no judge evidence) stays a violation
+  -- V27-S3 scanner said: attempts=2 ever_pass=1 violations=1
+  PASS  V27-S3: a FAILED attempt without Client.ExitCode is a schema violation (never a zero default)
+  -- V27-S4 scanner said: attempts=2 ever_pass=1 violations=2
+  PASS  V27-S4: publishing attempt (2 violations: PUBLISHING + retry-after-publication)
+  -- V27-S5 scanner said: attempts=0 ever_pass=0 violations=1
+  PASS  V27-S5: judge evidence without an inventory record is a violation
+  -- V27-G judge said: EVAL PASS sessions=1 aaaaaaaa:dl=2,ul=2 attr=100.0%/100.0% client exit=0 result= persisted=false; attribution session aaaaaaaa: node DL 4000002 vs client 4000002 = 100.0% (tolerance 95..110%); node UL 4000002 vs client 4000002 = 100.0% (tolerance 90..115%) - within tolerance (exit=0)
+  PASS  V27-G: distribution_guard + serving_gate are classified control events (PASS unchanged)
+
+R15 EVALUATOR-INTEGRITY REGRESSION: ALL COUNTEREXAMPLE REJECTIONS HOLD
+
+$ python3 tests/differential/test_ngp12_probe.py
+exit=0 -> PASS
+PASS  n=100 close=False: no truncated leftover
+PASS  wrong-verb HELLO reply rejected (ValueError)
+PASS  merged HELLO+sample reply rejected (ValueError)
+PASS  reset classified as close_kind='rst'
+PASS  samples received before the reset stay counted
+PASS  forever-active stream ends at the deadline (timeout)
+PASS  samples collected from the active stream
+PASS  truncated tail classified eof
+PASS  only COMPLETE records counted as samples
+PASS  truncated tail exposed in truncated_leftover
+PASS  burst: all 5000 samples framed exactly once
+PASS  burst: no truncated leftover
+PASS  burst: sample order and identity preserved
+
+NGP12 PROBE SELF-TEST: ALL PASS
+
+$ python3 tests/differential/test_aud38.py
+exit=0 -> PASS
+....
+----------------------------------------------------------------------
+Ran 4 tests in 0.001s
+
+OK
+
+$ python3 tests/differential/test_e3_replay.py
+exit=0 -> PASS
+chunk=2048   feeds=3     records=152 first_idx=0 last_idx=150 leftover=0 OK
+chunk=4096   feeds=2     records=152 first_idx=0 last_idx=150 leftover=0 OK
+chunk=8192   feeds=1     records=152 first_idx=0 last_idx=150 leftover=0 OK
+chunk=None   feeds=1     records=152 first_idx=0 last_idx=150 leftover=0 OK
+test_151_samples_survive_every_chunk_size (__main__.E3ArchiveReplay.test_151_samples_survive_every_chunk_size)
+No record lost, none duplicated, order and content exact at ... ok
+test_first_samples_not_counted_twice (__main__.E3ArchiveReplay.test_first_samples_not_counted_twice)
+The ack read may swallow early records (the V25 case-E class); ... ok
+test_truncated_tail_is_leftover_not_loss (__main__.E3ArchiveReplay.test_truncated_tail_is_leftover_not_loss)
+EOF with a truncated final record: the incomplete tail surfaces ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.011s
+
+OK
+
+$ v="$(tr -d '[:space:]' < VERSION)"; d="$(sed -n 's/^var daemonVersion = "\([^"]*\)".*/\1/p' cmd/speedtestserver/main.go)"; echo "$v vs $d"
+1.6.0-beta.2 vs 1.6.0-beta.2
+exit=0 -> PASS (VERSION == daemonVersion: 1.6.0-beta.2)
+
+=== MATRIX SUMMARY (14 checks) ===
+
+PASS gofmt -l cmd internal   [expect EMPTY output]
+     exit=0, output empty -> PASS
+PASS go build ./...
+     exit=0 -> PASS
+PASS go vet ./...
+     exit=0 -> PASS
+PASS go test ./internal/... ./cmd/... -count=1
+     exit=0 -> PASS
+PASS go test ./tests/e2e/ -count=1
+     exit=0 -> PASS
+PASS go test ./internal/... ./cmd/... -race -count=1
+     exit=0 -> PASS
+PASS CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /dev/null ./cmd/speedtestserver
+     exit=0 -> PASS
+PASS CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o /dev/null ./cmd/speedtestserver
+     exit=0 -> PASS
+PASS bash tests/config/parity.sh
+     exit=0 -> PASS
+PASS bash tests/v15/r15_regression.sh
+     exit=0 -> PASS
+PASS python3 tests/differential/test_ngp12_probe.py
+     exit=0 -> PASS
+PASS python3 tests/differential/test_aud38.py
+     exit=0 -> PASS
+PASS python3 tests/differential/test_e3_replay.py
+     exit=0 -> PASS
+PASS v="$(tr -d '[:space:]' < VERSION)"; d="$(sed -n 's/^var daemonVersion = "\([^"]*\)".*/\1/p' cmd/speedtestserve
+     exit=0 -> PASS (VERSION == daemonVersion: 1.6.0-beta.2)
+
+TOTAL: 14/14 PASS

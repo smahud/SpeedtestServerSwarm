@@ -1,0 +1,51 @@
+# Fleet read-only verification via UAEG MCP — host: VPS1
+# endpoint: https://speedtest.lumajangnetworks.my.id:3902/mcp
+# started: 2026-12-22T02:59:26Z
+# protocol: MCP Streamable HTTP, JSON-RPC POST; commands STRICTLY read-only
+
+== [1] initialize ==
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05","capabilities":{"experimental":{},"prompts":{"listChanged":false},"resources":{"subscribe":false,"listChanged":false},"tools":{"listChanged":false}},"serverInfo":{"name":"UAEG","version":"1.1.6"},"instructions":"UAEG (Universal Agent Execution Gateway) executes commands natively on this VPS on your behalf. Commands are real, persistent and run with the privileges of the UAEG service user (root on a standard install). Prefer shell_exec for automation; use PTY sessions only for interactive programs; use background jobs for anything long-running. Call server_info first to learn the execution context and any advisory usage rules."}}
+mcp-session-id: 84fc9fcc259e42c2b99dfd6e3a3ba506
+
+== [2] server_info ==
+{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\n  \"ok\": true,\n  \"service\": \"UAEG\",\n  \"version\": \"1.1.6\",\n  \"uptime_seconds\": 23623.1,\n  \"hostname\": \"debian\",\n  \"exec_user\": \"root\",\n  \"platform\": \"Linux-6.12.118+deb13-amd64-x86_64-with-glibc2.41\",\n  \"mcp_endpoint\": \"https://45.126.249.250:3902/mcp\",\n  \"usage_rules\": [\n    \"You are executing on a real Linux host with the privileges of the UAEG service user (root). Commands have real, persistent effects.\",\n    \"Prefer non-interactive commands via shell_exec; use PTY sessions (shell_open/shell_input/shell_output) only for genuinely interactive programs.\",\n    \"For long-running commands, pass background=true and poll job_status/job_output instead of blocking.\"\n  ],\n  \"defaults\": {\n    \"shell\": \"/bin/bash\",\n    \"default_cwd\": \"/root\",\n    \"default_timeout_s\": 120,\n    \"max_output_bytes_per_stream\": 1048576,\n    \"pty_buffer_bytes\": 262144,\n    \"max_sessions\": 16\n  },\n  \"key\": {\n    \"key_id\": \"k-9906c5d6c249\",\n    \"name\": \"debian\",\n    \"permission_mode\": \"all\"\n  }\n}"}],"isError":false}}
+
+== [3] read-only shell_exec battery ==
+$ systemctl list-units 'speedtest*' --no-pager --plain | head -10
+{"jsonrpc":"2.0","id":10,"result":{"content":[{"type":"text","text":"{\n  \"exit_code\": 0,\n  \"stdout\": \"UNIT                                  LOAD   ACTIVE SUB     DESCRIPTION\\nspeedtestserver-executor-node.service loaded active running SpeedtestServerSwarm node privileged executor (P0-C)\\nspeedtestserver-node.service          loaded active running SpeedtestServerSwarm node\\n\\nLegend: LOAD   → Reflects whether the unit definition was properly loaded.\\n        ACTIVE → The high-level unit activation state, i.e. generalization of SUB.\\n        SUB    → The low-level unit activation state, values depend on unit type.\\n\\n2 loaded units listed. Pass --all to see loaded but inactive units, too.\\nTo show all installed unit files use 'systemctl list-unit-files'.\\n\",\n  \"stderr\": \"\",\n  \"duration_ms\": 5,\n  \"timed_out\": false,\n  \"stdout_bytes\": 658,\n  \"stderr_bytes\": 0,\n  \"stdout_truncated\": false,\n  \"stderr_truncated\": false,\n  \"ok\": true\n}"}],"isError":false}}
+
+$ systemctl is-active speedtestserver 2>/dev/null || systemctl is-active speedtestserver-node 2>/dev/null
+{"jsonrpc":"2.0","id":11,"result":{"content":[{"type":"text","text":"{\n  \"exit_code\": 0,\n  \"stdout\": \"inactive\\nactive\\n\",\n  \"stderr\": \"\",\n  \"duration_ms\": 8,\n  \"timed_out\": false,\n  \"stdout_bytes\": 16,\n  \"stderr_bytes\": 0,\n  \"stdout_truncated\": false,\n  \"stderr_truncated\": false,\n  \"ok\": true\n}"}],"isError":false}}
+
+$ systemctl show -p ExecStart --value speedtestserver 2>/dev/null || systemctl show -p ExecStart --value speedtestserver-node 2>/dev/null
+{"jsonrpc":"2.0","id":12,"result":{"content":[{"type":"text","text":"{\n  \"exit_code\": 0,\n  \"stdout\": \"\",\n  \"stderr\": \"\",\n  \"duration_ms\": 5,\n  \"timed_out\": false,\n  \"stdout_bytes\": 0,\n  \"stderr_bytes\": 0,\n  \"stdout_truncated\": false,\n  \"stderr_truncated\": false,\n  \"ok\": true\n}"}],"isError":false}}
+
+$ sha256sum <discovered-from-ExecStart>
+(binary path not auto-discovered; falling back to common paths)
+$ systemctl show -p ExecStart --value speedtestserver 2>/dev/null; systemctl show -p ExecStart --value speedtestserver-node 2>/dev/null
+{"jsonrpc":"2.0","id":"server-error","error":{"code":-32700,"message":"Parse error: Expecting ',' delimiter: line 1 column 25 (char 24)"}}
+
+$ ss -tlnp 2>/dev/null | grep -E ':(8080|5060) '
+{"jsonrpc":"2.0","id":14,"result":{"content":[{"type":"text","text":"{\n  \"exit_code\": 0,\n  \"stdout\": \"LISTEN 0      4096               *:8080            *:*    users:((\\\"speedtestserver\\\",pid=732,fd=7))\\nLISTEN 0      4096               *:5060            *:*    users:((\\\"speedtestserver\\\",pid=732,fd=6))\\n\",\n  \"stderr\": \"\",\n  \"duration_ms\": 4,\n  \"timed_out\": false,\n  \"stdout_bytes\": 198,\n  \"stderr_bytes\": 0,\n  \"stdout_truncated\": false,\n  \"stderr_truncated\": false,\n  \"ok\": true\n}"}],"isError":false}}
+
+$ journalctl -u speedtestserver --since '2026-12-21 10:00' --no-pager 2>/dev/null | grep -ciE 'relay|distribut' || true
+{"jsonrpc":"2.0","id":15,"result":{"content":[{"type":"text","text":"{\n  \"exit_code\": 0,\n  \"stdout\": \"0\\n\",\n  \"stderr\": \"\",\n  \"duration_ms\": 9,\n  \"timed_out\": false,\n  \"stdout_bytes\": 2,\n  \"stderr_bytes\": 0,\n  \"stdout_truncated\": false,\n  \"stderr_truncated\": false,\n  \"ok\": true\n}"}],"isError":false}}
+
+$ grep -c '^STS_DISTRIBUTOR_BACKENDS=' /opt/speedtestserver/.env /opt/speedtestserver-node/.env 2>/dev/null || echo 'no env files or 0 matches'
+{"jsonrpc":"2.0","id":16,"result":{"content":[{"type":"text","text":"{\n  \"exit_code\": 0,\n  \"stdout\": \"/opt/speedtestserver-node/.env:0\\nno env files or 0 matches\\n\",\n  \"stderr\": \"\",\n  \"duration_ms\": 1,\n  \"timed_out\": false,\n  \"stdout_bytes\": 59,\n  \"stderr_bytes\": 0,\n  \"stdout_truncated\": false,\n  \"stderr_truncated\": false,\n  \"ok\": true\n}"}],"isError":false}}
+
+$ uptime
+{"jsonrpc":"2.0","id":17,"result":{"content":[{"type":"text","text":"{\n  \"exit_code\": 0,\n  \"stdout\": \" 09:59:29 up  6:33,  1 user,  load average: 0,00, 0,03, 0,00\\n\",\n  \"stderr\": \"\",\n  \"duration_ms\": 3,\n  \"timed_out\": false,\n  \"stdout_bytes\": 61,\n  \"stderr_bytes\": 0,\n  \"stdout_truncated\": false,\n  \"stderr_truncated\": false,\n  \"ok\": true\n}"}],"isError":false}}
+
+
+# finished: 2026-12-22T02:59:29Z
+
+== [3b] VPS1 follow-up: correct unit speedtestserver-node ==
+$ systemctl show -p ExecStart --value speedtestserver-node
+{"jsonrpc":"2.0","id":20,"result":{"content":[{"type":"text","text":"{\n  \"exit_code\": 0,\n  \"stdout\": \"{ path=/opt/speedtestserver-node/bin/speedtestserver ; argv[]=/opt/speedtestserver-node/bin/speedtestserver -config /opt/speedtestserver-node/OoklaServer.properties -state /var/lib/speedtestserver-node ; ignore_errors=no ; start_time=[Tue 2026-12-22 03:25:43 WIB] ; stop_time=[n/a] ; pid=732 ; code=(null) ; status=0/0 }\\n\",\n  \"stderr\": \"\",\n  \"duration_ms\": 5,\n  \"timed_out\": false,\n  \"stdout_bytes\": 321,\n  \"stderr_bytes\": 0,\n  \"stdout_truncated\": false,\n  \"stderr_truncated\": false,\n  \"ok\": true\n}"}],"isError":false}}
+$ sha256sum /opt/speedtestserver-node/bin/speedtestserver-node
+{"jsonrpc":"2.0","id":21,"result":{"content":[{"type":"text","text":"{\n  \"exit_code\": 1,\n  \"stdout\": \"\",\n  \"stderr\": \"sha256sum: /opt/speedtestserver-node/bin/speedtestserver-node: Tidak ada berkas atau direktori seperti itu\\n\",\n  \"duration_ms\": 2,\n  \"timed_out\": false,\n  \"stdout_bytes\": 0,\n  \"stderr_bytes\": 107,\n  \"stdout_truncated\": false,\n  \"stderr_truncated\": false,\n  \"ok\": false\n}"}],"isError":false}}
+$ journalctl -u speedtestserver-node --since '2026-12-21 10:00' --no-pager | grep -ciE 'relay|distribut' || true
+{"jsonrpc":"2.0","id":22,"result":{"content":[{"type":"text","text":"{\n  \"exit_code\": 0,\n  \"stdout\": \"0\\n\",\n  \"stderr\": \"\",\n  \"duration_ms\": 13,\n  \"timed_out\": false,\n  \"stdout_bytes\": 2,\n  \"stderr_bytes\": 0,\n  \"stdout_truncated\": false,\n  \"stderr_truncated\": false,\n  \"ok\": true\n}"}],"isError":false}}
+$ sha256sum /opt/speedtestserver-node/bin/speedtestserver  (correct path from ExecStart)
+{"jsonrpc":"2.0","id":23,"result":{"content":[{"type":"text","text":"{\n  \"exit_code\": 0,\n  \"stdout\": \"2e0ddb4667bb1b91c2f8448e6cbd5cab749f16fb245b0d0bb333612efbb8fd33  /opt/speedtestserver-node/bin/speedtestserver\\n\",\n  \"stderr\": \"\",\n  \"duration_ms\": 9,\n  \"timed_out\": false,\n  \"stdout_bytes\": 112,\n  \"stderr_bytes\": 0,\n  \"stdout_truncated\": false,\n  \"stderr_truncated\": false,\n  \"ok\": true\n}"}],"isError":false}}

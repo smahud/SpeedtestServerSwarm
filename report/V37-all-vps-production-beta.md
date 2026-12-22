@@ -156,7 +156,7 @@ ada roadmap mode nonpublishing CLI / dukungan multi-host UL per sesi?").
    per-record oleh driver).
 4. **Yang tetap butuh host/lab nyata:** U-14/U-15/U-03, engine
    terenkripsi, ratifikasi U-16/V35-obs-01 — tidak berubah (BLOCKED
-   otorisasi/akses), tercatat di register.
+   otorisasi/akses), tercatat di register. **[KOREKSI LANJUTAN 2026-12-22: U-03 ternyata sudah RESOLVED oleh V24 (2026-12-15) — lab expired-pair wire-identical + regresi TestSSLExpiredPairKeepsServing (hijau, diverifikasi ulang pada pohon eksekusi sesi ini); lihat §11.3.]**
 
 ## 5. Distribusi adaptif (§5 mandat) — tidak diaktifkan, sesuai gerbang
 
@@ -252,7 +252,7 @@ memenuhi kombinasi; label PASS telanjang ditolak dengan re-derivasi).
 | Syarat | Bukti lulus |
 |---|---|
 | G1 | **NOT_VERIFIED** — nol sesi client resmi baru (AUD-36/44: nonpublishing resmi tidak ada; preflight menolak); insiden publikasi tidak terulang; CLI acuan terverifikasi ulang (digest == pin) |
-| G2 | **FAIL** — item acceptance Sasaran A terbuka (U-03/U-14/U-15, engine terenkripsi, ratifikasi U-16 & V35-obs-01); kampanye diferensial ulang 10/10 MATCH tanpa divergensi baru (bukti tambahan, bukan penutup item) |
+| G2 | **FAIL** — item acceptance Sasaran A terbuka (U-03/U-14/U-15, engine terenkripsi, ratifikasi U-16 & V35-obs-01); kampanye diferensial ulang 10/10 MATCH tanpa divergensi baru (bukti tambahan, bukan penutup item). **[KOREKSI LANJUTAN 2026-12-22: U-03 dikeluarkan dari daftar pemblokir (RESOLVED V24, register V37-13); vonis FAIL tetap]** |
 | G3 | **NOT_VERIFIED** — empat kombinasi fisik tidak tertutup (butuh sesi client sah; BLOCKED AUD-36/44); evaluator kini memaksa tiga-dari-tiga kedua arah + koordinator 02 payload-nol (§6) |
 | ALL_VPS | **NOT_VERIFIED** — tidak ada attempt fisik; evaluator menolak dua-dari-tiga per-arah pada 012 (tes negatif bukti) |
 | ADAPTIVE | **NOT_RUN (digerbang §3)** — tidak ada kendali server yang dipahami client yang terbukti (Q1/Q2 = TIDAK); tidak ada klaim alokasi byte |
@@ -302,5 +302,16 @@ BETA_DEPLOYED ≠ PRODUCTION_FINAL.
 - Dokumen status: `docs/context/START_HERE.md` (butir 3g),
   `docs/context/CURRENT_STATE.md` (checkpoint V37 di atas, V36
   dipertahankan), README (blok status V37).
+
+## 11. Lanjutan sesi 22 Desember (continuation — pasca-laporan)
+
+Sesi lanjutan atas instruksi operator ("lanjutkan sampai benar-benar selesai… tanpa menyalahi aturan baku"). Disiplin tidak berubah: nol peluncuran client resmi (AUD-36/44), nol mutasi host (fleet baca-saja), nol perubahan ambang, tanpa RC. Bukti primer baru + koreksi:
+
+1. **Probe pasif SELURUH permukaan pembuka ulang register — TIGA-TIGA TIDAK TERPENUHI** (evidence/v37/cont/cli-channel-probe-2026-12-22.txt, cli-config-2026-12-22.json, ooklaserver-stable-probe-2026-12-22.txt): (a) CLI 1.3.0.102 tetap terbaru (1.2.1–1.5.0 tidak dipublikasikan; digest 31f1124c…/84645c4e… == pin); (b) config live tidak berubah material (saveTestResultUrl HADIR; connectionStrategies TIDAK ADA; suite/app/servers; identik tangkapan 2026-12-19); (c) kanal stabil OoklaServer masih mengirim biner == pin 2.11.5.2 (sha256 tarball ce180aa3…; banner lab verifikasi "2.11.5.2 build 2026-06-04.1737.7d0993d"). Eksperimen negatif tertutup tidak diulang (§3.3); NO-GO kombinasi teruji tetap.
+2. **Fleet baca-saja diverifikasi ulang 3/3 sehat** (cont/fleet-readonly-2026-12-22.md + transkrip per-host): digest seragam 2e0ddb46… == v1.6.0-beta.2, relay-clean seluruh host, VPS-2 8080-only terkonfirmasi, UAEG 1.1.6; load VPS-2 ~6.4 dicatat (item operator V36 §8).
+3. **Koreksi register (sel basi)**: U-03 RESOLVED oleh V24 (2026-12-15) — lab expired-pair wire-identical + regresi; sel "U-03 terbuka" pada pemetaan §1–16 V35 dan §4.4 laporan ini BASI, dikoreksi; regresi diverifikasi ulang HIJAU pada pohon eksekusi (cont/u03-regression.txt). U-14 ditutup V24 TINGKAT KODE (4 divergensi web-client + 2 sesi web resmi PASS_REAL jalur lokal; sisa = rerun LIVE yang terikat rilis berikutnya + rekonsiliasi fleet). Vonis G2 TIDAK berubah (masih FAIL) — hanya daftar pemblokirnya terkoreksi (U-14 live-lane, U-15, engine terenkripsi, ratifikasi U-16/V35-obs-01).
+4. **V35-obs-01 ANALYZED — mekanisme TERBUKTI dengan bukti primer baru** (v35-obs-01-analysis-2026-12-22.md + cont/e5-mechanism.json): acuan TIDAK membaca socket selama stream UPLOAD_STATS (buang pasif) → byte tak terbaca saat close → kernel RST (RFC 1122 §4.2.2.13); Go membaca-dan-membuang → FIN. Pembeda C2 (satu byte non-perintah → RST); C5 (QUIT diabaikan penuh mid-stream); kontrol C1 eof; C3/C4 mereproduksi arsip; jalur resmi tidak tersentuh (B8/E0; E1/E2 kedua engine eof). Ratifikasi tetap keputusan operator (opsi A deviasi terdaftar — disarankan; opsi B paritas linger-0).
+5. **Matriks lokal penuh 14/14 PASS** pada pohon eksekusi (cont/local-matrix.txt): gofmt/build/vet/unit/e2e/race/cross-build amd64+arm64/config-parity/r15/NGP-12/AUD38/E3-replay/koherensi versi. CI pada SHA final push = gerbang otoritatif (diverifikasi pasca-push).
+6. **Tabel gerbang pasca-lanjutan**: G1 NOT_VERIFIED / G2 FAIL (daftar pemblokir terkoreksi) / G3 NOT_VERIFIED / ALL_VPS NOT_VERIFIED / ADAPTIVE NOT_RUN / G4 FAIL / G5 NOT_VERIFIED / G6 NOT_VERIFIED → ALL_TARGETS_PASSED = NO, BETA_READY = NO, VPSxxx TERKUNCI. Bukti baru: evidence/v37/cont/ + dua dokumen analisis + register V37-11..V37-16.
 
 — Agent Executor, 2026-12-22.

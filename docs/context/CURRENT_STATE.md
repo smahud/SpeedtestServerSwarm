@@ -44,6 +44,10 @@ NOT_VERIFIED; Sasaran B tetap TECHNICAL NO-GO UNDER CURRENT
 CONSTRAINTS; BETA_READY = NO; VPSxxx TERKUNCI; tidak ada RC; nol mutasi
 host (sesi baca-saja); nol kredensial dalam artefak.
 
+### V37 continuation (2026-12-22, post-report)
+
+Passive reopening-surface probes: NO material change (CLI 1.3.0.102 still newest, pinned digests match; live config unchanged — saveTestResultUrl present, connectionStrategies absent; OoklaServer stable channel ships the pinned 2.11.5.2 binary byte-identical) → every closed-register reopening condition remains unmet; the negative experiments stay closed. Fleet read-only re-verified 3/3 healthy on v1.6.0-beta.2 (uniform digest 2e0ddb46…, relay-clean on all hosts, VPS-2 8080-only, VPS-2 load ~6.4 noted). Register corrections: U-03 RESOLVED by V24 (stale cells fixed; regression re-verified green on the execution tree) and U-14 closed at code level by V24 (live-lane rerun tied to the next release) — the G2 blocker list is corrected, verdict unchanged. V35-obs-01 ANALYZED (mechanism proven: passive-discard RST vs active-discard FIN; official path unaffected; ratification stays with the operator). Full local matrix 14/14 green. Acceptance unchanged: G1/G3/ALL_VPS/G5/G6 NOT_VERIFIED, G2/G4 FAIL, ADAPTIVE NOT_RUN → ALL_TARGETS_PASSED = NO, BETA_READY = NO, VPSxxx LOCKED. Evidence: report/evidence/v37/continuation-2026-12-22.md + cont/ + report §11 + register V37-11..16.
+
 ## 2026-12-21/22 — V36 checkpoint (fleet re-verification over authorized MCP uaeg + operator action #1: VPS-1 residual V8 relay key REMOVED and VERIFIED)
 
 Mandat operator langsung (eksekusi ke semua VPS via MCP uaeg dari lingkungan

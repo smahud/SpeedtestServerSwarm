@@ -1,0 +1,39 @@
+Loaded config file: /tmp/e5mech-ref/OoklaServer.properties
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID 62689ba8-7c7c-466a-9cd0-18bbd7f0ba25
+Loaded config file: /tmp/e5mech-ref/OoklaServer.properties
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID 62689ba8-7c7c-466a-9cd0-18bbd7f0ba25
+Generating 2097152 bytes of download data
+Listening on TCP socket: 0.0.0.0:28191
+Listening on UDP socket: 0.0.0.0:28191
+Generating self-signed certificate
+TCP port: 28191 - current: 0, queued: 0, blocked: 0, queueFull: 0, concurrent: 0, currentThreads: 0
+CA bundle is empty; skipping
+No configuration setting for minimumTLSProtocol found. Defaulting to 1.2
+Server is configured to require minimum TLS version of 1.2
+CA bundle is empty; skipping
+TLS context initialized using self-signed certificate <fc:73:c7:18:54:4b:f4:1e:6f:6c:a8:2b:98:be:74:ec:9e:ca:48:07>
+CA bundle is empty; skipping
+CA bundle is empty; skipping
+TCP uptime: 0 - total current: 1, queued: 1, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 0 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+Resolved address 1: 127.0.0.1
+CA bundle is empty; skipping
+TCP uptime: 0 - total current: 2, queued: 0, blocked: 0, queueFull: 0, concurrent: 2, currentThreads: 3
+Failed to generate LE certificate: Application exception: Invalid response (401) from certificate server: Unauthorized
+TCP uptime: 15 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 2, currentThreads: 2
+Resolved address 1: 127.0.0.1
+CA bundle is empty; skipping
+TCP uptime: 15 - total current: 2, queued: 0, blocked: 0, queueFull: 0, concurrent: 2, currentThreads: 3
+TCP uptime: 30 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 2, currentThreads: 2
+Resolved address 1: 127.0.0.1
+CA bundle is empty; skipping
+TCP uptime: 30 - total current: 2, queued: 0, blocked: 0, queueFull: 0, concurrent: 2, currentThreads: 3
+CA bundle is empty; skipping
+TCP uptime: 60 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 2, currentThreads: 2
+Resolved address 1: 127.0.0.1
+CA bundle is empty; skipping
+TCP uptime: 60 - total current: 2, queued: 0, blocked: 0, queueFull: 0, concurrent: 2, currentThreads: 3
+Shutdown Requested.
+Waiting for UDP threads to exit.

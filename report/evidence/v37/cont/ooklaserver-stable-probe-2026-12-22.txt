@@ -1,0 +1,54 @@
+# Parent repo OoklaServer-linux-x86_64 digest vs pin f19e5ed240dc185bcaf6ca96e0fa40d5ee53e3a543f4c562082ac0d8d92f027a — 2026-12-22T02:57:28Z
+actual:   f19e5ed240dc185bcaf6ca96e0fa40d5ee53e3a543f4c562082ac0d8d92f027a
+pin:      f19e5ed240dc185bcaf6ca96e0fa40d5ee53e3a543f4c562082ac0d8d92f027a
+RESULT: MATCH
+# OoklaServer stable tarball download — 2026-12-22T02:57:13Z
+HTTP=200
+ce180aa3ed9b3c099713cf37ea2ded48c1f799f47c534ab732e21cea61598159  OoklaServer-linux-x86_64-static-musl.tgz
+4911401 bytes
+# Version strings in stable-channel OoklaServer binary — 2026-12-22T02:57:35Z
+== regex 2.1x.y[.z] build ... ==
+== 'build 2026-' lines ==
+== broader version banner pattern (X.Y (X.Y.Z) build ...) ==
+== any 'OoklaServer [0-9]' patterns ==
+== retry: strings -n 6, grep '2\.11' ==
+2.11.5.2H
+SHAKE-128:SHAKE128:2.16.840.1.101.3.4.2.11
+== grep 'build ' any ==
+Couldn't read build number from %s
+OoklaServer/%s (%s %s; %s; build %s) Poco/%?d.%?d.%?d (%?d cores)
+OoklaServer version %s (%s) build number %s
+Server Updater: Cannot build update API URL.
+Server Updater: Cannot build error API URI.
+OoklaServer build number:2026-06-04.1737.7d0993d
+== grep 'OoklaServer' strings ==
+OoklaServer.clientAuthToken.additionalValidationFields
+OoklaServer.excludeDefaultDomains
+OoklaServer/%s (%s %s; %s; build %s) Poco/%?d.%?d.%?d (%?d cores)
+OoklaServer.clientAuthToken.denyInvalid
+OoklaServer version %s (%s) build number %s
+OoklaServer.userAgentFilterEnabled
+OoklaServer.performTraceroutes
+OoklaServer.workerThreadPool.capacity
+OoklaServer.workerThreadPool.stackSizeBytes
+OoklaServer.ipTracking.maxConnPerIp
+== raw binary grep -a '2.11' (first 20) ==
+      1 2.11.5.2
+      1 2.11
+== raw grep for banner-ish '1737' or '7d0993d' ==
+2026-06-04.1737.7d0993d
+2026-06-04.1737.vector
+1
+# One-shot lab banner confirmation (local /tmp, port 28190) — 2026-12-22T02:57:58Z
+== lab-run.log ==
+== version banner grep ==
+== fg-run.log ==
+Loaded config file: /tmp/ooklastable-lab/OoklaServer.properties
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID 10f738d6-4f2e-4c02-ba0a-90b882158f54
+# Lab cleanup verification — 2026-12-22T02:58:15Z
+1652 /tmp/ooklastable-lab/OoklaServer --ward --server-id=7ac26fef-8f7e-4737-894c-abc7be5e795b
+WARNING: still running
+== port 28190 check ==
+LISTEN 0      64           0.0.0.0:28190      0.0.0.0:*    users:(("OoklaServer",pid=1652,fd=4))
+cleanup: 2026-12-22T02:58:29Z

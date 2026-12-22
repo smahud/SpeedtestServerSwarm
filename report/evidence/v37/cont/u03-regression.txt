@@ -1,0 +1,17 @@
+go test ./tests/e2e/ -run TestSSLExpiredPairKeepsServing -count=1 -v (tree 8bb32fa, date 2026-12-22 UTC)
+
+=== RUN   TestSSLExpiredPairKeepsServing
+--- PASS: TestSSLExpiredPairKeepsServing (1.51s)
+PASS
+ok  	github.com/smahud/SpeedtestServerSwarm/tests/e2e	1.514s
+
+--- evidence set: ls report/evidence/v24-u03-expired-cert-lab/ ---
+SHA256SUMS
+expired-cert-lab.sh
+expired-lab-cert.pem
+go-expired-pair-daemon.log
+go-lab.properties
+go-tls-served-cert.txt
+ref-expired-pair-daemon.log
+ref-lab.properties
+ref-tls-served-cert.txt

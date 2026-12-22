@@ -1,0 +1,21 @@
+both engines listening (ref :28191, cand :38191)
+  C1  ref  mid=b''                      n_samples=130  close_ms=15011.648  close_kind=eof
+  C2  ref  mid=b'P'                     n_samples=131  close_ms=15013.063  close_kind=rst
+  C3  ref  mid=b'PING 123\nUPLOAD_STATS ' n_samples=131  close_ms=15012.093  close_kind=rst
+  C4  cand mid=b'PING 123\nUPLOAD_STATS ' n_samples=131  close_ms=15001.088  close_kind=eof
+  C5  ref  mid=b'QUIT\n'                n_samples=130  close_ms=15011.187  close_kind=rst
+  C6  cand mid=b'P'                     n_samples=131  close_ms=15000.45   close_kind=eof
+wrote /home/z/my-project/work/out/v37-cont/e5-mechanism.json (94425 bytes)
+
+case eng   mid_bytes                    n_samp    close_ms   kind   last_b    leftover
+C1   ref   -                            130       15011.648  eof    84498     ''
+C2   ref   b'P'                         131       15013.063  rst    84498     ''
+C3   ref   b'PING 123\nUPLOAD_STATS 400 131       15012.093  rst    84498     ''
+C4   cand  b'PING 123\nUPLOAD_STATS 400 131       15001.088  eof    150000    ''
+C5   ref   b'QUIT\n'                    130       15011.187  rst    84498     ''
+C6   cand  b'P'                         131       15000.45   eof    150000    ''
+
+C2 (ONE non-command byte) close_kind on ref: rst
+unread-bytes hypothesis (C1=eof & C2=rst & C3=rst & C4=eof): True
+C5 QUIT ignored mid-stream (ran to cap, no reply): True
+final ports free: True
