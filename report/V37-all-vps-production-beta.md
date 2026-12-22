@@ -315,3 +315,70 @@ Sesi lanjutan atas instruksi operator ("lanjutkan sampai benar-benar selesai… 
 6. **Tabel gerbang pasca-lanjutan**: G1 NOT_VERIFIED / G2 FAIL (daftar pemblokir terkoreksi) / G3 NOT_VERIFIED / ALL_VPS NOT_VERIFIED / ADAPTIVE NOT_RUN / G4 FAIL / G5 NOT_VERIFIED / G6 NOT_VERIFIED → ALL_TARGETS_PASSED = NO, BETA_READY = NO, VPSxxx TERKUNCI. Bukti baru: evidence/v37/cont/ + dua dokumen analisis + register V37-11..V37-16.
 
 — Agent Executor, 2026-12-22.
+
+## 12. Lanjutan kedua (tugas operator URL database + reproduksi pin segar + fleet baca-saja ulang)
+
+Sesi lanjutan kedua atas unggahan operator `ookla-url-database.json`
+(commit `6413b65b`, "Add files via upload", 2026-12-22T04:23:06Z —
+satu-satunya perubahan pada main sejak sesi lanjutan pertama; CI pada SHA
+itu hijau: build-test + scale-lab SUCCESS via check-runs API, diverifikasi
+ulang oleh sesi ini). Disiplin tidak berubah: nol peluncuran client resmi
+(AUD-36/44 mengikat), **nol eksekusi biner yang diunduh** (verifikasi
+murni pasif: unduhan + sha256 + `strings` statis — lebih ketat daripada
+probe sesi sebelumnya yang menjalankan `--version` metadata-only), nol
+mutasi host, nol perubahan ambang, tanpa RC. Bukti primer baru:
+
+1. **Tugas operator `ookla-url-database.json` DIEKSEKUSI penuh sesuai
+   aturan tertanamnya**
+   ([evidence/v37/url-database-verification-2026-12-22.md](evidence/v37/url-database-verification-2026-12-22.md)):
+   kanal CLI resmi di-probe ulang (1.2.0/1.3.0 = HTTP 200; 1.2.1–1.5.0 =
+   403 → **1.3.0/1.3.0.102 tetap terbaru**); kelima arsitektur linux 1.3.0
+   diunduh dan diverifikasi digest-nya (data baru: i386 `817f7e81…`, armel
+   `53bca0b1…`, armhf `aa388599…`, aarch64 biner `99ff9b62…`); installer
+   resmi OoklaServer **dibaca sebagai teks, tanpa dieksekusi** —
+   `BASE_DOWNLOAD_PATH` kanal stabil + pemetaan 4 platform terekstrak dari
+   `detect_platform()`; tiga tarball kanal stabil diverifikasi (biner x86_64
+   == PIN `f19e5ed2…`; tarball `ce180aa3…` == probe sebelumnya → kanal
+   byte-identik; aarch64 `f7fd93c3…` dan macosx `04a1e383…` dicatat
+   sebagai data segar; `OoklaServer.properties.default` identik tiga
+   platform `ec9227d8…`); **freebsd13_64 = AccessDenied** (263 byte XML —
+   dicatat jujur pada database, tanpa menebak URL alternatif); database
+   diperbarui sesuai aturannya: histori dipertahankan, entri acuan 1.2.0
+   ditambah, JSON valid, tanggal pemeriksaan dicatat hanya setelah
+   pemeriksaan berhasil.
+2. **Reproduksi pin dari lingkungan eksekusi baru**: `31f1124c…` (CLI
+   1.2.0.84), `84645c4e…` (CLI 1.3.0.102) dan `f19e5ed2…` (OoklaServer
+   2.11.5.2) — ketiganya direproduksi segar dari kanal resmi oleh sesi ini
+   → integritas acuan lintas-sesi TERKONFIRMASI dari lingkungan berbeda.
+3. **Config live resmi di-probe ulang** (`cli.speedtest.net/api/cli/config`,
+   HTTP 200, 12:5x UTC): kunci material identik arsip — `saveTestResultUrl`
+   HADIR; `connectionStrategies`/`single-server`/`round-robin`/`numServers`
+   TIADA; 10 server (ID sama, urutan dua entri berbeda — non-material);
+   arsip segar `cont/cli-config-2026-12-22b.json`.
+4. **Fleet baca-saja diverifikasi ulang 3/3 sehat** (12:46 UTC;
+   [evidence/v37/cont/fleet-readonly2-2026-12-22.md](evidence/v37/cont/fleet-readonly2-2026-12-22.md)
+   + transkrip `fleet2-VPS{0,1,2}.txt`): layanan aktif 3/3 pada
+   v1.6.0-beta.2, digest `2e0ddb46…` seragam == manifest; relay bersih
+   (0 baris journal di seluruh host, bertahan pasca-reboot VPS-1); VPS-2
+   8080-only; duplikat lama VPS-2 tidak berjalan (sesuai catatan); cert
+   controller diverifikasi ulang `notAfter 2027-03-11 20:36 GMT` (path
+   `/etc/speedtestserver/tls/controller-fullchain.pem`, dari
+   `OoklaServer.properties`); load VPS-2 ~4.8–5.7 dicatat (item keputusan
+   operator tetap); nol mutasi host.
+5. **Permukaan pembuka ulang register — TIGA-TIGANYA tetap TIDAK
+   TERPENUHI** (versi CLI baru / perubahan config material / biner baru
+   pada kanal stabil) → eksperimen negatif tertutup TIDAK diulang (mandat
+   §3.3, tanpa perubahan material); vonis NO-GO untuk kombinasi teruji
+   TIDAK berubah.
+
+Tabel gerbang TIDAK berubah: G1 NOT_VERIFIED / G2 FAIL / G3 NOT_VERIFIED /
+ALL_VPS NOT_VERIFIED / ADAPTIVE NOT_RUN (digerbang §3) / G4 FAIL / G5
+NOT_VERIFIED / G6 NOT_VERIFIED → **ALL_TARGETS_PASSED = NO, BETA_READY =
+NO, VPSxxx TERKUNCI.** Register ditambah V37-17..V37-20. Artefak sesi:
+`ookla-url-database.json` (diperbarui sesuai aturan tertanam),
+`evidence/v37/url-database-verification-2026-12-22.md`,
+`evidence/v37/cont/{fleet-readonly2-2026-12-22.md, fleet2-VPS0.txt,
+fleet2-VPS1.txt, fleet2-VPS2.txt, cli-config-2026-12-22b.json}` +
+manifest diperbarui.
+
+— Agent Executor (V37 continuation-2), 2026-12-22.

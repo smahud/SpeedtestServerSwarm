@@ -16,14 +16,71 @@
       "name": "Speedtest CLI Client Official",
       "source_url": "https://www.speedtest.net/apps/cli",
       "latest_version": "1.3.0",
+      "last_checked": "2026-12-22",
       "versions": {
         "1.3.0": {
+          "checked_at": "2026-12-22",
+          "binary_build": "1.3.0.102",
+          "verified": true,
           "linux": {
-            "i386": "https://install.speedtest.net/app/cli/ookla-speedtest-1.3.0-linux-i386.tgz",
-            "x86_64": "https://install.speedtest.net/app/cli/ookla-speedtest-1.3.0-linux-x86_64.tgz",
-            "armel": "https://install.speedtest.net/app/cli/ookla-speedtest-1.3.0-linux-armel.tgz",
-            "armhf": "https://install.speedtest.net/app/cli/ookla-speedtest-1.3.0-linux-armhf.tgz",
-            "aarch64": "https://install.speedtest.net/app/cli/ookla-speedtest-1.3.0-linux-aarch64.tgz"
+            "i386": {
+              "url": "https://install.speedtest.net/app/cli/ookla-speedtest-1.3.0-linux-i386.tgz",
+              "tgz_sha256": "97356b34b36f81a0bb943c199c138dc58f7b030dc7c5d0251ef7ef44c1e4b1a7",
+              "tgz_size_bytes": 1029122,
+              "binary_sha256": "817f7e810a829f1f402849d0f7cc1da79b5d75a4f4c5ff6312499478767a9994",
+              "binary_size_bytes": 2122140
+            },
+            "x86_64": {
+              "url": "https://install.speedtest.net/app/cli/ookla-speedtest-1.3.0-linux-x86_64.tgz",
+              "tgz_sha256": "e0ab79b62393c1d8950ac35cbf49385544b7bc515b6d2c354475dbccca055a7d",
+              "tgz_size_bytes": 1013225,
+              "binary_sha256": "84645c4e3daa44787ede1dc8225abcbbbc71b42703634a1dea3bf1bf1b63442f",
+              "binary_size_bytes": 2137408
+            },
+            "armel": {
+              "url": "https://install.speedtest.net/app/cli/ookla-speedtest-1.3.0-linux-armel.tgz",
+              "tgz_sha256": "674354a1a2dbb52a5d4d91391307ab03a4956ba1b7cb8bd822631ae228b8d364",
+              "tgz_size_bytes": 958400,
+              "binary_sha256": "53bca0b151d47e2ae7b08503a833b267b934979dbb6c0c97bdfb8bbfa83df877",
+              "binary_size_bytes": 1967632
+            },
+            "armhf": {
+              "url": "https://install.speedtest.net/app/cli/ookla-speedtest-1.3.0-linux-armhf.tgz",
+              "tgz_sha256": "bc184230c0597b5c6c29c92d8087f517064697ee002d529143d6a65ed6fb373c",
+              "tgz_size_bytes": 955646,
+              "binary_sha256": "aa388599053876aba172a03491e441e01bea1135334b0de8afd68f6d6005a86c",
+              "binary_size_bytes": 1951252
+            },
+            "aarch64": {
+              "url": "https://install.speedtest.net/app/cli/ookla-speedtest-1.3.0-linux-aarch64.tgz",
+              "tgz_sha256": "ef97c6f3c3717744e71ea986452599251c2f66105b84186fe7a364ebcb2279a6",
+              "tgz_size_bytes": 1031946,
+              "binary_sha256": "99ff9b62bb0b38c4c5656f97f4d0ad7906c2d5796eae0707a8d81d516238eb4b",
+              "binary_size_bytes": 2235248
+            }
+          },
+          "notes": [
+            "All five linux architectures downloaded and digest-verified from the official CDN on 2026-12-22; build string 1.3.0.102 confirmed statically in every binary (strings, no execution).",
+            "Newer-version negative probes on 2026-12-22 (HTTP status from install.speedtest.net): 1.2.1, 1.3.1, 1.3.2, 1.4.0, 1.4.1, 1.5.0 all returned 403 (unpublished); 1.4.2 returned 403 in the earlier same-day probe.",
+            "The official CLI page (www.speedtest.net/apps/cli) still references 1.3.0 in its current install commands."
+          ]
+        },
+        "1.2.0": {
+          "checked_at": "2026-12-22",
+          "binary_build": "1.2.0.84",
+          "verified": true,
+          "notes": [
+            "Historical reproduction pin (V37 mandate 3.1) kept available for reproduction; only linux-x86_64 was re-verified at this check.",
+            "Binary digest equals the project pin 31f1124c5ab8acdae6b9fe1741e704df420f9f2e7d429679fabe62075453c051 (CLI 1.2.0.84)."
+          ],
+          "linux": {
+            "x86_64": {
+              "url": "https://install.speedtest.net/app/cli/ookla-speedtest-1.2.0-linux-x86_64.tgz",
+              "tgz_sha256": "5690596c54ff9bed63fa3732f818a05dbc2db19ad36ed68f21ca5f64d5cfeeb7",
+              "tgz_size_bytes": 1106829,
+              "binary_sha256": "31f1124c5ab8acdae6b9fe1741e704df420f9f2e7d429679fabe62075453c051",
+              "binary_size_bytes": 2613400
+            }
           }
         }
       }
@@ -32,13 +89,70 @@
       "name": "OoklaServer Binary Official",
       "source_url": "https://www.ookla.com/host-tester",
       "installer_url": "https://install.speedtest.net/ooklaserver/ooklaserver.sh",
-      "latest_version": null,
-      "versions": {},
+      "latest_version": "2.11.5.2",
+      "last_checked": "2026-12-22",
+      "versions": {
+        "2.11.5.2": {
+          "checked_at": "2026-12-22",
+          "binary_build": "2026-06-04.1737.7d0993d",
+          "verified": true,
+          "channel": "stable",
+          "platforms": {
+            "linux-x86_64-static-musl": {
+              "url": "https://install.speedtest.net/ooklaserver/stable/OoklaServer-linux-x86_64-static-musl.tgz",
+              "tgz_sha256": "ce180aa3ed9b3c099713cf37ea2ded48c1f799f47c534ab732e21cea61598159",
+              "tgz_size_bytes": 4911401,
+              "binary_sha256": "f19e5ed240dc185bcaf6ca96e0fa40d5ee53e3a543f4c562082ac0d8d92f027a",
+              "binary_size_bytes": 15550832
+            },
+            "linux-aarch64-static-musl": {
+              "url": "https://install.speedtest.net/ooklaserver/stable/OoklaServer-linux-aarch64-static-musl.tgz",
+              "tgz_sha256": "c72b4f4380f5fed6d43a6a1460055de0d43149cba178c0ebde7ba6af12061615",
+              "tgz_size_bytes": 5270518,
+              "binary_sha256": "f7fd93c377ac4b7640a8b1ddba1f87254cd731e6d0d73111588a6dda9780edaa",
+              "binary_size_bytes": 13824464
+            },
+            "macosx": {
+              "url": "https://install.speedtest.net/ooklaserver/stable/OoklaServer-macosx.tgz",
+              "tgz_sha256": "cb0d6b18a255d08ca6e926857a369b16c6752e3573c8aa278ce0b3975fb9b0cf",
+              "tgz_size_bytes": 8424250,
+              "binary_sha256": "04a1e383df338dff554fcb7abbda70b4800c25ba9ef592222e17e1056169badf",
+              "binary_size_bytes": 21849608
+            },
+            "freebsd13_64": {
+              "url": "https://install.speedtest.net/ooklaserver/stable/OoklaServer-freebsd13_64.tgz",
+              "status": "access_denied",
+              "note": "The installer names this platform (freebsd13_64), but at check time 2026-12-22 the CDN returned a 263-byte S3 AccessDenied XML document instead of a tarball. No alternative URL is guessed (per the rules); recorded as a failing status with existing data preserved."
+            }
+          },
+          "properties_default_sha256": "ec9227d8a308cecc09e1d417a6588f486d35364982541b09c8b7224cb58324a5",
+          "notes": [
+            "The x86_64 binary digest equals the project reference pin f19e5ed240dc185bcaf6ca96e0fa40d5ee53e3a543f4c562082ac0d8d92f027a (OoklaServer 2.11.5.2); the tarball digest equals the 2026-12-22 earlier same-day probe (ce180aa3...) — the stable channel is byte-identical.",
+            "Version confirmation sources: installer header text ('Last Update 2026-06-04 for version 2.11.5.2'), static strings in the binary ('2.11.5.2', 'OoklaServer build number:2026-06-04.1737.7d0993d'); no execution performed.",
+            "OoklaServer.properties.default is byte-identical across all three downloadable platforms."
+          ]
+        }
+      },
       "binary_url_resolution": {
         "method": "inspect_installer_source",
         "installer_url": "https://install.speedtest.net/ooklaserver/ooklaserver.sh",
-        "status": "pending_source_inspection",
-        "note": "Extract binary URLs from the official installer source code; do not guess versions or architectures."
+        "status": "resolved_and_verified",
+        "checked_at": "2026-12-22",
+        "extracted_from_installer_text": {
+          "installer_sha256_size_bytes": 6637,
+          "base_download_path": "https://install.speedtest.net/ooklaserver/stable/",
+          "url_pattern": "https://install.speedtest.net/ooklaserver/stable/OoklaServer-{platform}.tgz",
+          "platform_names": [
+            "linux-x86_64-static-musl",
+            "linux-aarch64-static-musl",
+            "macosx",
+            "freebsd13_64"
+          ],
+          "installer_header": "Last Update 2026-06-04 for version 2.11.5.2",
+          "daemon_file": "OoklaServer",
+          "platform_selection": "Darwin=macosx; Linux aarch64=linux-aarch64-static-musl; Linux x86_64=linux-x86_64-static-musl; FreeBSD=freebsd13_64 (from detect_platform())"
+        },
+        "note": "The installer was read as TEXT and never executed (per the embedded rule). Resolved URLs were then verified by direct download + sha256 (see versions.2.11.5.2.platforms); freebsd13_64 is access-denied at check time and is recorded as such."
       }
     }
   }

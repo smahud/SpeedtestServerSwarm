@@ -1,0 +1,209 @@
+# Fleet read-only verification via UAEG MCP — host: VPS2 (V37 continuation-2)
+# endpoint: https://kudus.an-group.my.id:3902/mcp
+# started: 2026-12-22T12:46:14Z
+# protocol: MCP Streamable HTTP, JSON-RPC POST; commands STRICTLY read-only; secrets never in artifacts
+
+== [1] initialize ==
+{"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": "2024-11-05", "capabilities": {"experimental": {}, "prompts": {"listChanged": false}, "resources": {"subscribe": false, "listChanged": false}, "tools": {"listChanged": false}}, "serverInfo": {"name": "UAEG", "version": "1.1.6"}, "instructions": "UAEG (Universal Agent Execution Gateway) executes commands natively on this VPS on your behalf. Commands are real, persistent and run with the privileges of the UAEG service user (root on a standard install). Prefer shell_exec for automation; use PTY sessions only for interactive programs; use background jobs for anything long-running. Call server_info first to learn the execution context and any advisory usage rules."}}
+(mcp-session-id captured; not printed here)
+
+== [2] server_info ==
+{
+  "ok": true,
+  "service": "UAEG",
+  "version": "1.1.6",
+  "uptime_seconds": 253950.5,
+  "hostname": "SpeedtestServer",
+  "exec_user": "root",
+  "platform": "Linux-6.17.2-1-pve-x86_64-with-glibc2.36",
+  "mcp_endpoint": "https://192.168.50.253:3902/mcp",
+  "usage_rules": [
+    "You are executing on a real Linux host with the privileges of the UAEG service user (root). Commands have real, persistent effects.",
+    "Prefer non-interactive commands via shell_exec; use PTY sessions (shell_open/shell_input/shell_output) only for genuinely interactive programs.",
+    "For long-running commands, pass background=true and poll job_status/job_output instead of blocking."
+  ],
+  "defaults": {
+    "shell": "/bin/bash",
+    "default_cwd": "/root",
+    "default_timeout_s": 120,
+    "max_output_bytes_per_stream": 1048576,
+    "pty_buffer_bytes": 262144,
+    "max_sessions": 16
+  },
+  "key": {
+    "key_id": "k-5ab60bb76b08",
+    "name": "SpeedtestServer",
+    "permission_mode": "all"
+  }
+}
+
+== [3] read-only shell_exec battery ==
+$ [list-units] systemctl list-units 'speedtest*' --no-pager --plain | head -6
+{
+  "exit_code": 0,
+  "stdout": "UNIT                                  LOAD   ACTIVE SUB     DESCRIPTION\nspeedtestserver-executor-node.service loaded active running SpeedtestServerSwarm node privileged executor (P0-C)\nspeedtestserver-node.service          loaded active running SpeedtestServerSwarm node\n\nLOAD   = Reflects whether the unit definition was properly loaded.\nACTIVE = The high-level unit activation state, i.e. generalization of SUB.\n",
+  "stderr": "",
+  "duration_ms": 19,
+  "timed_out": false,
+  "stdout_bytes": 414,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "ok": true
+}
+
+$ [is-active both units] systemctl is-active speedtestserver 2>/dev/null; systemctl is-active speedtestserver-node 2>/dev/null; true
+{
+  "exit_code": 0,
+  "stdout": "inactive\nactive\n",
+  "stderr": "",
+  "duration_ms": 27,
+  "timed_out": false,
+  "stdout_bytes": 16,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "ok": true
+}
+
+$ [ExecStart controller] systemctl show -p ExecStart --value speedtestserver 2>/dev/null || true
+{
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": "",
+  "duration_ms": 23,
+  "timed_out": false,
+  "stdout_bytes": 0,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "ok": true
+}
+
+$ [ExecStart node] systemctl show -p ExecStart --value speedtestserver-node 2>/dev/null || true
+{
+  "exit_code": 0,
+  "stdout": "{ path=/opt/speedtestserver-node/bin/speedtestserver ; argv[]=/opt/speedtestserver-node/bin/speedtestserver -config /opt/speedtestserver-node/OoklaServer.properties -state /var/lib/speedtestserver-node ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }\n",
+  "stderr": "",
+  "duration_ms": 23,
+  "timed_out": false,
+  "stdout_bytes": 295,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "ok": true
+}
+
+$ [binary digest controller] sha256sum /opt/speedtestserver/bin/speedtestserver 2>/dev/null || true
+{
+  "exit_code": 0,
+  "stdout": "e4b62432957452840d2e68213dae2a3ba059f0f993ada28545ed915b0e105fca  /opt/speedtestserver/bin/speedtestserver\n",
+  "stderr": "",
+  "duration_ms": 114,
+  "timed_out": false,
+  "stdout_bytes": 107,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "ok": true
+}
+
+$ [binary digest node] sha256sum /opt/speedtestserver-node/bin/speedtestserver 2>/dev/null || true
+{
+  "exit_code": 0,
+  "stdout": "2e0ddb4667bb1b91c2f8448e6cbd5cab749f16fb245b0d0bb333612efbb8fd33  /opt/speedtestserver-node/bin/speedtestserver\n",
+  "stderr": "",
+  "duration_ms": 74,
+  "timed_out": false,
+  "stdout_bytes": 112,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "ok": true
+}
+
+$ [listen ports 8080/5060] ss -tlnp 2>/dev/null | grep -E ':(8080|5060) ' || true
+{
+  "exit_code": 0,
+  "stdout": "LISTEN 0      4096               *:8080            *:*    users:((\"speedtestserver\",pid=304994,fd=3))\n",
+  "stderr": "",
+  "duration_ms": 35,
+  "timed_out": false,
+  "stdout_bytes": 102,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "ok": true
+}
+
+$ [journal relay lines (controller)] journalctl -u speedtestserver --since '2026-12-21 10:00' --no-pager 2>/dev/null | grep -ciE 'relay|distribut' || true
+{
+  "exit_code": 0,
+  "stdout": "0\n",
+  "stderr": "",
+  "duration_ms": 16,
+  "timed_out": false,
+  "stdout_bytes": 2,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "ok": true
+}
+
+$ [journal relay lines (node)] journalctl -u speedtestserver-node --since '2026-12-21 10:00' --no-pager 2>/dev/null | grep -ciE 'relay|distribut' || true
+{
+  "exit_code": 0,
+  "stdout": "0\n",
+  "stderr": "",
+  "duration_ms": 16,
+  "timed_out": false,
+  "stdout_bytes": 2,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "ok": true
+}
+
+$ [.env relay keys] grep -c '^STS_DISTRIBUTOR_BACKENDS=' /opt/speedtestserver/.env /opt/speedtestserver-node/.env 2>/dev/null || echo 'no env files or 0 matches'
+{
+  "exit_code": 0,
+  "stdout": "/opt/speedtestserver/.env:0\n/opt/speedtestserver-node/.env:0\nno env files or 0 matches\n",
+  "stderr": "",
+  "duration_ms": 7,
+  "timed_out": false,
+  "stdout_bytes": 87,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "ok": true
+}
+
+$ [uptime+load] uptime
+{
+  "exit_code": 0,
+  "stdout": " 12:46:19 up 13 days,  4:45,  1 user,  load average: 4.81, 5.32, 5.65\n",
+  "stderr": "",
+  "duration_ms": 14,
+  "timed_out": false,
+  "stdout_bytes": 70,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "ok": true
+}
+
+$ [controller cert enddate (VPS0 probe)] openssl x509 -in /etc/letsencrypt/live/controller.lumajangnetworks.my.id/fullchain.pem -noout -enddate 2>/dev/null || echo 'cert not at default LE path on this host (N/A this probe)'
+{
+  "exit_code": 0,
+  "stdout": "cert not at default LE path on this host (N/A this probe)\n",
+  "stderr": "",
+  "duration_ms": 55,
+  "timed_out": false,
+  "stdout_bytes": 58,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "ok": true
+}
+
+# finished: 2026-12-22T12:46:19Z
