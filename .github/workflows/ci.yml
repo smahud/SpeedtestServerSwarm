@@ -52,6 +52,8 @@ jobs:
           python3 tests/differential/test_ngp12_probe.py
       - name: AUD38 offline framing and timing
         run: python3 tests/differential/test_aud38.py
+      - name: "V37 E3 archive replay (151 samples x 15 chunk sizes)"
+        run: python3 tests/differential/test_e3_replay.py
       - name: Vet
         run: go vet ./...
       - name: Unit tests (full, internal + cmd)

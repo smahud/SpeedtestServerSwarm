@@ -1,4 +1,48 @@
-# Current state — V36 EXECUTED: fleet re-verification over authorized MCP uaeg (3/3 healthy on v1.6.0-beta.2) + operator action #1 EXECUTED & VERIFIED (VPS-1 residual V8 relay key removed, clean journal verified incl. a post-reboot restart), AUD38 evidence-integrity fixes merged (PR #19, CI green), BETA_READY NO / VPSxxx LOCKED unchanged (2026-12-21; main-file follow-up completed 2026-12-22); V35 and earlier phases preserved below
+# Current state — V37 EXECUTED: integrasi V36 terverifikasi penuh (merge sejati tanpa squash; termasuk forensik run CI 50878411235 GAGAL pada SHA merge — transient kelas runner, tercatat jujur), evaluator G3/ALL_VPS DIPERKETAT (required ⊆ kedua arah; koordinator baris 02 wajib payload-nol), regresi replay arsip E3 151 sampel × 15 ukuran potongan di-wire ke CI, kampanye diferensial AUD38 diulang 10/10 pada kandidat terintegrasi, fleet 3/3 baca-saja sehat (relay bersih bertahan lintas reboot); BETA_READY NO / VPSxxx LOCKED tidak berubah (2026-12-22); V36 dan fase sebelumnya dipertahankan di bawah
+
+## 2026-12-22 — V37 checkpoint (verifikasi baseline + penyempurnaan evaluator + regresi arsip + verifikasi fleet baca-saja)
+
+Mandat Master Prompt V37 (21 Des 2026). Laporan eksekusi:
+[report/V37-all-vps-production-beta.md](../../report/V37-all-vps-production-beta.md),
+register §V37 pada [REQUIREMENT_TRACEABILITY.md](../../report/REQUIREMENT_TRACEABILITY.md),
+bukti [report/evidence/v37/](../../report/evidence/v37/). Baseline awal
+`main` = `69a2fc9` (V36 follow-up). **Hasil sesi (semua dapat
+direproduksi):** (1) **integrasi V36 TERVERIFIKASI SELESAI** — commit
+operator `605dc23` ancestor main via PR #19 merge commit `b87f33b`
+(dua parent — bukan squash; `git diff` atas 5 berkas patch = kosong;
+branch v23/v35 juga ancestor); (2) **CI pada SHA integrasi lengkap dan
+jujur** — run push main `50878411235` @ `b87f33b` GAGAL sekali di job
+scale-lab (overhead CPU/byte 7,38% > 5%; runner bersama menjalankan dua
+workflow serentak) sementara pohon yang sama hijau pada 6 run lain
+hari itu → transient kelas variansi runner terdokumentasi (V34
+AUD-42/V35 §5); celah kutipan laporan V36 §9.1 DITUTUP; (3) **evaluator
+gate DIPERKETAT sesuai §6 mandat**: setiap peran wajib kombinasi harus
+terkualifikasi sebagai host langsung pada KEDUA arah (012 dengan
+DL={0,1}/UL={1,2} — "dua dari tiga" — kini DITOLAK; sebelumnya lolos
+lewat union), dan baris 02 mewajibkan koordinator (peran fleet 1, VPS1)
+dideklarasikan dengan payload nol (fail-closed; byte sub-ambang pun
+ditolak) — 5 tes negatif baru + 26 tes gate hijau; (4) **regresi replay
+arsip E3** (§4.2 mandat): `tests/differential/test_e3_replay.py` — 151
+sampel acuan pada 15 ukuran potongan (1 byte … seluruh rekaman), 15/15
+OK tanpa kehilangan/duplikasi; di-wire ke CI; (5) **kampanye
+diferensial AUD38 DIULANG** pada kandidat terintegrasi dengan acuan
+ter-pin diverifikasi driver (`f19e5ed2…`): 10/10 skenario × 2 engine —
+MEREPRODUKSI baseline arsip V35 (deviasi terdaftar U-16 + V35-obs-01
+tetap; tanpa divergensi baru); (6) **verifikasi offline CLI resmi** —
+1.2.0.84 `31f1124c…` == pin dan 1.3.0.102 `84645c4e…` == bukti V34 dari
+kanal resmi; TIDAK ada versi CLI terbaru yang baru dipublikasikan →
+tidak ada bukti material baru (eksperimen negatif tertutup tidak
+diulang); (7) **fleet 3/3 baca-saja sehat 2026-12-22 08:25 WIB** —
+digest `2e0ddb46…` == manifest seragam; kebersihan relay BERTAHAN
+lintas reboot VPS-1 (0 baris relay/distribusi sejak penghapusan V36);
+port VPS-2 = 8080-only terkonfirmasi `ss` live; cert controller LE s.d.
+2027-03-11; (8) matriks lokal penuh HIJAU (gofmt/build/vet/unit/e2e/race/
+crossbuild/parity/r15) pada pohon kandidat; CI pada SHA final push =
+gerbang otoritatif. **Tidak berubah:** tanpa sesi client resmi baru
+(AUD-36/44 mengikat; preflight tetap menolak) → G3/ALL_VPS
+NOT_VERIFIED; Sasaran B tetap TECHNICAL NO-GO UNDER CURRENT
+CONSTRAINTS; BETA_READY = NO; VPSxxx TERKUNCI; tidak ada RC; nol mutasi
+host (sesi baca-saja); nol kredensial dalam artefak.
 
 ## 2026-12-21/22 — V36 checkpoint (fleet re-verification over authorized MCP uaeg + operator action #1: VPS-1 residual V8 relay key REMOVED and VERIFIED)
 

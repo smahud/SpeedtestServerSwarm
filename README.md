@@ -2,6 +2,40 @@
 
 Native, cooperative speedtest server infrastructure in Go. One project fleet and one NetworkID cover VPS-0, VPS-1, VPS-2 and every future project VPS. Each project host is dedicated; the Master Controller has full root-level administration authority over every project VPS, including itself. 8080 is the only mandatory inbound Swarm port.
 
+**V37 (2026-12-22, executed):** baseline verification + evaluator-hardening
+session. The V36 integration is re-verified complete (`605dc23` is an
+ancestor of main via merge commit `b87f33b` — a true two-parent merge, no
+squash, patch content byte-identical), and the CI record on the
+integration SHA is now complete and honest, including push run
+`50878411235` at `b87f33b` whose scale-lab job FAILED once (CPU/byte
+overhead 7.38% > 5% on a shared runner carrying two concurrent
+workflows) while the same tree is green on six other runs that day — the
+documented runner-variance class; no threshold was touched. The
+G3/ALL_VPS gate is TIGHTENED per the V37 mandate: every required fleet
+role must now qualify as a direct host in BOTH directions (a 012 row
+with DL on 0+1 and UL on 1+2 is rejected — "two of three" no longer
+passes), and row 02 requires the coordinator (VPS-1) to be DECLARED with
+ZERO measurement payload (fail-closed; sub-threshold bytes are rejected
+too) — five new negative tests, all green. A new CI regression replays
+the archived 151-sample E3 reference record through the production
+FramedReader at 15 chunk sizes (1 byte per chunk up to the whole record
+at once) with zero losses and zero duplications; the AUD38 differential
+campaign was re-run on the integrated candidate against the pinned
+reference (10/10 scenarios match; the registered deviations U-16 and
+V35-obs-01 unchanged). Official CLI provenance re-verified from the
+official channel (1.2.0.84 `31f1124c…` and 1.3.0.102 `84645c4e…` match
+the pins; 1.3.0.102 remains the newest published CLI — no material
+evidence change since V34, so the closed negative experiments were not
+re-run). Fleet re-verified read-only 2026-12-22 08:25 WIB: 3/3 healthy
+on `v1.6.0-beta.2` (digest == manifest on every host), relay-cleanliness
+survived the VPS-1 reboot, controller certificate valid to 2027-03-11.
+No official client launched (AUD-36/44 still binding), no RC cut,
+acceptance unchanged: **BETA_READY = NO, VPSxxx LOCKED, gates
+NOT_VERIFIED** (Objective B stays TECHNICAL NO-GO UNDER CURRENT
+CONSTRAINTS). Execution record:
+[report/V37-all-vps-production-beta.md](report/V37-all-vps-production-beta.md)
+· evidence: [report/evidence/v37/](report/evidence/v37/).
+
 **V36 (2026-12-21, executed):** fleet re-verification and the execution of
 operator action #1. The V35 session's environment blocker (fleet endpoints
 unreachable) is resolved: all three uaeg MCP endpoints are reachable and

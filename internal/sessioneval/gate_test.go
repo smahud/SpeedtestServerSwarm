@@ -7,6 +7,10 @@ package sessioneval
 // evidence, published results, mixed/reused UUID, PASS label without
 // evidence, lowered thresholds — every one must keep the gate nonzero
 // (NOT PASS). The happy path builds REAL evaluator output via Judge.
+// V37 §6 additions: per-direction required-role coverage on 012 (DL 0+1
+// vs UL 1+2 must FAIL), row-02 coordinator zero-payload (declared AND
+// payload-free), one-byte-below-floor host, host swap after the frozen
+// snapshot.
 
 import (
 	"encoding/json"
@@ -104,7 +108,7 @@ func happyBundle(t *testing.T, dir string) (GateBundle, map[string]string) {
 		label string
 		roles [2]string
 	}
-	combos := []combo{{"01", [2]string{"vps0", "vps1"}}, {"12", [2]string{"vps1", "vps2"}}, {"02", [2]string{"vps0", "vps2"}}}
+	combos := []combo{{"01", [2]string{"vps0", "vps1"}}, {"12", [2]string{"vps1", "vps2"}}}
 	// 012: three hosts; worker windows distributed over vps0/vps1/vps2.
 	hostRoles := map[string]string{"vps0": "0", "vps1": "1", "vps2": "2"}
 	b := GateBundle{
@@ -156,6 +160,44 @@ func happyBundle(t *testing.T, dir string) (GateBundle, map[string]string) {
 	for _, c := range combos {
 		b.Attempts = append(b.Attempts, newAttempt("a"+c.label, c.label, c.roles, uuids[c.label]))
 	}
+	// 02 (V37 §6): VPS0+VPS2 carry the payload; VPS1 (fleet role 1, the
+	// official identity host) is DECLARED as the coordinator with a
+	// zero-payload worker window — the gate must see it declared and
+	// payload-free (coordinator_payload_bytes == 0).
+	uuid02 := uuids["02"]
+	g1 := writeGateMetrics(t, dir, "a02-w1", []string{
+		`{"event":"conn_open"}`,
+		fmt.Sprintf(`{"event":"dl_done","uuid":%q,"bytes":2000000}`, uuid02),
+		fmt.Sprintf(`{"event":"ul_done","uuid":%q,"bytes":1500000}`, uuid02),
+	})
+	g2 := writeGateMetrics(t, dir, "a02-w2", []string{
+		`{"event":"conn_open"}`,
+		fmt.Sprintf(`{"event":"dl_done","uuid":%q,"bytes":2000000}`, uuid02),
+		fmt.Sprintf(`{"event":"ul_done","uuid":%q,"bytes":1500000}`, uuid02),
+	})
+	gc := writeGateMetrics(t, dir, "a02-wc", []string{`{"event":"conn_open"}`})
+	res02 := Judge(Config{}, ClientInput{ResultID: "rid-a02", DLBytes: 4_000_000, ULBytes: 3_000_000, ExitCode: 0, Persisted: false}, []WorkerInput{
+		{ID: "w1", Host: "vps0", File: g1, WithdrawAfterOffset: -1},
+		{ID: "w2", Host: "vps2", File: g2, WithdrawAfterOffset: -1},
+		{ID: "wc", Host: "vps1", File: gc, WithdrawAfterOffset: -1},
+	})
+	if res02.Verdict != VerdictPass {
+		t.Fatalf("02 fixture judge verdict %s: %+v", res02.Verdict, res02.Reasons)
+	}
+	jf02 := filepath.Join(dir, "a02-judge.json")
+	if err := os.WriteFile(jf02, mustMarshal(res02), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	b.Attempts = append(b.Attempts, GateAttempt{
+		Attempt: "a02", Combination: "02",
+		SHA: b.Candidate.SHA, Run: "https://example/run/a02", Permission: "oprec-a02",
+		EvidenceTime: time.Now().UTC().Format(time.RFC3339), UUID: uuid02,
+		Hosts: map[string]string{"w1": "vps0", "w2": "vps2", "wc": "vps1"},
+		Judge: GateJudge{ResultFile: jf02, MinHosts: 2, MinBytes: 1_000_000, Command: "sessioneval judge -worker ... -client-exit 0"},
+		Client: GateClientEvidence{ResultID: "rid-a02", ExitCode: 0, Persisted: "false",
+			ClientSHA256: strings.Repeat("e", 64), ClientVersion: "1.2.0.84",
+			Selection: "explicit:75239", Nonpublishing: "official"},
+	})
 	// 012 with three hosts: build a real judge result over three workers.
 	uuid := "AAA40A04-0004-0004-0004-000000000004"
 	f1 := writeGateMetrics(t, dir, "a012-w1", []string{
@@ -622,5 +664,200 @@ func TestGateUniqueEvidenceKeys(t *testing.T) {
 				t.Fatalf("accepted reused %s", key)
 			}
 		})
+	}
+}
+
+// 16 (V37 §6): 012 with DL served by 0+1 and UL served by 1+2 satisfies
+// the union check and the per-direction minimum — it must FAIL because
+// every required host must qualify in BOTH directions (three-of-three).
+func TestGate012PartialPerDirectionCoverageFails(t *testing.T) {
+	dir := t.TempDir()
+	b, _ := happyBundle(t, dir)
+	uuid := "AAA40A04-0004-0004-0004-000000000004"
+	p1 := writeGateMetrics(t, dir, "p012-w1", []string{
+		fmt.Sprintf(`{"event":"dl_done","uuid":%q,"bytes":2000000}`, uuid),
+	})
+	p2 := writeGateMetrics(t, dir, "p012-w2", []string{
+		fmt.Sprintf(`{"event":"dl_done","uuid":%q,"bytes":2000000}`, uuid),
+		fmt.Sprintf(`{"event":"ul_done","uuid":%q,"bytes":1500000}`, uuid),
+	})
+	p3 := writeGateMetrics(t, dir, "p012-w3", []string{
+		fmt.Sprintf(`{"event":"ul_done","uuid":%q,"bytes":1500000}`, uuid),
+	})
+	res := Judge(Config{}, ClientInput{ResultID: "rid-p012", DLBytes: 4_000_000, ULBytes: 3_000_000, ExitCode: 0, Persisted: false}, []WorkerInput{
+		{ID: "w1", Host: "vps0", File: p1, WithdrawAfterOffset: -1},
+		{ID: "w2", Host: "vps1", File: p2, WithdrawAfterOffset: -1},
+		{ID: "w3", Host: "vps2", File: p3, WithdrawAfterOffset: -1},
+	})
+	if res.Verdict != VerdictPass {
+		t.Fatalf("fixture judge verdict %s (the judge itself passes 2-per-direction): %+v", res.Verdict, res.Reasons)
+	}
+	jf := filepath.Join(dir, "p012-judge.json")
+	if err := os.WriteFile(jf, mustMarshal(res), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := mutateBundle(t, b, func(a *GateAttempt) {
+		if a.Combination == "012" {
+			a.Judge.ResultFile = jf
+		}
+	})
+	out := EvaluateGate(c, gateOpts(t, dir))
+	if out.Overall == GatePass {
+		t.Fatal("012 with DL on 0+1 and UL on 1+2 must fail (V37: every required host must qualify in BOTH directions)")
+	}
+	for _, a := range out.Attempts {
+		if a.Combination != "012" {
+			continue
+		}
+		if a.Valid {
+			t.Fatal("the partial-coverage 012 row must be invalid")
+		}
+		joined := strings.Join(a.Reasons, ";")
+		if !strings.Contains(joined, "missing from the DL direction set") ||
+			!strings.Contains(joined, "missing from the UL direction set") {
+			t.Fatalf("per-direction coverage reasons missing: %v", a.Reasons)
+		}
+	}
+}
+
+// 17 (V37 §6): row 02 — the coordinator (fleet role 1) carrying ANY
+// measurement payload (here a sub-floor 500_000-byte upload, invisible to
+// the union and per-direction checks) must fail the row.
+func TestGateRow02CoordinatorPayloadFails(t *testing.T) {
+	dir := t.TempDir()
+	b, _ := happyBundle(t, dir)
+	uuid := "AAA30A03-0003-0003-0003-000000000003"
+	q1 := writeGateMetrics(t, dir, "c02-w1", []string{
+		fmt.Sprintf(`{"event":"dl_done","uuid":%q,"bytes":2000000}`, uuid),
+		fmt.Sprintf(`{"event":"ul_done","uuid":%q,"bytes":1500000}`, uuid),
+	})
+	q2 := writeGateMetrics(t, dir, "c02-w2", []string{
+		fmt.Sprintf(`{"event":"dl_done","uuid":%q,"bytes":2000000}`, uuid),
+		fmt.Sprintf(`{"event":"ul_done","uuid":%q,"bytes":1500000}`, uuid),
+	})
+	qc := writeGateMetrics(t, dir, "c02-wc", []string{
+		fmt.Sprintf(`{"event":"ul_done","uuid":%q,"bytes":500000}`, uuid),
+	})
+	res := Judge(Config{}, ClientInput{ResultID: "rid-c02", DLBytes: 4_000_000, ULBytes: 3_500_000, ExitCode: 0, Persisted: false}, []WorkerInput{
+		{ID: "w1", Host: "vps0", File: q1, WithdrawAfterOffset: -1},
+		{ID: "w2", Host: "vps2", File: q2, WithdrawAfterOffset: -1},
+		{ID: "wc", Host: "vps1", File: qc, WithdrawAfterOffset: -1},
+	})
+	if res.Verdict != VerdictPass {
+		t.Fatalf("fixture judge verdict %s (sub-floor coordinator bytes stay below qualification): %+v", res.Verdict, res.Reasons)
+	}
+	jf := filepath.Join(dir, "c02-judge.json")
+	if err := os.WriteFile(jf, mustMarshal(res), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := mutateBundle(t, b, func(a *GateAttempt) {
+		if a.Combination == "02" {
+			a.Judge.ResultFile = jf
+			a.Hosts["wc"] = "vps1"
+		}
+	})
+	out := EvaluateGate(c, gateOpts(t, dir))
+	if out.Overall == GatePass {
+		t.Fatal("row 02 with coordinator payload must fail (coordinator_payload_bytes == 0)")
+	}
+	for _, a := range out.Attempts {
+		if a.Combination == "02" && a.Valid {
+			t.Fatalf("the coordinator-payload 02 row must be invalid: %v", a.Reasons)
+		}
+	}
+}
+
+// 18 (V37 §6): row 02 with the coordinator NOT declared at all — the
+// zero-payload claim is unproven, fail-closed.
+func TestGateRow02CoordinatorUndeclaredFails(t *testing.T) {
+	dir := t.TempDir()
+	b, _ := happyBundle(t, dir)
+	c := mutateBundle(t, b, func(a *GateAttempt) {
+		if a.Combination == "02" {
+			delete(a.Hosts, "wc")
+		}
+	})
+	out := EvaluateGate(c, gateOpts(t, dir))
+	if out.Overall == GatePass {
+		t.Fatal("row 02 without a declared coordinator must fail (zero-payload unproven)")
+	}
+	for _, a := range out.Attempts {
+		if a.Combination != "02" {
+			continue
+		}
+		if a.Valid {
+			t.Fatalf("the undeclared-coordinator 02 row must be invalid: %v", a.Reasons)
+		}
+		if !strings.Contains(strings.Join(a.Reasons, ";"), "zero-payload unproven") {
+			t.Fatalf("undeclared-coordinator reason missing: %v", a.Reasons)
+		}
+	}
+}
+
+// 19 (V37 §6): one host ONE BYTE below the per-direction floor
+// (999_999 < 1_000_000) no longer qualifies — the attempt fails.
+func TestGateHostOneByteBelowFloorFails(t *testing.T) {
+	dir := t.TempDir()
+	b, _ := happyBundle(t, dir)
+	jf, res := buildRealJudgeResult(t, dir, gateFixtureOpts{
+		attempt: "a12-1byte", combination: "12",
+		roles:     [2]string{"vps1", "vps2"},
+		uuid:      "AAA20A02-0002-0002-0002-000000000002",
+		w2ULBytes: 999_999,
+	})
+	if res.Verdict == VerdictPass {
+		t.Fatal("fixture: the judge must not pass a one-host UL direction")
+	}
+	c := mutateBundle(t, b, func(a *GateAttempt) {
+		if a.Combination == "12" {
+			a.Judge.ResultFile = jf
+		}
+	})
+	out := EvaluateGate(c, gateOpts(t, dir))
+	if out.Overall == GatePass {
+		t.Fatal("a host one byte below the floor must fail the gate")
+	}
+	for _, a := range out.Attempts {
+		if a.Combination == "12" && a.Valid {
+			t.Fatalf("the one-byte-below row must be invalid: %v", a.Reasons)
+		}
+	}
+}
+
+// 20 (V37 §6): host swap after the frozen snapshot — the judge session is
+// genuinely served by vps0+vps2 while the frozen attempt mapping still
+// declares vps0+vps1; the undeclared contributing host must fail the row.
+func TestGateHostSwapAfterSnapshotFails(t *testing.T) {
+	dir := t.TempDir()
+	b, _ := happyBundle(t, dir)
+	jf, res := buildRealJudgeResult(t, dir, gateFixtureOpts{
+		attempt: "a01-swap", combination: "01",
+		roles: [2]string{"vps0", "vps2"},
+		uuid:  "AAA10A01-0001-0001-0001-000000000001",
+	})
+	if res.Verdict != VerdictPass {
+		t.Fatalf("fixture judge verdict %s (judge passes vps0+vps2 on its own): %+v", res.Verdict, res.Reasons)
+	}
+	c := mutateBundle(t, b, func(a *GateAttempt) {
+		if a.Combination == "01" {
+			// Hosts stay as frozen (w1->vps0, w2->vps1); the swapped-in
+			// vps2 of the actual session is NOT declared.
+			a.Judge.ResultFile = jf
+		}
+	})
+	out := EvaluateGate(c, gateOpts(t, dir))
+	if out.Overall == GatePass {
+		t.Fatal("a host swapped in after the snapshot must fail the gate")
+	}
+	for _, a := range out.Attempts {
+		if a.Combination != "01" {
+			continue
+		}
+		if a.Valid {
+			t.Fatalf("the host-swap row must be invalid: %v", a.Reasons)
+		}
+		if !strings.Contains(strings.Join(a.Reasons, ";"), "not declared in the attempt's host mapping") {
+			t.Fatalf("undeclared-host reason missing: %v", a.Reasons)
+		}
 	}
 }

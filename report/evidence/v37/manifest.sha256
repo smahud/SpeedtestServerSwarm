@@ -1,0 +1,17 @@
+# V37 evidence manifest — generated 2026-12-22 (WIB)
+# verify: sha256sum -c manifest.sha256 (from this directory)
+708bedcfbea4d8c9a699f14f069e0ad49afecb3d7dd9a4edc83b2bb6735256a9  aud38-campaign/raw.json
+c1b85d0eca7dee2c73246e7022f4a2846c5fba672265781c6eeb310b34789aaf  aud38-campaign/scenarios/D1.json
+8052deff4c4a63dcbb2833dc80193da3de81a678cac46a1dfbd3132926a5c3a2  aud38-campaign/scenarios/D2.json
+cf296cb4021416c2ccc10c23580aca7b3c03fdabb3227c73c6480faa44e4f97e  aud38-campaign/scenarios/D3.json
+338d3934e0247adaf2bebc013425bc89d42503aa760d0ac2f14da47280032962  aud38-campaign/scenarios/E1.json
+a3c19390aff89dcd3021ee7f2b1bc7a55851405df105bd0ecceb88a7acd8b343  aud38-campaign/scenarios/E2.json
+da5fa51319791294d0cad8171e6f9df481872bd696acda01267102981380bff8  aud38-campaign/scenarios/E3.json
+d06548ff7d1a20370d65414e3c4729b16d9ae1b8d65636b72cdda66c7ac0bdd6  aud38-campaign/scenarios/E4.json
+ba7b06c66c713a51e54f69b33a2bdeb7d4aafb55798d796e4e4075274192ad7b  aud38-campaign/scenarios/E5.json
+9b35d70d77d261d502120ff52dfc4272717362348004e48ae3347096bf0baa33  aud38-campaign/scenarios/E6.json
+fca66d7176f325a5055890abaa3af5f77b71cede7d8ddb5b6541a64ecf959ac8  aud38-campaign/scenarios/S1.json
+c3a740cd2710eb5314de1431c785954c138de54f3684db6990423401a276579f  baseline-ci-verification-2026-12-22.md
+47e0ca5d646c953184a6373e1d51ecc098965babe8bfd01f4fb69ca738dfc1d0  cli-offline-verification-2026-12-22.md
+a1f09154728d430c79524ed26792066234858e4125be13c0693a03bd1f1976ab  fleet-inventory-2026-12-22.md
+99bac450d6d94b1ae50525d92f9ac9f291c01d3a125dad9d4d71e732a7659ec5  local-matrix-2026-12-22.md

@@ -22,6 +22,13 @@ package sessioneval
 //   - four §7 physical combinations (01, 12, 02, 012) must each be
 //     covered by a fully valid, non-synthetic attempt whose physical
 //     host set matches the combination label;
+//   - V37 §6: every REQUIRED role of the combination must qualify as a
+//     direct host in BOTH directions (required is a subset of dl AND of
+//     ul — a 2-of-3 split across directions on row 012 is a failure,
+//     not a pass);
+//   - V37 §6 row 02: the coordinator (fleet role 1, the official
+//     identity host) must be DECLARED in the attempt host map and must
+//     carry zero measurement payload (coordinator_payload_bytes == 0);
 //   - a nonpublishing mechanism must be OFFICIAL and applicable for the
 //     exact client version+mode; a published/persisted attempt result is
 //     a violation, an unknown persisted value is NOT_VERIFIED;
@@ -506,27 +513,33 @@ func judge(a GateAttempt, out *GateAttemptOutcome, b GateBundle, opts GateOption
 		for i := 0; i < len(a.Combination); i++ {
 			want[a.Combination[i]] = true
 		}
-		got := map[byte]bool{}
-		for label := range dl {
+		roleOf := func(label string) (byte, bool) {
 			role, ok := b.Hosts[label]
 			if !ok {
 				fail(fmt.Sprintf("host %q has no fleet role mapping in bundle.hosts", label))
 				out.Valid = false
-				continue
+				return 0, false
 			}
 			if role == "" || len(role) != 1 || role[0] < '0' || role[0] > '9' {
 				fail(fmt.Sprintf("host %q role %q malformed (want one digit)", label, role))
 				out.Valid = false
-				continue
+				return 0, false
 			}
-			got[role[0]] = true
+			return role[0], true
+		}
+		dlRoles, ulRoles := map[byte]bool{}, map[byte]bool{}
+		got := map[byte]bool{}
+		for label := range dl {
+			if r, ok := roleOf(label); ok {
+				dlRoles[r] = true
+				got[r] = true
+			}
 		}
 		for label := range ul {
-			role, ok := b.Hosts[label]
-			if !ok {
-				continue // already flagged above
+			if r, ok := roleOf(label); ok {
+				ulRoles[r] = true
+				got[r] = true
 			}
-			got[role[0]] = true
 		}
 		if len(got) != len(want) {
 			fail(fmt.Sprintf("combination %q expects roles %s but the attempt's physical roles differ (wrong pair)", a.Combination, a.Combination))
@@ -537,6 +550,52 @@ func judge(a GateAttempt, out *GateAttemptOutcome, b GateBundle, opts GateOption
 					fail(fmt.Sprintf("combination %q missing role %q in the physical host set", a.Combination, string(r)))
 					out.Valid = false
 				}
+			}
+		}
+		// V37 §6: every required role must qualify as a direct host in
+		// BOTH directions (required subset of dl AND required subset of
+		// ul). A 012 row with DL on 0+1 and UL on 1+2 satisfies the union
+		// and the old per-direction minimum, yet is not a three-of-three
+		// both-direction session ("Dua dari tiga pada 012 ... gagal untuk
+		// permintaan terbaru").
+		for r := range want {
+			if !dlRoles[r] {
+				fail(fmt.Sprintf("combination %q: required role %q missing from the DL direction set (every required host must qualify in BOTH directions)", a.Combination, string(r)))
+				out.Valid = false
+			}
+			if !ulRoles[r] {
+				fail(fmt.Sprintf("combination %q: required role %q missing from the UL direction set (every required host must qualify in BOTH directions)", a.Combination, string(r)))
+				out.Valid = false
+			}
+		}
+		// V37 §6 row 02: the coordinator (fleet role 1, the official
+		// identity host VPS1) must be DECLARED in the attempt's host
+		// mapping and must carry ZERO measurement payload
+		// (coordinator_payload_bytes == 0). An undeclared coordinator is
+		// an unproven zero: fail-closed, never a silent pass.
+		if a.Combination == "02" {
+			coord := map[string]bool{}
+			for label, role := range b.Hosts {
+				if role == "1" {
+					coord[label] = true
+				}
+			}
+			declaredCoord := false
+			for wid, host := range a.Hosts {
+				if !coord[host] {
+					continue
+				}
+				declaredCoord = true
+				if ws, ok := sess.PerWorker[wid]; ok {
+					if ws.DL > 0 || ws.UL > 0 || ws.Intr > 0 || ws.IntrDL > 0 || ws.IntrUL > 0 || ws.UDPBytes > 0 {
+						fail(fmt.Sprintf("row 02: coordinator worker %q carries measurement payload (DL=%d UL=%d Intr=%d IntrDL=%d IntrUL=%d UDPBytes=%d); the coordinator must be payload-free", wid, ws.DL, ws.UL, ws.Intr, ws.IntrDL, ws.IntrUL, ws.UDPBytes))
+						out.Valid = false
+					}
+				}
+			}
+			if !declaredCoord {
+				fail("row 02: the coordinator host (fleet role 1) is not declared in the attempt's host mapping; zero-payload unproven (fail-closed)")
+				out.Valid = false
 			}
 		}
 	}

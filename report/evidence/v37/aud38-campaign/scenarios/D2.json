@@ -1,0 +1,30 @@
+{
+ "label": "D2",
+ "ref": {
+  "uuid": "AAAA2101-0001-0002-0003-000000000005",
+  "data": {
+   "upload1_reply": "OK 1000 1797902949949",
+   "second_upload_reply": "ERROR",
+   "second_terminal": null
+  },
+  "wall_s": 0.0
+ },
+ "cand": {
+  "uuid": "AAAA2101-0001-0002-0003-000000000005",
+  "data": {
+   "upload1_reply": "OK 1000 1797903035463",
+   "second_upload_reply": "ERROR",
+   "second_terminal": null
+  },
+  "wall_s": 0.0
+ },
+ "reference": {
+  "binary": "OoklaServer-linux-x86_64",
+  "sha256": "f19e5ed240dc185bcaf6ca96e0fa40d5ee53e3a543f4c562082ac0d8d92f027a",
+  "version": "2.11.5.2 build 2026-06-04.1737.7d0993d (pinned)"
+ },
+ "candidate": {
+  "binary": "cand_native (internal/native production engine)",
+  "repo_sha": "unrecorded"
+ }
+}
