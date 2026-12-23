@@ -155,7 +155,7 @@
 | CFG-29 | netgaugeVersionString | – | IMPLEMENTED (EXT) | byte-identical banner default |
 | CFG-30 | slowUploadResponseMs | – | IMPLEMENTED (EXT) | early answer |
 | CFG-31 | duplicate active keys | official POCO: silent last-win | OPERATOR-APPROVED DEVIATION (V20): CONFIG_INVALID with both line numbers | fail-closed on ambiguity |
-| CFG-32 | edgeHandoffUrl/legacyAssetsDir | – | IMPLEMENTED (EXT) | direct-edge lane / byte-exact assets |
+| CFG-32 | legacyAssetsDir (edgeHandoffUrl lane REMOVED by V25/F01: `SPEEDTESTSERVER_EDGE_URL`/`OoklaServer.edgeHandoffUrl` = CONFIG_INVALID — correction HTTP302-11, 2026-12-23) | – | IMPLEMENTED (EXT) | byte-exact legacy assets |
 
 ## 6. Process & lifecycle (LIF)
 

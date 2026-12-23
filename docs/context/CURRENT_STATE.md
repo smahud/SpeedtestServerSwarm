@@ -1,4 +1,37 @@
-# Current state — V37 EXECUTED: integrasi V36 terverifikasi penuh (merge sejati tanpa squash; termasuk forensik run CI 50878411235 GAGAL pada SHA merge — transient kelas runner, tercatat jujur), evaluator G3/ALL_VPS DIPERKETAT (required ⊆ kedua arah; koordinator baris 02 wajib payload-nol), regresi replay arsip E3 151 sampel × 15 ukuran potongan di-wire ke CI, kampanye diferensial AUD38 diulang 10/10 pada kandidat terintegrasi, fleet 3/3 baca-saja sehat (relay bersih bertahan lintas reboot); BETA_READY NO / VPSxxx LOCKED tidak berubah (2026-12-22); V36 dan fase sebelumnya dipertahankan di bawah
+# Current state — HTTP302 FORENSIC RESEARCH EXECUTED: vonis NO-GO — HTTP 302 tidak applicable pada jalur pengukuran CLI resmi (0 permintaan HTTP selama fase NetGauge; tanpa jalur emisi 302 pada biner acuan ter-pin 2.11.5.2; Gate A FAIL; register R1–R5/AUD-03/AUD-43 tetap TERTUTUP); tiga pin biner resmi direproduksi segar + RE statis kedua versi CLI + acuan (nol eksekusi biner; nol peluncuran client — AUD-36/44); acceptance TIDAK BERUBAH: BETA_READY NO / VPSxxx LOCKED (2026-12-23); V37 dan fase sebelumnya dipertahankan di bawah
+
+## 2026-12-23 — HTTP 302 forensic research checkpoint (riset sempit operator: redirect 302 & kelayakan zero-relay)
+
+Mandat operator 2026-12-23 (master prompt HTTP 302 redirect forensic research). Laporan:
+[report/2026-12-23-http302-redirect-forensic-research.md](../../report/2026-12-23-http302-redirect-forensic-research.md),
+register §HTTP302 pada [REQUIREMENT_TRACEABILITY.md](../../report/REQUIREMENT_TRACEABILITY.md),
+bukti statis [report/evidence/http302/](../../report/evidence/http302/). Baseline `main` =
+`b02a293c` (identik baseline mandat; tidak tersupersesi; nol PR terbuka; VERSION
+`1.6.0-beta.2`; rilis tetap `v1.6.0-beta.2`). **Hasil (semua dapat direproduksi):**
+(1) vonis **NO-GO — 302 tidak applicable untuk target proyek**: jalur pengukuran CLI resmi
+1.2.0.84/1.3.0.102 = NetGauge native dengan NOL permintaan HTTP (B1–B14; S1–S4; E-suite;
+tangkapan V23 42 aliran TCP ke satu endpoint ter-pin) → Gate A FAIL; stop-condition §12.1
+tercapai; rekomendasi format-A mandat; register R1–R5/AUD-03/AUD-43 tidak dibuka ulang;
+(2) **reproduksi pin segar 5/5 digest** (`31f1124c…` / `84645c4e…` / `f19e5ed2…` + kedua
+arsip) dari lingkungan eksekusi baru; probe pasif kanal resmi 1.3.0 byte-identik — tanpa
+eksekusi biner (disiplin V37); (3) **RE statis segar**: kedua CLI menyematkan stack libcurl
+dengan mesin redirect (`CURLOPT_*`, `Enable redirect follow`, `Location:`) HANYA pada jalur
+config/telemetri milik Ookla (`app.saveTestResultUrl` — basis statis AUD-44); RTTI mesin
+strategi identik antar versi; biner acuan 2.11.5.2: stack penyaji Poco+`OoklaWebSocket`,
+tabel frasa-alasan 3xx TANPA frasa "Found" (302) berdiri-sendiri, mesin redirect hanya
+outbound (Poco HTTPClientSession + OpenSSL OSSL_HTTP), `hostMatches`/`handoff` NEGATIF;
+307 tetap perilaku 2.11.7 versi-qualified (U-17); (4) **riwayat 468 commit dipickaxe**:
+tidak pernah ada mekanisme 302 di produk; satu-satunya `http.StatusFound` =
+uji-negatif probe anti-redirect F29 (`internal/control/v6_test.go:122`); (5) jalur
+web-client (XHR/WS) dinilai TERPISAH: end-to-end NOT-TESTED, upload-302 NOT_SUPPORTED
+struktural (POST→GET, body hilang — alasan lane Direct Edge historis memakai 307), bukan
+client acceptance; (6) satu sel basi matriks kompatibilitas DIKOREKSI (CFG-32:
+edgeHandoffUrl dihapus V25/F01; legacyAssetsDir tetap). **Tidak bersentuhan:** nol mutasi
+host/DNS/Cloudflare/registrasi/fleet (endpoint MCP uaeg tidak digunakan); nol peluncuran
+client resmi (AUD-36/44); nol eksekusi biner resmi; evaluator/ambang/dokumen-terkunci tidak
+disentuh. **Acceptance tidak berubah:** G1/G3/ALL_VPS/G5/G6 NOT_VERIFIED, G2/G4 FAIL,
+ADAPTIVE NOT_RUN → ALL_TARGETS_PASSED = NO, BETA_READY = NO, VPSxxx TERKUNCI; Sasaran B
+tetap TECHNICAL NO-GO UNDER CURRENT CONSTRAINTS.
 
 ## 2026-12-22 — V37 checkpoint (verifikasi baseline + penyempurnaan evaluator + regresi arsip + verifikasi fleet baca-saja)
 
