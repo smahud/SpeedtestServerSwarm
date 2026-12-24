@@ -120,3 +120,10 @@ sisa = satu record DNS sebelum seluruh lane bukti hidup kembali.
 Bukti: [evidence/v43-fleet-recovery/](evidence/v43-fleet-recovery/) ·
 [evidence/v43-dialpath-cursor/](evidence/v43-dialpath-cursor/).
 Register mandiri: [REQUIREMENT_TRACEABILITY_V43.md](REQUIREMENT_TRACEABILITY_V43.md).
+
+## 7. Bukti CI pasca-push
+
+Run **#51662690298** (`ci`) pada SHA final sesi `2a01c0c` = **SUCCESS**
+(diverifikasi via API GitHub oleh sesi ini) — pohon kode tidak berubah
+(komit sesi murni dokumentasi/bukti; `git status` bersih sebelum komit;
+pohon sumber identik dengan baseline V42 yang hijau).

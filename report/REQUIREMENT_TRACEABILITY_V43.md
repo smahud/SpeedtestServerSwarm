@@ -49,3 +49,10 @@ Bukti: [evidence/v43-fleet-recovery/](evidence/v43-fleet-recovery/)
 (static-x1-cursor-deepening + ekserp disassembly).
 Laporan utama: [2026-12-25-v43-fleet-recovery-and-dialpath-cursor-executed.md](2026-12-25-v43-fleet-recovery-and-dialpath-cursor-executed.md).
 Register riset: [docs/research/official-client-1.3.0-dial-cursor-research.md](../docs/research/official-client-1.3.0-dial-cursor-research.md).
+
+## Bukti CI pasca-push (commit penutup)
+
+Run **#51662690298** (`ci`) pada SHA final sesi ini `2a01c0c` =
+**completed / SUCCESS** (diverifikasi via API GitHub 2026-12-25, sesi ini).
+Verifikasi penerus untuk SHA final V43 terekam — kelas celah V40-16
+("CI final SHA tidak tercatat") tidak terulang.
