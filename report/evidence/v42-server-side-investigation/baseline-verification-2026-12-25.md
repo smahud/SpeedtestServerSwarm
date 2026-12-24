@@ -49,3 +49,11 @@ berlaku (Constitution terkunci; addendum 2026-12-18/2026-12-19; V34 §2;
 AUD-36/44 belum ter-ratifikasi). Acceptance tercatat V41: G1/G3/ALL_VPS/
 G5/G6 NOT_VERIFIED, G2/G4 FAIL, ADAPTIVE NOT_RUN → BETA_READY = NO,
 VPSxxx LOCKED.
+
+## 6. Verifikasi pasca-push (commit penutup sesi V42)
+
+- SHA push utama sesi V42: `7be6234` → **CI run #51652777134
+  completed/success** (diverifikasi via API segar ±10 menit pasca-push;
+  rantai hijau berkelanjutan `02ebb245` → `7be6234`).
+- Commit penutup ini hanya dokumentasi (bukti verifikasi); CI-nya
+  diverifikasi pasca-push dengan cara yang sama.
