@@ -1,0 +1,52 @@
+{
+ "suite": {
+  "global": {
+   "engine": {
+    "isUploadFirst": false,
+    "testDurationSeconds": 15,
+    "threadCount": 4,
+    "packetSizeBytes": 32000000
+   },
+   "dynamic": {
+    "stableStop": {
+     "isEnabled": true
+    },
+    "download": {
+     "isScalingEnabled": true,
+     "maxConnections": 32
+    }
+   }
+  },
+  "testStage": {
+   "latency": {
+    "pingCount": 5
+   },
+   "upload": {
+    "isServerUploadEnabled": true,
+    "isClientPrimaryMeasureMethod": false
+   }
+  }
+ },
+ "app": {
+  "ispName": "Alibaba",
+  "traceLevel": 2,
+  "licenseKey": "[removed: ephemeral license key]",
+  "license": {
+   "message": "You may only use this Speedtest software and information generated\nfrom it for personal, non-commercial use, through a command line\ninterface on a personal computer. Your use of this software is subject\nto the End User License Agreement, Terms of Use and Privacy Policy at\nthese URLs:\n\n\thttps://www.speedtest.net/about/eula\n\thttps://www.speedtest.net/about/terms\n\thttps://www.speedtest.net/about/privacy",
+   "version": "aaa8331c62dcaeaf7cbefe8de39e2b0240ccae4424412c2e498eeb1beb84b20b"
+  },
+  "saveTestResultUrl": "https://results.speedtest.net/reports",
+  "resultFormat": "json"
+ },
+ "servers": [
+  {
+   "id": "75239",
+   "host": "speedtest.lumajangnetworks.my.id:8080",
+   "name": "Lumajang",
+   "country": "Indonesia",
+   "sponsor": "LUMAJANG NETWORKS",
+   "sponsored": false,
+   "host_functional": "1"
+  }
+ ]
+}

@@ -1,0 +1,54 @@
+[2026-12-24 11:29:54.909] [info] Resolved address 1: 104.17.148.22
+[2026-12-24 11:29:54.909] [info] Resolved address 2: 104.17.147.22
+[sanitized: credential/identifier line removed]
+[sanitized: credential/identifier line removed]
+[sanitized: credential/identifier line removed]
+
+{"type":"log","timestamp":"2026-12-24T11:29:55Z","message":"Configuration expiry date: 1798675200","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:29:55Z","message":"Server count: 1","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:29:55Z","message":"app.version: 1.2.0.84 (ea6b6773cf)","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:29:55Z","message":"server selected: 75239","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:29:55Z","message":"Server id: 75239","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:29:55Z","message":"Name: Lumajang","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:29:55Z","message":"Country: Indonesia","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:29:55Z","message":"Sponsor: LUMAJANG NETWORKS","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:29:55Z","message":"Running TCP test suite","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:29:55Z","message":"Running Speedtest against host:port speedtest.lumajangnetworks.my.id:8080","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:29:55Z","message":"Starting stage 1 of type 2","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:29:55Z","message":"Resolved address 1: 45.126.249.250","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:29:55Z","message":"Opening socket to '45.126.249.250'","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:29:55Z","message":"Ping 1: 65.75 ms (65.75ms min, 0.00ms jitter)","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:29:55Z","message":"Ping 2: 65.66 ms (65.66ms min, 0.09ms jitter)","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:29:55Z","message":"Ping 3: 65.57 ms (65.57ms min, 0.09ms jitter)","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:29:55Z","message":"Ping 4: 65.53 ms (65.53ms min, 0.07ms jitter)","level":"info"}
+{"type":"log","timestamp":"2026-12:55Z","message":"Ping 5: 65.60 ms (65.53ms min, 0.07ms jitter)","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:29:55Z","message":"Final Ping: 65.53 ms","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:29:55Z","message":"Stage 1 completed","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:29:55Z","message":"Starting stage 2 of type 3","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:30:01Z","message":"Timeout occurred in connect.","level":"warning"}
+{"type":"log","timestamp":"2026-12-24T11:30:01Z","message":"Connection 1 failed. Added connection and continuing test.","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:30:06Z","message":"Stage 2 completed","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:30:06Z","message":"Smoothing graph for test with 0.674 progress, with duration of 0 ms in 0 updates","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:30:06Z","message":"Starting stage 3 of type 4","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:30:06Z","message":"Loaded latency: cannot read response.: [0] Cannot read from uninitialized socket.","level":"warning"}
+{"type":"log","timestamp":"2026-12-24T11:30:09Z","message":"Receive error: 11 (Resource temporarily unavailable)","level":"warning"}
+{"type":"log","timestamp":"2026-12-24T11:30:09Z","message":"Receive error: 11 (Resource temporarily unavailable)","level":"warning"}
+{"type":"log","timestamp":"2026-12-24T11:30:11Z","message":"Packet loss sent=204, received=202, dupes=1, maxId=201","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:30:12Z","message":"Packet loss sent=204, received=202, dupes=1, maxId=201","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:30:15Z","message":"Stage 3 completed","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:30:15Z","message":"Smoothing graph for test with 0.581 progress, with duration of 0 ms in 0 updates","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:30:15Z","message":"final result - serverid: 75239 ping: 66 download: 447158 upload: 96307","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:30:15Z","message":"latency 66ms jitter: 0.07ms packet loss 11.27%","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:30:15Z","message":"total download bytes: 514839207","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:30:15Z","message":"total download stage duration: 10116.314000 ms","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:30:15Z","message":"total upload bytes: 102287903","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:30:15Z","message":"total upload stage duration: 8708.554000 ms","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:30:15Z","message":"Resolved address 1: 104.17.147.22","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:30:15Z","message":"Resolved address 2: 104.17.148.22","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:30:15Z","message":"Resolved address 1: 104.17.148.22","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:30:15Z","message":"Resolved address 2: 104.17.147.22","level":"info"}
+{"type":"log","timestamp":"2026-12-24T11:30:15Z","message":"No libz support available, not compressing data.","level":"warning"}
+{"type":"log","timestamp":"2026-12-24T11:30:15Z","message":"Failure during HTTP request (effective url: https://results.speedtest.net/reports)","level":"warning"}
+{"type":"log","timestamp":"2026-12-24T11:30:15Z","message":"Network is Unreachable","level":"warning"}
+{"type":"log","timestamp":"2026-12-24T11:30:15Z","message":"Couldn't connect to server","level":"warning"}
+{"type":"log","timestamp":"2026-12-24T11:30:15Z","message":"HTTP failure while contacting ResultSaver API: Network is unreachable (Couldn't connect to server)","level":"warning"}
