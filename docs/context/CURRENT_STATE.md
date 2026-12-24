@@ -1,4 +1,89 @@
-# Current state — HTTP302 FORENSIC RESEARCH EXECUTED: vonis NO-GO — HTTP 302 tidak applicable pada jalur pengukuran CLI resmi (0 permintaan HTTP selama fase NetGauge; tanpa jalur emisi 302 pada biner acuan ter-pin 2.11.5.2; Gate A FAIL; register R1–R5/AUD-03/AUD-43 tetap TERTUTUP); tiga pin biner resmi direproduksi segar + RE statis kedua versi CLI + acuan (nol eksekusi biner; nol peluncuran client — AUD-36/44); acceptance TIDAK BERUBAH: BETA_READY NO / VPSxxx LOCKED (2026-12-23); V37 dan fase sebelumnya dipertahankan di bawah
+# Current state — V40 EXECUTED: closure emisi server→klien DUA SISI (katalog wire 51 kasus byte-exact vs biner acuan ter-pin; nol field pembawa alamat; klien 1.3.0 tanpa parsing flag kapabilitas) + pendalaman statis X1 (pin-first struktural di resolver 1.3.0; retry dial 6 = kelas 0x51; ECONNREFUSED gagal-cepat) + peta ketercapaian production-beta P1–P9; backfill checkpoint V38+V39 yang tidak pernah ter-push (celah V40-16); acceptance TIDAK BERUBAH: BETA_READY NO / VPSxxx LOCKED (2026-12-25); fase sebelumnya dipertahankan di bawah
+
+## 2026-12-25 — V40 checkpoint (RE client↔biner: X1 + closure emisi + peta production-beta)
+
+Mandat operator 2026-12-25 (lanjutkan sampai selesai; pastikan semua batasan wajib ditaati — production beta = no proxy, no relay, all swarm member high entropy and unique, dll. — cek di docs; pastikan target masuk production beta tercapai dengan cara apapun, dimulai dari RE antara speedtest client official <> OoklaServer binary official). Laporan:
+[report/2026-12-25-v40-dialpath-emission-executed.md](../../report/2026-12-25-v40-dialpath-emission-executed.md),
+register mandiri [REQUIREMENT_TRACEABILITY_V40.md](../../report/REQUIREMENT_TRACEABILITY_V40.md),
+bukti [report/evidence/v40-dialpath-emission/](../../report/evidence/v40-dialpath-emission/),
+register riset [docs/research/official-client-dialpath-x1-and-emission-closure.md](../research/official-client-dialpath-x1-and-emission-closure.md),
+peta [docs/operations/production-beta-achievability-map.md](../operations/production-beta-achievability-map.md).
+Baseline `main` = `1c7f1c7` (V39 final; diverifikasi; nol PR terbuka). **Hasil (semua dapat
+direproduksi):** (1) **closure emisi server→klien LENGKAP DUA SISI** — katalog wire 51 kasus
+byte-exact melawan biner acuan ter-pin 2.11.5.2 di lab terisolasi (banner terverifikasi live;
+daemon diberhentikan bersih): setiap emisi kanal pengukuran terklasifikasi
+(konstanta/waktu-server/turunan-klien/counter/payload), **pemindaian pembawa-alamat = NOL
+temuan**; sisi server statis: tidak ada kunci `OoklaServer.*` yang menyuntik konten ke respons
+NetGauge, daftar CAPABILITIES = tabel 2-entri tetap; sisi klien: 1.3.0.102 TIDAK memiliki
+string `SERVER_HOST_AUTH`, 1.2.0.84 hanya membawanya dalam tabel pointer tanpa referensi kode
+— tidak ada versi yang mem-parsing flag kapabilitas → RE-6 kini tertutup dua sisi dengan bukti
+primer segar; (2) **pin-first 1.3.0 struktural di resolver**: limit pertimbangan-alamat default
+= 1 (0x9634e) — prior X3 naik kelas; (3) **semantik retry dial 1.3.0 terurai**: budget 6
+per-koneksi dikonsumsi status 0x51 ("pending" dari cache percobaan per-family
+`ctx+0x138[family]`), ECONNREFUSED TIDAK di-retry di lapisan dial (errno retryable =
+{9,32,40,52}) — penolakan gagal-cepat dan keputusan naik ke lapisan stage;
+`SameServerConnectionStrategy::next()` melempar tanpa syarat (pin scope-reconnect; validasi
+scope initial/scaled/reconnect level kode); X1 TETAP RUNTIME-DECISIVE dengan jangkar statis
+baru; (4) seluruh permukaan pembuka-ulang register TIDAK TERPENUHI (kanal CLI di-probe
+sampai 1.7.0 = 403; kunci watch config live absen — scaling dinamis ON, strategi multi-server
+absen; kanal stabil byte-identik pin); (5) **peta ketercapaian production-beta diserahkan**
+(matriks batasan C1–C10 dari docs + definisi tiga-gerbang + graf keputusan P1–P9; vonis jujur:
+BETA_READY terjangkau iff keputusan operator diambil; P1 = ratifikasi AUD-44; keputusan
+definisi-gerbang P4/P5 milik operator — sesi ini tidak mengubah satu ambang/gerbang pun).
+**Celahan penyerahan V39 DITEMUKAN & DITUTUP (V40-16):** CURRENT_STATE.md di `1c7f1c7` TIDAK
+memuat checkpoint V38/V39 (klaim V39-17 "DONE" tidak pernah ter-push; kelas celah V39-10) —
+backfill kedua checkpoint ada di bawah sesi ini. **Tidak bersentuhan:** nol peluncuran klien
+resmi (AUD-36/44 dipegang), nol eksekusi biner klien unduhan (statis saja; biner acuan hanya
+driver lab ter-establasi), nol mutasi host/DNS/Cloudflare/registrasi/fleet/UAEG, nol
+perubahan evaluator/ambang/dokumen-terkunci/RC. **Acceptance tidak berubah:** G1/G3/ALL_VPS/
+G5/G6 NOT_VERIFIED, G2/G4 FAIL, ADAPTIVE NOT_RUN → ALL_TARGETS_PASSED = NO, BETA_READY = NO,
+VPSxxx TERKUNCI.
+
+## 2026-12-24 — V39 checkpoint (BACKFILL oleh V40 — pembaruan CURRENT_STATE sesi V39 tidak pernah ter-push; disusun ulang dari laporan/register V39 yang SUDAH ter-push)
+
+Mandat: kelanjutan arahan operator 2026-12-24 (RE klien resmi; metode distribusi dalam
+koridor; jangan terpaku satu metode). Laporan:
+[report/2026-12-24-v39-crossplatform-dialpath-executed.md](../../report/2026-12-24-v39-crossplatform-dialpath-executed.md),
+register [REQUIREMENT_TRACEABILITY_V39.md](../../report/REQUIREMENT_TRACEABILITY_V39.md),
+bukti [report/evidence/v39-platform-dialpath/](../../report/evidence/v39-platform-dialpath/).
+Baseline `e868b1c`. Hasil: RE statis lintas-platform (win64 + macosx-universal kedua slice,
+digest segar): mesin multi-server + kosakata config 1.3.0 yang diperluas + stage
+`http-download` hadir di SEMUA platform resmi (perluasan bukti, bukan pembukaan);
+macOS = Network.framework + libresolv + URLSession, NOL simbol MPTCP (D7 tertutup statis,
+X6 opsional); lapisan dial 1.3.0 terpetakan (mesin status tunnel/proxy-aware
+Happy-Eyeballs; seleksi alamat dua-slot per-family; budget retry per-koneksi 6 identik
+linux+win64); klaster 498-string `suite.*` terpetakan (daftar watch diperluas); man-page
+resmi 1.2.0 mengakui "experimental support for multi-server testing"; harness X-series
+DISERAHKAN dan tervalidasi mesinnya (konformansi protokol 25/25 + mesin skenario 7/7 —
+kelas HARNESS-SELFTEST, klien internal, BUKAN bukti klien resmi); lingkungan eksekusi
+terbukti mampu listener TCP/UDP lokal (pemblokir V38-09 tidak berlaku kelas ini); watch
+pasif: SEMUA kondisi pembuka TIDAK terpenuhi; hostname fleet masih single-A; artefak AAAA
+`::ffff:` tercatat untuk operator. Acceptance TIDAK BERUBAH (BETA_READY NO / VPSxxx
+LOCKED); nol peluncuran klien resmi, nol eksekusi biner, nol mutasi. CATATAN KOREKSI V40:
+klaim register V39-17 bahwa pembaruan CURRENT_STATE "DONE (this commit series)" tidak
+pernah mencapai main — diperbaiki oleh backfill ini (V40-16).
+
+## 2026-12-24 — V38 checkpoint (BACKFILL — celah yang ditemukan V39 [V39-10]; pembaruan CURRENT_STATE tidak pernah ter-push; disusun ulang oleh V40 dari laporan/register V38 yang SUDAH ter-push)
+
+Mandat: arahan operator 2026-12-24 (RE klien resmi; distribusi payload cerdas oleh semua
+member; sedalam mungkin; dalam koridor). Laporan:
+[report/2026-12-24-v38-client-1.3.0-delta-and-methods.md](../../report/2026-12-24-v38-client-1.3.0-delta-and-methods.md),
+register [REQUIREMENT_TRACEABILITY_V38.md](../../report/REQUIREMENT_TRACEABILITY_V38.md),
+bukti [report/evidence/v38-client-delta/](../../report/evidence/v38-client-delta/).
+Baseline `b9c67f8`. Hasil: dua sesi CLI resmi TERDAFTAR-ASLI melawan endpoint 75239
+(1.3.0.102 EXIT=0 — bukti wayar 1.3.0 PERTAMA; 1.2.0.84 EXIT=0 kontrol; persisted=false;
+kualifikasi prosedur AUD-44 dicatat jujur dan RATIFIKASI OPERATOR DIMINTA — V38 §3);
+delta statis penuh 1.2.0↔1.3.0 (kosakata `reconnectionStrategy`/`firstServerIndex`/
+`serverCount`/`connectionStrategy`; stage `http-download` kelas-pertama berkorelasi wayar
+pergeseran enum; jalur DNS di-rework: `DnsQueryRecorder`+`HAPPY_EYEBALLS` → re-test S1–S4
+di 1.3.0 = HUTANG [X3]); `serverhost=` config API menghormati seleksi eksplisit lintas-geo;
+register D-series disusun (Tier 1 valid hari ini: D1 seleksi-latency populasi tanpa delay
+artifisial, D2 failover seleksi, D3 failover alamat waktu-koneksi multi-A [keputusan
+operator], D4 fail-fast [terimplementasi V33]; Tier 2 watch: D5 engine multi-server, D6
+lane http-download, D7 MPTCP, D8 steering web; Tier 3 luar koridor) + desain X-series;
+sandbox V38 memblokir listener TCP lokal (intersepsi transparan — dicatat jujur). Acceptance
+TIDAK BERUBAH; insiden publikasi tidak terulang. CATATAN V40: harness yang didesain V38
+diserahkan V39 (commit 4180b96); celah manifest V38 lain ditutup V39.
 
 ## 2026-12-23 — HTTP 302 forensic research checkpoint (riset sempit operator: redirect 302 & kelayakan zero-relay)
 
