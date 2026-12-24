@@ -1,0 +1,370 @@
+{
+ "catalog": [
+  {
+   "case": "T01_HI_bare",
+   "sent": "HI\n",
+   "response_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+   "sha256": "45a0181de82152b96ae4a4f15e5bdd7b45bc7037c26f833602f48d3a9a50bcdb",
+   "note": ""
+  },
+  {
+   "case": "T02_HI_uuid",
+   "sent": "HI 5ce0c6eb-6fbb-4560-a16d-3aa145d06ee6\n",
+   "response_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+   "sha256": "45a0181de82152b96ae4a4f15e5bdd7b45bc7037c26f833602f48d3a9a50bcdb",
+   "note": ""
+  },
+  {
+   "case": "T03_HI_uuid_extra",
+   "sent": "HI 5ce0c6eb-6fbb-4560-a16d-3aa145d06ee6 garbage\n",
+   "response_repr": "b'<TIMEOUT>'",
+   "sha256": "8e463a6860bb98b2194d6e042272ff3020396627e59297a1f356f6e090ad3f60",
+   "note": "expect close/no-reply (JWT fail)"
+  },
+  {
+   "case": "T04_HELLO_invariance",
+   "sent": "HI <uuid-a> / HI <uuid-b>",
+   "response_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n || HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+   "sha256": "bd4b529511449d7be0c09404871286a14c133099a12ce5c22d8fdfdff29abd8e",
+   "note": "HELLO must not vary with session UUID"
+  },
+  {
+   "case": "T05_GETIP",
+   "sent": "GETIP\n",
+   "response_repr": "b'YOURIP 127.0.0.1\\n'",
+   "sha256": "1aa3e1bd17f8f036fc693cdadc11cca6308f411d0264741655a6cb099984a134",
+   "note": ""
+  },
+  {
+   "case": "T06_GETIP_junk_mute",
+   "sent": "GETIP x\n",
+   "response_repr": "b'<TIMEOUT>'",
+   "sha256": "8e463a6860bb98b2194d6e042272ff3020396627e59297a1f356f6e090ad3f60",
+   "note": "expect mute (no reply)"
+  },
+  {
+   "case": "T07_CAPABILITIES_v0",
+   "sent": "CAPABILITIES\n",
+   "response_repr": "b'CAPABILITIES SERVER_HOST_AUTH UPLOAD_STATS\\n'",
+   "sha256": "91c8607484a72724fcff5d68c0a5b5f4750ac71ecff4ccab5de2edbc76eddfd6",
+   "note": ""
+  },
+  {
+   "case": "T07_CAPABILITIES_v1",
+   "sent": "CAPABILITIES a b c\n",
+   "response_repr": "b'CAPABILITIES SERVER_HOST_AUTH UPLOAD_STATS\\n'",
+   "sha256": "91c8607484a72724fcff5d68c0a5b5f4750ac71ecff4ccab5de2edbc76eddfd6",
+   "note": ""
+  },
+  {
+   "case": "T07_CAPABILITIES_v2",
+   "sent": "CAPABILITIES\nCAPABILITIES\n",
+   "response_repr": "b'CAPABILITIES SERVER_HOST_AUTH UPLOAD_STATS\\n'",
+   "sha256": "91c8607484a72724fcff5d68c0a5b5f4750ac71ecff4ccab5de2edbc76eddfd6",
+   "note": ""
+  },
+  {
+   "case": "T08_SERVERID_0",
+   "sent": "SERVERID\n",
+   "response_repr": "b'SERVERID 2f94b9a4-023c-4373-a89d-e26729e9e369\\n'",
+   "sha256": "cbffecda24fdce11e9c4c382ed9dc021d52defe71e85c27ffb74f2ee36aab4b0",
+   "note": ""
+  },
+  {
+   "case": "T08_SERVERID_1",
+   "sent": "SERVERID\n",
+   "response_repr": "b'SERVERID 2f94b9a4-023c-4373-a89d-e26729e9e369\\n'",
+   "sha256": "cbffecda24fdce11e9c4c382ed9dc021d52defe71e85c27ffb74f2ee36aab4b0",
+   "note": ""
+  },
+  {
+   "case": "T08_SERVERID_2",
+   "sent": "SERVERID\n",
+   "response_repr": "b'SERVERID 2f94b9a4-023c-4373-a89d-e26729e9e369\\n'",
+   "sha256": "cbffecda24fdce11e9c4c382ed9dc021d52defe71e85c27ffb74f2ee36aab4b0",
+   "note": ""
+  },
+  {
+   "case": "T09_SERVERID_args",
+   "sent": "SERVERID with args\n",
+   "response_repr": "b'SERVERID 2f94b9a4-023c-4373-a89d-e26729e9e369\\n'",
+   "sha256": "cbffecda24fdce11e9c4c382ed9dc021d52defe71e85c27ffb74f2ee36aab4b0",
+   "note": ""
+  },
+  {
+   "case": "T10_UPTIME",
+   "sent": "UPTIME\n",
+   "response_repr": "b'UPTIME 64\\n'",
+   "sha256": "02d34ab0eb4bbb68cbb56a3abba53d6f5f5081682aaf943d8f5733d1faee6320",
+   "note": ""
+  },
+  {
+   "case": "T11_UPTIME_args",
+   "sent": "UPTIME again\n",
+   "response_repr": "b'UPTIME 64\\n'",
+   "sha256": "02d34ab0eb4bbb68cbb56a3abba53d6f5f5081682aaf943d8f5733d1faee6320",
+   "note": ""
+  },
+  {
+   "case": "T12_PING",
+   "sent": "PING 1\n",
+   "response_repr": "b'PONG 1798130421301\\n'",
+   "sha256": "887ce7ef653dd8bb5845de0d861ea815b65610fc31bfc477cec517482640f024",
+   "note": ""
+  },
+  {
+   "case": "T13_PING_bare",
+   "sent": "PING\n",
+   "response_repr": "b'ERROR\\n'",
+   "sha256": "60d82442ee82001c4f5684ccdf9969e1aef99f31e6d48b9e63b2d81bec5f84a4",
+   "note": "expect ERROR"
+  },
+  {
+   "case": "T14_PING_nonnum",
+   "sent": "PING notanumber\n",
+   "response_repr": "b'PONG 1798130421301\\n'",
+   "sha256": "887ce7ef653dd8bb5845de0d861ea815b65610fc31bfc477cec517482640f024",
+   "note": ""
+  },
+  {
+   "case": "T15_PONG_timestamps",
+   "sent": "PING a / PING b",
+   "response_repr": "b'PONG 1798130421302\\n || PONG 1798130421352\\n'",
+   "sha256": "8141640a1c924c63efeb87d3046c8b696aee93facd8b1328f6ce7bb6d9ca892b",
+   "note": "server-epoch-ms values"
+  },
+  {
+   "case": "T16_unknown",
+   "sent": "BOGUS\n",
+   "response_repr": "b'ERROR\\n'",
+   "sha256": "60d82442ee82001c4f5684ccdf9969e1aef99f31e6d48b9e63b2d81bec5f84a4",
+   "note": "ERROR + strike 1"
+  },
+  {
+   "case": "T17_empty",
+   "sent": "\\n",
+   "response_repr": "b'ERROR\\n'",
+   "sha256": "60d82442ee82001c4f5684ccdf9969e1aef99f31e6d48b9e63b2d81bec5f84a4",
+   "note": "ERROR + strike 2"
+  },
+  {
+   "case": "T18_crlf",
+   "sent": "\\r\\n",
+   "response_repr": "b'ERROR\\n'",
+   "sha256": "60d82442ee82001c4f5684ccdf9969e1aef99f31e6d48b9e63b2d81bec5f84a4",
+   "note": "ERROR + strike 3 -> close?"
+  },
+  {
+   "case": "T19_after_3strikes",
+   "sent": "(further read)",
+   "response_repr": "b'<CLOSED>'",
+   "sha256": "20d0fe58fc64ea09db70b5b70dcd7183e81287a0f829a3a66daf0d12c9a23ef6",
+   "note": "3-strikes closes TCP"
+  },
+  {
+   "case": "T20_pipeline_ping",
+   "sent": "AAA BBB PING CCC\n",
+   "response_repr": "b'ERROR\\n'",
+   "sha256": "60d82442ee82001c4f5684ccdf9969e1aef99f31e6d48b9e63b2d81bec5f84a4",
+   "note": "PONG then strikes accumulate"
+  },
+  {
+   "case": "T21_DOWNLOAD_0",
+   "sent": "DOWNLOAD 0\n",
+   "response_repr": "b'\\n'",
+   "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+   "note": "len=1"
+  },
+  {
+   "case": "T21_DOWNLOAD_1",
+   "sent": "DOWNLOAD 1\n",
+   "response_repr": "b'\\n'",
+   "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+   "note": "len=1"
+  },
+  {
+   "case": "T21_DOWNLOAD_10",
+   "sent": "DOWNLOAD 10\n",
+   "response_repr": "b'DOWNLOAD \\n'",
+   "sha256": "cde7d55343a94f240aca743bc9973bc77df221214e49325451d0f5796ff0bc79",
+   "note": "len=10"
+  },
+  {
+   "case": "T21_DOWNLOAD_100",
+   "sent": "DOWNLOAD 100\n",
+   "response_repr": "b'DOWNLOAD L|$M{s0`Hs|Q40C3^Vdy<1:T~surnl oU32]=Lrdh!zLq8^eIMtS~NJ'",
+   "sha256": "3d3b514d4686165bc577865e16a5415871563bf59947e6e26df960f8db78088a",
+   "note": "len=99"
+  },
+  {
+   "case": "T21_DOWNLOAD_1000",
+   "sent": "DOWNLOAD 1000\n",
+   "response_repr": "b'DOWNLOAD L|$M{s0`Hs|Q40C3^Vdy<1:T~surnl oU32]=Lrdh!zLq8^eIMtS~NJ'",
+   "sha256": "3d3b514d4686165bc577865e16a5415871563bf59947e6e26df960f8db78088a",
+   "note": "len=1000"
+  },
+  {
+   "case": "T22_DOWNLOAD_charset",
+   "sent": "DOWNLOAD 1000\n",
+   "response_repr": "b'DOWNLOAD L|$M{s0`Hs|Q40C3^Vdy<1:T~surnl ...'",
+   "sha256": "e7714d7f5d1e24f91c8cbe3e3a4ff5279df350293f6699d23c773f5cc5d28df9",
+   "note": "len=1000, distinct_bytes=97, min=0x0a, max=0x7f"
+  },
+  {
+   "case": "T23_UPLOAD_ack",
+   "sent": "UPLOAD 100 + 89B",
+   "response_repr": "b'OK 100 1798130421354\\n'",
+   "sha256": "baa50574c9ac2f0847c241363815ac68bf10414bc0207d9026798635b39ba59e",
+   "note": "expect OK 100 <ms>"
+  },
+  {
+   "case": "T24_UPLOAD_toosmall",
+   "sent": "UPLOAD 5\\n",
+   "response_repr": "b'ERROR\\n'",
+   "sha256": "60d82442ee82001c4f5684ccdf9969e1aef99f31e6d48b9e63b2d81bec5f84a4",
+   "note": "expect ERROR, conn continues"
+  },
+  {
+   "case": "T25_upload_err_then_ping",
+   "sent": "PING 1\\n",
+   "response_repr": "b'PONG 1798130421354\\n'",
+   "sha256": "25a2236336e4bb4831d4cf71da42fed84159abed5b20e34fe903080ca8a9a5f1",
+   "note": ""
+  },
+  {
+   "case": "T26_QUIT",
+   "sent": "QUIT\n",
+   "response_repr": "b'<CLOSED>'",
+   "sha256": "20d0fe58fc64ea09db70b5b70dcd7183e81287a0f829a3a66daf0d12c9a23ef6",
+   "note": "TCP: closes"
+  },
+  {
+   "case": "T27_binary_hello",
+   "sent": "bytes 0x01..0x40 + \\n",
+   "response_repr": "b'ERROR\\nERROR\\n'",
+   "sha256": "473ffda2588794901a2aa7acce21b59b9546f023fd08bec453633bf18031949c",
+   "note": "unframed binary -> ERROR or silence"
+  },
+  {
+   "case": "T28_presession_getip_gate",
+   "sent": "GETIP\\nPING 1\\n (one segment)",
+   "response_repr": "b'<TIMEOUT>'",
+   "sha256": "8e463a6860bb98b2194d6e042272ff3020396627e59297a1f356f6e090ad3f60",
+   "note": "expect permanent mute"
+  },
+  {
+   "case": "T29_gate_still_mute",
+   "sent": "(second read)",
+   "response_repr": "b'<TIMEOUT>'",
+   "sha256": "8e463a6860bb98b2194d6e042272ff3020396627e59297a1f356f6e090ad3f60",
+   "note": "still mute"
+  },
+  {
+   "case": "T30_pipeline_first",
+   "sent": "CAPABILITIES\\nUPTIME\\nSERVERID\\n",
+   "response_repr": "b'CAPABILITIES SERVER_HOST_AUTH UPLOAD_STATS\\nUPTIME 70\\nSERVERID 2f94b9a4-023c-4373-a89d-e26729e9e369\\n'",
+   "sha256": "888bbc18221de5900fe25847a305faac0f3f0c13c25f3c218930a08277c8af81",
+   "note": "all lines processed"
+  },
+  {
+   "case": "S01_HI",
+   "sent": "HI eea81d64-79e8-4f2c-84e3-d6bfbe6ed61c\n",
+   "response_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+   "sha256": "45a0181de82152b96ae4a4f15e5bdd7b45bc7037c26f833602f48d3a9a50bcdb",
+   "note": ""
+  },
+  {
+   "case": "S02_GETIP",
+   "sent": "GETIP\n",
+   "response_repr": "b'YOURIP 127.0.0.1\\n'",
+   "sha256": "1aa3e1bd17f8f036fc693cdadc11cca6308f411d0264741655a6cb099984a134",
+   "note": ""
+  },
+  {
+   "case": "S03_INITPLOSS",
+   "sent": "INITPLOSS\n",
+   "response_repr": "b'OK\\n'",
+   "sha256": "a12b7cb43c9d9134b5bb1b35e9096b66775d9e92e7611d1cc92b02edd6782a87",
+   "note": "expect OK"
+  },
+  {
+   "case": "S04_udp_init",
+   "sent": "LOSS 100 1 eea81d64-79e8-4f2c-84e3-d6bfbe6ed61c\\n",
+   "response_repr": "b'<TIMEOUT>'",
+   "sha256": "8e463a6860bb98b2194d6e042272ff3020396627e59297a1f356f6e090ad3f60",
+   "note": "no response for init (contract)"
+  },
+  {
+   "case": "S05_udp_loaded_2",
+   "sent": "LOSS 150 2 eea81d64-79e8-4f2c-84e3-d6bfbe6ed61c 300\\n",
+   "response_repr": "b'RECV 2 300 [2 2 0]\\n'",
+   "sha256": "6d63b34e42ed44d32247b5935a5202cc3f7e6ad133a8beb46bc9de1297694a2d",
+   "note": "RECV reply"
+  },
+  {
+   "case": "S05_udp_loaded_3",
+   "sent": "LOSS 150 3 eea81d64-79e8-4f2c-84e3-d6bfbe6ed61c 300\\n",
+   "response_repr": "b'RECV 3 300 [3 3 0]\\n'",
+   "sha256": "464b7d44c14ba9c827e1e16b9170e7ab09ebf8e2c22a11785e3c7206f08f25e8",
+   "note": "RECV reply"
+  },
+  {
+   "case": "S05_udp_loaded_4",
+   "sent": "LOSS 150 4 eea81d64-79e8-4f2c-84e3-d6bfbe6ed61c 300\\n",
+   "response_repr": "b'RECV 4 300 [4 4 0]\\n'",
+   "sha256": "d153f0cb5076b9fe0fb85c4295a6c9f28fce6a5cd10ae2bb2eb4b8a6aea45fc3",
+   "note": "RECV reply"
+  },
+  {
+   "case": "S06_PLOSS",
+   "sent": "PLOSS\n",
+   "response_repr": "b'PLOSS 4 0 4\\n'",
+   "sha256": "91015ec218ed4c9004736a22753e431cb964e74184f12c9a58f744a4a76af3e1",
+   "note": "expect PLOSS <count> <dupes> <maxseq>"
+  },
+  {
+   "case": "S07_UPLOAD_STATS",
+   "sent": "UPLOAD_STATS\n",
+   "response_repr": "b'ERROR\\n'",
+   "sha256": "60d82442ee82001c4f5684ccdf9969e1aef99f31e6d48b9e63b2d81bec5f84a4",
+   "note": "daemon parity: ERROR"
+  },
+  {
+   "case": "S08_ping_after",
+   "sent": "PING 1\n",
+   "response_repr": "b'PONG 1798130429362\\n'",
+   "sha256": "f78e336cc52e119ef626c96116dae73bc5937b12c728cb3d26769c470c1139ed",
+   "note": ""
+  },
+  {
+   "case": "S09_PLOSS_nosession",
+   "sent": "PLOSS\\n",
+   "response_repr": "b'PLOSS 0 0 0\\n'",
+   "sha256": "0858b95218efe790097fb135bbccdde302b5566599c536395a057d83371af156",
+   "note": "expect PLOSS 0 0 0"
+  },
+  {
+   "case": "H01_GET_hi",
+   "sent": "GET /hi",
+   "response_repr": "b'hello 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+   "sha256": "f889d141e81dc36075db3cbc6380c3b66675a24f7d1ed6fedbf9f216e29e519c",
+   "note": "status=200"
+  },
+  {
+   "case": "H02_GET_root",
+   "sent": "GET /",
+   "response_repr": "b'<html><head><title>OoklaServer</title></head><body><h1>OoklaServer</h1><p>It wor'",
+   "sha256": "77f7717a72b2683c963ea4c4aa433a31731b73d4536afdbeb697a4ab49a823d2",
+   "note": "status=200"
+  }
+ ],
+ "address_bearing_findings": [
+  [
+   "H02_GET_root",
+   [
+    "Ookla",
+    "Ookla"
+   ]
+  ]
+ ]
+}

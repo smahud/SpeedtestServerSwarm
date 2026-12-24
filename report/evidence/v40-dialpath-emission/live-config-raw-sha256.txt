@@ -1,0 +1,4 @@
+raw capture sha256: 8f98caa0a5a43ca6656b2355f0759d11862c78ab49abdd3034ec1269239d785e
+note: the only sanitized field is app-level 'licensekey' (public-by-design value served by
+cli.speedtest.net to every client; sanitized per the V38 capture discipline; everything else
+is byte-preserved JSON semantics).

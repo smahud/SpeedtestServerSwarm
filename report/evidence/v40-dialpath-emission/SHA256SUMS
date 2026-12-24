@@ -1,0 +1,41 @@
+# V40 session reference digests (verified fresh 2026-12-25 from official channels)
+
+## Artifacts (download + sha256 only; client binaries NEVER executed — static analysis only, AUD-36/44 discipline)
+
+5690596c54ff9bed63fa3732f818a05dbc2db19ad36ed68f21ca5f64d5cfeeb7  ookla-speedtest-1.2.0-linux-x86_64.tgz
+31f1124c5ab8acdae6b9fe1741e704df420f9f2e7d429679fabe62075453c051  speedtest-1.2.0.84   (== project pin, V39 SHA256SUMS row 2)
+e0ab79b62393c1d8950ac35cbf49385544b7bc515b6d2c354475dbccca055a7d  ookla-speedtest-1.3.0-linux-x86_64.tgz
+84645c4e3daa44787ede1dc8225abcbbbc71b42703634a1dea3bf1bf1b63442f  speedtest-1.3.0.102 (== project pin, V39 SHA256SUMS row 4)
+
+## OoklaServer reference (stable channel; tarball digest == parent-repo REFERENCE_BINARY_MANIFEST pin; inner binary == full project pin f19e5ed2…d92f027a)
+
+ce180aa3ed9b3c099713cf37ea2ded48c1f799f47c534ab732e21cea61598159  OoklaServer-linux-x86_64-static-musl.tgz (stable channel)
+f19e5ed240dc185bcaf6ca96e0fa40d5ee53e3a543f4c562082ac0d8d92f027a  OoklaServer (binary inside; == committed parent-repo binary per REFERENCE_BINARY_MANIFEST correction 2026-11-05)
+
+Channel URLs (all resolved from official pages / prior verified registers, never guessed):
+- https://install.speedtest.net/app/cli/ookla-speedtest-1.2.0-linux-x86_64.tgz
+- https://install.speedtest.net/app/cli/ookla-speedtest-1.3.0-linux-x86_64.tgz
+- https://install.speedtest.net/ooklaserver/stable/OoklaServer-linux-x86_64-static-musl.tgz
+
+## Session tooling digests (analysis scripts; committed with the evidence bundle)
+
+(computed at commit time — see manifest.sha256)
+
+## Session artifact digests (computed 2026-12-25 at bundle finalization)
+
+7acf35c9e42531115cba54acd09297c1a7806b33b9f863ab25f527d3e3f9681b  README.md
+1d6c8ab48a8c824f706f2604ee5738e68d158c033a8ab2459fcd746e1afc6711  emission-catalog.json
+085459d30ded154978a8a2432d089fb18a69a316dc344b3ec96368a82ef7a442  emission-closure-2026-12-25.md
+8fa56f99b6174e25529453c547a1f385a2d0829e308769d549d0a4d5a93019a2  environment-capability-2026-12-25.md
+4fed30082eb82c7e2085bf25adb91e2e12a15835aaace76fc4eb0db1c27f41c7  live-config-2026-12-25.json
+92dcda03d9a862198706f0e2cfcdae48fe86217bfb8290f2ec724c1e48bafea1  passive-probes-2026-12-25.md
+1f0746b8f5e1d6fa6a77fad318f9082a6aa68d02ab80af7ea632792b7b9d40db  static-x1-dialpath-2026-12-25.md
+6c988842f4dec829ef01f08567682f389d12da96783aecd33c71b58a197dc4d9  lab-daemon-log.txt
+a61690766fea215fa49a3deee6382d1bba155dff06264602cb56a4904e23d8b6  lab-tools/v40_emission_catalog.py
+0ed621fc913d784834339b00c5350e28e0f10be858b189ce4591ee49f910b9f7  lab-tools/v40_envtest.py
+6cccc0260a00e7e2f82e08a81495a03081e111038eb831485092960d18f9b9bb  lab-tools/v40_vtfind.py
+2ec010b82ee1756705625f6fce2d91366aad1f189a09b04ffd91f1a8804004da  lab-tools/v40_funcwin.py
+raw capture sha256: 8f98caa0a5a43ca6656b2355f0759d11862c78ab49abdd3034ec1269239d785e
+note: the only sanitized field is app-level 'licensekey' (public-by-design value served by
+cli.speedtest.net to every client; sanitized per the V38 capture discipline; everything else
+is byte-preserved JSON semantics).

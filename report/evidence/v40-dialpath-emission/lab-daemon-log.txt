@@ -1,0 +1,61 @@
+Loaded config file: /home/z/my-project/v40/lab/OoklaServer.properties
+2026-12-24 16:39:16 [2314 - 0] [Information] OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+2026-12-24 16:39:16 [2314 - 0] [Information] OoklaServer instance ID 2f94b9a4-023c-4373-a89d-e26729e9e369
+Loaded config file: /home/z/my-project/v40/lab/OoklaServer.properties
+2026-12-24 16:39:17 [2322 - 0] [Information] OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+2026-12-24 16:39:17 [2322 - 0] [Information] OoklaServer instance ID 2f94b9a4-023c-4373-a89d-e26729e9e369
+2026-12-24 16:39:17 [2322 - 0] [Information] Generating 2097152 bytes of download data
+2026-12-24 16:39:17 [2322 - 0] [Information] Listening on TCP socket: 0.0.0.0:18080
+2026-12-24 16:39:17 [2322 - 0] [Information] Listening on TCP socket: [::]:18080
+2026-12-24 16:39:17 [2322 - 1] [Information] Listening on UDP socket: 0.0.0.0:18080
+2026-12-24 16:39:17 [2322 - 2] [Information] Listening on UDP socket: [::]:18080
+2026-12-24 16:39:17 [2322 - 0] [Information] TCP port: 18080 - current: 0, queued: 0, blocked: 0, queueFull: 0, concurrent: 0, currentThreads: 0
+TCP port: 18080 - current: 0, queued: 0, blocked: 0, queueFull: 0, concurrent: 0, currentThreads: 0
+2026-12-24 16:39:17 [2322 - 0] [Information] Server updates were disabled.
+2026-12-24 16:39:17 [2322 - 43] [Information] Initializing TLS context with provided certificate 'cert.pem'
+2026-12-24 16:39:17 [2322 - 43] [Information] Successfully loaded certificate chain with 0 intermediate certificate(s)
+2026-12-24 16:39:17 [2322 - 43] [Information] Initializing TLS context with provided key 'key.pem'
+2026-12-24 16:39:17 [2322 - 44] [Information] CA bundle is empty; skipping
+2026-12-24 16:39:17 [2322 - 43] [Information] No configuration setting for minimumTLSProtocol found. Defaulting to 1.2
+2026-12-24 16:39:17 [2322 - 43] [Information] Server is configured to require minimum TLS version of 1.2
+2026-12-24 16:39:17 [2322 - 43] [Information] CA bundle is empty; skipping
+2026-12-24 16:39:17 [2322 - 43] [Information] TLS context initialized using user-defined certificate <cb:ca:93:ce:7f:04:8e:52:37:23:f1:19:14:ed:f3:1a:b0:17:dd:8b>
+2026-12-24 16:40:18 [2322 - 45] [Information] TCP uptime: 61 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 1
+2026-12-24 16:40:18 [2322 - 45] [Information] TCP uptime: 61 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:18 [2322 - 46] [Information] TCP uptime: 61 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:18 [2322 - 46] [Information] Disconnect Exception: JWT parsing failed: Not a valid JWT: garbage
+2026-12-24 16:40:18 [2322 - 47] [Information] TCP uptime: 61 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:18 [2322 - 45] [Information] TCP uptime: 61 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 3
+2026-12-24 16:40:18 [2322 - 46] [Information] TCP uptime: 61 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:18 [2322 - 45] [Information] TCP uptime: 61 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:21 [2322 - 46] [Information] TCP uptime: 64 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:21 [2322 - 47] [Information] TCP uptime: 64 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:21 [2322 - 45] [Information] TCP uptime: 64 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:21 [2322 - 45] [Information] Disconnect NetException: Connection reset by peer
+2026-12-24 16:40:21 [2322 - 46] [Information] TCP uptime: 64 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:21 [2322 - 45] [Information] TCP uptime: 64 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:21 [2322 - 46] [Information] TCP uptime: 64 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:21 [2322 - 45] [Information] TCP uptime: 64 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:21 [2322 - 46] [Information] TCP uptime: 64 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:21 [2322 - 45] [Information] TCP uptime: 64 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:21 [2322 - 46] [Information] TCP uptime: 64 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:21 [2322 - 45] [Information] TCP uptime: 64 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:21 [2322 - 46] [Information] TCP uptime: 64 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:21 [2322 - 45] [Information] TCP uptime: 64 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:21 [2322 - 46] [Information] TCP uptime: 64 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:21 [2322 - 45] [Information] TCP uptime: 64 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:21 [2322 - 47] [Information] TCP uptime: 64 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:21 [2322 - 47] [Information] Disconnect NetException: Connection reset by peer
+2026-12-24 16:40:21 [2322 - 45] [Information] TCP uptime: 64 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:21 [2322 - 46] [Information] TCP uptime: 64 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:21 [2322 - 45] [Information] TCP uptime: 64 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:21 [2322 - 46] [Information] TCP uptime: 64 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:21 [2322 - 45] [Information] TCP uptime: 64 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:21 [2322 - 46] [Information] TCP uptime: 64 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:21 [2322 - 45] [Information] TCP uptime: 64 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:27 [2322 - 47] [Information] TCP uptime: 70 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:27 [2322 - 46] [Information] TCP uptime: 70 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:29 [2322 - 45] [Information] TCP uptime: 72 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:29 [2322 - 47] [Information] TCP uptime: 72 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:29 [2322 - 45] [Information] TCP uptime: 72 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+2026-12-24 16:40:51 [2322 - 47] [Information] TCP uptime: 94 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
