@@ -6,6 +6,24 @@ This document defines behavior; it does NOT claim that the current source
 already implements every item. The canonical entity glossary is
 [roles-and-authority.md](roles-and-authority.md).
 
+> **V44 reconciliation (2026-12-25, operator addendum
+> [OPERATOR_DECISION_ADDENDUM_2026-12-25_V44_CONTROLLER_LOCATOR.md](../context/OPERATOR_DECISION_ADDENDUM_2026-12-25_V44_CONTROLLER_LOCATOR.md)):**
+> the bootstrap/canonical locator is VPS-0's own domain
+> (`speedtest.yapsidarussalam.or.id:8080`, the value already named in
+> CONTRACT §0.2.1 and §1 below). The V19-era "canonical live locator"
+> `controller.lumajangnetworks.my.id:8080` — a VPS-1-zone hostname that
+> stood in the templates/installer/live fleet from 2026-12-13 and was
+> diagnosed by V43 — is SUPERSEDED and must not appear as a Controller
+> locator anywhere. A second custom Controller domain and additional
+> Controller DNS records are forbidden; locator changes travel the signed
+> announcement path below (operator announce → Guest/publication → nodes
+> converge without per-node edits). The announcement lease is additionally
+> kept fresh by the V44 controller lease-keeper
+> (`StartAnnouncementLeaseKeeper`: when the remaining lease drops below
+> 1/4 of the 7-day lease, the controller force-re-announces the SAME
+> locator — revision advances, fresh lease, full preflight/persist/push/
+> publish — so the recovery paths never rot on a healthy controller).
+
 ## 0. Canonical entities involved in discovery
 
 - **Master Controller:** the sole authority, initially on VPS-0.

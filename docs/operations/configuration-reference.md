@@ -49,7 +49,7 @@ configuration comes exclusively from `OoklaServer.properties`.
 | `STS_ROLE=controller` | Fixed by the template. |
 | `NodeActive=1` | Fixed by the template (P0-INSTALL-04; controller-only is CONFIG_INVALID in production). |
 | `STS_CONTROL_TOKEN` | Operator admin bearer for `/swarm/v1` admin routes. `--token` flag or auto-generated (`openssl rand -hex 24`). NEVER in Git. |
-| `STS_ADVERTISE_ENDPOINT` | The controller's advertised control endpoint (discovery seed). `--advertise` flag (required). Canonical live locator: `https://controller.lumajangnetworks.my.id:8080` — matches the signed discovery `master_api`. https:// requires a valid TLS pair in the properties (installer-verified). |
+| `STS_ADVERTISE_ENDPOINT` | The controller's advertised control endpoint (discovery seed). `--advertise` flag (required). Canonical live locator (V44 correction, 2026-12-25): `https://speedtest.yapsidarussalam.or.id:8080` — VPS-0's own domain, matching CONTRACT §0.2.1's bootstrap locator and the signed discovery `master_api`. https:// requires a valid TLS pair covering THIS hostname in the properties (installer-verified; VPS-0: the Let's Encrypt pair `/etc/speedtestserver/tls/le-*.pem`, certbot-renewed, covers the domain). |
 | `STS_MANIFEST_URL` | Signed-update manifest channel. Rendered to the pinned release tag URL. |
 | `STS_EXECUTOR_SOCKET` | Root-owned privileged executor socket. Rendered to the role's standard path. |
 

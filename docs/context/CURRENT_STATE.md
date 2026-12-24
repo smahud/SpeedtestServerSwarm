@@ -1,6 +1,62 @@
-# Current state — V43 EXECUTED: pemulihan VPS-0 terverifikasi + akar kaus kontrol-plane (IP publik berubah 36.90.174.87 → 125.163.142.97; record A `controller.lumajangnetworks.my.id` basi — V43-dns-01, satu record A = kunci pemulihan, keputusan operator; node→IP-baru OPEN+200 dari kedua jaringan; loop retry node hidup) + pendalaman statis mesin dial 1.3.0.102 (kursor dua-famili + advance alamat-berikutnya ditemukan; delta: mesin ini TIDAK ada di 1.2.0 — X1 peny tunggal multi-A 1.3.0; prior menguat, tetap RUNTIME-DECISIVE); acceptance TIDAK BERUBAH: BETA_READY NO / VPSxxx LOCKED (2026-12-25); fase sebelumnya dipertahankan di bawah
+# Current state — V44 EXECUTED: koreksi identitas Controller (domain kanonik VPS-0 `speedtest.yapsidarussalam.or.id:8080` kembali ke CONTRACT §0.2.1; domain VPS-1 `controller.lumajangnetworks.my.id` SUPERSEDED sebagai locator Controller — V43-dns-01 dicabut, addendum operator 2026-12-25; templates/installer/CI default dikoreksi; lease-keeper announcement locator ditambahkan agar jalur pemulihan Guest tidak basi lagi; migrasi fleet via trusted discovery teruji; acceptance TIDAK BERUBAH: BETA_READY NO / VPSxxx LOCKED (2026-12-25); fase sebelumnya dipertahankan di bawah
 
-## 2026-12-25 — V43 checkpoint (pemulihan VPS-0 + akar kaus DNS kontrol-plane + kursor dial statis)
+## 2026-12-25 — V44 checkpoint (koreksi identitas Controller + domain kanonik VPS-0 + Guest Discovery sebagai distributor locator + lease-keeper)
+
+Mandat operator 2026-12-25 (master prompt V44 "CONTROLLER IDENTITY CORRECTION, VPS-0 CANONICAL ENDPOINT, AUTOMATIC GUEST DISCOVERY & ARCHITECTURE-WIDE RECONCILIATION"). Addendum keputusan operator:
+[OPERATOR_DECISION_ADDENDUM_2026-12-25_V44_CONTROLLER_LOCATOR.md](OPERATOR_DECISION_ADDENDUM_2026-12-25_V44_CONTROLLER_LOCATOR.md).
+
+**Hasil (dapat direproduksi):**
+
+1. **Akar konsep salah diverifikasi dari bukti runtime (P1, MCP uaeg read-only, RUNTIME-OBSERVED):**
+   `.env` controller VPS-0 (`STS_ADVERTISE_ENDPOINT`), `locator.json` (rev 5,
+   source=announce), dokumen discovery bertanda tangan yang dilayani VPS-0,
+   `STS_MASTER_API` + `master_locator.json` kedua node — SEMUANYA memakai
+   `https://controller.lumajangnetworks.my.id:8080` (domain zone VPS-1)
+   sebagai locator Controller. CONTRACT §0.2.1 selalu menyatakan bootstrap
+   locator = `speedtest.yapsidarussalam.or.id:8080` (domain VPS-0 sendiri).
+   Kesalahan konsep lahir pada V19 (2026-12-13) dan ter-encode di
+   templates/installer/live fleet + guard CI parity (yang sampai V43
+   MELARANG domain kanonik muncul). Bukti:
+   [report/evidence/v44-controller-correction/](../../report/evidence/v44-controller-correction/).
+2. **Koreksi sumber (P5):** `templates/env.controller` (STS_ADVERTISE_ENDPOINT),
+   `templates/env.node` (STS_MASTER_API), `installer/install-core.sh`
+   (DEFAULT_MASTER), `.env.example` — kini domain kanonik VPS-0
+   `https://speedtest.yapsidarussalam.or.id:8080`.
+   `tests/config/parity.sh` guard V44: domain kanonik WAJIB hadir, hostname
+   VPS-1-zone LARANG hadir di permukaan aktif, installer default diverifikasi
+   (Test H ter-enforce di CI).
+3. **Lease-keeper announcement (P5, defect baru ditemukan + diperbaiki):**
+   announcement locator rev 5 berumur 7 hari dan lease-nya KEDALUWARSA
+   sejak 12-19 (dokumen discovery dilayani hidup membawa `expires_at`
+   lampau; jalur pemulihan Guest akan menolaknya). Controller kini menjaga
+   lease segar: `StartAnnouncementLeaseKeeper` (tiap 30 mnt; sisa lease <
+   1/4 → force re-announce URL SAMA, revision maju, lease baru, preflight
+   penuh, audit) — `internal/control/locator.go`; distart di kedua jalur
+   controller main.go. Uji: 4 test lease-keeper (sehat-diperbarui, kadaluwarsa-
+   diperbarui, endpoint-mati-ditolak-gagal-terlihat, loop-otomatis).
+4. **Migrasi fleet (P6, Test G):** `internal/swarm/v44_migration_test.go`
+   mereplikasi kondisi live fleet (node pending, seed + LKG = legacy domain
+   mati, daftar Guest dipelajari dari snapshot bertanda tangan) dan
+   membuktikan migrasi OTOMATIS via jalur Guest (verifikasi signature/
+   NetworkID/freshness/expiry → enroll di locator kanonik → persist) tanpa
+   edit manual per-node — node test bermigrasi ~0,6 dtk. Identitas
+   (NetworkID/signer/NodeID) tidak berubah.
+5. **Dokumentasi direkonsiliasi (P7/P8):** configuration-reference,
+   vpsxxx-runbook, network-entropy doc, controller-discovery (catatan V44),
+   antrean keputusan — **V43-dns-01 ditandai SUPERSEDED — INCORRECT
+   CONTROLLER IDENTITY ASSUMPTION** (operator tidak diminta memperbarui
+   record A domain VPS-1; temuan basi tetap valid sebagai bukti). Dokumen
+   lama dipertahankan sebagai sejarah dengan penanda superseded, tidak
+   dihapus. ARCHITECTURE_CONSTITUTION tidak pernah menyandang domain salah
+   (tidak ada klausul yang bertentangan) — tidak ada amendment diperlukan
+   (keputusan dicatat di laporan + addendum).
+6. **Acceptance TIDAK BERUBAH:** V44 PASS koreksi Controller TIDAK otomatis
+   berarti Production Beta PASS; G1–G6/toleransi klien resmi/distribusi
+   multi-node satu sesi tetap harus dibuktikan terpisah. BETA_READY NO /
+   VPSxxx LOCKED tetap. Lanjutan sesi (live correction VPS-0 + verifikasi
+   fleet) tercatat pada laporan V44.
+
+## 2026-12-25 — V43 checkpoint (pemulihan VPS-0 + akar kaus DNS kontrol-plane + kursor dial statis) — *item operator V43-dns-01 di bawah ini kemudian DICABUT oleh V44 (lihat checkpoint V44 di atas)*
 
 Mandat operator 2026-12-25 ("VPS0 sudah bisa di akses. lanjutkan … jangan
 berhenti validasi dan verifikasi reverse engineering … pastikan semua

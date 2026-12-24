@@ -63,7 +63,21 @@ P1 → P2 (otomatis oleh agen) → P4 + P5 → P8 → P6 (U-14 terikat RC) + P7 
 
 *Disusun sesi V41; tidak ada ambang diturunkan; tidak ada gerbang diubah; seluruh keputusan di atas milik operator semata.*
 
-## Catatan sesi V43 (2026-12-25) — item operator BARU V43-dns-01 (prasyarat praktis seluruh lane, di luar P1–P9)
+## Catatan sesi V43 (2026-12-25) — item operator BARU V43-dns-01 — **SUPERSEDED — INCORRECT CONTROLLER IDENTITY ASSUMPTION** (dicabut keputusan operator V44 2026-12-25)
+
+> **STATUS V44 (2026-12-25):** item V43-dns-01 di bawah ini telah DICABUT
+> sebagai keputusan operasional — ditandai **SUPERSEDED — INCORRECT
+> CONTROLLER IDENTITY ASSUMPTION**. Lihat addendum operator
+> [OPERATOR_DECISION_ADDENDUM_2026-12-25_V44_CONTROLLER_LOCATOR.md](../context/OPERATOR_DECISION_ADDENDUM_2026-12-25_V44_CONTROLLER_LOCATOR.md) §5.
+> Operator TIDAK diminta memperbarui record A `controller.lumajangnetworks.my.id`.
+> Temuan konfigurasi-basi V43 tetap valid sebagai bukti; diagnosis
+> arsitektur dan rekomendasi perbaikannya salah (domain VPS-1 tidak boleh
+> menjadi endpoint Controller). Koreksi yang berlaku: Controller locator
+> kembali ke domain kanonik VPS-0 (`speedtest.yapsidarussalam.or.id:8080`,
+> CONTRACT §0.2.1) lewat operator announce; node bermigrasi otomatis via
+> discovery terpercaya; tidak ada prasyarat DNS pada zone
+> lumajangnetworks.my.id. Teks asli item dipertahankan berikut sebagai
+> rekam sejarah (tidak dihapus).
 
 Sesi V43 (verifikasi read-only pasca-pernyataan operator "VPS0 sudah bisa
 di akses") menemukan bahwa pemulihan host VPS-0 sudah nyata (controller
@@ -80,14 +94,15 @@ record diperbarui, re-enroll + heartbeat berlanjut otomatis tanpa
 restart. Bukti lengkap:
 [report/evidence/v43-fleet-recovery/fleet-recovery-verification-2026-12-25.md](../../report/evidence/v43-fleet-recovery/fleet-recovery-verification-2026-12-25.md).
 
-- **Apa yang diputuskan (V43-dns-01):** memperbarui record A `controller`
+- **Apa yang diputuskan (V43-dns-01 — DICABUT oleh V44):** memperbarui record A `controller`
   pada zone Cloudflare `lumajangnetworks.my.id` dari `36.90.174.87`
   menjadi `125.163.142.97`. Menyentuh DNS = murni keputusan operator
   (addendum 2026-12-19 §4.3); agent tidak akan pernah menyentuhnya.
-- **Membuka apa:** seluruh lane bukti G-gate, drill P7, dan upacara RC P8
+- **Membuka apa (usulan asli — DICABUT):** seluruh lane bukti G-gate, drill P7, dan upacara RC P8
   (signer #6 di VPS-0) pada kontrol-plane utuh — melengkapi tahap host
-  OPERATOR-0 yang kini sudah pulih.
-- **Format jawaban:** "V43-dns: SAYA PERBARUI record A
+  OPERATOR-0 yang kini sudah pulih. (Jalur ini kini dibuka lewat koreksi
+  V44 — bukan lewat record A VPS-1.)
+- **Format jawaban (JANGAN lagi dijawab — item dicabut):** "V43-dns: SAYA PERBARUI record A
   `controller.lumajangnetworks.my.id` (zone Cloudflare
   lumajangnetworks.my.id) dari 36.90.174.87 menjadi 125.163.142.97,
   tanggal <…>."

@@ -444,6 +444,13 @@ func main() {
 		ctrl.StartGuestPublisher(ctx, 60*time.Second, func(u string, err error) {
 			log.Printf("guest publish %s: %v", u, err)
 		})
+		ctrl.StartAnnouncementLeaseKeeper(ctx, 30*time.Minute, func(newRev int64, err error) {
+			if err != nil {
+				log.Printf("locator lease renewal: %v (will retry)", err)
+			} else {
+				log.Printf("locator lease renewal: re-announced the current locator at revision %d (fresh lease; same URL, same signer — V44 keeper)", newRev)
+			}
+		})
 		go func() {
 			<-ctx.Done()
 			shutdownWithTimeout(srv)
@@ -722,6 +729,17 @@ func main() {
 		ctrl.StartSweeper(ctx)
 		ctrl.StartGuestPublisher(ctx, 60*time.Second, func(u string, err error) {
 			log.Printf("guest publish %s: %v", u, err)
+		})
+		// V44: keep the signed announcement lease fresh (same URL,
+		// new revision + fresh lease through the full honest
+		// announce path) so recovery paths never rot on a healthy
+		// controller.
+		ctrl.StartAnnouncementLeaseKeeper(ctx, 30*time.Minute, func(newRev int64, err error) {
+			if err != nil {
+				log.Printf("locator lease renewal: %v (will retry)", err)
+			} else {
+				log.Printf("locator lease renewal: re-announced the current locator at revision %d (fresh lease; same URL, same signer — V44 keeper)", newRev)
+			}
 		})
 	}
 	if ctrl != nil && role == "controller" && nodeActive {

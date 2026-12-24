@@ -56,6 +56,70 @@ const locatorAnnounceLease = 7 * 24 * time.Hour
 // maxAnnounceFallbacks bounds the fallback locator list (CONTRACT §0.2.1).
 const maxAnnounceFallbacks = 4
 
+// V44 (2026-12-25): lease-keeper margin. A signed announcement whose lease
+// ends makes consumers refuse it (agent adoption, guest consumer policy) —
+// an honest staleness bound, but NOTHING in the V7b design ever refreshed
+// it automatically, so after locatorAnnounceLease with no operator action
+// the recovery paths (Guest bootstrap, late node rejoin) silently rot even
+// while the controller is healthy and serving. The keeper closes that hole:
+// when the remaining lease drops below this margin the controller force
+// re-announces the SAME locator (revision advances, fresh lease, audit
+// entry) through the full honest path — preflight, durable persist, signed
+// publication, member push, guest publish. Margin = 1/4 of the lease
+// (42h of 7d), checked every 30 minutes (StartAnnouncementLeaseKeeper).
+const leaseRenewalMargin = locatorAnnounceLease / 4
+
+// StartAnnouncementLeaseKeeper (V44) periodically re-announces the current
+// locator before its signed lease ends, so a healthy controller never lets
+// its own announcement go stale. It never moves the locator (same URL, same
+// fallbacks), never skips the preflight (a renewal only happens for an
+// endpoint that is actually live and serving the same signer), and never
+// touches membership. onRenew is diagnostics-only (operator-visible log).
+func (a *APIServer) StartAnnouncementLeaseKeeper(ctx context.Context, checkEvery time.Duration, onRenew func(newRev int64, err error)) {
+	if checkEvery <= 0 {
+		checkEvery = 30 * time.Minute
+	}
+	go func() {
+		t := time.NewTicker(checkEvery)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if newRev, renewed, err := a.renewLeaseIfNeeded(ctx); renewed && onRenew != nil {
+					onRenew(newRev, err)
+				}
+			}
+		}
+	}()
+}
+
+// renewLeaseIfNeeded advances the announcement (same locator, fresh lease)
+// when the current lease has expired or is about to. Fail-visible: when the
+// re-announce path refuses (e.g. preflight cannot reach the endpoint, or
+// the durable persist fails) nothing changes and the error is returned for
+// the operator log; the next tick retries.
+func (a *APIServer) renewLeaseIfNeeded(ctx context.Context) (newRev int64, renewed bool, err error) {
+	a.mu.Lock()
+	cur := a.loc.MasterAPI
+	rev := a.loc.Revision
+	leaseEnd := a.loc.ExpiresAt
+	fallbacks := append([]string(nil), a.loc.Fallbacks...)
+	a.mu.Unlock()
+	if cur == "" || rev == 0 || leaseEnd == 0 {
+		return rev, false, nil // no announced locator state to renew
+	}
+	if remaining := leaseEnd - time.Now().Unix(); remaining > int64(leaseRenewalMargin/time.Second) {
+		return rev, false, nil // lease still healthy
+	}
+	res := a.AnnounceLocator(ctx, AnnounceRequest{MasterAPI: cur, Fallbacks: fallbacks})
+	if res.OK && res.LocatorRev > rev {
+		return res.LocatorRev, true, nil
+	}
+	return rev, false, fmt.Errorf("lease renewal failed for %s (rev %d): %s", cur, rev, res.Reason)
+}
+
 // LocatorState is the DURABLE controller locator announcement state
 // (stateDir/locator.json). Revision is independent of the membership
 // registry revision: it advances ONLY through SetMasterAPI/announce and is
@@ -103,6 +167,14 @@ func (a *APIServer) loadLocator() error {
 	if st.Revision > 0 && st.MasterAPI != "" {
 		a.loc = st
 		a.masterAPI = st.MasterAPI
+		// V44 (2026-12-25, found live on VPS-0): the approved Guest list
+		// is part of the DURABLE locator state, but a restart previously
+		// restored only loc/masterAPI — the in-memory a.guests stayed
+		// empty, so the guest publisher went inert and the next
+		// announce/persisted state LOST the guests field (observed: live
+		// announce rev 6 carried guests:0 until the operator re-approved
+		// the worker). Restore the approved list from the durable state.
+		a.guests = boundedURLs(st.Guests, 8)
 	}
 	return nil
 }

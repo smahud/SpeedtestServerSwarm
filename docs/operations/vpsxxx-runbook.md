@@ -98,7 +98,8 @@ less install-node.sh                       # review; verify the CORE_SHA256 pin
 sudo bash install-node.sh
 # -> the complete ToS is displayed; type ACCEPT (or rerun with --accept-terms)
 # -> controller locator: press Enter for the fleet default
-#    (https://controller.lumajangnetworks.my.id:8080)
+#    (https://speedtest.yapsidarussalam.or.id:8080 — VPS-0's own domain,
+#    the V44 canonical Controller locator)
 # -> public node endpoint: press Enter for the auto-detected http://<ip>:8080
 ```
 
@@ -108,7 +109,7 @@ a piped invocation without them fails closed in CONFIG_INVALID by design:
 ```bash
 curl -fsSL https://raw.githubusercontent.com/smahud/SpeedtestServerSwarm/v1.6.0-beta.1/install-node.sh \
   | sudo bash -s -- --accept-terms \
-      --master https://controller.lumajangnetworks.my.id:8080 \
+      --master https://speedtest.yapsidarussalam.or.id:8080 \
       --advertise http://<VPSXXX-PUBLIC-IP>:8080
 ```
 

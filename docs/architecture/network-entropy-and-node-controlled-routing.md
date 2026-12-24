@@ -27,10 +27,14 @@ No assumption of a shared provider, ASN, subnet or routing domain is valid. Each
 
 - **Fleet:** 3 members on one NetworkID, controller on VPS-0 (controller+node), official F-Node
   on VPS-1 (Server ID 75239), third development node on VPS-2. Registry rev 395, all healthy and
-  reachable through per-node public endpoints (`controller.lumajangnetworks.my.id`,
+  reachable through per-node public endpoints (`speedtest.yapsidarussalam.or.id` — the VPS-0
+  canonical Controller locator since the V44 correction of 2026-12-25; the V19-era
+  VPS-1-zone controller hostname is SUPERSEDED,
   `speedtest.lumajangnetworks.my.id`, `kudus.an-group.my.id`). Heartbeats are signed; discovery
   is signed and serves admin_pub; TLS is per-node Let's Encrypt (wildcard) with automated
-  renewal hooks; the VPS-0 controller pair is a static copy expiring 2027-03-11 (AUD-13 open).
+  renewal hooks; the VPS-0 controller pair is a static copy expiring 2027-03-11 (AUD-13 open;
+  the VPS-0 domain's own Let's Encrypt pair `/etc/speedtestserver/tls/le-*.pem`, valid to
+  2027-02-25, is the canonical-domain pair the V44 correction switches to).
 - **Control plane (IMPLEMENTED):** membership, signed discovery, signed heartbeat with
   endpoint/capacity/epoch (registry rev/epoch observed live), executor task channel, per-session
   UUID attribution, typed evaluator (`internal/sessioneval`, `cmd/sessioneval`), route leases +

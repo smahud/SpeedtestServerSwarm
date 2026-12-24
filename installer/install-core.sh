@@ -1142,7 +1142,11 @@ if [ "$ENV_EXISTED" = "0" ] || [ "$PROPS_EXISTED" = "0" ]; then
       # documenting a command that needs undisclosed arguments. Non-TTY runs
       # (CI, curl|bash without a terminal, provisioning tools) keep the
       # explicit fail-closed CONFIG_INVALID — never a silent guess.
-      DEFAULT_MASTER="${STS_DEFAULT_MASTER:-https://controller.lumajangnetworks.my.id:8080}"
+      # V44 controller-identity correction (2026-12-25): the canonical
+      # Controller locator is VPS-0's own domain (CONTRACT §0.2.1 bootstrap
+      # locator; addendum OPERATOR_DECISION_ADDENDUM_2026-12-25_V44_).
+      # controller.lumajangnetworks.my.id (V19 era) is SUPERSEDED.
+      DEFAULT_MASTER="${STS_DEFAULT_MASTER:-https://speedtest.yapsidarussalam.or.id:8080}"
       if [ -n "$OPT_MASTER" ]; then
         master="$OPT_MASTER"
       elif [ -t 0 ]; then
