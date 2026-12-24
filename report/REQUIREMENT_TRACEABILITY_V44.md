@@ -113,9 +113,9 @@ LAB-OBSERVED · RUNTIME-OBSERVED · NOT-VERIFIED · BLOCKED.
 
 | Item | Nilai |
 |---|---|
-| Commit sesi di-push ke main | (diisi saat closing commit) |
-| CI run # + status pada SHA final | (diisi saat closing commit) |
-| Verifikasi tidak ada file tertinggal | (diisi saat closing commit) |
+| Commit sesi di-push ke main | `3abafc64f4c001e90b0b54726b7b4307a94e3dca` (21 berkas; `git status` bersih pra-commit) |
+| CI run # + status pada SHA final sesi | run **#51681040493** (`ci`) = **SUCCESS** (diverifikasi via API GitHub pasca-push) |
+| Verifikasi tidak ada file tertinggal | `git status` bersih setelah commit + push; seluruh deliverable sesi ada dalam commit (sumber/test/docs/evidence/laporan/register) |
 
 ## Acceptance V44 (ringkas)
 

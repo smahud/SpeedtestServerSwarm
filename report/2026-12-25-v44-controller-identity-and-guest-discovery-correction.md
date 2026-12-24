@@ -239,11 +239,17 @@ AUD-44) tetap kunci segalanya; BETA_READY **NO** / VPSxxx **LOCKED** tetap.
 
 ## J. CI dan push
 
-Commit sesi (sumber + test + docs + evidence + laporan) di-push ke `main`
-(PAT operator, hanya main). CI diverifikasi pasca-push via API GitHub;
-run # dan status tercatat pada **closing commit** berikutnya beserta diff
-SHA final. (Bagian ini dilengkapi setelah CI hijau terverifikasi — pola
-penutupan V42/V43.)
+- **Commit sesi:** `3abafc64f4c001e90b0b54726b7b4307a94e3dca` (sumber + test
+  + docs + evidence + laporan) di-push ke `main` (PAT operator, hanya main;
+  `git status` bersih sebelum commit; 21 berkas: 13 modifikasi + 8 baru).
+- **CI pasca-push diverifikasi via API GitHub:** run **#51681040493**
+  (`ci`) pada SHA final sesi `3abafc6` = **SUCCESS** (completed; seluruh
+  job: build, version coherence, gofmt, config parity V44, R15, framing
+  self-tests, AUD38, E3 replay, vet, unit, e2e, race, cross-build,
+  installer syntax, installer lab, guest typecheck + vitest; job scale-lab
+  menyertai).
+- Closing commit (evidence ini + penanda register) menyusul pada SHA
+  berikutnya dengan verifikasi CI hijau lanjutan (pola penutupan V42/V43).
 
 ## K. Batas kejujuran
 
