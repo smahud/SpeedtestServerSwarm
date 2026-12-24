@@ -1,0 +1,29 @@
+{
+ "label": "X1",
+ "addrs": [
+  "127.0.0.2:18080",
+  "127.0.0.3:18080"
+ ],
+ "per_node": {
+  "A1": {
+   "dl_bytes": 0,
+   "ul_bytes": 0,
+   "connections": 1,
+   "udp_loss_events": 0,
+   "gate_closed": true,
+   "sessions": []
+  },
+  "A2": {
+   "dl_bytes": 4000000,
+   "ul_bytes": 400000,
+   "connections": 7,
+   "udp_loss_events": 5,
+   "gate_closed": false,
+   "sessions": [
+    "63554cf6-22ee-49e3-9f93-506654dabd9a"
+   ]
+  }
+ },
+ "total_dl_bytes": 4000000,
+ "total_ul_bytes": 400000
+}

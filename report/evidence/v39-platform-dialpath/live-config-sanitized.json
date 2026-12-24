@@ -1,0 +1,39 @@
+{
+ "suite": {
+  "global": {
+   "engine": {
+    "isUploadFirst": false,
+    "testDurationSeconds": 15,
+    "threadCount": 4,
+    "packetSizeBytes": 32000000
+   },
+   "dynamic": {
+    "stableStop": {
+     "isEnabled": true
+    },
+    "download": {
+     "isScalingEnabled": true,
+     "maxConnections": 32
+    }
+   }
+  },
+  "testStage": {
+   "latency": {
+    "pingCount": 5
+   },
+   "upload": {
+    "isServerUploadEnabled": true,
+    "isClientPrimaryMeasureMethod": false
+   }
+  }
+ },
+ "app": {
+  "ispName": "Alibaba",
+  "traceLevel": 2,
+  "licenseKey": "<redacted-in-evidence; present in raw>",
+  "license": "<redacted-in-evidence; present in raw>",
+  "saveTestResultUrl": "https://results.speedtest.net/reports",
+  "resultFormat": "json"
+ },
+ "servers": "<10 entries; shapes preserved in raw digest 7762d079… (SHA256SUMS)>"
+}

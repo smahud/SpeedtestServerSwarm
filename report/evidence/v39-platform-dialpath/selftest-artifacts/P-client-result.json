@@ -1,0 +1,59 @@
+{
+ "uuid": "90C5DFB0-EF82-4591-851D-C4F62994FD3C",
+ "policy": "pin-first",
+ "addrs": [
+  "127.0.0.2:18080"
+ ],
+ "stages": {
+  "handshake": {
+   "hello": "HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d",
+   "yourip": "YOURIP 127.0.0.1",
+   "caps": "CAPABILITIES SERVER_HOST_AUTH UPLOAD_STATS",
+   "serverid": "SERVERID fcb5215d-a00a-5fce-a055-0817b96f48a8"
+  },
+  "ping": [
+   0.03,
+   0.03,
+   0.021
+  ],
+  "loss": {
+   "udp_probes": 5,
+   "udp_recv": 5
+  },
+  "download": [
+   {
+    "n": 1000000,
+    "first10": "DOWNLOAD -"
+   },
+   {
+    "n": 1000000,
+    "first10": "DOWNLOAD -"
+   },
+   {
+    "n": 1000000,
+    "first10": "DOWNLOAD -"
+   },
+   {
+    "n": 1000000,
+    "first10": "DOWNLOAD -"
+   }
+  ],
+  "upload": [
+   {
+    "n": 200000
+   },
+   {
+    "n": 200000
+   }
+  ]
+ },
+ "stats": {
+  "dl_bytes": 4000000,
+  "ul_bytes": 400000,
+  "conns": 6,
+  "used_addrs": [
+   "127.0.0.2:18080"
+  ],
+  "refused": []
+ }
+}

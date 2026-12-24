@@ -1,0 +1,20 @@
+{
+ "label": "P",
+ "addrs": [
+  "127.0.0.2:18080"
+ ],
+ "per_node": {
+  "A1": {
+   "dl_bytes": 4000000,
+   "ul_bytes": 400000,
+   "connections": 7,
+   "udp_loss_events": 5,
+   "gate_closed": false,
+   "sessions": [
+    "90c5dfb0-ef82-4591-851d-c4f62994fd3c"
+   ]
+  }
+ },
+ "total_dl_bytes": 4000000,
+ "total_ul_bytes": 400000
+}

@@ -1,0 +1,21 @@
+# V39 session reference digests (all verified fresh 2026-12-24 from official channels)
+5690596c54ff9bed63fa3732f818a05dbc2db19ad36ed68f21ca5f64d5cfeeb7  ookla-speedtest-1.2.0-linux-x86_64.tgz
+31f1124c5ab8acdae6b9fe1741e704df420f9f2e7d429679fabe62075453c051  speedtest-1.2.0.84
+e0ab79b62393c1d8950ac35cbf49385544b7bc515b6d2c354475dbccca055a7d  ookla-speedtest-1.3.0-linux-x86_64.tgz
+84645c4e3daa44787ede1dc8225abcbbbc71b42703634a1dea3bf1bf1b63442f  speedtest-1.3.0.102
+6607af8f02d293e735b96d0eb25275f990bd28e8a847a3719d72decc9bf8f10f  ookla-speedtest-1.3.0-win64.zip
+dda7a5f1283b1cd535645412a1b2fe36abc7d95e6d671553e741dd370a06c939  win64/speedtest.exe
+e2ee51b79a87c7bea0ea2e601b262aa258dcc73cae984902d03b03bc2136637d  ookla-speedtest-1.3.0-macosx-universal.tgz
+ffd2730faf16c851303dd5852318f2eed39d5d967ab4723de554b7ff923f1f24  speedtest
+2254c3596942155f6eda5c2ec4a060fef6a91ae0749e032c8acee94e149cef6c  ookla-speedtest-1.3.0-freebsd13-x86_64.pkg
+b63750582678543dce497dfb9a32df03076f4b43785886d90e4b385e990bf226  ookla-speedtest-1.3.0-freebsd14-x86_64.pkg
+b3ca36ac30cb3d476bf0e330f931bde7e8c7f8880088eadacdbf97e09e7767ce  ookla-speedtest-1.3.0-freebsd14-arm64.pkg
+1980e1b5f4d7e8bdfffe30c09a28cbffe688db653d97d871d10d41d4d6442efb  ookla-speedtest-1.3.0-freebsd15-x86_64.pkg
+b870220071ebf6758810fdbc34c47c30f3fe344b0f2b64813cd70b1ea5df22f8  ookla-speedtest-1.3.0-freebsd15-arm64.pkg
+2710465f6022930f1be0c05df04c8740e2267f58ac0a4e49155c8ff548fd33f0 slices/slice-x86_64.bin
+7208ddfee31c24c9b9221ace3347728e7b5acda698033f08569d6d0e54d26d70 slices/slice-arm64.bin
+
+# raw session dumps preserved with the session deliverables (not committed; V23 size-discipline precedent)
+3ef637cf168c5ac5a02d8f7a408aa21deaca80cebda2d78d618aa868d1674e9c  dumps/xplatform-scan.json
+a52732b6f5ff5f1dc96153e8722fdccaf26f4f91c938555b58a4f356ac84cc1e  dumps/config-cluster-1.3.0.txt
+7762d07902de720adb4c7f1b2e67da992b0fe333a0c36bf516adb80229a7f8b4  dumps/live-config-raw.json

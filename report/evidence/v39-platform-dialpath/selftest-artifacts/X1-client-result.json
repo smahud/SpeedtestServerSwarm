@@ -1,0 +1,65 @@
+{
+ "uuid": "63554CF6-22EE-49E3-9F93-506654DABD9A",
+ "policy": "pin-first",
+ "addrs": [
+  "127.0.0.2:18080",
+  "127.0.0.3:18080"
+ ],
+ "stages": {
+  "handshake": {
+   "hello": "HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d",
+   "yourip": "YOURIP 127.0.0.1",
+   "caps": "CAPABILITIES SERVER_HOST_AUTH UPLOAD_STATS",
+   "serverid": "SERVERID e6a4d4f1-8604-540c-8df9-e610daddfbfa"
+  },
+  "ping": [
+   0.029,
+   0.035,
+   0.022
+  ],
+  "loss": {
+   "udp_probes": 5,
+   "udp_recv": 5
+  },
+  "download": [
+   {
+    "n": 1000000,
+    "first10": "DOWNLOAD -"
+   },
+   {
+    "n": 1000000,
+    "first10": "DOWNLOAD -"
+   },
+   {
+    "n": 1000000,
+    "first10": "DOWNLOAD -"
+   },
+   {
+    "n": 1000000,
+    "first10": "DOWNLOAD -"
+   }
+  ],
+  "upload": [
+   {
+    "n": 200000
+   },
+   {
+    "n": 200000
+   }
+  ]
+ },
+ "stats": {
+  "dl_bytes": 4000000,
+  "ul_bytes": 400000,
+  "conns": 6,
+  "used_addrs": [
+   "127.0.0.3:18080"
+  ],
+  "refused": [
+   {
+    "addr": "127.0.0.2:18080",
+    "err": "[Errno 111] Connection refused"
+   }
+  ]
+ }
+}
