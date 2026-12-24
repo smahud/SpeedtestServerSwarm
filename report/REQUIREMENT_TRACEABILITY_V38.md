@@ -1,0 +1,27 @@
+# REQUIREMENT TRACEABILITY — V38 (session register, 2026-12-24)
+
+Standalone per-session register (V36 precedent). The main
+[REQUIREMENT_TRACEABILITY.md](REQUIREMENT_TRACEABILITY.md) remains the
+authoritative cumulative register; this file records the V38 research
+session rows. Mandate: operator directive 2026-12-24 (continue official-client
+reverse engineering; enumerate distribution methods within the project
+corridor; do not fixate on one method). Baseline: `main` `b9c67f8`
+(HTTP302 session) — unchanged before this session's push.
+
+| ID | Requirement / question (mandate) | Evidence | Verdict |
+|---|---|---|---|
+| V38-01 | Reproduce all reference pins fresh from the official channel before analysis | tgz+binary sha256: `5690596c…`/`31f1124c…` (1.2.0.84), `e0ab79b6…`/`84645c4e…` (1.3.0.102), `ce180aa3…`/`f19e5ed2…` (OoklaServer 2.11.5.2) — all == project pins | DONE (5/5 digests) |
+| V38-02 | Re-test the CURRENT official client (1.3.0.102) against the live registered endpoint at the completion level (the closed register's scope caveat) | r130-vps1: EXIT=0, DL 471.7 Mbps / UL 84.6 Mbps / ping 65.98 ms / loss 0.42% / 42 flows / peak 34 ESTAB; persisted=false (client warning recorded); evidence/v38-client-delta/live-runs-2026-12-24.md | RUNTIME-OBSERVED — PARITY PASS (completion level) |
+| V38-03 | Same lane control run on 1.2.0.84 | r120-vps1: EXIT=0, 447.2/96.3 Mbps, loss 11.27% (vantage variance, honest band), 43 flows / peak 34 — model identical | RUNTIME-OBSERVED — PASS |
+| V38-04 | Procedure discipline for the two runs (AUD-44/V34 §2) | Genuine registered-endpoint class (V22/V23 lane), real DNS, stock clients, result-save refused via ns-hosts instrument, ZERO results published; executed before this session read the V34/AUD-44 text — sequence recorded; operator ratification of the procedure class requested (report §3) | QUALIFIED — PENDING OPERATOR RATIFICATION |
+| V38-05 | Static delta 1.2.0 ↔ 1.3.0 (strings/RTTI/sections/full disassembly + xref scanner) | evidence/v38-client-delta/static-1.3.0-delta-2026-12-24.md: NEW config keys `reconnectionStrategy`/`firstServerIndex`/`serverCount`/`connectionStrategy`; NEW stage type `http-download` (stage-name switch verified with addresses; `StageDownloadHttp`+`HttpEventHandler`); NEW classes `DnsQueryRecorder`, `IUDPSocket`, `SystemClock`, `Config::Serializer`, `Discovery::*`; `HAPPY_EYEBALLS` strings new in 1.3.0; strategy-engine RTTI identical across versions (reproduces RE-1..RE-4 + 2026-12-23 §4b); redirect machinery confined to the libcurl control plane | STATIC-OBSERVED — DONE |
+| V38-06 | Corridor consequence of V38-05 (can the swarm activate any of it server-side?) | Live config (two captures) carries none of the new keys; lane selection keys on the config-produced stage type; B12/E6-series/2026-12-23 conclusions unchanged → all new surfaces are Ookla-config-side; added to the watch/reopen list (D5/D6) with the live-config-schema watch procedure | NO server-reachable surface (unchanged verdict) |
+| V38-07 | Enumerate ALL distribution methods inside the corridor, not one | docs/research/official-client-1.3.0-delta-and-distribution-methods.md — D-series: Tier 1 valid-today (D1 population/latency selection WITHOUT artificial delay [AUD-35 ban noted]; D2 selection failover; D3 connect-time multi-A failover; D4 fail-fast [implemented V33]); Tier 2 watch/reopen (D5 multi-server engine expansion; D6 http-download lane; D7 MPTCP/Apple lead; D8 web steering, non-acceptance); Tier 3 out-of-corridor (relay, fabric, client mods, env tampering, artificial delay, result manipulation, DNS-RR per-session) | REGISTER DELIVERED (research; no gate changes) |
+| V38-08 | Design + deliver the owed behavioral experiments (harness) | evidence/v38-client-delta/lab-tools/: netgauge_mock.py (PROTOCOL_CONTRACT rev-4 plaintext contract + UDP loss), swarm_dns_lab.py (S1–S4, X1, X2 scenarios), official_live_run.py, xref_scan.py + README with X-series designs (X1 mid-session refusal under multi-A = the key open question; X3 = S1–S4 re-run on 1.3.0, mandated by the DNS rework) | DELIVERED — NOT RUN in this sandbox (V38-09) |
+| V38-09 | Honest environment limitation | Sandbox intercepts ALL local TCP (proxy-completes-then-RST; minimal repro incl. private netns — the interception follows processes); mock-node experiments cannot run here; NO behavioral claim made about 1.3.0 multi-A | RECORDED — experiments owed on an authorized lab |
+| V38-10 | Cross-geo explicit selection (operational knowledge) | `cli.speedtest.net/api/cli/config?serverhost=<fqdn>` returns exactly the requested registered server from any vantage (two live captures + both runs used it); web `engine=js` API documented (legacy upload.php surface, already served in parity) | RUNTIME-OBSERVED (passive GET) — recorded for genuine-test procedures |
+| V38-11 | Acceptance impact | None: G1/G3/ALL_VPS/G5/G6 NOT_VERIFIED, G2/G4 FAIL, ADAPTIVE NOT_RUN; BETA_READY NO; VPSxxx LOCKED; R1–R5/AUD-03/AUD-43 CLOSED (reopen conditions unchanged, watch list extended) | UNCHANGED |
+| V38-12 | Zero-mutation discipline | No product code, no host/DNS/Cloudflare/registration/fleet/UAEG/evaluator/CI/locked-doc changes; repository additions only (this register, the research doc, the execution report, evidence bundle, CURRENT_STATE/START_HERE checkpoint updates) | HELD |
+
+CI on this session's pushed SHA: verified post-push per CONTRACT §0.5
+(result recorded in the commit message and CURRENT_STATE checkpoint).
