@@ -62,3 +62,44 @@ P1 → P2 (otomatis oleh agen) → P4 + P5 → P8 → P6 (U-14 terikat RC) + P7 
 ---
 
 *Disusun sesi V41; tidak ada ambang diturunkan; tidak ada gerbang diubah; seluruh keputusan di atas milik operator semata.*
+
+## Catatan sesi V43 (2026-12-25) — item operator BARU V43-dns-01 (prasyarat praktis seluruh lane, di luar P1–P9)
+
+Sesi V43 (verifikasi read-only pasca-pernyataan operator "VPS0 sudah bisa
+di akses") menemukan bahwa pemulihan host VPS-0 sudah nyata (controller
+aktif melayani discovery 200 lokal; firewall host terbuka) **tetapi
+kontrol-plane masih split-brain oleh SATU record DNS basi**: IP publik
+VPS-0 berubah `36.90.174.87` → `125.163.142.97` (NAT ISP dinamis);
+record `speedtest.yapsidarussalam.or.id` sudah mengikuti IP baru, tetapi
+record **`controller.lumajangnetworks.my.id` masih menunjuk IP lama yang
+sudah mati** — hostname yang dipakai kedua node (`master_locator.json` +
+`STS_MASTER_API`). Terbukti dari kedua jaringan node: IP lama timeout
+semua port; **IP baru TCP 8080 OPEN + discovery HTTP 200 (~0,1 dtk)**.
+Loop retry node masih hidup (challenge 03:20/03:15 WIB 25 Des) — begitu
+record diperbarui, re-enroll + heartbeat berlanjut otomatis tanpa
+restart. Bukti lengkap:
+[report/evidence/v43-fleet-recovery/fleet-recovery-verification-2026-12-25.md](../../report/evidence/v43-fleet-recovery/fleet-recovery-verification-2026-12-25.md).
+
+- **Apa yang diputuskan (V43-dns-01):** memperbarui record A `controller`
+  pada zone Cloudflare `lumajangnetworks.my.id` dari `36.90.174.87`
+  menjadi `125.163.142.97`. Menyentuh DNS = murni keputusan operator
+  (addendum 2026-12-19 §4.3); agent tidak akan pernah menyentuhnya.
+- **Membuka apa:** seluruh lane bukti G-gate, drill P7, dan upacara RC P8
+  (signer #6 di VPS-0) pada kontrol-plane utuh — melengkapi tahap host
+  OPERATOR-0 yang kini sudah pulih.
+- **Format jawaban:** "V43-dns: SAYA PERBARUI record A
+  `controller.lumajangnetworks.my.id` (zone Cloudflare
+  lumajangnetworks.my.id) dari 36.90.174.87 menjadi 125.163.142.97,
+  tanggal <…>."
+- **Caveat struktural tercatat (opsi operator, bukan keputusan sesi):**
+  IP publik VPS-0 dinamis — record akan basi lagi saat IP berubah
+  berikutnya. Opsi: (a) perbaikan satu-kali; (b) otomasi pembaruan record
+  (DDNS operator-owned); (c) IP statis / relokasi host controller.
+
+*Catatan sesi V43 juga menajamkan konteks P1/P2: pendalaman statis
+menemukan kursor alamat dua-famili pada dial 1.3.0.102 ("check for next
+AAAA address") yang menjadikan X1 pertanyaan tunggal penentu perilaku
+multi-A pada 1.3.0 — run X1 pasca-ratifikasi akan jauh lebih presisi
+(11 observables + pivot eksplisit); lihat
+[report/evidence/v43-dialpath-cursor/static-x1-cursor-deepening-2026-12-25.md](../../report/evidence/v43-dialpath-cursor/static-x1-cursor-deepening-2026-12-25.md).
+Tidak ada ambang diturunkan; tidak ada gerbang diubah.*

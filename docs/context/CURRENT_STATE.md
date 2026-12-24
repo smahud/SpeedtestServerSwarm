@@ -1,4 +1,51 @@
-# Current state — V42 EXECUTED: investigasi sisi-server (baseline V41 diverifikasi segar: CI hijau run #51644812745, nol commit pasca-V41; matriks uji lokal+race hijau; harness reproduksi lingkungan-KEEMPAT 25/25+7/7+T1–T4; laporan kapabilitas native/distribusi/koordinasi/roadmap/vonis ter-deliver; PENEMUAN: controller VPS-0 tidak terjangkau — V42-obs-01 — plane pengukuran kedua node tetap melayani /hello 200; backfill checkpoint V41 + register §V38–§V40 + README ditutup; acceptance TIDAK BERUBAH: BETA_READY NO / VPSxxx LOCKED (2026-12-25); fase sebelumnya dipertahankan di bawah
+# Current state — V43 EXECUTED: pemulihan VPS-0 terverifikasi + akar kaus kontrol-plane (IP publik berubah 36.90.174.87 → 125.163.142.97; record A `controller.lumajangnetworks.my.id` basi — V43-dns-01, satu record A = kunci pemulihan, keputusan operator; node→IP-baru OPEN+200 dari kedua jaringan; loop retry node hidup) + pendalaman statis mesin dial 1.3.0.102 (kursor dua-famili + advance alamat-berikutnya ditemukan; delta: mesin ini TIDAK ada di 1.2.0 — X1 peny tunggal multi-A 1.3.0; prior menguat, tetap RUNTIME-DECISIVE); acceptance TIDAK BERUBAH: BETA_READY NO / VPSxxx LOCKED (2026-12-25); fase sebelumnya dipertahankan di bawah
+
+## 2026-12-25 — V43 checkpoint (pemulihan VPS-0 + akar kaus DNS kontrol-plane + kursor dial statis)
+
+Mandat operator 2026-12-25 ("VPS0 sudah bisa di akses. lanjutkan … jangan
+berhenti validasi dan verifikasi reverse engineering … pastikan semua
+target dan batasan di docs benar-benar di taati"). Laporan:
+[report/2026-12-25-v43-fleet-recovery-and-dialpath-cursor-executed.md](../../report/2026-12-25-v43-fleet-recovery-and-dialpath-cursor-executed.md),
+register mandiri [REQUIREMENT_TRACEABILITY_V43.md](../../report/REQUIREMENT_TRACEABILITY_V43.md),
+bukti [report/evidence/v43-fleet-recovery/](../../report/evidence/v43-fleet-recovery/) +
+[report/evidence/v43-dialpath-cursor/](../../report/evidence/v43-dialpath-cursor/),
+register riset [docs/research/official-client-1.3.0-dial-cursor-research.md](../research/official-client-1.3.0-dial-cursor-research.md).
+Baseline `main` = `6268149` (V42 final) diverifikasi segar (FETCH_HEAD ==
+HEAD; nol commit pasca-V42). **Hasil (dapat direproduksi):** (1) host
+VPS-0 PULIH (boot 24 Des 16:26 WIB; controller aktif, discovery 200
+lokal, biner == manifest, firewall host terbuka) — tahap host OPERATOR-0
+selesai; (2) **akar kaus split-brain kontrol-plane terverifikasi
+3-vantage: IP publik VPS-0 berubah → record `controller.lumajangnetworks.
+my.id` masih ke IP lama yang mati** — node→IP-lama timeout semua port;
+node→IP-BARU TCP 8080 OPEN + discovery 200 dari kedua jaringan node —
+perbaikan = SATU record A (item operator **V43-dns-01**, format jawaban
+tersedia; DNS = murni keputusan operator addendum 2026-12-19 §4.3);
+(3) loop retry node terverifikasi hidup (challenge 03:20:43/03:15:13
+WIB) → re-enroll otomatis pasca-perbaikan tanpa restart; datum jendela
+outage dari registry: heartbeat diterima hingga 23 Des 10:03 WIB;
+(4) caveat struktural IP dinamis dicatat (tiga opsi operator); (5)
+**pendalaman statis mesin dial 1.3.0.102** (nol eksekusi biner; pin
+resmi diverifikasi segar): pola registrasi V40 terurai (tag
+"HAPPY-EYEBALLS"/"TCP"; tabel keadaan SETUP/PROTOCONNECT/…; dial-setup +
+async-wait = handler satu mesin), walk cache DNS per-famili penuh, loop
+retry tuntas (0x51-saja), wrapper koneksi gagal-cepat diperkuat;
+**KURSOR ALAMAT DUA-FAMILI DITEMUKAN** (`0x1064f8` ambil + `incl`
+ordinal = advance ke A-record berikutnya; "check for next AAAA
+address: %s"; dipicu counter inconclusive/gagal); **delta lintas-versi:
+mesin ini NOL kemunculan pada 1.2.0.84** — lapisan koneksi ditulis
+ulang pada 1.3.0; bukti wire S3/B5 (1.2.0) tidak otomatis membawa;
+jalur kursor = satu-satunya mekanisme multi-record 1.3.0 → **X1 =
+pertanyaan tunggal penentu multi-A pada 1.3.0**; vonis jujur: X1 tetap
+RUNTIME-DECISIVE, prior menguat, menyusut ke SATU pivot (pemetaan
+errno→status poll transport konkret — ECONNREFUSED masuk kelas-8
+"inconclusive" [kursor menyala] vs gagal-cepat [mesin keluar]); 11
+observables baru untuk P2 pasca-P1. **Tidak bersentuhan:** nol
+peluncuran klien resmi (AUD-36/44 dipegang), nol eksekusi biner klien,
+nol mutasi host/DNS/Cloudflare/registrasi/fleet/UAEG, nol perubahan
+evaluator/ambang/dokumen-terkunci/RC. **Acceptance tidak berubah:**
+G1/G3/ALL_VPS/G5/G6 NOT_VERIFIED, G2/G4 FAIL, ADAPTIVE NOT_RUN →
+ALL_TARGETS_PASSED = NO, BETA_READY = NO, VPSxxx TERKUNCI.
+
 
 ## 2026-12-25 — V42 checkpoint (investigasi sisi-server: baseline + kapabilitas + distribusi + koordinasi + fleet read-only)
 
