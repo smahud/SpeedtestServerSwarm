@@ -16,6 +16,34 @@ forms below are unchanged in shape — the values you supply land in the
 rendered `.env` exactly as before. 8080-only remains the port policy for
 new nodes.
 
+> **V41 update (2026-12-25) — reconciliation note (additive; no historical
+> text removed):**
+>
+> 1. **Release-tag binding.** The `v1.6.0-beta.1` tag literal in §2/§3 is a
+>    V17-era PLACEHOLDER, not the deployment tag. The recorded release
+>    procedure targets `v1.6.0-beta.3` as the next RC (cut from a green
+>    `main` SHA, signed by keypair #6 held on VPS-0 — CONTRACT §9), and the
+>    source installer at current `main` pins `v1.6.0-beta.2`. Bind the tag
+>    ONLY from the accepted release notes at the RC ceremony (map item P8)
+>    and re-verify the `CORE_SHA256` pin at that tag before use.
+> 2. **V30 network-entropy supersession (operator decision 2026-12-18).**
+>    The fabric/VIP/route-lease passages in §4, the "per-worker
+>    attribution" checklist row in §5 and the fabric paragraphs in §8
+>    predate that decision: provider fabric (BYOIP+BGP, anycast, shared
+>    VIP, pass-through L4, NOC steering) is OUT OF SCOPE as a solution
+>    path. Serving-eligibility evaluation proceeds through
+>    node-controlled, signed control-plane state, and NO BETA gate may
+>    rely on multi-worker payload contribution until a client-usable
+>    referral mechanism is proven (V30 clause; X1 is the only live
+>    corridor candidate — see
+>    [production-beta-achievability-map.md](production-beta-achievability-map.md)).
+>    The marked passages read as HISTORICAL, not as current instructions.
+> 3. **Architectures.** The release chain supports amd64 and arm64 (gate
+>    G5); confirm the arch row below against the accepted RC release
+>    notes.
+> 4. This runbook remains operator-only; `VPSxxx` stays LOCKED until
+>    BETA_READY (acceptance unchanged at the time of this note).
+
 This runbook documents the OPERATOR-ONLY manual deployment of the
 SpeedtestServerSwarm release candidate on a fresh, operator-selected host
 (`VPSxxx`). The deployment is deliberately performed by the operator —
@@ -45,6 +73,10 @@ identity, address or hostname anywhere in the flow below.
 
 - Release tag: `v1.6.0-beta.1` (cut from the exact green `main` SHA; see the
   release notes for the SHA and the CI run URL).
+
+> **[V41 2026-12-25]** The tag literal above is a placeholder — bind it at
+> the RC ceremony; see the V41 update note at the top of this file.
+
 - The installer entrypoint `install-node.sh` at the tag pins the sha256 of
   the installer core; the core embeds the release trust anchor and pins the
   updater; the binary is verified against a signed per-arch manifest.
@@ -123,6 +155,10 @@ action:
   arrangement, announce the shared serving VIP locally strictly while a
   verified, unexpired, node-bound lease is held (fail-closed on expiry).
 
+> **[V41 2026-12-25]** The route-lease/VIP/serving-eligibility bullets
+> above are HISTORICAL under the V30 network-entropy decision — see the
+> V41 update note at the top of this file.
+
 ## 5. BETA_DEPLOYED acceptance checklist
 
 Tick every box with evidence (commands are diagnostics; see §7):
@@ -142,6 +178,8 @@ Tick every box with evidence (commands are diagnostics; see §7):
       reported as member/not-serving-eligible.
 - [ ] Real contribution where the fabric permits: an official-client session
       (non-publishing) shows per-worker attribution including VPSxxx.
+        **[V41 2026-12-25: superseded wording — V30 clause; see the V41
+        update note at the top of this file.]**
 - [ ] No static VPS-2 dependency anywhere: nothing references VPS-2's
       address, hostname or backend list.
 - [ ] No manual backend registry configuration was performed at any step.
@@ -186,5 +224,10 @@ ss -tlnp | grep -E ':8080'                              # serving port (8080-onl
 - A production anycast/ECMP fabric (BYOIP+BGP or provider anycast) is an
   operator commercial decision; the signed route-lease control surface is
   ready and drives any FRR/BIRD-style announcer the operator arranges.
+
+> **[V41 2026-12-25]** HISTORICAL under V30 — the provider-fabric route is
+> out of scope as a solution path; see the V41 update note at the top of
+> this file.
+
 - LAB evidence from the development cluster never substitutes for the
   physical acceptance above.
