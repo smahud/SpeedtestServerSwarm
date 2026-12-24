@@ -1,0 +1,9 @@
+127.0.0.1	localhost
+::1	localhost ip6-localhost ip6-loopback
+fe00::0	ip6-localnet
+fe00::0	ip6-mcastprefix
+fe00::1	ip6-allnodes
+fe00::2	ip6-allrouters
+21.0.10.189	c-6b2cfb45-1463cd94-ed55eb35160d
+
+127.0.0.199	results.speedtest.net   # non-publishing refused
