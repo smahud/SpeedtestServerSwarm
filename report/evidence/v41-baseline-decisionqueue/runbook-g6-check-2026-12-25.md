@@ -40,8 +40,12 @@ agent-executable half; final acceptance remains the operator's).
 - Construction discipline: the new file was built programmatically from
   the byte-exact original (git blob SHA-1 `36ee98fa…` verified against the
   repo listing before construction); unified diff = **41 added lines,
-  0 removed**; post-push byte-diff re-verified against the constructed
-  artifact.
+  0 removed**.
+- **Post-push byte-diff result (recorded precisely):** the pushed file
+  equals the constructed artifact except for **two incidental extra blank
+  lines** adjacent to the inserted §2 and §8 markers (paragraph separators
+  introduced by the manual content upload). Cosmetic only: zero original
+  lines removed or altered; every marker and the additive guarantee hold.
 
 ## Residual (honest)
 
