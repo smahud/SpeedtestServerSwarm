@@ -16,10 +16,10 @@
       "name": "Speedtest CLI Client Official",
       "source_url": "https://www.speedtest.net/apps/cli",
       "latest_version": "1.3.0",
-      "last_checked": "2026-12-22",
+      "last_checked": "2026-12-24",
       "versions": {
         "1.3.0": {
-          "checked_at": "2026-12-22",
+          "checked_at": "2026-12-24",
           "binary_build": "1.3.0.102",
           "verified": true,
           "linux": {
@@ -62,8 +62,61 @@
           "notes": [
             "All five linux architectures downloaded and digest-verified from the official CDN on 2026-12-22; build string 1.3.0.102 confirmed statically in every binary (strings, no execution).",
             "Newer-version negative probes on 2026-12-22 (HTTP status from install.speedtest.net): 1.2.1, 1.3.1, 1.3.2, 1.4.0, 1.4.1, 1.5.0 all returned 403 (unpublished); 1.4.2 returned 403 in the earlier same-day probe.",
-            "The official CLI page (www.speedtest.net/apps/cli) still references 1.3.0 in its current install commands."
-          ]
+            "The official CLI page (www.speedtest.net/apps/cli) still references 1.3.0 in its current install commands.",
+            "Cross-platform extension (2026-12-24, session V39): windows-x64, macosx-universal and all five FreeBSD pkg URLs resolved from the official CLI page (www.speedtest.net/apps/cli hrefs, never guessed) and digest-verified by fresh download; the macOS universal binary is a 2-arch fat file (slice digests recorded); digests for the five linux architectures unchanged since the 2026-12-22 check.",
+            "Newer-version negative probes 2026-12-24 (HTTP status from install.speedtest.net): 1.3.1, 1.3.2, 1.4.0, 1.4.1, 1.4.2, 1.5.0, 1.6.0 all returned 403 (unpublished); 1.3.0 baseline returned 200. 1.3.0.102 remains the newest published CLI."
+          ],
+          "windows": {
+            "x64": {
+              "url": "https://install.speedtest.net/app/cli/ookla-speedtest-1.3.0-win64.zip",
+              "zip_sha256": "6607af8f02d293e735b96d0eb25275f990bd28e8a847a3719d72decc9bf8f10f",
+              "zip_size_bytes": 1158798,
+              "binary_sha256": "dda7a5f1283b1cd535645412a1b2fe36abc7d95e6d671553e741dd370a06c939",
+              "binary_size_bytes": 2641920,
+              "note": "x64 only per the official CLI page; PE32+ console executable, MSVC ABI (RTTI .?AV forms)."
+            }
+          },
+          "macos": {
+            "universal": {
+              "url": "https://install.speedtest.net/app/cli/ookla-speedtest-1.3.0-macosx-universal.tgz",
+              "tgz_sha256": "e2ee51b79a87c7bea0ea2e601b262aa258dcc73cae984902d03b03bc2136637d",
+              "tgz_size_bytes": 882760,
+              "binary_sha256": "ffd2730faf16c851303dd5852318f2eed39d5d967ab4723de554b7ff923f1f24",
+              "binary_size_bytes": 1919536,
+              "slice_sha256": {
+                "x86_64": "2710465f6022930f1be0c05df04c8740e2267f58ac0a4e49155c8ff548fd33f0",
+                "arm64": "7208ddfee31c24c9b9221ace3347728e7b5acda698033f08569d6d0e54d26d70"
+              },
+              "note": "Mach-O universal (fat) binary, 2 architectures; dylibs: Foundation, libz, Network.framework, libSystem.B, libresolv.9, libc++.1, CoreFoundation, libobjc.A (Network.framework = the 1.3.0 'native Apple networking socket implementation'; no MPTCP symbols)."
+            }
+          },
+          "freebsd": {
+            "13-x86_64": {
+              "url": "https://install.speedtest.net/app/cli/ookla-speedtest-1.3.0-freebsd13-x86_64.pkg",
+              "pkg_sha256": "2254c3596942155f6eda5c2ec4a060fef6a91ae0749e032c8acee94e149cef6c",
+              "pkg_size_bytes": 643584
+            },
+            "14-x86_64": {
+              "url": "https://install.speedtest.net/app/cli/ookla-speedtest-1.3.0-freebsd14-x86_64.pkg",
+              "pkg_sha256": "b63750582678543dce497dfb9a32df03076f4b43785886d90e4b385e990bf226",
+              "pkg_size_bytes": 644344
+            },
+            "14-arm64": {
+              "url": "https://install.speedtest.net/app/cli/ookla-speedtest-1.3.0-freebsd14-arm64.pkg",
+              "pkg_sha256": "b3ca36ac30cb3d476bf0e330f931bde7e8c7f8880088eadacdbf97e09e7767ce",
+              "pkg_size_bytes": 598360
+            },
+            "15-x86_64": {
+              "url": "https://install.speedtest.net/app/cli/ookla-speedtest-1.3.0-freebsd15-x86_64.pkg",
+              "pkg_sha256": "1980e1b5f4d7e8bdfffe30c09a28cbffe688db653d97d871d10d41d4d6442efb",
+              "pkg_size_bytes": 616236
+            },
+            "15-arm64": {
+              "url": "https://install.speedtest.net/app/cli/ookla-speedtest-1.3.0-freebsd15-arm64.pkg",
+              "pkg_sha256": "b870220071ebf6758810fdbc34c47c30f3fe344b0f2b64813cd70b1ea5df22f8",
+              "pkg_size_bytes": 597596
+            }
+          }
         },
         "1.2.0": {
           "checked_at": "2026-12-22",
@@ -78,7 +131,7 @@
               "url": "https://install.speedtest.net/app/cli/ookla-speedtest-1.2.0-linux-x86_64.tgz",
               "tgz_sha256": "5690596c54ff9bed63fa3732f818a05dbc2db19ad36ed68f21ca5f64d5cfeeb7",
               "tgz_size_bytes": 1106829,
-              "binary_sha256": "31f1124c5ab8acdae6b9fe1741e704df420f9f2e7d429679fabe62075453c051",
+              "binary_sha256": "31f1124c5ab8acdae6b9fe1741e704df420f9f2e7d429679fabe62075353c051",
               "binary_size_bytes": 2613400
             }
           }
