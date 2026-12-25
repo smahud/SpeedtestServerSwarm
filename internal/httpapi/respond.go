@@ -309,6 +309,25 @@ func serveImageFrom(c net.Conn, method, path string, pool []byte, assetsDir stri
 // answer after the window instead of holding the connection for the full
 // body). Upload bodies tagged "?guid=<uuid>" are attributed to the native
 // UPLOAD_STATS session registry when UploadSessions is set.
+// attrReader (V45, 2026-12-25) is the per-chunk upload-body attributer:
+// it forwards reads and calls f(n) for every chunk actually received, so
+// the UPLOAD_STATS session registry grows INCREMENTALLY while POST bodies
+// are still in flight — the production-capture shape (V21 differential:
+// first stats line carrying b=8192 pre-completion bytes) that the web
+// engine's upload measurement depends on at real RTT.
+type attrReader struct {
+	r io.Reader
+	f func(int64)
+}
+
+func (a *attrReader) Read(p []byte) (int, error) {
+	n, err := a.r.Read(p)
+	if n > 0 && a.f != nil {
+		a.f(int64(n))
+	}
+	return n, err
+}
+
 func serveUpload(c net.Conn, req *http.Request, method string, slowMs int, kk string, cors string, sessions UploadAttributer) bool {
 	// V24 differential (2026-12-15, official 2.11.5.2 lab, U-14 campaign):
 	// the ?guid= gate applies to the whole upload family (OPTIONS and POST,
@@ -338,6 +357,33 @@ func serveUpload(c net.Conn, req *http.Request, method string, slowMs int, kk st
 			}
 		}
 	}
+	// V45 (2026-12-25, U-14 live-lane defect): attribution must be
+	// INCREMENTAL, not completion-only. The production capture (V21
+	// differential, 2026-11-26) shows the UPLOAD_STATS first line carrying
+	// b=8192 — bytes attributed BEFORE any POST completes: the official
+	// daemon counts body chunks as they arrive. Completion-only attribution
+	// starves the WS upload-stats stream at its first tick (idle-close at
+	// interval, F2c-2117) whenever POST bodies take longer than one tick to
+	// COMPLETE — on real-RTT live paths (engine POSTs take seconds) the
+	// current web engine's upload measurement dies with UL=0.00 (observed
+	// live 2026-12-25: 4 engine POSTs delivered data, 11 WS stats lanes
+	// idle-closed with lines:0; the V24 sandbox campaign passed only because
+	// localhost POSTs complete within the 50 ms first tick). Fix: wrap the
+	// body reader with the per-chunk attributing reader (attrReader below);
+	// the completion-time attribute is removed (the incremental counts
+	// total the same n bytes, including interrupted reads — matching the
+	// {b} counter semantics).
+	attribBody := func(body io.Reader) io.Reader {
+		if sessions == nil {
+			return body
+		}
+		guid := strings.TrimSpace(req.URL.Query().Get("guid"))
+		if guid == "" {
+			return body
+		}
+		return &attrReader{r: body, f: attribute}
+	}
+
 	// HEP-30 differential (2026-12-15, official 2.11.5.2): a chunked upload
 	// body (Transfer-Encoding: chunked — ContentLength < 0) NEVER gets a
 	// response: the official holds the connection silently until the client
@@ -345,9 +391,10 @@ func serveUpload(c net.Conn, req *http.Request, method string, slowMs int, kk st
 	// error, no size line; the official was still holding at the probe's
 	// 6 s give-up). Drain the body, then HOLD the connection reading
 	// (bounded by the server's connection deadline) without answering.
+	// chunked upload bodies — no response path: nothing to attribute yet.
 	if req.ContentLength < 0 {
 		attribute(int64(0))
-		io.Copy(io.Discard, req.Body)
+		io.Copy(io.Discard, attribBody(req.Body))
 		// hold: keep consuming whatever arrives until the client closes or
 		// the connection deadline expires — never a byte of response.
 		if rc, ok := c.(interface{ SetReadDeadline(time.Time) error }); ok {
@@ -369,25 +416,23 @@ func serveUpload(c net.Conn, req *http.Request, method string, slowMs int, kk st
 	if slowMs > 0 && declared > 0 {
 		done := make(chan int64, 1)
 		go func() {
-			n, _ := io.Copy(io.Discard, req.Body)
+			n, _ := io.Copy(io.Discard, attribBody(req.Body))
 			done <- n
 		}()
 		select {
 		case n := <-done:
-			attribute(n)
 			replyUpload(c, n, kk, cors)
 			return kk == "keep"
 		case <-time.After(time.Duration(slowMs) * time.Millisecond):
 			replyUpload(c, declared, "", cors) // early answer always closes
 			go func() {
-				n, _ := io.Copy(io.Discard, req.Body)
-				attribute(n)
+				_, _ = io.Copy(io.Discard, attribBody(req.Body))
+				// attribution already landed per chunk (V45 incremental)
 			}() // background drain
 			return false
 		}
 	}
-	n, _ := io.Copy(io.Discard, req.Body)
-	attribute(n)
+	n, _ := io.Copy(io.Discard, attribBody(req.Body))
 	replyUpload(c, n, kk, cors)
 	return kk == "keep"
 }
