@@ -1,0 +1,132 @@
+{
+ "cases": {
+  "S1_aaa.bbb.ccc": [
+   {
+    "step": "S1_aaa.bbb.ccc",
+    "sent": "b'HI 9D017CD6-7593-4E2D-B372-BDD64BF1095E aaa.bbb.ccc\\n'",
+    "t_ms": 0.2,
+    "reply_repr": "b''",
+    "status": "EOF"
+   },
+   {
+    "step": "PING_after",
+    "sent": "b'PING 1\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b''",
+    "status": "EOF"
+   }
+  ],
+  "S2_a.b.c": [
+   {
+    "step": "S2_a.b.c",
+    "sent": "b'HI 1617A582-9F4A-4896-ADDE-934C4FCE0C59 a.b.c\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b''",
+    "status": "EOF"
+   },
+   {
+    "step": "PING_after",
+    "sent": "b'PING 1\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b''",
+    "status": "EOF"
+   }
+  ],
+  "S3_hdrjson_emptymid": [
+   {
+    "step": "S3_hdrjson_emptymid",
+    "sent": "b'HI 490DE3DB-321E-49E0-B724-F0BBCFC6EFDB eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9..eA\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b''",
+    "status": "EOF"
+   },
+   {
+    "step": "PING_after",
+    "sent": "b'PING 1\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b''",
+    "status": "EOF"
+   }
+  ],
+  "S4_hdrjson_badmid": [
+   {
+    "step": "S4_hdrjson_badmid",
+    "sent": "b'HI 261B8DEB-AB64-4FE1-947F-76AD7F2DA31D eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.bm90anNvbg.eA\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b''",
+    "status": "EOF"
+   },
+   {
+    "step": "PING_after",
+    "sent": "b'PING 1\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b''",
+    "status": "EOF"
+   }
+  ],
+  "S5_hdrjson_okmid_nosig": [
+   {
+    "step": "S5_hdrjson_okmid_nosig",
+    "sent": "b'HI B69F1969-1A17-42EB-A45E-662EE7B86784 eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJvb2tsYS1zZ",
+    "t_ms": 0.1,
+    "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "PING_after",
+    "sent": "b'PING 1\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'PONG 1798185203980\\n'",
+    "status": "OK"
+   }
+  ],
+  "S6_real_mutated_sig": [
+   {
+    "step": "S6_real_mutated_sig",
+    "sent": "b'HI D17A4510-E40D-464E-9A4C-92A6B18AF92E eyJhbGciOiJSUzI1NiIsImtpZCI6IlNlcnZlclRva2VuRGV2LTAiLCJ0eX",
+    "t_ms": 0.1,
+    "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "PING_after",
+    "sent": "b'PING 1\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'PONG 1798185203981\\n'",
+    "status": "OK"
+   }
+  ],
+  "S7_real_minus1": [
+   {
+    "step": "S7_real_minus1",
+    "sent": "b'HI F6E8ACA0-E2EB-4F17-9E4B-66B89128FB76 eyJhbGciOiJSUzI1NiIsImtpZCI6IlNlcnZlclRva2VuRGV2LTAiLCJ0eX",
+    "t_ms": 0.1,
+    "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "PING_after",
+    "sent": "b'PING 1\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'PONG 1798185203981\\n'",
+    "status": "OK"
+   }
+  ],
+  "S8_real": [
+   {
+    "step": "S8_real",
+    "sent": "b'HI D096DC33-7072-4141-98DE-B10A16C5DC6C eyJhbGciOiJSUzI1NiIsImtpZCI6IlNlcnZlclRva2VuRGV2LTAiLCJ0eX",
+    "t_ms": 0.1,
+    "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "PING_after",
+    "sent": "b'PING 1\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'PONG 1798185203981\\n'",
+    "status": "OK"
+   }
+  ]
+ }
+}

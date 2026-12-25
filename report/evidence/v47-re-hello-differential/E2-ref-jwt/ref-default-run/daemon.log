@@ -1,0 +1,39 @@
+Loaded config file: /home/z/my-project/work/v47-lab/evidence/E2-ref-jwt/ref-default-run/OoklaServer.properties
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID dffcdbd6-278b-4e72-87f4-30d0b69455cd
+Loaded config file: /home/z/my-project/work/v47-lab/evidence/E2-ref-jwt/ref-default-run/OoklaServer.properties
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID dffcdbd6-278b-4e72-87f4-30d0b69455cd
+Generating 2097152 bytes of download data
+Listening on TCP socket: 0.0.0.0:18080
+TCP port: 18080 - current: 0, queued: 0, blocked: 0, queueFull: 0, concurrent: 0, currentThreads: 0
+Generating self-signed certificate
+Server updates were disabled.
+Listening on UDP socket: 0.0.0.0:18080
+CA bundle is empty; skipping
+No configuration setting for minimumTLSProtocol found. Defaulting to 1.2
+Server is configured to require minimum TLS version of 1.2
+CA bundle is empty; skipping
+TLS context initialized using self-signed certificate <a0:ab:f5:74:27:22:49:52:e9:33:1e:12:fb:a1:12:75:46:1e:06:68>
+CA bundle is empty; skipping
+CA bundle is empty; skipping
+TCP uptime: 0 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 0 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 1
+TCP uptime: 0 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+Failed to generate LE certificate: Application exception: Invalid response (401) from certificate server: Unauthorized
+TCP uptime: 0 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 0 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 1 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 1 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 1 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+Disconnect Exception: JWT parsing failed: Not a valid JWT: garbage
+TCP uptime: 1 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 1 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 1 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+The manager is down. Will attempt to restart.
+Loaded config file: /home/z/my-project/work/v47-lab/evidence/E2-ref-jwt/ref-default-run/OoklaServer.properties
+Loaded config file: /home/z/my-project/work/v47-lab/evidence/E2-ref-jwt/ref-default-run/OoklaServer.properties
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID dffcdbd6-278b-4e72-87f4-30d0b69455cd
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID dffcdbd6-278b-4e72-87f4-30d0b69455cd

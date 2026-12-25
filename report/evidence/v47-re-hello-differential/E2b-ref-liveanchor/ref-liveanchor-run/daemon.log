@@ -1,0 +1,38 @@
+Loaded config file: /home/z/my-project/work/v47-lab/evidence/E2b-ref-liveanchor/ref-liveanchor-run/OoklaServer.properties
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID bf8b65a6-9c1e-4cec-8aff-756aacc2695b
+Loaded config file: /home/z/my-project/work/v47-lab/evidence/E2b-ref-liveanchor/ref-liveanchor-run/OoklaServer.properties
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID bf8b65a6-9c1e-4cec-8aff-756aacc2695b
+Generating 2097152 bytes of download data
+Listening on TCP socket: 0.0.0.0:18081
+Listening on UDP socket: 0.0.0.0:18081
+TCP port: 18081 - current: 0, queued: 0, blocked: 0, queueFull: 0, concurrent: 0, currentThreads: 0
+Generating self-signed certificate
+Server updates were disabled.
+CA bundle is empty; skipping
+No configuration setting for minimumTLSProtocol found. Defaulting to 1.2
+Server is configured to require minimum TLS version of 1.2
+CA bundle is empty; skipping
+TLS context initialized using self-signed certificate <84:24:2a:49:b1:f1:b2:1c:a7:0d:49:04:23:6b:a4:25:92:07:f3:28>
+CA bundle is empty; skipping
+CA bundle is empty; skipping
+TCP uptime: 0 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 0 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 0 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 0 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+Failed to generate LE certificate: Application exception: Invalid response (401) from certificate server: Unauthorized
+TCP uptime: 4 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 4 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 4 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 5 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 7 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+Mismatch address for UDP latency request. TCP IP: 127.0.0.1, UDP sender: 127.0.0.5:45626
+TCP uptime: 8 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+Resolved address 1: 127.0.0.1
+CA bundle is empty; skipping
+Shutdown Requested.
+Shutdown Requested.
+Waiting for UDP threads to exit.
+Waiting for traceroute threads to exit.
+Traceroute threads have exited.

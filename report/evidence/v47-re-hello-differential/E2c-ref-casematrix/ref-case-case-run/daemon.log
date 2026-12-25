@@ -1,0 +1,32 @@
+Loaded config file: /home/z/my-project/work/v47-lab/evidence/E2c-ref-casematrix/ref-case-case-run/OoklaServer.properties
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID 1cc28ddf-52ac-4d7f-96f3-85af975cd774
+Loaded config file: /home/z/my-project/work/v47-lab/evidence/E2c-ref-casematrix/ref-case-case-run/OoklaServer.properties
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID 1cc28ddf-52ac-4d7f-96f3-85af975cd774
+Generating 2097152 bytes of download data
+Listening on TCP socket: 0.0.0.0:18082
+Listening on UDP socket: 0.0.0.0:18082
+TCP port: 18082 - current: 0, queued: 0, blocked: 0, queueFull: 0, concurrent: 0, currentThreads: 0
+Generating self-signed certificate
+Server updates were disabled.
+CA bundle is empty; skipping
+No configuration setting for minimumTLSProtocol found. Defaulting to 1.2
+Server is configured to require minimum TLS version of 1.2
+CA bundle is empty; skipping
+TLS context initialized using self-signed certificate <f2:c2:f2:da:3f:ef:34:d5:cc:89:06:f8:87:b2:87:49:fc:ee:28:ae>
+CA bundle is empty; skipping
+CA bundle is empty; skipping
+Failed to generate LE certificate: Application exception: Invalid response (401) from certificate server: Unauthorized
+TCP uptime: 3 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 1
+TCP uptime: 8 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 12 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 17 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 21 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 26 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 35 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+Shutdown Requested.
+Shutdown Requested.
+Waiting for UDP threads to exit.
+Waiting for traceroute threads to exit.
+Traceroute threads have exited.

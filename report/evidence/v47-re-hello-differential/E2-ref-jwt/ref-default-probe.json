@@ -1,0 +1,298 @@
+{
+ "label": "ref-default",
+ "binary_sha256": "f19e5ed240dc185bcaf6ca96e0fa40d5ee53e3a543f4c562082ac0d8d92f027a",
+ "pinned_reference": true,
+ "jwt_fresh_claims": {
+  "aud": "ookla-server",
+  "data": {
+   "app": "speedtest",
+   "version": "1.3.0.102",
+   "deviceId": "3960793610fe2eca5fbb3ec8ac6813cf6e5e612d7ae5aae0b1e176bfcb124bd8",
+   "model": "speedtest-cli-linux-x86_64_Linux-5.10.134-013.16.2.kangaroo.al8.x86_64/x86_64",
+   "guid": "B18251C8-F365-4C46-B9F5-65C5A476E717",
+   "ip": "8.212.10.159",
+   "ua": "ookla-cli/1.3.0.102-1.bcc05cbb15 (speedtest-cli-linux-x86_64)"
+  },
+  "exp": 1798183197,
+  "iat": 1798183017,
+  "iss": "ookla"
+ },
+ "jwt_expired_claims": {
+  "aud": "ookla-server",
+  "data": {
+   "app": "",
+   "version": "",
+   "deviceId": "",
+   "model": "",
+   "guid": "b8451db0-57e1-49b6-b996-a43568d72bbe",
+   "ip": "47.57.232.232",
+   "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+  },
+  "exp": 1797338011,
+  "iat": 1797337831,
+  "iss": "ookla"
+ },
+ "cases": {
+  "C1_2arg_lower": [
+   [
+    {
+     "step": "HI",
+     "t_ms": 1.0,
+     "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+     "reply_len": 44,
+     "status": "OK"
+    },
+    {
+     "step": "INITPLOSS",
+     "t_ms": 0.0,
+     "reply_repr": "b'OK\\n'",
+     "reply_len": 3,
+     "status": "OK"
+    },
+    {
+     "step": "PLOSS",
+     "t_ms": 0.0,
+     "reply_repr": "b'PLOSS 0 0 0\\n'",
+     "reply_len": 12,
+     "status": "OK"
+    }
+   ],
+   []
+  ],
+  "C2_2arg_upper": [
+   [
+    {
+     "step": "HI",
+     "t_ms": 0.1,
+     "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+     "reply_len": 44,
+     "status": "OK"
+    },
+    {
+     "step": "INITPLOSS",
+     "t_ms": 0.0,
+     "reply_repr": "b'OK\\n'",
+     "reply_len": 3,
+     "status": "OK"
+    },
+    {
+     "step": "PLOSS",
+     "t_ms": 0.0,
+     "reply_repr": "b'PLOSS 0 0 0\\n'",
+     "reply_len": 12,
+     "status": "OK"
+    }
+   ],
+   [
+    {
+     "step": "udp_loss_loaded",
+     "reply_repr": "<NO-REPLY>"
+    }
+   ]
+  ],
+  "C2b_upper_then_lower": [
+   [
+    {
+     "step": "HI",
+     "t_ms": 0.3,
+     "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+     "reply_len": 44,
+     "status": "OK"
+    },
+    {
+     "step": "INITPLOSS",
+     "t_ms": 0.1,
+     "reply_repr": "b'OK\\n'",
+     "reply_len": 3,
+     "status": "OK"
+    },
+    {
+     "step": "PLOSS",
+     "t_ms": 0.0,
+     "reply_repr": "b'PLOSS 0 0 0\\n'",
+     "reply_len": 12,
+     "status": "OK"
+    }
+   ],
+   []
+  ],
+  "C3_jwt_real": [
+   [
+    {
+     "step": "HI_jwt",
+     "t_ms": 0.5,
+     "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+     "reply_len": 44,
+     "status": "OK"
+    },
+    {
+     "step": "INITPLOSS",
+     "t_ms": 0.0,
+     "reply_repr": "b'OK\\n'",
+     "reply_len": 3,
+     "status": "OK"
+    },
+    {
+     "step": "PLOSS_pre",
+     "t_ms": 0.0,
+     "reply_repr": "b'PLOSS 0 0 0\\n'",
+     "reply_len": 12,
+     "status": "OK"
+    }
+   ],
+   [
+    {
+     "step": "udp_loss_loaded",
+     "reply_repr": "<NO-REPLY>"
+    },
+    {
+     "step": "udp_loss_loaded2",
+     "reply_repr": "<NO-REPLY>"
+    }
+   ]
+  ],
+  "C3b_jwt_session_followup": [
+   [
+    {
+     "step": "HI_2arg_same_session",
+     "t_ms": 0.4,
+     "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+     "reply_len": 44,
+     "status": "OK"
+    },
+    {
+     "step": "INITPLOSS",
+     "t_ms": 0.1,
+     "reply_repr": "b'OK\\n'",
+     "reply_len": 3,
+     "status": "OK"
+    },
+    {
+     "step": "PLOSS",
+     "t_ms": 0.0,
+     "reply_repr": "b'PLOSS 0 0 0\\n'",
+     "reply_len": 12,
+     "status": "OK"
+    }
+   ],
+   []
+  ],
+  "C4_jwt_fake": [
+   [
+    {
+     "step": "HI_fakejwt",
+     "t_ms": 0.4,
+     "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+     "reply_len": 44,
+     "status": "OK"
+    },
+    {
+     "step": "INITPLOSS_if_alive",
+     "t_ms": 0.0,
+     "reply_repr": "b'OK\\n'",
+     "reply_len": 3,
+     "status": "OK"
+    },
+    {
+     "step": "PLOSS_if_alive",
+     "t_ms": 0.0,
+     "reply_repr": "b'PLOSS 0 0 0\\n'",
+     "reply_len": 12,
+     "status": "OK"
+    }
+   ],
+   []
+  ],
+  "C5_third_garbage": [
+   [
+    {
+     "step": "HI_garbage",
+     "t_ms": 0.2,
+     "reply_repr": "b''",
+     "reply_len": 0,
+     "status": "EOF"
+    }
+   ],
+   []
+  ],
+  "C6_jwt_expired": [
+   [
+    {
+     "step": "HI_expiredjwt",
+     "t_ms": 0.3,
+     "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+     "reply_len": 44,
+     "status": "OK"
+    },
+    {
+     "step": "INITPLOSS_if_alive",
+     "t_ms": 0.0,
+     "reply_repr": "b'OK\\n'",
+     "reply_len": 3,
+     "status": "OK"
+    },
+    {
+     "step": "PLOSS_if_alive",
+     "t_ms": 0.0,
+     "reply_repr": "b'PLOSS 0 0 0\\n'",
+     "reply_len": 12,
+     "status": "OK"
+    }
+   ],
+   []
+  ],
+  "C7_jwt_guid_mismatch": [
+   [
+    {
+     "step": "HI_mismatch",
+     "t_ms": 0.3,
+     "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+     "reply_len": 44,
+     "status": "OK"
+    },
+    {
+     "step": "INITPLOSS",
+     "t_ms": 0.0,
+     "reply_repr": "b'OK\\n'",
+     "reply_len": 3,
+     "status": "OK"
+    },
+    {
+     "step": "PLOSS",
+     "t_ms": 0.0,
+     "reply_repr": "b'PLOSS 0 0 0\\n'",
+     "reply_len": 12,
+     "status": "OK"
+    },
+    {
+     "step": "PLOSS2",
+     "t_ms": 0.0,
+     "reply_repr": "b'PLOSS 0 0 0\\n'",
+     "reply_len": 12,
+     "status": "OK"
+    }
+   ],
+   []
+  ],
+  "C8_bare": [
+   [
+    {
+     "step": "HI_bare",
+     "t_ms": 0.1,
+     "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+     "reply_len": 44,
+     "status": "OK"
+    },
+    {
+     "step": "QUIT",
+     "t_ms": 0.0,
+     "reply_repr": "b''",
+     "reply_len": 0,
+     "status": "EOF"
+    }
+   ],
+   []
+  ]
+ },
+ "run_dir": "/home/z/my-project/work/v47-lab/evidence/E2-ref-jwt/ref-default-run"
+}

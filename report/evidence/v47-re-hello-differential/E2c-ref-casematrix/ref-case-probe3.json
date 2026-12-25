@@ -1,0 +1,396 @@
+{
+ "label": "ref-case",
+ "binary_sha256": "f19e5ed240dc185bcaf6ca96e0fa40d5ee53e3a543f4c562082ac0d8d92f027a",
+ "pinned_reference": true,
+ "default_instance_cases": {
+  "D1_hi2lower_udp_lower_sameip": [
+   {
+    "step": "HI",
+    "sent": "b'HI 9796f299-e4e9-49eb-887d-b5cd2130c558'",
+    "t_ms": 3003.1,
+    "reply_repr": "b''",
+    "status": "TIMEOUT"
+   },
+   {
+    "step": "INITPLOSS",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.2,
+    "reply_repr": "b'ERROR\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "udp_loaded_1",
+    "sent": "b'LOSS 100 1 9796f299-e4e9-49eb-887d-b5cd2130c558 300\\n'",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "udp_loaded_2",
+    "sent": "b'LOSS 100 2 9796f299-e4e9-49eb-887d-b5cd2130c558 300\\n'",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "PLOSS_live",
+    "sent": "b'PLOSS\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b'PLOSS 0 0 0\\n'",
+    "status": "OK"
+   }
+  ],
+  "D2_hi2UPPER_udp_lower_sameip": [
+   {
+    "step": "HI",
+    "sent": "b'HI E53EA82C-0C8A-4BE0-A6C4-B19E8D9D2F27'",
+    "t_ms": 3003.1,
+    "reply_repr": "b''",
+    "status": "TIMEOUT"
+   },
+   {
+    "step": "INITPLOSS",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b'ERROR\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "udp_loaded_1",
+    "sent": "b'LOSS 100 1 e53ea82c-0c8a-4be0-a6c4-b19e8d9d2f27 300\\n'",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "udp_loaded_2",
+    "sent": "b'LOSS 100 2 e53ea82c-0c8a-4be0-a6c4-b19e8d9d2f27 300\\n'",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "PLOSS_live",
+    "sent": "b'PLOSS\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b'PLOSS 0 0 0\\n'",
+    "status": "OK"
+   }
+  ],
+  "D3_hi2lower_udp_lower_otherip": [
+   {
+    "step": "HI",
+    "sent": "b'HI 42d0153e-72ed-4191-8cd5-cd6e8a7e21ef'",
+    "t_ms": 3003.1,
+    "reply_repr": "b''",
+    "status": "TIMEOUT"
+   },
+   {
+    "step": "INITPLOSS",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b'ERROR\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "udp_loaded_1",
+    "sent": "b'LOSS 100 1 42d0153e-72ed-4191-8cd5-cd6e8a7e21ef 300\\n'",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "udp_loaded_2",
+    "sent": "b'LOSS 100 2 42d0153e-72ed-4191-8cd5-cd6e8a7e21ef 300\\n'",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "PLOSS_live",
+    "sent": "b'PLOSS\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b'PLOSS 0 0 0\\n'",
+    "status": "OK"
+   }
+  ],
+  "D4_hi2UPPER_udp_UPPER_sameip": [
+   {
+    "step": "HI",
+    "sent": "b'HI 22AE2045-7437-4E2F-B4EA-81BB2B4FB4FB'",
+    "t_ms": 3003.1,
+    "reply_repr": "b''",
+    "status": "TIMEOUT"
+   },
+   {
+    "step": "INITPLOSS",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b'ERROR\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "udp_loaded_1",
+    "sent": "b'LOSS 100 1 22AE2045-7437-4E2F-B4EA-81BB2B4FB4FB 300\\n'",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "udp_loaded_2",
+    "sent": "b'LOSS 100 2 22AE2045-7437-4E2F-B4EA-81BB2B4FB4FB 300\\n'",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "PLOSS_live",
+    "sent": "b'PLOSS\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b'PLOSS 0 0 0\\n'",
+    "status": "OK"
+   }
+  ],
+  "D5_hi3jwtUPPER_udp_UPPER_sameip": [
+   {
+    "step": "HI",
+    "sent": "b'HI 67C48A1E-75FE-44D8-BCEA-2D6375481558 eyJhbGciOiJSUzI1NiIsImtpZCI6IlNlcnZlclRva2VuRGV2LTAiLCJ0eX",
+    "t_ms": 3003.1,
+    "reply_repr": "b''",
+    "status": "TIMEOUT"
+   },
+   {
+    "step": "INITPLOSS",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.4,
+    "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "udp_loaded_1",
+    "sent": "b'LOSS 100 1 67C48A1E-75FE-44D8-BCEA-2D6375481558 300\\n'",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "udp_loaded_2",
+    "sent": "b'LOSS 100 2 67C48A1E-75FE-44D8-BCEA-2D6375481558 300\\n'",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "PLOSS_live",
+    "sent": "b'PLOSS\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b'PLOSS 0\\n'",
+    "status": "OK"
+   }
+  ],
+  "D6_hi3jwtUPPER_udp_lower_sameip": [
+   {
+    "step": "HI",
+    "sent": "b'HI 12459A46-00CC-49E3-9A0E-273BD570BB0A eyJhbGciOiJSUzI1NiIsImtpZCI6IlNlcnZlclRva2VuRGV2LTAiLCJ0eX",
+    "t_ms": 3003.1,
+    "reply_repr": "b''",
+    "status": "TIMEOUT"
+   },
+   {
+    "step": "INITPLOSS",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.3,
+    "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "udp_loaded_1",
+    "sent": "b'LOSS 100 1 12459a46-00cc-49e3-9a0e-273bd570bb0a 300\\n'",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "udp_loaded_2",
+    "sent": "b'LOSS 100 2 12459a46-00cc-49e3-9a0e-273bd570bb0a 300\\n'",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "PLOSS_live",
+    "sent": "b'PLOSS\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b'PLOSS 0\\n'",
+    "status": "OK"
+   }
+  ],
+  "D7_hi3jwt_lower_udp_lower_sameip": [
+   {
+    "step": "HI",
+    "sent": "b'HI b25c28d0-7b0c-4a36-8dc6-c15533c5e475 eyJhbGciOiJSUzI1NiIsImtpZCI6IlNlcnZlclRva2VuRGV2LTAiLCJ0eX",
+    "t_ms": 3003.1,
+    "reply_repr": "b''",
+    "status": "TIMEOUT"
+   },
+   {
+    "step": "INITPLOSS",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.6,
+    "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "udp_loaded_1",
+    "sent": "b'LOSS 100 1 b25c28d0-7b0c-4a36-8dc6-c15533c5e475 300\\n'",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "udp_loaded_2",
+    "sent": "b'LOSS 100 2 b25c28d0-7b0c-4a36-8dc6-c15533c5e475 300\\n'",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "PLOSS_live",
+    "sent": "b'PLOSS\\n'",
+    "t_ms": 0.3,
+    "reply_repr": "b'ERROR\\n'",
+    "status": "OK"
+   }
+  ],
+  "E_catalog_udp_flow_2arg": [
+   {
+    "step": "HI",
+    "sent": "b'HI 45bba74a-2772-4c9a-8150-2379ee8ddd53\\n'",
+    "t_ms": 0.3,
+    "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "GETIP",
+    "sent": "b'GETIP\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'YOURIP 127.0.0.1\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "INITPLOSS",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'OK\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "PLOSS_live",
+    "sent": "b'PLOSS\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'PLOSS 4 0 3\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "udp_init",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "udp_loaded_1",
+    "reply_repr": "b'RECV 1 300 [2 1 0]\\n'"
+   },
+   {
+    "step": "udp_loaded_2",
+    "reply_repr": "b'RECV 2 300 [3 2 0]\\n'"
+   },
+   {
+    "step": "udp_loaded_3",
+    "reply_repr": "b'RECV 3 300 [4 3 0]\\n'"
+   }
+  ],
+  "F_catalog_udp_flow_3arg_jwt": [
+   {
+    "step": "HI_jwt",
+    "sent": "b'HI 5D47063A-7B62-4AEC-80D9-D18A5CF087F7 eyJhbGciOiJSUzI1NiIsImtpZCI6IlNlcnZlclRva2VuRGV2LTAiLCJ0eX",
+    "t_ms": 0.6,
+    "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "GETIP",
+    "sent": "b'GETIP\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'ERROR\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "INITPLOSS",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'ERROR\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "PLOSS_live",
+    "sent": "b'PLOSS\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b'ERROR\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "udp_init",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "udp_loaded_1",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "udp_loaded_2",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "udp_loaded_3",
+    "reply_repr": "<NO-REPLY>"
+   }
+  ]
+ },
+ "deny_invalid_cases": {
+  "G1_deny_real_jwt": [
+   {
+    "step": "HI_jwt_real",
+    "sent": "b'HI 75178D8F-302E-4EA5-AC2F-E1C2D73F19A8 eyJhbGciOiJSUzI1NiIsImtpZCI6IlNlcnZlclRva2VuRGV2LTAiLCJ0eX",
+    "t_ms": 0.8,
+    "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "INITPLOSS",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'ERROR\\n'",
+    "status": "OK"
+   }
+  ],
+  "G2_deny_fake_jwt": [
+   {
+    "step": "HI_jwt_fake",
+    "sent": "b'HI 75178D8F-302E-4EA5-AC2F-E1C2D73F19A8 eyJhbGciOiJSUzI1NiIsImtpZCI6IlNlcnZlclRva2VuRGV2LTAiLCJ0eX",
+    "t_ms": 0.2,
+    "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "INITPLOSS_if_alive",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'ERROR\\n'",
+    "status": "OK"
+   }
+  ],
+  "G3_deny_expired_jwt": [
+   {
+    "step": "HI_jwt_expired",
+    "sent": "b'HI 8A15D86B-EB23-4814-B5D2-EFFA998BACBC eyJhbGciOiJSUzI1NiIsImtpZCI6IlNlcnZlclRva2VuRGV2LTAiLCJ0eX",
+    "t_ms": 0.3,
+    "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "INITPLOSS_if_alive",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b'ERROR\\n'",
+    "status": "OK"
+   }
+  ],
+  "G4_deny_garbage": [
+   {
+    "step": "HI_garbage",
+    "sent": "b'HI 75178D8F-302E-4EA5-AC2F-E1C2D73F19A8 garbage\\n'",
+    "t_ms": 0.2,
+    "reply_repr": "b''",
+    "status": "EOF"
+   },
+   {
+    "step": "PING_if_alive",
+    "sent": "b'PING 1\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b''",
+    "status": "EOF"
+   }
+  ]
+ }
+}

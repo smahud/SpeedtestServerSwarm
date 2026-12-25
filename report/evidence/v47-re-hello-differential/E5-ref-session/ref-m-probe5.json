@@ -1,0 +1,206 @@
+{
+ "label": "ref-m",
+ "binary_sha256": "f19e5ed240dc185bcaf6ca96e0fa40d5ee53e3a543f4c562082ac0d8d92f027a",
+ "pinned_reference": true,
+ "session_uuid": "4b88cac4-7831-40a2-8fb1-f994a6e6f5a2",
+ "cases": {
+  "M1_3arg_series": [
+   {
+    "step": "HI_jwt",
+    "sent": "b'HI 4B88CAC4-7831-40A2-8FB1-F994A6E6F5A2 eyJhbGciOiJSUzI1NiIsImtpZCI6IlNlcnZlclRva2VuRGV2LTAiLCJ0eX",
+    "t_ms": 0.6,
+    "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+    "status": "OK",
+    "t_rel": 0.0
+   },
+   {
+    "step": "INITPLOSS_0",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'OK\\n'",
+    "status": "OK",
+    "t_rel": 0.0
+   },
+   {
+    "step": "PING_0",
+    "sent": "b'PING 1\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'PONG 1798183996869\\n'",
+    "status": "OK",
+    "t_rel": 0.0
+   },
+   {
+    "step": "INITPLOSS_1",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b'ERROR\\n'",
+    "status": "OK",
+    "t_rel": 5.0
+   },
+   {
+    "step": "PING_1",
+    "sent": "b'PING 1\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'PONG 1798184001869\\n'",
+    "status": "OK",
+    "t_rel": 5.0
+   },
+   {
+    "step": "INITPLOSS_2",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b'ERROR\\n'",
+    "status": "OK",
+    "t_rel": 10.0
+   },
+   {
+    "step": "PING_2",
+    "sent": "b'PING 1\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'PONG 1798184006869\\n'",
+    "status": "OK",
+    "t_rel": 10.0
+   },
+   {
+    "step": "INITPLOSS_3",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b'ERROR\\n'",
+    "status": "OK",
+    "t_rel": 15.0
+   },
+   {
+    "step": "PING_3",
+    "sent": "b'PING 1\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'PONG 1798184011869\\n'",
+    "status": "OK",
+    "t_rel": 15.0
+   },
+   {
+    "step": "INITPLOSS_4",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b'ERROR\\n'",
+    "status": "OK",
+    "t_rel": 20.0
+   },
+   {
+    "step": "PING_4",
+    "sent": "b'PING 1\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'PONG 1798184016869\\n'",
+    "status": "OK",
+    "t_rel": 20.0
+   },
+   {
+    "step": "INITPLOSS_5",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b'ERROR\\n'",
+    "status": "OK",
+    "t_rel": 25.0
+   },
+   {
+    "step": "PING_5",
+    "sent": "b'PING 1\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'PONG 1798184021869\\n'",
+    "status": "OK",
+    "t_rel": 25.0
+   }
+  ],
+  "M2_2arg_followup": [
+   {
+    "step": "HI_2arg_same_session",
+    "sent": "b'HI 4b88cac4-7831-40a2-8fb1-f994a6e6f5a2\\n'",
+    "t_ms": 0.3,
+    "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "INITPLOSS",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'OK\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "PLOSS",
+    "sent": "b'PLOSS\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'PLOSS 0 0 0\\n'",
+    "status": "OK"
+   }
+  ],
+  "M3_udp_3arg_anchor": [
+   {
+    "step": "HI_jwt",
+    "sent": "b'HI 4B88CAC4-7831-40A2-8FB1-F994A6E6F5A2 eyJhbGciOiJSUzI1NiIsImtpZCI6IlNlcnZlclRva2VuRGV2LTAiLCJ0eX",
+    "t_ms": 0.4,
+    "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "GETIP",
+    "sent": "b'GETIP\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'YOURIP 127.0.0.1\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "INITPLOSS",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'OK\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "PLOSS_live",
+    "sent": "b'PLOSS\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b'PLOSS 0 0 0\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "udp_init",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "udp_loaded_1",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "udp_loaded_2",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "udp_loaded_3",
+    "reply_repr": "<NO-REPLY>"
+   }
+  ],
+  "M4_2arg_baseline": [
+   {
+    "step": "HI_2arg",
+    "sent": "b'HI 80a42356-fa3b-4e7d-ab8e-b951c3d27a9c\\n'",
+    "t_ms": 0.2,
+    "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "INITPLOSS",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'OK\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "PLOSS",
+    "sent": "b'PLOSS\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'PLOSS 0 0 0\\n'",
+    "status": "OK"
+   }
+  ]
+ }
+}

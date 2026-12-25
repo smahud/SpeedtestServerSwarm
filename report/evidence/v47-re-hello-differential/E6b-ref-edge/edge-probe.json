@@ -1,0 +1,84 @@
+{
+ "cases": {
+  "HI_notauuid_jwt": [
+   {
+    "step": "HI_notauuid_jwt",
+    "sent": "b'HI notauuid eyJhbGciOiJSUzI1NiIsImtpZCI6IlNlcnZlclRva2VuRGV2LTAiLCJ0eXAiOiJKV1QifQ.eyJhdWQiOiJvb2t",
+    "t_ms": 8008.1,
+    "reply_repr": "b''",
+    "status": "TIMEOUT"
+   },
+   {
+    "step": "INITPLOSS_after",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.4,
+    "reply_repr": "b'ERROR\\n'",
+    "status": "OK"
+   }
+  ],
+  "HI_uuid_jwt_extra": [
+   {
+    "step": "HI_uuid_jwt_extra",
+    "sent": "b'HI 0A2CBBD4-2832-4A4D-86B5-2646BDFB577E eyJhbGciOiJSUzI1NiIsImtpZCI6IlNlcnZlclRva2VuRGV2LTAiLCJ0eX",
+    "t_ms": 8005.4,
+    "reply_repr": "b''",
+    "status": "TIMEOUT"
+   },
+   {
+    "step": "INITPLOSS_after",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.4,
+    "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+    "status": "OK"
+   }
+  ],
+  "HI_uuid_tinyshape": [
+   {
+    "step": "HI_uuid_tinyshape",
+    "sent": "b'HI 0A2CBBD4-2832-4A4D-86B5-2646BDFB577E a.b.c'",
+    "t_ms": 8008.1,
+    "reply_repr": "b''",
+    "status": "TIMEOUT"
+   },
+   {
+    "step": "INITPLOSS_after",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.3,
+    "reply_repr": "b''",
+    "status": "EOF"
+   }
+  ],
+  "HI_uuid_lower_jwt": [
+   {
+    "step": "HI_uuid_lower_jwt",
+    "sent": "b'HI 0a2cbbd4-2832-4a4d-86b5-2646bdfb577e eyJhbGciOiJSUzI1NiIsImtpZCI6IlNlcnZlclRva2VuRGV2LTAiLCJ0eX",
+    "t_ms": 8000.6,
+    "reply_repr": "b''",
+    "status": "TIMEOUT"
+   },
+   {
+    "step": "INITPLOSS_after",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.3,
+    "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+    "status": "OK"
+   }
+  ],
+  "HI_uuid_jwt_garbage4": [
+   {
+    "step": "HI_uuid_jwt_garbage4",
+    "sent": "b'HI 0A2CBBD4-2832-4A4D-86B5-2646BDFB577E garbage extra'",
+    "t_ms": 8006.7,
+    "reply_repr": "b''",
+    "status": "TIMEOUT"
+   },
+   {
+    "step": "INITPLOSS_after",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.2,
+    "reply_repr": "b''",
+    "status": "EOF"
+   }
+  ]
+ }
+}

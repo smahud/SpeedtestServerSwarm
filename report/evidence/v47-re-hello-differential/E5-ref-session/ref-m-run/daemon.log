@@ -1,0 +1,30 @@
+Loaded config file: /home/z/my-project/work/v47-lab/evidence/E5-ref-session/ref-m-run/OoklaServer.properties
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID 4ecd50a0-02ba-4539-9f78-e51220c82e81
+Loaded config file: /home/z/my-project/work/v47-lab/evidence/E5-ref-session/ref-m-run/OoklaServer.properties
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID 4ecd50a0-02ba-4539-9f78-e51220c82e81
+Generating 2097152 bytes of download data
+Listening on TCP socket: 0.0.0.0:18086
+Listening on UDP socket: 0.0.0.0:18086
+Generating self-signed certificate
+TCP port: 18086 - current: 0, queued: 0, blocked: 0, queueFull: 0, concurrent: 0, currentThreads: 0
+Server updates were disabled.
+CA bundle is empty; skipping
+No configuration setting for minimumTLSProtocol found. Defaulting to 1.2
+Server is configured to require minimum TLS version of 1.2
+CA bundle is empty; skipping
+TLS context initialized using self-signed certificate <19:c4:9f:d0:e1:1f:5e:3d:3b:11:27:d4:3a:88:0e:dc:5b:d8:92:f3>
+CA bundle is empty; skipping
+CA bundle is empty; skipping
+TCP uptime: 0 - total current: 1, queued: 1, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 0 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+Failed to generate LE certificate: Application exception: Invalid response (401) from certificate server: Unauthorized
+TCP uptime: 25 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 25 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 30 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+Shutdown Requested.Shutdown Requested.
+
+Waiting for UDP threads to exit.
+Waiting for traceroute threads to exit.
+Traceroute threads have exited.

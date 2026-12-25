@@ -1,0 +1,68 @@
+{
+ "label": "ref-async",
+ "binary_sha256": "f19e5ed240dc185bcaf6ca96e0fa40d5ee53e3a543f4c562082ac0d8d92f027a",
+ "pinned_reference": true,
+ "cases": {
+  "L1_first_3arg_longitudinal": [
+   {
+    "step": "PING_1",
+    "sent": "b'PING 1\\n'",
+    "t_ms": 0.5,
+    "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+    "status": "OK",
+    "t_rel": 20.01
+   },
+   {
+    "step": "PING_2",
+    "sent": "b'PING 1\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b'PONG 1798183802028\\n'",
+    "status": "OK",
+    "t_rel": 21.02
+   },
+   {
+    "step": "PING_3",
+    "sent": "b'PING 1\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b'PONG 1798183803029\\n'",
+    "status": "OK",
+    "t_rel": 22.02
+   },
+   {
+    "step": "PING_4",
+    "sent": "b'PING 1\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b'PONG 1798183804029\\n'",
+    "status": "OK",
+    "t_rel": 23.02
+   },
+   {
+    "step": "PING_5",
+    "sent": "b'PING 1\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b'PONG 1798183805029\\n'",
+    "status": "OK",
+    "t_rel": 24.02
+   }
+  ],
+  "L2_second_3arg": [],
+  "L3_2arg_control": [],
+  "L5_garbage_control": [
+   {
+    "step": "HI_garbage",
+    "sent": "b'HI CD0D8E99-7D55-4D02-B613-AE0EDD5BCE16 garbage\\n'",
+    "t_ms": 0.3,
+    "reply_repr": "b''",
+    "status": "EOF"
+   },
+   {
+    "step": "PING_if_alive",
+    "sent": "b'PING 1\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b''",
+    "status": "EOF"
+   }
+  ],
+  "L4_deny_3arg_longitudinal": []
+ }
+}

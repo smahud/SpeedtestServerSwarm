@@ -1,0 +1,276 @@
+{
+ "label": "ref-liveanchor",
+ "binary_sha256": "f19e5ed240dc185bcaf6ca96e0fa40d5ee53e3a543f4c562082ac0d8d92f027a",
+ "pinned_reference": true,
+ "extra_props": null,
+ "cases": {
+  "C0_no_hi": [
+   {
+    "step": "INITPLOSS_no_hi",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.3,
+    "reply_repr": "b'ERROR\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "PING_after",
+    "sent": "b'PING 1\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'PONG 1798183291900\\n'",
+    "status": "OK"
+   }
+  ],
+  "C0b_hi_badarg": [
+   {
+    "step": "HI_badarg",
+    "sent": "b'HI notauuid\\n'",
+    "t_ms": 0.2,
+    "reply_repr": "b'ERROR\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "PING_after",
+    "sent": "b'PING 1\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'PONG 1798183291901\\n'",
+    "status": "OK"
+   }
+  ],
+  "C3L_jwt_live": [
+   {
+    "step": "HI_jwt",
+    "sent": "b'HI 6C6512A9-AB24-444F-B26B-304CB5F209D0 eyJhbGciOiJSUzI1NiIsImtpZCI6IlNlcnZlclRva2VuRGV2LTAiLCJ0eX",
+    "t_ms": 0.4,
+    "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "INITPLOSS",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'OK\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "udp_loaded_1",
+    "sent": "b'LOSS 100 1 6c6512a9-ab24-444f-b26b-304cb5f209d0 300\\n'",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "udp_loaded_2",
+    "sent": "b'LOSS 100 2 6c6512a9-ab24-444f-b26b-304cb5f209d0 300\\n'",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "udp_loaded_3",
+    "sent": "b'LOSS 100 3 6c6512a9-ab24-444f-b26b-304cb5f209d0 300\\n'",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "udp_unloaded_1",
+    "sent": "b'LOSS 100 4 6c6512a9-ab24-444f-b26b-304cb5f209d0\\n'",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "udp_unloaded_2",
+    "sent": "b'LOSS 100 5 6c6512a9-ab24-444f-b26b-304cb5f209d0\\n'",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "PLOSS_live",
+    "sent": "b'PLOSS\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b'PLOSS 0 0 0\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "QUIT",
+    "sent": "b'QUIT\\n'"
+   }
+  ],
+  "C3Lb_followup_same_session": [
+   {
+    "step": "HI_2arg_same",
+    "sent": "b'HI 6c6512a9-ab24-444f-b26b-304cb5f209d0\\n'",
+    "t_ms": 0.4,
+    "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "INITPLOSS",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'OK\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "PLOSS",
+    "sent": "b'PLOSS\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'PLOSS 0 0 0\\n'",
+    "status": "OK"
+   }
+  ],
+  "C4L_fakejwt_live": [
+   {
+    "step": "HI_fakejwt",
+    "sent": "b'HI 6C6512A9-AB24-444F-B26B-304CB5F209D0 eyJhbGciOiJSUzI1NiIsImtpZCI6IlNlcnZlclRva2VuRGV2LTAiLCJ0eX",
+    "t_ms": 0.3,
+    "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "INITPLOSS",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'OK\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "udp_loaded_1",
+    "sent": "b'LOSS 100 1 6c6512a9-ab24-444f-b26b-304cb5f209d0 300\\n'",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "PLOSS_live",
+    "sent": "b'PLOSS\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b'PLOSS 0 0 0\\n'",
+    "status": "OK"
+   }
+  ],
+  "C6L_expiredjwt_live": [
+   {
+    "step": "HI_expiredjwt",
+    "sent": "b'HI D5D6E64D-157A-4664-AE2E-46615B533DF9 eyJhbGciOiJSUzI1NiIsImtpZCI6IlNlcnZlclRva2VuRGV2LTAiLCJ0eX",
+    "t_ms": 0.5,
+    "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "INITPLOSS",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b'OK\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "udp_loaded_1",
+    "sent": "b'LOSS 100 1 d5d6e64d-157a-4664-ae2e-46615b533df9 300\\n'",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "PLOSS_live",
+    "sent": "b'PLOSS\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b'PLOSS 0 0 0\\n'",
+    "status": "OK"
+   }
+  ],
+  "C7L_guid_mismatch_live": [
+   {
+    "step": "HI_mismatch",
+    "sent": "b'HI 68A05714-129A-48C0-AE85-663F8DDB740B eyJhbGciOiJSUzI1NiIsImtpZCI6IlNlcnZlclRva2VuRGV2LTAiLCJ0eX",
+    "t_ms": 0.4,
+    "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "INITPLOSS",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'OK\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "udp_arg_uuid",
+    "sent": "b'LOSS 100 1 68a05714-129a-48c0-ae85-663f8ddb740b 300\\n'",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "udp_token_guid",
+    "sent": "b'LOSS 100 1 ddb6fc9b-5bc1-484a-9ec0-809165488911 300\\n'",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "PLOSS_live",
+    "sent": "b'PLOSS\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b'PLOSS 0 0 0\\n'",
+    "status": "OK"
+   }
+  ],
+  "CU_udp_other_ip": [
+   {
+    "step": "HI_2arg",
+    "sent": "b'HI b10a0613-b8de-4578-92b7-2c14194379e8\\n'",
+    "t_ms": 0.2,
+    "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "INITPLOSS",
+    "sent": "b'INITPLOSS\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'OK\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "udp_other_srcip",
+    "sent": "b'LOSS 100 1 b10a0613-b8de-4578-92b7-2c14194379e8 300\\n'",
+    "reply_repr": "<NO-REPLY>"
+   },
+   {
+    "step": "PLOSS_live",
+    "sent": "b'PLOSS\\n'",
+    "t_ms": 0.1,
+    "reply_repr": "b'PLOSS 1 0 1\\n'",
+    "status": "OK"
+   }
+  ],
+  "C9_jwt_payload_flow": [
+   {
+    "step": "HI_jwt",
+    "sent": "b'HI 7562CD9F-4C07-4600-8DCB-8C5A5B6C6403 eyJhbGciOiJSUzI1NiIsImtpZCI6IlNlcnZlclRva2VuRGV2LTAiLCJ0eX",
+    "t_ms": 0.5,
+    "reply_repr": "b'HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "GETIP",
+    "sent": "b'GETIP\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'YOURIP 127.0.0.1\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "CAPABILITIES",
+    "sent": "b'CAPABILITIES\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'CAPABILITIES SERVER_HOST_AUTH UPLOAD_STATS\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "DOWNLOAD_1000",
+    "sent": "b'DOWNLOAD 1000\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'DOWNLOAD 6h?Z1eP,wC[n&j9DS)>@*[PY^%0QipiC;_,PAP.1X8A\\\\:6maav-yf`nLNI]\"Mm0FnmGX}M914O=$ng+_HFgqL]6TYI[Du>a}<(Yz+9Kc{|82HuVxn[4zZ)U#L)+8eU[I6=US`ZK_o,0^F1Py\\x7ff7D!wLeoJN#B# |%^8C]hKF\":MUKaY\\'BVQkt*-:#ogM\"^g'",
+    "status": "OK"
+   },
+   {
+    "step": "UPLOAD_300",
+    "sent": "b'UPLOAD 300\\nUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUU",
+    "t_ms": 0.1,
+    "reply_repr": "b'OK 300 1798183299916\\n'",
+    "status": "OK"
+   },
+   {
+    "step": "UPLOAD_STATS",
+    "sent": "b'UPLOAD_STATS 3000 100 1\\n'",
+    "t_ms": 0.0,
+    "reply_repr": "b'{\"t\":\"u\"}\\n'",
+    "status": "OK"
+   }
+  ]
+ }
+}

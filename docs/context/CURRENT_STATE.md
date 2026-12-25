@@ -1,4 +1,68 @@
-# Current state — V46 EXECUTED: X-series jalur nyata tuntas (timeout mid-sesi & delay-race DIBANTAHKAN fleet fisik; failover seleksi kelas-timeout TERBUKTI); updater V46 §10.1 (penutupan V45-09); RC v1.6.0-beta.5 + deployment fleet ter-tanda tangan; evaluator ketat mesin: G1/G2/G4/G5 PASS, G3 FAIL, G6 NOT_VERIFIED → BETA_READY tetap NO (2026-12-25); fase sebelumnya dipertahankan di bawah
+# Current state — V47 EXECUTED: identitas sesi protokol terpecahkan penuh (hello 3-token klien resmi TERBUKTI membawa UUID sesi; reference daemon MENDAFTARKAN sesi — validasi RS256 asinkron + denyInvalid + parse-boundary terdekripsi; registry loss case-sensitive; artefak instrumen mock dikoreksi); parity fix native MENUTUP celah atribusi TCP V46-09 (nol byte tak-teratribusi, dua generasi klien, lab end-to-end; jalur-tolak identik-byte acuan) + fix registry WS-lane; Distribusi C TETAP NO-GO dengan model protokol lengkap; evaluator/ambang tak diubah → BETA_READY tetap NO (2026-12-25); fase sebelumnya dipertahankan di bawah
+
+## 2026-12-25 — V47 checkpoint (session-identity differential + attribution closure + product hardening; NO-GO distribusi dikonfirmasi ulang dengan model protokol lengkap)
+
+Mandat operator 2026-12-25: master prompt V47 (CRITICAL; reverse
+engineering first, evidence before implementation). Baseline awal `main`
+`3567968` (V46 final; CI #51737240180 SUCCESS; nol commit pasca-V46).
+
+**Hasil (dapat direproduksi — bukti:
+[report/evidence/v47-re-hello-differential/](../report/evidence/v47-re-hello-differential/)):**
+
+1. **E1 (wire, 9 replikasi):** hello 3-token 1.3.0.102 =
+   `HI <UUID-UPPER> <RS256 JWT>` dengan UUID == result id (upper) dan
+   klaim `data.guid` == UUID yang sama (aud `ookla-server`, iss `ookla`,
+   kid `ServerTokenDev-0`, exp=iat+180 dtk, klaim deviceId/model/ip/ua);
+   1.2.0.84 identik tanpa JWT.
+2. **E1i:** UUID UDP SELALU UPPERCASE di wire (loaded + unloaded);
+   tampilan lowercase pada bukti lama = ARTEFAK INSTRUMEN mock v45/v46
+   (`parts[3].lower()`) — dikoreksi di instrumen V47 (`uuid_raw`);
+   analisis masa-depan tidak boleh mengutip tampilan itu sebagai
+   perilaku klien.
+3. **E2b/E5 (diferensial acuan 2.11.5.2 ter-pin):** acuan
+   **MENDAFTARKAN sesi dari hello 3-token** (INITPLOSS → OK pada t=0;
+   kontrol tanpa-HI → ERROR — gerbang F3); validasi RS256 **ASINKRON**
+   dan menarik sesi bila gagal (t=+5 dtk dst ERROR sementara PING tetap
+   PONG); `denyInvalid=true` men-disallow koneksi (baris log tercatat).
+4. **E6c/E6b:** gerbang token = parse struktural (header/claims JSON
+   base64url; segmen tanda tangan bebas/boleh kosong; `a.b.c` → close);
+   argumen uuid cacat → ERROR (bukan strike).
+5. **E6:** registry loss acuan case-sensitive; klien resmi UPPERCASE di
+   kedua jalur — tidak pernah tergigit; native menyimpan as-sent
+   (parity benar; TANPA normalisasi kasus).
+6. **Perbaikan produk (bukti mendahului kode):** `internal/native/netgauge.go`
+   — lengan HI 3-token kini mendaftarkan sesi (jalur-accept acuan) +
+   gerbang parse acuan (`parsesAsClientJWT`); `internal/native/ws.go` —
+   DOWNLOAD jalur WS kini mengisi registry `downloadSessions` (sensus
+   guard F04/DownloadSummaries sebelumnya buta terhadap byte WS — temuan
+   audit). Tes: `v47_jwthello_test.go` + `v47_wsdownload_test.go`; suite
+   penuh + race + e2e + R15 + AUD-38 + E3 + ngp12 + parity + gofmt/vet
+   hijau lokal; evaluator TIDAK diturunkan.
+7. **E7/E8 (lab end-to-end):** sesi resmi 1.3.0.102 DAN 1.2.0.84
+   melawan native ter-patch: EXIT=0, `persisted=false`, event payload
+   membawa UUID sesi, **payload TCP tak-teratribusi = 0 byte** — celah
+   V46-09 DITUTUP di jalur lab; jalur-tolak identik-byte terhadap
+   acuan. Deviasi terdokumentasi: tanpa retraksi validasi asinkron
+   (daemon offline tanpa material kepercayaan Ookla).
+8. **Watch (pihak-pertama 2026-12-25):** kunci D5/D6 absen pada config
+   hidup; kanal CLI 1.3.1/1.4.0 → 403 (1.3.0.102 tetap terbaru).
+9. **Vonis arsitektur (R5):** TIDAK ada mekanisme distribusi baru —
+   validasi asinkron hanya menggerbangi serving pada koneksi yang sama;
+   tidak ada kanal alamat. **Distribusi C TETAP TECHNICAL NO-GO** —
+   kini dengan model protokol LENGKAP (mesin-status + taksonomi
+   identitas + batas parse + disiplin kasus, `docs/v47/`). G3 tetap
+   FAIL; kombinasi 01/12/02/012 tetap tak tertutup; BETA_READY tetap NO.
+10. **Dokumentasi:** paket V47 12 dokumen di `docs/v47/` + laporan
+    seri + traceability + antrean keputusan operator baru V47-Q1..Q4
+    (upacara beta.6 + attempt fleet ter-atribusi penuh pertama;
+    deviasi denyInvalid — dipertahankan; catatan integritas instrumen).
+
+**Acceptance:** BETA_READY tetap NO (G3 + sign-off G6); seluruh batasan
+dipegang (nol publikasi — semua `persisted=false`; nol modifikasi klien;
+nol relay — perubahan internal server; nol mutasi DNS/registrasi/fleet;
+kredensial tak masuk bukti; evaluator/ambang tak diubah).
+
+---
 
 ## 2026-12-25 — V46 checkpoint (X-series real-fleet closure: ketiga keluarga steering admission sisi-node tertutup bukti runtime; RC beta.5 live; state-updater rollback konsisten)
 

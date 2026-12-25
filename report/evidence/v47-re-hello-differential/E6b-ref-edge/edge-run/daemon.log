@@ -1,0 +1,34 @@
+Loaded config file: /home/z/my-project/work/v47-lab/evidence/E6b-ref-edge/edge-run/OoklaServer.properties
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID f4ecccd6-5864-4b87-9a5c-be254c9334af
+Loaded config file: /home/z/my-project/work/v47-lab/evidence/E6b-ref-edge/edge-run/OoklaServer.properties
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID f4ecccd6-5864-4b87-9a5c-be254c9334af
+Generating 2097152 bytes of download data
+Listening on TCP socket: 0.0.0.0:18090
+Listening on UDP socket: 0.0.0.0:18090
+TCP port: 18090 - current: 0, queued: 0, blocked: 0, queueFull: 0, concurrent: 0, currentThreads: 0
+Generating self-signed certificate
+Server updates were disabled.
+CA bundle is empty; skipping
+No configuration setting for minimumTLSProtocol found. Defaulting to 1.2
+Server is configured to require minimum TLS version of 1.2
+CA bundle is empty; skipping
+TLS context initialized using self-signed certificate <16:a0:5d:30:aa:dc:10:2b:91:94:54:35:04:4e:21:ad:0e:84:15:a9>
+CA bundle is empty; skipping
+CA bundle is empty; skipping
+TCP uptime: 0 - total current: 2, queued: 0, blocked: 0, queueFull: 0, concurrent: 2, currentThreads: 2
+TCP uptime: 0 - total current: 2, queued: 0, blocked: 0, queueFull: 0, concurrent: 2, currentThreads: 2
+Failed to generate LE certificate: Application exception: Invalid response (401) from certificate server: Unauthorized
+TCP uptime: 8 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 2, currentThreads: 2
+TCP uptime: 16 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 2, currentThreads: 2
+Disconnect Exception: JWT parsing failed: Failed to deserialize JWT component: JSON Exception: unexpected end of text
+TCP uptime: 24 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 2, currentThreads: 2
+TCP uptime: 32 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 2, currentThreads: 2
+Disconnect Exception: JWT parsing failed: Not a valid JWT: garbage
+Shutdown Requested.
+Shutdown Requested.
+Waiting for UDP threads to exit.
+Waiting for traceroute threads to exit.
+Traceroute threads have exited.
+Closing UDP socket: 0.0.0.0:18090

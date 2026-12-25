@@ -1,0 +1,31 @@
+Loaded config file: /home/z/my-project/work/v47-lab/evidence/E4-ref-async/ref-async-18084-run/OoklaServer.properties
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID dd5bd555-ba62-4055-adff-eb3ef3406ded
+Loaded config file: /home/z/my-project/work/v47-lab/evidence/E4-ref-async/ref-async-18084-run/OoklaServer.properties
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID dd5bd555-ba62-4055-adff-eb3ef3406ded
+Generating 2097152 bytes of download data
+Listening on TCP socket: 0.0.0.0:18084
+Listening on UDP socket: 0.0.0.0:18084
+TCP port: 18084 - current: 0, queued: 0, blocked: 0, queueFull: 0, concurrent: 0, currentThreads: 0
+Generating self-signed certificate
+Server updates were disabled.
+CA bundle is empty; skipping
+No configuration setting for minimumTLSProtocol found. Defaulting to 1.2
+Server is configured to require minimum TLS version of 1.2
+CA bundle is empty; skipping
+TLS context initialized using self-signed certificate <2d:92:2f:79:64:89:ab:96:e4:69:4c:ed:f3:bb:3e:1a:87:85:f1:3e>
+CA bundle is empty; skipping
+CA bundle is empty; skipping
+TCP uptime: 0 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 0 - total current: 2, queued: 0, blocked: 0, queueFull: 0, concurrent: 2, currentThreads: 2
+Failed to generate LE certificate: Application exception: Invalid response (401) from certificate server: Unauthorized
+TCP uptime: 27 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 2, currentThreads: 2
+TCP uptime: 47 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 2, currentThreads: 2
+TCP uptime: 67 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 2, currentThreads: 2
+Disconnect Exception: JWT parsing failed: Not a valid JWT: garbage
+Shutdown Requested.
+Shutdown Requested.
+Waiting for UDP threads to exit.
+Waiting for traceroute threads to exit.
+Traceroute threads have exited.

@@ -1,0 +1,29 @@
+Loaded config file: /home/z/my-project/work/v47-lab/evidence/E2c-ref-casematrix/ref-case-deny-run/OoklaServer.properties
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID 25b03c55-235b-4489-933c-6874f63f0101
+Loaded config file: /home/z/my-project/work/v47-lab/evidence/E2c-ref-casematrix/ref-case-deny-run/OoklaServer.properties
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID 25b03c55-235b-4489-933c-6874f63f0101
+Generating 2097152 bytes of download data
+Listening on TCP socket: 0.0.0.0:18083
+Listening on UDP socket: 0.0.0.0:18083
+TCP port: 18083 - current: 0, queued: 0, blocked: 0, queueFull: 0, concurrent: 0, currentThreads: 0
+Generating self-signed certificate
+Server updates were disabled.
+CA bundle is empty; skipping
+No configuration setting for minimumTLSProtocol found. Defaulting to 1.2
+Server is configured to require minimum TLS version of 1.2
+CA bundle is empty; skipping
+TLS context initialized using self-signed certificate <9b:e1:1f:06:5e:6e:fb:b0:da:f1:c3:5f:e2:4d:3c:2a:a6:ca:2c:8c>
+CA bundle is empty; skipping
+CA bundle is empty; skipping
+Failed to generate LE certificate: Application exception: Invalid response (401) from certificate server: Unauthorized
+TCP uptime: 3 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 3 - total current: 2, queued: 0, blocked: 0, queueFull: 0, concurrent: 2, currentThreads: 2
+[127.0.0.1] Connection disallowed due to invalid client token.
+TCP uptime: 3 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 2, currentThreads: 2
+[127.0.0.1] Connection disallowed due to invalid client token.
+TCP uptime: 3 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 2, currentThreads: 2
+[127.0.0.1] Connection disallowed due to invalid client token.
+TCP uptime: 3 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 2, currentThreads: 2
+Disconnect Exception: JWT parsing failed: Not a valid JWT: garbage

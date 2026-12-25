@@ -1,0 +1,6 @@
+2026/12/25 07:50:21 ports from /home/z/my-project/work/v47-lab/evidence/E8-native-130/native-run/OoklaServer.properties: tcp=[8080] udp=[8080] http=[8080]
+2026/12/25 07:50:21 TLS: no custom pair and useLetsEncrypt not disabled — generating self-signed certificate (official default parity; internal LE issuer unavailable in this daemon)
+2026/12/25 07:50:21 TLS: generating self-signed certificate (no custom pair configured) — official binary fallback parity; NOT publicly trusted
+2026/12/25 07:50:21 swarm agent: standalone (no STS_MASTER_API configured; native service unaffected)
+2026/12/25 07:50:21 metrics JSONL: /home/z/my-project/work/v47-lab/evidence/E8-native-130/native-run/metrics.jsonl (rollover 64 MiB)
+2026/12/25 07:50:21 speedtestserver 1.6.0-beta.5 starting: role=node nodeActive=false ports=[8080]

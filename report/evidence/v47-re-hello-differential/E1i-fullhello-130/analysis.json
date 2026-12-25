@@ -1,0 +1,86 @@
+{
+ "label": "v47-fullhello-capture",
+ "client": {
+  "exit_code": 0,
+  "persisted": "False",
+  "server_ip": "127.0.0.2",
+  "dl_bytes": 11455995904,
+  "ul_bytes": 1332407230,
+  "dl_bw": 1441964624,
+  "ul_bw": 123798753,
+  "result_id": "90659339-9876-4eae-80c1-062e2d0ae9dc",
+  "server_id": 75239,
+  "packet_loss": null,
+  "latency": 0.018,
+  "jitter": 0.002,
+  "results_host_refusal_evidence": false,
+  "client_version": "1.3.0.102",
+  "client_sha256": "84645c4e3daa44787ede1dc8225abcbbbc71b42703634a1dea3bf1bf1b63442f",
+  "elapsed_s": 20.1
+ },
+ "mock_side": {
+  "connections": 15,
+  "dl_bytes": 11456000000,
+  "ul_bytes": 1344000000,
+  "hi_jwt_uuid_args": [
+   "90659339-9876-4EAE-80C1-062E2D0AE9DC"
+  ],
+  "hi_plain_sessions": [],
+  "udp_loss_uuids": {
+   "038caff2-5487-44f5-abd6-73b3adcd352a": {
+    "loaded": 161,
+    "unloaded": 0
+   },
+   "90659339-9876-4eae-80c1-062e2d0ae9dc": {
+    "loaded": 0,
+    "unloaded": 157
+   },
+   "aa1aa8c0-2243-4563-8a30-c9ca4c93a6e0": {
+    "loaded": 232,
+    "unloaded": 0
+   }
+  }
+ },
+ "session_identity": {
+  "client_result_id": "90659339-9876-4eae-80c1-062e2d0ae9dc",
+  "hi_jwt_uuid_args": [
+   "90659339-9876-4EAE-80C1-062E2D0AE9DC"
+  ],
+  "hi_uuid_equals_result_id": false,
+  "udp_uuids": [
+   "038caff2-5487-44f5-abd6-73b3adcd352a",
+   "90659339-9876-4eae-80c1-062e2d0ae9dc",
+   "aa1aa8c0-2243-4563-8a30-c9ca4c93a6e0"
+  ],
+  "result_id_on_udp": true
+ },
+ "jwt_samples": [
+  {
+   "uuid_arg": "90659339-9876-4EAE-80C1-062E2D0AE9DC",
+   "jwt_len": 974,
+   "decoded": {
+    "header": {
+     "alg": "RS256",
+     "kid": "ServerTokenDev-0",
+     "typ": "JWT"
+    },
+    "claims": {
+     "aud": "ookla-server",
+     "data": {
+      "app": "speedtest",
+      "version": "1.3.0.102",
+      "deviceId": "3960793610fe2eca5fbb3ec8ac6813cf6e5e612d7ae5aae0b1e176bfcb124bd8",
+      "model": "speedtest-cli-linux-x86_64_Linux-5.10.134-013.16.2.kangaroo.al8.x86_64/x86_64",
+      "guid": "90659339-9876-4EAE-80C1-062E2D0AE9DC",
+      "ip": "8.212.10.159",
+      "ua": "ookla-cli/1.3.0.102-1.bcc05cbb15 (speedtest-cli-linux-x86_64)"
+     },
+     "exp": 1798184373,
+     "iat": 1798184193,
+     "iss": "ookla"
+    }
+   }
+  }
+ ],
+ "nonpublishing_lane": "namespace-hosts (P1 option a, ratified 2026-12-25)"
+}
