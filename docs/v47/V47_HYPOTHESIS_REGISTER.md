@@ -110,3 +110,25 @@ M=medium, L=low. Every row cites its evidence.
 - **H-V47-W3:** a future CLI changes the hello or adds a referral
   surface. Channel re-probed 2026-12-25: 1.3.0.102 still newest
   (1.3.1/1.4.0 → 403). **UNMET (M)**.
+
+## Addendum V48 (2026-12-25) — watch cycle refresh + replication + one new key
+
+All three watch rows re-probed fresh in the V48 cycle
+(`report/evidence/v48-independent-verification/` §2): D5 keys absent,
+D6 keys absent, CLI channel 1.3.1 → 2.0.0 all 403 (1.3.0.102 still
+newest), OoklaServer stable channel byte-identical to the pinned
+2.11.5.2 — **all UNMET**. The V47 finding chain (H-A1..A6, A9)
+**independently reproduced in a fourth fresh environment** (both client
+generations, reference + native, zero unattributed TCP payload bytes).
+
+- **H-V48-W4 (NEW, low prior):** the dial resolver's
+  address-consideration limit (V40 static: defaults to 1, overridable
+  via `ctx+0x98` under flag `ctx+0x9d`) could be raised by a future
+  live-config key of the D5 class — multiple dial candidates with
+  HAPPY-EYEBALLS racing would become a per-connection multi-address
+  surface. Watch greps extended: `addressLimit`, `dialCandidates`,
+  `maxAddresses`, `candidateCount`. **UNMET (L — STATIC-derived,
+  speculative, no key observed).**
+- Instrument note: the 2026-12-25 HK-vantage config capture lacks the
+  `loadedLatency` flags the V47 capture carried (vantage/bucket
+  hypothesis; not a distribution surface — H-A8 stands).

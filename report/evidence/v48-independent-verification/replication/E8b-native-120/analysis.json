@@ -1,0 +1,34 @@
+{
+ "label": "v47-patched-native-attribution",
+ "client_version": "1.2.0.84",
+ "client_sha256": "31f1124c5ab8acdae6b9fe1741e704df420f9f2e7d429679fabe62075453c051",
+ "client": {
+  "exit_code": 0,
+  "elapsed_s": 23.1,
+  "persisted": false,
+  "result_id": "3e5dc085-468d-49e6-ad06-b8b265ed792e",
+  "dl_bytes": 80198108902,
+  "ul_bytes": 80896000000,
+  "server_ip": "127.0.0.2"
+ },
+ "server_side": {
+  "window_events": 5712,
+  "sessions_seen": [
+   "3e5dc085-468d-49e6-ad06-b8b265ed792e",
+   "b17590c7-aa68-48a1-83e0-9c610fb322df",
+   "cc9e75de-5b04-4b63-bfbe-b9195c8fdecc"
+  ],
+  "attributed_to_session": {
+   "dl_total": 80299497508,
+   "ul_total": 80999452616,
+   "events": 5046,
+   "udp_loss": 152
+  },
+  "unattributed_payload_bytes_tcp": 0
+ },
+ "verdict": {
+  "session_uuid_on_tcp_payload": true,
+  "tcp_attribution_closed": true,
+  "persisted_false": true
+ }
+}

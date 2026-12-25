@@ -1,0 +1,32 @@
+Loaded config file: /tmp/v48-ref-probe6/v48-replication-run/OoklaServer.properties
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID 3255e8ed-67f6-414f-9d8b-b5aba30e703f
+Loaded config file: /tmp/v48-ref-probe6/v48-replication-run/OoklaServer.properties
+OoklaServer version 2.11 (2.11.5.2) build number 2026-06-04.1737.7d0993d
+OoklaServer instance ID 3255e8ed-67f6-414f-9d8b-b5aba30e703f
+Generating 2097152 bytes of download data
+Listening on TCP socket: 0.0.0.0:18089
+Listening on UDP socket: 0.0.0.0:18089
+TCP port: 18089 - current: 0, queued: 0, blocked: 0, queueFull: 0, concurrent: 0, currentThreads: 0
+Generating self-signed certificate
+Server updates were disabled.
+CA bundle is empty; skipping
+No configuration setting for minimumTLSProtocol found. Defaulting to 1.2
+Server is configured to require minimum TLS version of 1.2
+CA bundle is empty; skipping
+TLS context initialized using self-signed certificate <6c:91:ea:ee:a4:47:c7:a6:f4:51:18:f6:a6:00:6d:bc:70:74:6e:8f>
+CA bundle is empty; skipping
+CA bundle is empty; skipping
+TCP uptime: 0 - total current: 1, queued: 1, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 0 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+Failed to generate LE certificate: Application exception: Invalid response (401) from certificate server: Unauthorized
+TCP uptime: 3 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 5 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 6 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+TCP uptime: 6 - total current: 1, queued: 0, blocked: 0, queueFull: 0, concurrent: 1, currentThreads: 2
+Shutdown Requested.
+Shutdown Requested.
+Waiting for UDP threads to exit.
+Waiting for traceroute threads to exit.
+Traceroute threads have exited.
+Closing UDP socket: 0.0.0.0:18089

@@ -1,0 +1,24 @@
+{
+ "source": "E1-fresh-130 hello-capture (hi_jwt records, 13 connections)",
+ "note": "The raw JWT text is NOT stored in this evidence file (180-second token lifetime; signature material excluded). Structure and claims below were decoded offline at capture time (2026-12-25, V48 session).",
+ "header": {"alg": "RS256", "kid": "ServerTokenDev-0", "typ": "JWT"},
+ "claims": {"aud": "ookla-server", "iss": "ookla", "exp_minus_iat_seconds": 180},
+ "data_claims_shape": {
+  "app": "speedtest",
+  "version": "1.3.0.102",
+  "deviceId": "<fingerprint hash>",
+  "model": "<platform descriptor>",
+  "guid": "== uuid argument of the hello == UPPERCASE(result id)",
+  "ip": "<vantage egress IP>",
+  "ua": "ookla-cli/1.3.0.102-1.bcc05cbb15 (speedtest-cli-linux-x86_64)"
+ },
+ "session_identity_check": {
+  "uuid_arg": "458B2268-6FC9-4E5E-B1D3-C0C801CB7E74",
+  "client_result_id": "458b2268-6fc9-4e5e-b1d3-c0c801cb7e74",
+  "uuid_arg_equals_uppercase_result_id": true,
+  "guid_equals_uuid_arg": true,
+  "all_hello_records_same_uuid_arg": true,
+  "hello_records": 13
+ },
+ "replicates": "V47 E1 (H-A1) - CONFIRMED in fresh environment #4"
+}

@@ -1,4 +1,4 @@
-# Current state — V47-continuation TUNTAS: RC v1.6.0-beta.6 ter-upacara penuh + deployment ter-tanda tangan 3/3 node; BARIS PRODUKSI PERTAMA TER-ATRIBUSI PENUH (865.602.402 byte payload node 100% ter-atribusi UUID sesi, UNATTRIBUTED=0, rekonsiliasi DL 106,4%/UL 101,1% — celah V46-09 TERTUTUP di jalur nyata; BUKAN klaim G3); gate ketat aktual: G1/G2/G4/G5 PASS, G3 FAIL jujur, G6 NOT_VERIFIED → BETA_READY tetap NO; watch D5/D6/kanal diprobe ulang (semua UNMET; delta jujur non-material loadedLatency dicatat); fase sebelumnya dipertahankan di bawah
+# Current state — V47-continuation TUNTAS + verifikasi-independen V48 terintegrasi: RC v1.6.0-beta.6 ter-upacara penuh + deployment ter-tanda tangan 3/3 node; BARIS PRODUKSI PERTAMA TER-ATRIBUSI PENUH (865.602.402 byte payload node 100% ter-atribusi UUID sesi, UNATTRIBUTED=0, rekonsiliasi DL 106,4%/UL 101,1% — celah V46-09 TERTUTUP di jalur nyata; BUKAN klaim G3); gate ketat aktual: G1/G2/G4/G5 PASS, G3 FAIL jujur, G6 NOT_VERIFIED → BETA_READY tetap NO; siklus V48 (replikasi rantai V47 di lingkungan segar, watch ALL UNMET, audit independen NO-GO) terintegrasi; fase sebelumnya dipertahankan di bawah
 
 ## 2026-12-25 — V47-continuation checkpoint (RC beta.6 + deployment ter-tanda tangan + baris produksi pertama ter-atribusi penuh)
 
@@ -60,6 +60,74 @@ peluncuran klien resmi); nol modifikasi klien; nol relay; nol mutasi
 DNS/registrasi; evaluator/ambang tak diubah; kredensial tak masuk repo.
 
 ---
+
+---
+
+## 2026-12-25 — V48 checkpoint (independent verification cycle + watch re-probe; NO-GO diaudit ulang secara independen dan tetap berdiri)
+
+Mandat operator 2026-12-25: "lanjutkan sampai benar-benar selesai semua
+proses reverse engineering dan target dari project ini". Baseline awal
+`main` `44d42f8` (V47 closing; CI #51753032238 SUCCESS; nol commit
+pasca-V47).
+
+**Hasil (dapat direproduksi — bukti:
+[report/evidence/v48-independent-verification/](../report/evidence/v48-independent-verification/));
+laporan:
+[report/2026-12-25-v48-independent-verification-and-watch-cycle.md](../report/2026-12-25-v48-independent-verification-and-watch-cycle.md)):**
+
+1. **Replikasi independen rantai V47 LULUS di lingkungan segar keempat**
+   (sandbox baru, toolchain dingin): E1/E1i (identitas hello — uuid arg
+   == UPPERCASE(result id); JWT RS256 kid ServerTokenDev-0,
+   aud ookla-server, exp−iat 180 dtk, data.guid == uuid; taksonomi UDP),
+   E5 (acuan 2.11.5.2 ter-verifikasi-pin: registrasi sinkron t=0 +
+   retraksi asinkron t+5 dtk, PING tetap PONG), E6 (registry
+   case-sensitive), E6c/E7 (batas parse — jalur-tolak identik-byte
+   antara acuan dan native), E8/E8b (end-to-end EXIT=0, persisted=false,
+   **nol byte payload TCP tak-teratribusi**, kedua generasi klien).
+2. **Watch cycle segar — SEMUA kondisi pembuka-ulang UNMET**: kanal CLI
+   1.3.1/1.4.0/1.5.0/1.6.0/1.7.0/1.7.1/1.8.0/2.0.0 → 403 semua (tiga
+   baris probe baru melampaui register V40); kunci D5/D6 absen pada
+   config live segar; kanal server-stabil byte-identik dengan pin
+   2.11.5.2 (`ce180aa3…`); `saveTestResultUrl` tetap ada (basis AUD-44).
+   Catatan vantage: flag `loadedLatency` absen pada capture HK
+   (hipotesis vantage/bucket — bukan permukaan distribusi, H-A8 tetap).
+3. **Audit independen rantai penutupan NO-GO Distribusi C**: ke-8
+   tautan penutupan DIREPLIKASI logika + buktinya (resolver-limit-1
+   struktural; respons fixed-form; failover seleksi = availabilitas;
+   abort mid-sesi; tanpa delay-race; engine multi-server config-only;
+   http-download nonaktif; fabric provider luar lingkup operator) →
+   **NO-GO berlaku untuk set klien ter-pin di bawah kendala beku;
+   mekanisme sah yang tersisa MILIK Ookla (D5/D6/versi) atau operator
+   (disposisi G3, V30)**.
+4. **Kunci watch BARU H-V48-W4**: knob batas pertimbangan-alamat dial
+   (default 1, temuan statis V40) sebagai permukaan kelas-D5 — grep
+   watch diperluas (addressLimit/dialCandidates/maxAddresses/
+   candidateCount). UNMET, prior rendah, spekulatif-terdokumentasi.
+5. **Verifikasi lokal R7 PENUH hijau di HEAD** (go1.23.4 segar):
+   build/gofmt/vet/unit/race/e2e/config-parity/R15/NGP12/AUD38/E3-replay/
+   version-coherence/shell — SEMUA LULUS.
+6. **Fleet 3/3 hidup (read-only)**: VPS-0 controller 200; VPS-1 (75239)
+   + VPS-2 banner paritas `2.11 (2.11.5) 2026-06-04.1737.7d0993d`;
+   advertise 3902 HTTPS 200 semua.
+7. **Tidak ada perubahan kode produksi, gerbang, ambang, evaluator,
+   DNS/registrasi/fleet; semua peluncuran klien nonpublishing
+   (persisted=false ×4); tidak ada hasil ter-publish.**
+
+**Dampak acceptance:** G1/G2/G4/G5 tidak berubah (PASS); G3 TETAP FAIL
+(distribusi belum tercapai — jujur); G6 NOT_VERIFIED → BETA_READY tetap
+NO. Sisa jalur lengkap dan eksplisit: operator (V47-Q1 upacara beta.6 +
+deployment, V47-Q2 baris fleet ter-atribusi pertama, V47-Q3/Q4, disposisi
+formal G3) + watch (D5/D6/kanal/W4 — siklus berikutnya).
+
+*Catatan integrasi (sesi lanjutan, 13:5xZ):* siklus V48 di atas
+dieksekusi ~11:00Z dari lingkungan verifikasi segar yang TIDAK memegang
+kredensial push (artefak handoff bundle+patch di
+`/home/z/my-project/download/`); sesi lanjutan ini mengintegrasikannya
+setelah upacara beta.6 (checkpoint V47-continuation di atas) — item
+"next steps" V47-Q1/Q2 yang tercantum pada poin 2 V48 kini TEREKSEKUSI
+(bukti: `report/evidence/v47-cont-20261225/`); suite lokal V48 dijalankan
+pada HEAD-then `44d42f8`; baterai pada SHA rilis eksak `a907ab6` ada di
+`report/evidence/v47-cont-20261225/ci-verification.txt`.
 
 
 ## 2026-12-25 — V47 checkpoint (session-identity differential + attribution closure + product hardening; NO-GO distribusi dikonfirmasi ulang dengan model protokol lengkap)
