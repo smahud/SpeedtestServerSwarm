@@ -79,6 +79,11 @@ OPERATOR — no silent waivers; a passing subset never closes a gate.
   `TestUDPPortsIndependentBinding` and was re-run through GitHub's
   re-run mechanism with zero changes — full record in
   `report/evidence/v47-cont-20261225/ci-verification.txt`).
+- **Docs push SHA `2fe212c` (continuation package) — GitHub Actions run
+  #51791509002 SUCCESS** (verified post-push 2026-12-25, continuation
+  session; recorded by this closing commit — V46 closing-commit
+  precedent). Bonus record: the V47 closing commit `44d42f8` also has a
+  green post-push run #51754649531.
 - Signed kit from VPS-0 (signer keypair #6), GitHub release 497334313
   (13 byte-verified assets), signed fleet deployment VPS-1 → VPS-2 →
   VPS-0 (all three nodes committed 1.6.0-beta.6), post-deploy
