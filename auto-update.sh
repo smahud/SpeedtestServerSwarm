@@ -24,6 +24,26 @@
 #   completes or rolls the journal back before doing anything else. Failure
 #   at ANY point restores the last-known-good binary and restarts it.
 #
+# V46 §10.1 ROLLBACK STATE CONSISTENCY (this block closes the V45-09 live
+# drill finding "manual binary-swap rollback leaves installed_version stale
+# and the updater refuses to converge"):
+#   * every LKG save ALSO records the LKG's version and sha256 sidecars
+#     ("$LKG.ver", "$LKG.sha256") so the rollback state is self-describing;
+#   * commit_version is ATOMIC (tmp + rename);
+#   * a manually-rolled-back install (on-disk binary == LKG bytes while the
+#     recorded version is newer) is DETECTED, the recorded state is
+#     realigned ATOMICALLY to the LKG version, and the SAME run re-converges
+#     through the normal signed channel — the V45 "penyelarasan state"
+#     recovery is now automatic, never a manual edit;
+#   * rollback_to_lkg also realigns installed_version from the sidecar
+#     (no-op in the failure path where it was never committed);
+#   * an explicit `--rollback` subcommand gives the operator a first-class
+#     rollback: validates the LKG against its recorded digest, swaps,
+#     probes, and commits the LKG version atomically — the manual
+#     binary-swap that caused the V45 incident becomes unnecessary;
+#   * a binary that matches NOTHING trusted is still REFUSED (tamper
+#     guard unchanged, fail-closed).
+#
 # ROLE-AWARE FUNCTIONAL PROBE (F19): controller-only is verified by the
 # control-plane health route only (a native HI probe would fail by design);
 # a node is verified by BOTH the health route and the native HI→HELLO
@@ -293,10 +313,44 @@ journal_write() { # $1=phase $2=version
     mv -f "$JOURNAL.tmp" "$JOURNAL" 2>/dev/null
 }
 
-commit_version() { # $1=version — the single authority after a proven update
-  printf '%s\n' "$1" > "$VERSION_FILE" 2>/dev/null
+commit_version() { # $1=version — the single authority after a proven update.
+  # V46 §10.1: ATOMIC state commit — write to a same-directory temp file
+  # and rename over the target, so a crash mid-write can never leave a
+  # truncated/partial version file (the reader either sees the old or the
+  # new value, never garbage).
+  printf '%s\n' "$1" > "${VERSION_FILE}.tmp" 2>/dev/null && \
+    mv -f "${VERSION_FILE}.tmp" "$VERSION_FILE" 2>/dev/null
 }
 
+# commit_state_digest: the digest sidecar of the COMMITTED state — the
+# sha256 of the binary that the recorded version was proven with (V46
+# §10.1). This is what makes the manual-swap detection precise: a re-tagged
+# re-release of the SAME bytes under a new version records the same digest
+# and must NOT be mistaken for a manual rollback (the lab's sts-v9 case).
+commit_state_digest() { # $1=sha256 of the committed binary
+  printf '%s\n' "$1" > "${VERSION_FILE}.sha256.tmp" 2>/dev/null && \
+    mv -f "${VERSION_FILE}.sha256.tmp" "$VERSION_FILE.sha256" 2>/dev/null
+}
+committed_digest() { cat "$VERSION_FILE.sha256" 2>/dev/null; }
+
+# lkg_version / lkg_digest: the recorded identity of the last-known-good
+# binary, written next to it whenever it is saved (V46 §10.1). A fleet whose
+# LKG predates the sidecars reports empty values — the consumers treat
+# that as "unknown" and keep the fail-closed behaviour.
+lkg_version() { cat "$LKG.ver"   2>/dev/null; }
+lkg_digest()  { cat "$LKG.sha256" 2>/dev/null; }
+
+# lkg_save: record the LKG binary together with its version + digest
+# sidecars. Callers pass the version the CURRENT (pre-swap) committed binary
+# is known to be — that is what the LKG becomes when it is saved.
+lkg_save() { # $1=version of the binary being recorded as LKG
+  cp -f "$BIN" "$LKG" 2>/dev/null || cat "$BIN" > "$LKG" 2>/dev/null
+  chmod 0755 "$LKG" 2>/dev/null
+  sha256sum "$LKG" 2>/dev/null | awk '{print $1}' > "${LKG}.sha256.tmp" 2>/dev/null && mv -f "${LKG}.sha256.tmp" "$LKG.sha256" 2>/dev/null
+  printf '%s\n' "$1" > "${LKG}.ver.tmp" 2>/dev/null && mv -f "${LKG}.ver.tmp" "$LKG.ver" 2>/dev/null
+}
+
+# rollback_to_lkg: restore the last-known-good binary and restart it
 rollback_to_lkg() { # restore the last-known-good binary and restart it
   if [ -f "$LKG" ]; then
     svc stop "$UNIT"
@@ -304,6 +358,19 @@ rollback_to_lkg() { # restore the last-known-good binary and restart it
     chmod 0755 "$BIN" 2>/dev/null
     svc start "$UNIT"
     echo "auto-update: rolled back to last-known-good binary ($LKG)" >&2
+    # V46 §10.1: keep the RECORDED state consistent with the restored
+    # binary. In the failure path the recorded version was never committed
+    # (it already names the LKG) so this is a no-op; in any other path it
+    # heals the "restored binary ≠ recorded version" split atomically.
+    local lv
+    lv="$(lkg_version)"
+    if [ -n "$lv" ] && semver_split "$lv" _rj _rn _rp _rpre >/dev/null 2>&1; then
+      if [ "$(cat "$VERSION_FILE" 2>/dev/null)" != "$lv" ]; then
+        commit_version "$lv"
+        echo "auto-update: recorded state realigned to last-known-good version $lv" >&2
+      fi
+      commit_state_digest "$(sha256sum "$BIN" 2>/dev/null | awk '{print $1}')"
+    fi
   else
     echo "auto-update: no last-known-good binary to roll back to — service left stopped" >&2
     svc start "$UNIT"
@@ -339,6 +406,7 @@ recover_journal() {
       svc restart "$UNIT"
       if probe_role; then
         [ -n "$jver" ] && commit_version "$jver"
+        commit_state_digest "$(sha256sum "$BIN" 2>/dev/null | awk '{print $1}')"
         rm -f "$JOURNAL" 2>/dev/null
         echo "auto-update: recovered from journal (swapped) — probed healthy, committed $jver"
       else
@@ -400,9 +468,56 @@ ver_newer() { # $1 newer than $2 (SemVer 2.0.0; NOT sort -V)
   [ "$r" = "1" ]
 }
 
-# ============================================================================
-# main sequence
-# ============================================================================
+# ---- main sequence ----------------------------------------------------------
+# First-class operator subcommand (V46 §10.1): `--rollback` validates the
+# last-known-good binary against its recorded digest sidecar, swaps it in,
+# probes, and commits the LKG version atomically — the manual binary-swap
+# that caused the V45 live-drill finding becomes unnecessary.
+if [ "${1:-}" = "--rollback" ]; then
+  [ -x "$BIN" ] || { echo "auto-update: no installed binary at $BIN — refusing" >&2; exit 1; }
+  if [ ! -f "$LKG" ]; then
+    echo "auto-update: --rollback: no last-known-good binary recorded — refusing" >&2
+    exit 1
+  fi
+  lv="$(lkg_version)"; ld="$(lkg_digest)"
+  if [ -z "$lv" ] || [ -z "$ld" ]; then
+    echo "auto-update: --rollback: LKG sidecars missing (version/digest unknown; predates V46 §10.1) — refusing (fail-closed; converge via a signed manifest instead)" >&2
+    exit 1
+  fi
+  actual_lkg="$(sha256sum "$LKG" 2>/dev/null | awk '{print $1}')"
+  if [ "$actual_lkg" != "$ld" ]; then
+    echo "auto-update: --rollback: LKG digest mismatch (recorded $ld, on-disk $actual_lkg) — refusing (fail-closed)" >&2
+    exit 1
+  fi
+  cur_rb="$(cat "$VERSION_FILE" 2>/dev/null || echo none)"
+  if [ "$cur_rb" != "$lv" ] && [ "$cur_rb" != "none" ] \
+     && semver_split "$cur_rb" _rmj _rmn _rmpt _rpre >/dev/null 2>&1 \
+     && ! ver_newer "$cur_rb" "$lv"; then
+    if [ "${STS_ALLOW_ROLLBACK:-0}" != "1" ]; then
+      echo "auto-update: --rollback: recorded $cur_rb is not newer than LKG $lv — nothing to roll back (use STS_ALLOW_ROLLBACK=1 to force)" >&2
+      exit 0
+    fi
+    echo "auto-update: --rollback: operator-approved forced rollback $cur_rb -> $lv (STS_ALLOW_ROLLBACK=1)" >&2
+  fi
+  svc stop "$UNIT"
+  install -m 0755 "$LKG" "$BIN" || {
+    echo "auto-update: --rollback: install failed — attempting to keep service" >&2
+    svc start "$UNIT"
+    exit 1
+  }
+  svc start "$UNIT"
+  if ! probe_role; then
+    echo "auto-update: --rollback: LKG failed its post-swap probe — journaling for the next run and stopping" >&2
+    journal_write rolledback "$lv"
+    exit 1
+  fi
+  commit_version "$lv"
+  commit_state_digest "$ld"
+  rm -f "$JOURNAL" 2>/dev/null
+  echo "auto-update: --rollback: committed $lv (LKG digest verified, probe passed)"
+  exit 0
+fi
+
 [ -x "$BIN" ] || { echo "auto-update: no installed binary at $BIN — refusing (installer first)" >&2; exit 1; }
 
 recover_journal
@@ -422,13 +537,50 @@ if [ "$cur" != "none" ]; then
     exit 1
   fi
 fi
+# V46 §10.1 STALE-STATE DETECTION (before any version comparison): a
+# manually binary-swapped rollback (the V45-09 live drill finding — operator
+# restores the last-known-good binary by hand while installed_version still
+# names the newer, now-removed build) previously made the updater REFUSE to
+# converge (anti-rollback) or run on a recorded state that no longer
+# describes reality. Firing conditions (ALL must hold):
+#   - the installed binary is byte-identical to the RECORDED last-known-good;
+#   - the recorded version differs from the LKG sidecar version;
+#   - the binary does NOT match the committed-state digest sidecar — a
+#     re-tagged re-release of the SAME bytes under a new version DOES match
+#     it and must never be mistaken for a rollback (the sts-v9 lab case);
+#   - both versions are valid SemVer (a pre-sidecar fleet has no committed
+#     digest: "unknown" fails open to the digest comparison only, which is
+#     convergent — the realigned run re-converges through the signed channel).
+# The recorded state is realigned ATOMICALLY to the LKG version and the SAME
+# run continues through the normal signed channel below.
+bin_now="$(sha256sum "$BIN" 2>/dev/null | awk '{print $1}')"
+lkg_v="$(lkg_version)"; lkg_d="$(lkg_digest)"
+committed_d="$(committed_digest)"
+if [ -n "$lkg_v" ] && [ -n "$lkg_d" ] && [ -n "$bin_now" ] && [ "$bin_now" = "$lkg_d" ] \
+   && [ "$cur" != "none" ] && [ "$cur" != "$lkg_v" ] \
+   && { [ -z "$committed_d" ] || [ "$bin_now" != "$committed_d" ]; } \
+   && semver_split "$cur" _smj _smn _smpt _spre >/dev/null 2>&1 \
+   && semver_split "$lkg_v" _lmj _lmn _lmpt _lpre >/dev/null 2>&1; then
+  echo "auto-update: manual binary-swap to the recorded last-known-good detected — realigning recorded state $cur -> $lkg_v (V46 §10.1)" >&2
+  commit_version "$lkg_v"
+  commit_state_digest "$bin_now"
+  cur="$lkg_v"
+fi
+
 if [ "$cur" = "$new" ]; then
   # equal version: verify the installed binary still matches the signed
   # manifest digest (installed-version integrity, F27) — a no-op that
   # also DETECTS tampering instead of blindly trusting the version file.
+  # A binary matching the COMMITTED-STATE digest sidecar is the binary the
+  # recorded version was proven with (a same-version channel digest change
+  # is a re-release, not tampering) — accepted as-is.
   actual_now="$(sha256sum "$BIN" 2>/dev/null | awk '{print $1}')"
   if [ -n "$actual_now" ] && [ "$actual_now" != "$MF_SHA" ]; then
-    echo "auto-update: installed binary sha256 no longer matches the signed manifest for $new — refusing (tampered binary? reinstall)" >&2
+    if [ -n "$committed_d" ] && [ "$actual_now" = "$committed_d" ]; then
+      echo "auto-update: already at $new (binary matches the committed-state digest; manifest digest differs — channel re-release)"
+      exit 0
+    fi
+    echo "auto-update: installed binary sha256 no longer matches the signed manifest for $new — refusing (tampered binary? reinstall — V46 state-realign check: binary sha=$actual_now lkg_sha=$lkg_d lkg_ver=$lkg_v committed_sha=$committed_d)" >&2
     exit 1
   fi
   echo "auto-update: already at $new"
@@ -457,10 +609,9 @@ chmod 0755 "$TMP/sts.new"
 
 journal_write staged "$new"
 
-# swapped: stop → move current to LKG → place new binary
+# swapped: stop → move current to LKG (with its V46 §10.1 sidecars) → place new binary
 svc stop "$UNIT"
-cp -f "$BIN" "$LKG" 2>/dev/null || cat "$BIN" > "$LKG" 2>/dev/null
-chmod 0755 "$LKG" 2>/dev/null
+lkg_save "$cur"
 install -m 0755 "$TMP/sts.new" "$BIN" || {
   echo "auto-update: binary install failed — restoring last-known-good" >&2
   rollback_to_lkg
@@ -481,6 +632,7 @@ fi
 
 # committed: the version becomes real only after the probe proved the service
 commit_version "$new"
+commit_state_digest "$actual"
 rm -f "$JOURNAL" 2>/dev/null
 echo "auto-update: committed $new (role=$ROLE, probe passed, last-known-good kept)"
 exit 0

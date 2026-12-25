@@ -687,6 +687,64 @@ echo "$out" | grep -qi "in flight" && ok "U8 second run skipped" || bad "U8 conc
 [ "$rc" = "0" ] && ok "U8 in-flight exit 0" || bad "U8 in-flight exit $rc"
 kill $LOCKHOLDER 2>/dev/null; wait $LOCKHOLDER 2>/dev/null
 
+# U12 — V46 §10.1 stale-state realignment: the operator restores the
+# last-known-good binary BY HAND (the V45-09 live drill finding) — the next
+# updater run DETECTS the swap, REALIGNS the recorded state atomically to
+# the LKG version, and re-converges through the signed channel in the same
+# run (no manual installed_version edit ever needed again).
+# sts-v9b: the same working daemon with a trailing byte — distinct sha256,
+# identical behaviour (the lab proves the trailing byte is inert: it must
+# pass the post-update role probe to converge).
+cp "$LAB/sts-v9" "$LAB/sts-v9b"; printf '\n' >> "$LAB/sts-v9b"; chmod 0755 "$LAB/sts-v9b"
+sign_manifest 9.9.12 "$LAB/sts-v9b" "$LAB/manifest-v912.json"
+out="$(run_updater "$WORKNODE" "file://$LAB/manifest-v912.json" 2>&1)"; rc=$?
+[ "$rc" = "0" ] && ok "U12 baseline converge to 9.9.12 (distinct-bytes build)" || bad "U12 baseline converge rc=$rc: $(echo "$out" | tail -1)"
+[ "$(cat "$STATEN/installed_version")" = "9.9.12" ] && ok "U12 recorded 9.9.12" || bad "U12 recorded: $(cat "$STATEN/installed_version")"
+[ "$(cat "$WORKNODE/bin/speedtestserver.lkg.ver")" = "9.9.9" ] && ok "U12 LKG sidecar names the pre-swap version" || bad "U12 LKG.ver sidecar: $(cat "$WORKNODE/bin/speedtestserver.lkg.ver" 2>/dev/null)"
+# the manual binary swap (operator action — exactly the V45-09 scenario)
+cp -f "$WORKNODE/bin/speedtestserver.lkg" "$WORKNODE/bin/speedtestserver"; chmod 0755 "$WORKNODE/bin/speedtestserver"
+[ "$(sha256sum "$WORKNODE/bin/speedtestserver" | awk '{print $1}')" = "$(sha256sum "$LAB/sts-v9" | awk '{print $1}')" ] && ok "U12 manual swap done (binary is the LKG)" || bad "U12 manual swap setup failed"
+out="$(run_updater "$WORKNODE" "file://$LAB/manifest-v9.json" 2>&1)"; rc=$?
+echo "$out" | grep -qi "manual binary-swap.*detected" && ok "U12 swap detected by the updater" || bad "U12 swap NOT detected: $(echo "$out" | tail -1)"
+echo "$out" | grep -q "9.9.12 -> 9.9.9" && ok "U12 state realigned 9.9.12 -> 9.9.9" || bad "U12 realignment message missing: $(echo "$out" | tail -1)"
+[ "$rc" = "0" ] && ok "U12 re-converged via the signed channel (exit 0)" || bad "U12 re-converge rc=$rc"
+[ "$(cat "$STATEN/installed_version")" = "9.9.9" ] && ok "U12 recorded state is 9.9.9" || bad "U12 recorded: $(cat "$STATEN/installed_version")"
+[ "$(sha256sum "$WORKNODE/bin/speedtestserver" | awk '{print $1}')" = "$(sha256sum "$LAB/sts-v9" | awk '{print $1}')" ] && ok "U12 binary is the manifest v9 build" || bad "U12 binary is not the v9 build"
+
+# U13 — V46 §10.1 `--rollback`: a first-class operator rollback that
+# validates the LKG against its recorded digest sidecar, swaps, probes and
+# commits — the manual binary-swap that caused the V45 incident becomes
+# unnecessary.
+out="$(run_updater "$WORKNODE" "file://$LAB/manifest-v912.json" 2>&1)"; rc=$?
+[ "$rc" = "0" ] && [ "$(cat "$STATEN/installed_version")" = "9.9.12" ] && ok "U13 baseline at 9.9.12" || bad "U13 baseline: rc=$rc recorded=$(cat "$STATEN/installed_version")"
+out="$( cd "$WORKNODE" && STS_INSTALLER_PREFIX="$PREFIX" STS_SYSTEMCTL="$HERE/systemctl-shim.sh" \
+  STS_MANIFEST_URL="file://$LAB/manifest-v9.json" bash "$WORKNODE/auto-update.sh" --rollback 2>&1)"; rc=$?
+[ "$rc" = "0" ] && ok "U13 --rollback succeeded" || bad "U13 --rollback rc=$rc: $(echo "$out" | tail -2)"
+echo "$out" | grep -q "committed 9.9.9" && ok "U13 --rollback committed the LKG version" || bad "U13 commit message missing: $(echo "$out" | tail -1)"
+[ "$(cat "$STATEN/installed_version")" = "9.9.9" ] && ok "U13 recorded 9.9.9" || bad "U13 recorded: $(cat "$STATEN/installed_version")"
+[ "$(sha256sum "$WORKNODE/bin/speedtestserver" | awk '{print $1}')" = "$(sha256sum "$LAB/sts-v9" | awk '{print $1}')" ] && ok "U13 binary is the LKG" || bad "U13 binary is not the LKG"
+sleep 1
+curl -fsS -m 2 http://127.0.0.1:8080/swarm/v1/health >/dev/null 2>&1 && ok "U13 service healthy after --rollback" || bad "U13 service unhealthy after --rollback"
+
+# U14 — V46 §10.1 fail-closed --rollback: a TAMPERED LKG (digest mismatch)
+# is refused; the recorded state and the running binary stay untouched.
+printf '\n# tampered\n' >> "$WORKNODE/bin/speedtestserver.lkg"
+out="$( cd "$WORKNODE" && STS_INSTALLER_PREFIX="$PREFIX" STS_SYSTEMCTL="$HERE/systemctl-shim.sh" \
+  STS_MANIFEST_URL="file://$LAB/manifest-v9.json" bash "$WORKNODE/auto-update.sh" --rollback 2>&1)"; rc=$?
+[ "$rc" != "0" ] && ok "U14 tampered-LKG --rollback refused" || bad "U14 tampered LKG accepted"
+echo "$out" | grep -qi "digest mismatch" && ok "U14 digest-mismatch reason given" || bad "U14 refusal reason missing: $(echo "$out" | tail -1)"
+[ "$(cat "$STATEN/installed_version")" = "9.9.9" ] && ok "U14 recorded state untouched" || bad "U14 recorded moved: $(cat "$STATEN/installed_version")"
+# restore the pristine LKG for later cases
+cp -f "$LAB/sts-v9" "$WORKNODE/bin/speedtestserver.lkg"; chmod 0755 "$WORKNODE/bin/speedtestserver.lkg"
+# U14b — equal-version tamper guard stays fail-closed when the binary
+# matches NOTHING trusted (not the manifest, not the recorded LKG).
+cp -f "$LAB/sts-v9-wrongbytes" "$WORKNODE/bin/speedtestserver"; chmod 0755 "$WORKNODE/bin/speedtestserver"
+out="$(run_updater "$WORKNODE" "file://$LAB/manifest-v9.json" 2>&1)"; rc=$?
+[ "$rc" != "0" ] && ok "U14b untrusted binary refused (tamper guard intact)" || bad "U14b untrusted binary accepted"
+echo "$out" | grep -qi "refusing" && ok "U14b refusal message present" || bad "U14b refusal missing: $(echo "$out" | tail -1)"
+# restore the healthy v9 binary for the remaining cases
+cp -f "$LAB/sts-v9" "$WORKNODE/bin/speedtestserver"; chmod 0755 "$WORKNODE/bin/speedtestserver"
+
 # U7 — controller-only role: no native plane exists, so the updater probes
 # the control-plane health route ONLY (no native HI probe).
 run_node_installer --uninstall >/dev/null 2>&1 || true
