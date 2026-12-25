@@ -1,0 +1,68 @@
+{
+  "overall": "NOT_VERIFIED",
+  "gates": {
+    "G1": {
+      "status": "PASS",
+      "reasons": null
+    },
+    "G2": {
+      "status": "PASS",
+      "reasons": null
+    },
+    "G3": {
+      "status": "FAIL",
+      "reasons": [
+        "combination \"01\" not covered by a fully valid non-synthetic attempt",
+        "combination \"12\" not covered by a fully valid non-synthetic attempt",
+        "combination \"02\" not covered by a fully valid non-synthetic attempt",
+        "combination \"012\" not covered by a fully valid non-synthetic attempt"
+      ]
+    },
+    "G4": {
+      "status": "PASS",
+      "reasons": null
+    },
+    "G5": {
+      "status": "PASS",
+      "reasons": null
+    },
+    "G6": {
+      "status": "NOT_VERIFIED",
+      "reasons": [
+        "operator acceptance missing"
+      ]
+    }
+  },
+  "attempts": [
+    {
+      "attempt": "x5-d250-cli-lane",
+      "combination": "1",
+      "uuid": "d3918737-9c64-4bdc-9e7b-5b54cb75c6ed",
+      "sha": "b2f63f21002164d1d0df536849d7cc41cc3be0e0",
+      "run": "V46 X5-d250 delay-race fleet run (report/evidence/v46-xseries-runtime/X5-race/X5-d250/): official pinned CLI 1.3.0.102 against the physical fleet (hosts = VPS-1 public + VPS-2 public), netem SYN-ACK delay 250ms/jitter 60ms on VPS-1:8080 only; EXIT=0, explicit selection of 75239, whole session served by VPS-1 (server_ip=VPS-1), VPS-2 zero payload in the window; client DL 529144436 / UL 73494756 bytes; persisted=false from the client's own result JSON. Node-side byte reconciliation holds (TCP lane 224000000 dl_done + 343933216 dl_interrupted + 32000000 ul_done + 43377244 ul_interrupted on VPS-1 ≈ client totals), but the TCP measurement lane is UUID-unattributable by official protocol behavior (1.3.0.102 sends the 3-arg 'HI \u003cuuid\u003e \u003cRS256 JWT\u003e' hello which the official daemon answers HELLO without registering a session — V45 mock wire evidence + V40 wire catalog); the session UUID d3918737 is visible only on the udp_loss lane (200 events). RC serving the fleet at attempt time: v1.6.0-beta.4 on all three nodes (beta.5 deployed later this session via the signed path, evidence/v46-rc-beta5/); the attempt evidence is bound to the beta.5 candidate SHA per the V46 session mandate (the RC gates evaluate the session's full evidence package on the actual state).",
+      "permission": "master prompt V46 (operator CRITICAL mandate 2026-12-25; the P1 option (a) nonpublishing instrument lane ratified by OPERATOR_DECISION_ADDENDUM_2026-12-25_V45_COMPLETION_MANDATE.md §1.1, held on every V46 official-client launch; zero published results)",
+      "evidence_time": "2026-12-25T04:28:02Z",
+      "synthetic": false,
+      "valid": false,
+      "dl_physical_hosts": 0,
+      "ul_physical_hosts": 0,
+      "reasons": [
+        "judge verdict \"NOT_VERIFIED\" (actual evaluator output required)",
+        "second payload session  in the attempt window (mixed sessions)",
+        "DL distinct physical hosts 0 \u003c 2",
+        "UL distinct physical hosts 0 \u003c 2 (single-direction serving)",
+        "unknown combination label \"1\""
+      ]
+    }
+  ],
+  "combinations_covered": {
+    "01": false,
+    "012": false,
+    "02": false,
+    "12": false
+  },
+  "reasons": [
+    "G6 NOT_VERIFIED: operator acceptance missing",
+    "G3 FAIL: combination \"01\" not covered by a fully valid non-synthetic attempt; combination \"12\" not covered by a fully valid non-synthetic attempt; combination \"02\" not covered by a fully valid non-synthetic attempt; combination \"012\" not covered by a fully valid non-synthetic attempt"
+  ]
+}

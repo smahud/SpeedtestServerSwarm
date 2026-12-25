@@ -1,4 +1,85 @@
-# Current state — V45 EXECUTED: mandat penyelesaian penuh (P1 ratifikasi; X-series runtime; X1 DIBANTAHKAN runtime; dua upacara RC + deployment fleet ter-tanda tangan; drill G4 nyata; U-14 rerun → defect live ditemukan+diperbaiki+ditutup; evaluasi G-gate aktual: G1/G2/G4/G5 PASS, G3 FAIL (X1 runtime-refuted, disposisi V30), G6 NOT_VERIFIED (sign-off operator); BETA_READY tetap NO (2026-12-25); fase sebelumnya dipertahankan di bawah
+# Current state — V46 EXECUTED: X-series jalur nyata tuntas (timeout mid-sesi & delay-race DIBANTAHKAN fleet fisik; failover seleksi kelas-timeout TERBUKTI); updater V46 §10.1 (penutupan V45-09); RC v1.6.0-beta.5 + deployment fleet ter-tanda tangan; evaluator ketat mesin: G1/G2/G4/G5 PASS, G3 FAIL, G6 NOT_VERIFIED → BETA_READY tetap NO (2026-12-25); fase sebelumnya dipertahankan di bawah
+
+## 2026-12-25 — V46 checkpoint (X-series real-fleet closure: ketiga keluarga steering admission sisi-node tertutup bukti runtime; RC beta.5 live; state-updater rollback konsisten)
+
+Mandat operator 2026-12-25: master prompt V46 (CRITICAL; audit → reverse
+engineering → validasi hipotesis → implementasi → deployment → evaluasi).
+Baseline awal `main` `00f32ae` (V45 final; CI #51705882681 SUCCESS
+diverifikasi segar; nol commit pasca-V45).
+
+**Hasil (dapat direproduksi):**
+
+1. **X4a — failover seleksi kelas-timeout TERBUKTI** (mock lane, TEST-NET
+   blackhole diverifikasi + kontrol urutan + kontrol abort dua-record):
+   EXIT=0, seluruh sesi di record kedua — kelas B6 lama tidak berlaku
+   pada lapisan seleksi 1.3.0. Temuan baru.
+2. **X4b — timeout MID-SESI DIBANTAHKAN** (fleet fisik, kanal uaeg
+   berwenang + audit + verifikasi pembersihan): v6 cold-gate = failover
+   seleksi di fleet nyata (`server_ip=VPS-2`, VPS-1 nol payload); v8 gate
+   t+5,65 dtk (drop SYN + drain pool half-open) = DL 352 MB lalu ABORT
+   `Cannot open socket` — keluaran identik kelas refusal X1 (V45).
+3. **X5 — delay-race per-koneksi DIBANTAHKAN** (netem SYN-ACK 250/600/
+   1200/2000 ms di VPS-1, sweep ×4): seluruh payload tetap di VPS-1
+   setiap run — engine mem-pin seluruh koneksi pengukuran pada record
+   terpilih; delay hanya menurunkan throughput.
+4. **Vonis gabungan V45+V46: ketiga keluarga steering admission sisi-node
+   TERTUTUP RUNTIME** (refusal X1 → abort; timeout X4b → abort; delay-race
+   X5 → tidak ada). Satu-satunya perilaku multi-record = failover PADA
+   SELEKSI (availabilitas, mem-pin satu sesi ke SATU host). **Distribusi
+   C = TECHNICAL NO-GO — REAL-FLEET CONFIRMED** (klien ter-pin
+   1.2.0.84/1.3.0.102; D5/D6 watch aktif). Tidak ada fitur spekulatif;
+   tidak ada evaluator/ambang diubah (peta jalan V42 §3.3).
+5. **Temuan lingkungan struktural jujur**: kedua provider memasang L4
+   edge dengan pool backend half-open pra-buka pada 8080 (instrumen
+   admission benar = drop SYN + `ss -K state syn-recv`); VPS-2 menjalankan
+   nPerfServer provider + cron speedtest loopback 5 menit (kelas-peer
+   wajib dipisahkan); VPS-2 daemon sempat TANPA SPEEDTESTSERVER_METRICS
+   (drift — diperbaiki sesi ini, registry 421→422); daemon di belakang
+   edge hanya melihat IP proxy.
+6. **Perbaikan produk V46 §10.1 — konsistensi state rollback updater**
+   (commit `c5f5837`; menutup temuan live V45-09): sidecar LKG
+   `.ver`/`.sha256` pada setiap simpan; commit state atomik; deteksi
+   binary-swap manual + penyelarasan atomik + re-konvergensi jalur
+   ter-tanda tangan pada run yang sama; subcommand `--rollback` kelas
+   pertama; guard tamper tetap fail-closed. Lab U12/U13/U14/U14b;
+   installer+updater lab ALL PASS (227); go test + vet + gofmt hijau.
+7. **RC v1.6.0-beta.5 + deployment fleet ter-tanda tangan TEREKSEKUSI
+   PENUH**: release-prep `b2f63f2` (tag eksak; CI #51731663271 SUCCESS);
+   kit 13 file dibangun + ditandatangani DI VPS-0 (provenance menamai
+   `b2f63f2…`; digest amd64 `e7a4c3e7…` / arm64 `4ae24f7e…` / UPDATER
+   `13bab5d7…` / anchor `b1c483c6…`); transfer uaeg ter-chunk 13/13
+   terverifikasi; **rilis GitHub 496985302** dengan verifikasi URL hidup
+   byte-identik 13/13; **deployment ketiga node** (VPS-1 → VPS-2 → VPS-0)
+   melalui jalur update ter-tanda tangan — semua `committed 1.6.0-beta.5
+   (probe passed, last-known-good kept)`, sidecar LKG §10.1 kini LIVE di
+   ketiga node, registry 3/3 `1.6.0-beta.5` healthy+reachable, locator
+   rev 7 terpelihara + guest discovery ter-tanda tangan hidup, hello:200
+   eksternal ×3. Bukti: [report/evidence/v46-rc-beta5/](../../report/evidence/v46-rc-beta5/).
+8. **Evaluator ketat DIEKSEKUSI SEBAGAI MESIN** (`sessioneval gate`
+   dibangun dari SHA kandidat eksak di VPS-0; paket keputusan
+   [gate-bundle.json](../../report/evidence/v46-rc-beta5/gate-bundle.json)
+   → [gate-result.json](../../report/evidence/v46-rc-beta5/gate-result.json)):
+   **G1 PASS · G2 PASS · G4 PASS · G5 PASS · G3 FAIL (keempat kombinasi
+   §7 tak tertutup — disposisi formal klausul V30 milik operator,
+   evaluator tidak diredam) · G6 NOT_VERIFIED (sign-off operator)** →
+   **overall NOT_VERIFIED, exit 2**. Baris attempt `x5-d250-cli-lane`
+   jujur: bukti klien lengkap + rekonsiliasi byte node-side utuh (dl_done
+   224.000.000 + dl_interrupted 343.933.216 + ul_done 32.000.000 +
+   ul_interrupted 43.377.244 ≈ klien 529.144.436/73.494.756), judge
+   NOT_VERIFIED karena jalur TCP 1.3.0.102 tidak dapat
+   diatribusi-UUID-kan menurut perilaku protokol resmi (hello 3-arg
+   `HI <uuid> <RS256 JWT>` dijawab HELLO tanpa sesi — sesuai katalog wire
+   V40; UUID sesi hanya tampak di jalur udp_loss).
+
+**Acceptance:** BETA_READY tetap NO (G3 + sign-off G6); seluruh target/
+batasan proyek dipegang (nol publikasi hasil — semua `persisted=false`;
+nol modifikasi klien; nol relay; nol mutasi DNS/Cloudflare/registrasi;
+instrumen hanya menyentuh timing ESTABLISHMENT, bukan payload/hasil;
+kredensial tidak masuk repo/bukti/log; evaluator tidak diturunkan).
+
+---
+
+# [SUPERSEDED BY V46 CHECKPOINT ABOVE] V45 EXECUTED: mandat penyelesaian penuh (P1 ratifikasi; X-series runtime; X1 DIBANTAHKAN runtime; dua upacara RC + deployment fleet ter-tanda tangan; drill G4 nyata; U-14 rerun → defect live ditemukan+diperbaiki+ditutup; evaluasi G-gate aktual: G1/G2/G4/G5 PASS, G3 FAIL (X1 runtime-refuted, disposisi V30), G6 NOT_VERIFIED (sign-off operator); BETA_READY tetap NO (2026-12-25); fase sebelumnya dipertahankan di bawah
 
 ## 2026-12-25 — V45 checkpoint (mandat penyelesaian penuh: P1→P9 jalur dieksekusi; target §0.7 dijawab runtime dengan vonis jujur)
 

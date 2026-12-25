@@ -115,18 +115,49 @@ installed_version basi; updater menolak konvergensi"):
 Lab: **U12/U13/U14/U14b** ditambah; installer+updater lab **ALL PASS
 (227)**; go test penuh + vet + gofmt hijau lokal.
 
-## 3. Upacara RC v1.6.0-beta.5 + deployment fleet ter-tanda tangan
+## 3. Upacara RC v1.6.0-beta.5 + deployment fleet ter-tanda tangan (TEREKSEKUSI)
 
-(precedent V45 §5.1; signer keypair #6 di VPS-0) — release-prep channel
-(VERSION + daemonVersion + installer RELEASE_TAG + launcher + release-pin
-re-run + T6p/M6 lab), kit dua-arsitektur dibangun + ditandatangani DI
-VPS-0, manifest Ed25519, SBOM/provenance, rilis GitHub dengan verifikasi
-URL byte-identik, CI hijau pada SHA eksak, deployment ketiga node via
-jalur update ter-tanda tangan (backup pra-update; committed + hello:200;
-registry 3/3; locator terpelihara). Detail + digest pada
-[REQUIREMENT_TRACEABILITY_V46.md](REQUIREMENT_TRACEABILITY_V46.md) §C.
+Precedent V45 §5.1; signer keypair #6 di VPS-0; seluruh langkah tereksekusi
+dan terekam di [evidence/v46-rc-beta5/](evidence/v46-rc-beta5/):
+
+- release-prep commit `b2f63f2` (tag `v1.6.0-beta.5` pada SHA eksak,
+  ter-push; VERSION + daemonVersion + installer RELEASE_TAG ×3 + launcher
+  + release-pin re-run + T6p/M6) — **CI run #51731663271 SUCCESS pada SHA
+  eksak** (check-run `build-test` + `scale-lab` hijau).
+- Kit dua-arsitektur dibangun + ditandatangani DI VPS-0 (13 file di
+  `/root/rc-v1.6.0-beta.5`; provenance menamai sumber `b2f63f2…`;
+  double-build deterministik per arsitektur; digest amd64 `e7a4c3e7…` /
+  arm64 `4ae24f7e…` / UPDATER `13bab5d7…` / anchor `b1c483c6…`; manifest
+  Ed25519 per arsitektur, SBOM, SHA256SUMS). Transfer via kanal uaeg
+  (base64 ter-chunk, ≤700 KiB per panggilan) — **13/13 file diverifikasi
+  per digest terhadap inventaris node DAN SHA256SUMS kit**.
+- **Rilis GitHub 496985302** (prerelease, 13 aset) dengan verifikasi URL
+  hidup dari vantage publik: **seluruh 13 aset byte-identik** (sha256
+  unduhan == kit lokal 13/13).
+- **Deployment ketiga node via jalur update TER-TANDA TANGAN** (urutan
+  VPS-1 → VPS-2 → VPS-0, 12:52 WIB): backup pra-update biner+`.env`+
+  updater+`installed_version`+anchor per node; updater on-node disegarkan
+  dari URL rilis hidup ter-pin digest `13bab5d7…`; ketiganya
+  **`committed 1.6.0-beta.5 (probe passed, last-known-good kept)`**;
+  unit aktif; biner on-disk `e7a4c3e7…` == manifest; **sidecar LKG V46
+  §10.1 tertulis di ketiga node** (`lkg.ver=1.6.0-beta.4` + digest —
+  perilaku baru kini terverifikasi LIVE); registry **3/3 `1.6.0-beta.5`
+  healthy + reachable heartbeat segar**; **locator rev 7 terpelihara**
+  + guest hidup (discovery ter-tanda tangan: locator_rev 7, node_count 3,
+  lease segar s/d 2026-12-31 — lease-keeper V44 tetap hidup pada beta.5);
+  hello:200 eksternal vantage nyata ×3. Catatan jujur (transien): pada
+  pembacaan pertama ~20 dtk pasca-restart controller, AN-GROUP sempat
+  `reachable=False` (health tetap healthy, heartbeat segar) — lag probe
+  jendela restart, pulih `True` pada pembacaan berikutnya tanpa
+  intervensi.
 
 ## 4. Evaluator ketat pada keadaan aktual (jalur yang dapat dieksekusi agen)
+
+**Dieksekusi sebagai mesin** (precedent V45 §5.1): `sessioneval gate`
+dibangun dari SHA kandidat eksak `b2f63f2` di VPS-0 dan dijalankan pada
+paket keputusan [evidence/v46-rc-beta5/gate-bundle.json](evidence/v46-rc-beta5/gate-bundle.json)
+— **keluaran: `overall NOT_VERIFIED` (exit 2)**:
+[gate-result.json](evidence/v46-rc-beta5/gate-result.json).
 
 G1 PASS (baris live lane nonpublishing segar; pin terverifikasi; nol
 publikasi) · G2 PASS (paritas diferensial + nol item terbuka) ·
@@ -137,6 +168,17 @@ updater U12-U14) · G5 PASS (RC beta.5 eksak) · G6 NOT_VERIFIED (sign-off
 operator). **Overall: NOT_VERIFIED (exit 2) — jujur: seluruh gerbang yang
 dapat dieksekusi agen TERTUTUP; tersisa G3 (terblokir semantik dial klien
 resmi — D5/D6 watch aktif) dan sign-off G6 operator.**
+
+Catatan jujur tambahan dari eksekusi judge: baris attempt tunggal yang
+jujur (`x5-d250-cli-lane`, run fleet X5-d250) membawa bukti klien lengkap
+(exit 0, `persisted=false`, klien ter-pin, seleksi eksplisit 75239) dan
+rekonsiliasi byte node-side yang UTUH (224.000.000 dl_done +
+343.933.216 dl_interrupted + 32.000.000 ul_done + 43.377.244
+ul_interrupted di VPS-1 ≈ total klien 529.144.436 / 73.494.756), namun
+vonis judge-nya NOT_VERIFIED: jalur pengukuran TCP 1.3.0.102 tidak dapat
+diatribusi-UUID-kan menurut perilaku protokol resmi (hello 3-arg
+`HI <uuid> <RS256 JWT>` dijawab HELLO tanpa sesi — sesuai katalog wire
+V40; UUID sesi `d3918737` hanya terlihat pada jalur udp_loss, 200 event).
 
 ## 5. Disiplin
 

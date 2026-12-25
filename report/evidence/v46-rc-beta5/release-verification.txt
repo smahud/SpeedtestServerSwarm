@@ -1,0 +1,36 @@
+# GitHub release v1.6.0-beta.5 (2026-12-25)
+release_id = 496985302
+html_url  = https://github.com/smahud/SpeedtestServerSwarm/releases/tag/v1.6.0-beta.5
+prerelease = true (draft = false)
+
+# assets uploaded (name -> asset_id, bytes):
+auto-update.sh                      -> 938812937  (28589)
+BUILD_PROVENANCE.md                 -> 938813039  (1003)
+install-controller.sh               -> 938813161  (3535)
+install-node.sh                     -> 938813281  (3487)
+manifest-linux-amd64.json           -> 938813367  (357)
+manifest-linux-arm64.json           -> 938813457  (357)
+release.pub                         -> 938813569  (113)
+SBOM.spdx                           -> 938813660  (886)
+SHA256SUMS                          -> 938813745  (903)
+speedtestserver-linux-amd64         -> 938813844  (11826159)
+speedtestserver-linux-amd64.sha256  -> 938814975  (94)
+speedtestserver-linux-arm64         -> 938815078  (11193495)
+speedtestserver-linux-arm64.sha256  -> 938816217  (94)
+
+# live URL verification (each asset re-downloaded from the public release URL;
+# sha256 of the live download == sha256 of the locally transferred kit file):
+[verify] auto-update.sh:                      live == local (13bab5d7e3f622d8...)
+[verify] BUILD_PROVENANCE.md:                 live == local (ddca7ab7196d6efb...)
+[verify] install-controller.sh:               live == local (69f59c7d7e84ec03...)
+[verify] install-node.sh:                      live == local (e66b1e1c1a397b8c...)
+[verify] manifest-linux-amd64.json:           live == local (799ac09b06953ae4...)
+[verify] manifest-linux-arm64.json:           live == local (55ce52b72fe7f402...)
+[verify] release.pub:                         live == local (b1c483c6cfc47f2f...)
+[verify] SBOM.spdx:                           live == local (9013b0a84399d840...)
+[verify] SHA256SUMS:                          live == local (e01f28a75238ebb7...)
+[verify] speedtestserver-linux-amd64:        live == local (e7a4c3e707161f20...)
+[verify] speedtestserver-linux-amd64.sha256: live == local (8926a2486a39ea88...)
+[verify] speedtestserver-linux-arm64:        live == local (4ae24f7e2d465fa7...)
+[verify] speedtestserver-linux-arm64.sha256: live == local (0b146fb3241745b6...)
+[release] ALL 13/13 live URLs byte-identical

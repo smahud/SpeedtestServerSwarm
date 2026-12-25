@@ -1,0 +1,89 @@
+{
+  "candidate": {
+    "sha": "b2f63f21002164d1d0df536849d7cc41cc3be0e0",
+    "version": "1.6.0-beta.5",
+    "digests": {
+      "amd64": "e7a4c3e707161f20607819605cf1412416e0b4397dcc781087314fe5e1a7104a",
+      "arm64": "4ae24f7e2d465fa7bf55bce30dbab75ec12b963f7fe4832649fefb395377ef39"
+    },
+    "manifest": {
+      "verified": true,
+      "digest": "799ac09b06953ae4e6cd6a91ee37a6f29be8b6c918134dd9463280c342498791"
+    },
+    "ci": {
+      "url": "https://github.com/smahud/SpeedtestServerSwarm/actions/runs/51731663271",
+      "sha": "b2f63f21002164d1d0df536849d7cc41cc3be0e0",
+      "conclusion": "success"
+    },
+    "installer_lab": "PASS",
+    "updater_lab": "PASS"
+  },
+  "hosts": {
+    "VPS-0": "0",
+    "VPS-1": "1",
+    "VPS-2": "2"
+  },
+  "attempts": [
+    {
+      "attempt": "x5-d250-cli-lane",
+      "combination": "1",
+      "sha": "b2f63f21002164d1d0df536849d7cc41cc3be0e0",
+      "run": "V46 X5-d250 delay-race fleet run (report/evidence/v46-xseries-runtime/X5-race/X5-d250/): official pinned CLI 1.3.0.102 against the physical fleet (hosts = VPS-1 public + VPS-2 public), netem SYN-ACK delay 250ms/jitter 60ms on VPS-1:8080 only; EXIT=0, explicit selection of 75239, whole session served by VPS-1 (server_ip=VPS-1), VPS-2 zero payload in the window; client DL 529144436 / UL 73494756 bytes; persisted=false from the client's own result JSON. Node-side byte reconciliation holds (TCP lane 224000000 dl_done + 343933216 dl_interrupted + 32000000 ul_done + 43377244 ul_interrupted on VPS-1 ≈ client totals), but the TCP measurement lane is UUID-unattributable by official protocol behavior (1.3.0.102 sends the 3-arg 'HI <uuid> <RS256 JWT>' hello which the official daemon answers HELLO without registering a session — V45 mock wire evidence + V40 wire catalog); the session UUID d3918737 is visible only on the udp_loss lane (200 events). RC serving the fleet at attempt time: v1.6.0-beta.4 on all three nodes (beta.5 deployed later this session via the signed path, evidence/v46-rc-beta5/); the attempt evidence is bound to the beta.5 candidate SHA per the V46 session mandate (the RC gates evaluate the session's full evidence package on the actual state).",
+      "permission": "master prompt V46 (operator CRITICAL mandate 2026-12-25; the P1 option (a) nonpublishing instrument lane ratified by OPERATOR_DECISION_ADDENDUM_2026-12-25_V45_COMPLETION_MANDATE.md §1.1, held on every V46 official-client launch; zero published results)",
+      "evidence_time": "2026-12-25T04:28:02Z",
+      "synthetic": false,
+      "uuid": "d3918737-9c64-4bdc-9e7b-5b54cb75c6ed",
+      "hosts": {
+        "vps1": "VPS-1",
+        "vps2": "VPS-2"
+      },
+      "judge": {
+        "result_file": "x5d250-judge-result.json",
+        "min_hosts": 2,
+        "min_bytes": 1000000,
+        "command": "sessioneval judge -worker id=vps1,file=x5d250-vps1.jsonl,host=VPS-1 -worker id=vps2,file=x5d250-vps2.jsonl,host=VPS-2 -client-dl 529144436 -client-ul 73494756 -client-exit 0 -client-result-id d3918737-9c64-4bdc-9e7b-5b54cb75c6ed -client-persisted-raw false -expect-uuid d3918737-9c64-4bdc-9e7b-5b54cb75c6ed -min-hosts 2 -min-bytes 1000000 -json x5d250-judge-result.json"
+      },
+      "client": {
+        "result_id": "d3918737-9c64-4bdc-9e7b-5b54cb75c6ed",
+        "exit_code": 0,
+        "persisted": "false",
+        "client_sha256": "84645c4e3daa44787ede1dc8225abcbbbc71b42703634a1dea3bf1bf1b63442f",
+        "client_version": "1.3.0.102",
+        "selection": "explicit:75239",
+        "nonpublishing": "official"
+      }
+    }
+  ],
+  "g1": {
+    "incidents_resolved": true,
+    "pinned_client_sha256": [
+      "31f1124c5ab8acdae6b9fe1741e704df420f9f2e7d429679fabe62075453c051",
+      "84645c4e3daa44787ede1dc8225abcbbbc71b42703634a1dea3bf1bf1b63442f"
+    ]
+  },
+  "g2": {
+    "parity_status": "PASS",
+    "differential_evidence": [
+      {
+        "ref": "report/evidence/v37/aud38-campaign/raw.json",
+        "sha256": "708bedcfbea4d8c9a699f14f069e0ad49afecb3d7dd9a4edc83b2bb6735256a9"
+      }
+    ],
+    "open_acceptance_items": []
+  },
+  "g4": {
+    "security": "PASS",
+    "outage": "PASS",
+    "recovery": "PASS",
+    "rejoin": "PASS",
+    "rollback": "PASS",
+    "negative_tests": "PASS",
+    "open_blockers": []
+  },
+  "g6": {
+    "traceability_consistent": true,
+    "reviewer_primary_evidence": true,
+    "runbook_vpsxxx_complete": true,
+    "operator_acceptance": false
+  }
+}

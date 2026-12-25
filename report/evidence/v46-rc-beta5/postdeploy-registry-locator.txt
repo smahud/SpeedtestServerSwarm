@@ -1,0 +1,40 @@
+# Post-deployment verification — 2026-12-25 ~12:53 WIB (registry read via authorized channel on VPS-0)
+
+## Registry (members.json) — 3/3 members on 1.6.0-beta.5, healthy, reachable, fresh heartbeats
+
+LUMAJANG NETWORKS | https://speedtest.lumajangnetworks.my.id:8080 | 1.6.0-beta.5 | healthy | reachable True | last_seen 2026-12-25T12:53:03.444251763+07:00
+AN-GROUP          | https://kudus.an-group.my.id:8080            | 1.6.0-beta.5 | healthy | reachable True | last_seen 2026-12-25T12:53:12.812967999+07:00
+n-878cd6ff (VPS-0)| https://speedtest.yapsidarussalam.or.id:8080  | 1.6.0-beta.5 | healthy | reachable True | last_seen 2026-12-25T12:53:22.551334437+07:00
+
+(Transient note, recorded honestly: on the FIRST read ~20 s after the controller
+restart, AN-GROUP briefly showed reachable=False while its heartbeat and health
+stayed healthy/fresh — a restart-window probe lag, resolved True on the next
+read ~30 s later, with no intervention. All three last_seen values continue to
+advance.)
+
+## Locator (locator.json on VPS-0)
+
+revision: 7 · source: announce · master_api: canonical V44 domain
+guests (1): https://speedtestserver-guest.lumajangnetworks.workers.dev
+lease fresh (expires 2026-12-31T22:34:09Z — V44 lease keeper live on beta.5)
+
+## Signed discovery document (guest worker, public vantage)
+
+GET https://speedtestserver-guest.lumajangnetworks.workers.dev/discovery -> 200
+payload keys: admin_pub, expires_at, guest_locators, locator_rev, master_api,
+              network_id, node_count, regions, updated_at
+locator_rev: 7
+node_count: 3
+regions: ["Indonesia"]
+master_api: https://speedtest.yapsidarussalam.or.id:8080
+network_id: net-cab5e1b2
+guest_locators: ["https://speedtestserver-guest.lumajangnetworks.workers.dev"]
+updated_at: 1798178002 (2026-12-25T05:53:22Z — post-deploy, i.e. republished by the beta.5 controller)
+expires_at: 1798756449 (2026-12-31T22:34:09Z)
+signature present (key_id=controller) — signed doc, live
+
+## External hello probes (public vantage, 2026-12-25)
+
+https://speedtest.yapsidarussalam.or.id:8080/hello  -> 200 (0.32 s) body "hello 2.11 (2.11.5) 2026-06-04.1737.7d0993d"
+https://speedtest.lumajangnetworks.my.id:8080/hello -> 200 (0.21 s)
+https://kudus.an-group.my.id:8080/hello            -> 200 (0.18 s)

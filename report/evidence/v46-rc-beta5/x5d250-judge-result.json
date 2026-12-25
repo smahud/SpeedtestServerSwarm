@@ -1,0 +1,113 @@
+{
+  "Verdict": "NOT_VERIFIED",
+  "Integrity": {
+    "ParseErrors": null,
+    "UnattributedPayload": 8,
+    "InvalidValues": null,
+    "UnclassifiedEvents": 0,
+    "Gaps": null,
+    "MissingFiles": null
+  },
+  "Sessions": [
+    {
+      "UUID": "",
+      "DLHosts": null,
+      "ULHosts": null,
+      "PerWorker": {
+        "vps1": {
+          "Conns": 0,
+          "DL": 0,
+          "UL": 0,
+          "UDPEvents": 0,
+          "UDPBytes": 0,
+          "Intr": 387310460,
+          "IntrDL": 343933216,
+          "IntrUL": 43377244
+        }
+      },
+      "IntrBytes": {
+        "vps1": 387310460
+      },
+      "DrainBytes": {},
+      "PostWithdrawNewFlows": 0
+    },
+    {
+      "UUID": "093282c7-6b56-495e-951c-515fce4cdfb5",
+      "DLHosts": null,
+      "ULHosts": null,
+      "PerWorker": {
+        "vps1": {
+          "Conns": 0,
+          "DL": 0,
+          "UL": 0,
+          "UDPEvents": 206,
+          "UDPBytes": 13898,
+          "Intr": 0,
+          "IntrDL": 0,
+          "IntrUL": 0
+        }
+      },
+      "IntrBytes": {},
+      "DrainBytes": {},
+      "PostWithdrawNewFlows": 0
+    },
+    {
+      "UUID": "12e7cad7-6c3f-441e-baf1-f51c0b27b51a",
+      "DLHosts": null,
+      "ULHosts": null,
+      "PerWorker": {
+        "vps1": {
+          "Conns": 0,
+          "DL": 0,
+          "UL": 0,
+          "UDPEvents": 151,
+          "UDPBytes": 10158,
+          "Intr": 0,
+          "IntrDL": 0,
+          "IntrUL": 0
+        }
+      },
+      "IntrBytes": {},
+      "DrainBytes": {},
+      "PostWithdrawNewFlows": 0
+    },
+    {
+      "UUID": "d3918737-9c64-4bdc-9e7b-5b54cb75c6ed",
+      "DLHosts": null,
+      "ULHosts": null,
+      "PerWorker": {
+        "vps1": {
+          "Conns": 0,
+          "DL": 0,
+          "UL": 0,
+          "UDPEvents": 200,
+          "UDPBytes": 11090,
+          "Intr": 0,
+          "IntrDL": 0,
+          "IntrUL": 0
+        }
+      },
+      "IntrBytes": {},
+      "DrainBytes": {},
+      "PostWithdrawNewFlows": 0
+    }
+  ],
+  "AttrDL": 0,
+  "AttrUL": 0,
+  "Client": {
+    "ResultID": "d3918737-9c64-4bdc-9e7b-5b54cb75c6ed",
+    "DLBytes": 529144436,
+    "ULBytes": 73494756,
+    "ExitCode": 0,
+    "Persisted": false,
+    "PersistedMissing": false,
+    "PersistedInvalid": ""
+  },
+  "Reasons": [
+    "unattributed payload events: 8 (dl_done/ul_done with empty uuid) - judgment blocked (R7)",
+    "expected session UUID d3918737-9c64-4bdc-9e7b-5b54cb75c6ed not found in window (R6)",
+    "client exit=0 result=d3918737-9c64-4bdc-9e7b-5b54cb75c6ed persisted=false",
+    "attribution session : node DL 0 vs client 529144436 = 0.0% (tolerance 95..110%); node UL 0 vs client 73494756 = 0.0% (tolerance 90..115%) - OUT of tolerance",
+    "all-sessions done sums: dl=0 ul=0 across 4 session(s) (cross-session leakage check)"
+  ]
+}

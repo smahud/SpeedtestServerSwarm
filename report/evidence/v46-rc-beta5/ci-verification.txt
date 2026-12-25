@@ -1,0 +1,8 @@
+# CI on the exact release SHA b2f63f21002164d1d0df536849d7cc41cc3be0e0 (API, 2026-12-25)
+# workflow runs (head_sha=b2f63f21002164d1d0df536849d7cc41cc3be0e0):
+#   51731663271  ci  b2f63f21  completed  success
+#     https://github.com/smahud/SpeedtestServerSwarm/actions/runs/51731663271
+# check-runs on the commit:
+#   scale-lab    completed success
+#   build-test   completed success
+# tag v1.6.0-beta.5 on origin == b2f63f21002164d1d0df536849d7cc41cc3be0e0 (git ls-remote)
