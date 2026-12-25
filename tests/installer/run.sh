@@ -1058,7 +1058,7 @@ PY
 
 # M6 — upgrade across a signer rotation (V18-F16 regression): a binary
 # installed from an OLD channel (own signer keyA, manifest v1.5.0-beta.1)
-# is rerun against the NEW channel (different signer, v1.6.0-beta.2):
+# is rerun against the NEW channel (different signer, v1.6.0-beta.3):
 # the install-time trust record proves the old binary intact, the version
 # comparison takes the SIGNED upgrade path, the trust dir rotates to the
 # new anchor, and a third rerun is an idempotent keep.
@@ -1090,7 +1090,7 @@ grep -q 'proven intact by its install-time trust record' <<< "$out" && ok "M6 ol
 grep -q 'SIGNED upgrade path' <<< "$out" && ok "M6 older binary takes the SIGNED upgrade path" || bad "M6 upgrade path not taken (see $M6_WORK/rerun2.out): $(grep -E 'binary|upgrade|version' "$M6_WORK/rerun2.out" | head -4 | tr '\n' ' ')"
 grep -q 'STATUS=ENROLLED' <<< "$out" && ok "M6 rotation-upgrade rerun ENROLLED" || bad "M6 upgrade rerun failed: $(echo "$out" | tail -3 | tr '\n' ' ')"
 iv2="$(cat "$M6_WORK/prefix/var/lib/speedtestserver-node/installed_version" 2>/dev/null || echo MISSING)"
-[ "$iv2" = "1.6.0-beta.2" ] && ok "M6 upgraded binary = 1.6.0-beta.2" || bad "M6 upgraded version = $iv2"
+[ "$iv2" = "1.6.0-beta.3" ] && ok "M6 upgraded binary = 1.6.0-beta.3" || bad "M6 upgraded version = $iv2"
 cmp -s "$M6_WORK/prefix/opt/speedtestserver-node/trust/release.pub" "$ASSETS/release.pub" \
   && ok "M6 trust anchor ROTATED to the new channel" || bad "M6 trust anchor not rotated"
 sha_up="$(sha256sum "$M6_WORK/prefix/opt/speedtestserver-node/bin/speedtestserver" | awk '{print $1}')"
@@ -1498,7 +1498,7 @@ fi
 # T6p — V20 F6: the launcher CORE_SHA256 pins equal the sha256 of
 # installer/install-core.sh AT the live release tag (self-consistent
 # one-command install path; the tag exists and serves those exact bytes).
-RELEASE_TAG_LIVE="v1.6.0-beta.2"
+RELEASE_TAG_LIVE="v1.6.0-beta.3"
 # CI checkouts are shallow and may not carry the tag object; fetch tags
 # from origin when needed (public repo; the local full clone already has
 # them). An unverifiable tag is a test FAILURE, never a skip.
