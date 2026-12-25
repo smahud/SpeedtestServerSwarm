@@ -82,3 +82,42 @@ LAB-OBSERVED · RUNTIME-OBSERVED · NOT-VERIFIED · BLOCKED · SUPERSEDED.
 | Kredensial tidak masuk repo/bukti (IP pihak ketiga disanitasi /24) | TERPEGANG |
 | Biner klien ter-pin sha256 pra-peluncuran | TERPEGANG |
 | Evaluator/ambang/dokumen-terkunci tidak diubah | TERPEGANG |
+
+## V45-08 — Upacara RC v1.6.0-beta.3 (P8) + deployment fleet ter-tanda tangan (bagian 2)
+
+| Item | Hasil | Kelas |
+|---|---|---|
+| release-prep channel lengkap + tag pada SHA eksak + CI hijau (6a2c979, run #51694233024) | selesai | TEST-PASS |
+| Kit dibangun+ditandatangani di VPS-0 (keypair #6; double-build; manifest Ed25519; digest amd64 c8a3df2e… / arm64 aec9d780…) | selesai + terverifikasi | RUNTIME-OBSERVED |
+| Rilis GitHub + verifikasi URL hidup byte-identik (release 496770474) | terverifikasi | RUNTIME-OBSERVED |
+| Deployment ketiga node via jalur update TER-TANDA TANGAN (manifest signature + sha256 + anti-rollback; backup pra-update; committed; hello:200; registry 3/3) | tereksekusi | RUNTIME-OBSERVED |
+| Lease-keeper V44 hidup pada controller live (kode beta.3) | terpasang (jurnal tenang-while-healthy sesuai desain) | RUNTIME-OBSERVED |
+
+## V45-09 — Drill resiliensi G4 nyata (P7)
+
+| Item | Hasil | Kelas |
+|---|---|---|
+| Restart ×3 via jalur ter-tanda tangan + rejoin/heartbeat otomatis (registry 413; 3/3 sehat) | tereksekusi | RUNTIME-OBSERVED |
+| Controller-outage 93 dtk: kedua node tetap melayani (hello 200 eksternal berkala); pemulihan penuh pasca-restart (registry 416; 3/3 sehat) | tereksekusi | RUNTIME-OBSERVED |
+| Rollback nyata VPS-2 (beta.2 dipulihkan; melayani 200) + guard tamper fail-closed terverifikasi + pemulihan via penyelarasan state → upgrade ter-tanda tangan kembali beta.3 | tereksekusi + temuan jujur (rollback manual meninggalkan installed_version basi; pemulihan = penyelarasan, bukan self-healing) | RUNTIME-OBSERVED |
+
+## V45-10 — U-14 rerun live-lane (P6): defect live ditemukan → diperbaiki → ditutup dengan bukti
+
+| Item | Hasil | Kelas |
+|---|---|---|
+| Run-1 (fleet beta.3): seleksi/latency/download PASS (62 ms / 318,51 Mbps); upload GAGAL (UL=0.00; 4 POST engine tanpa data; 11 stream WS idle-close lines:0) | teramati | RUNTIME-OBSERVED |
+| Akar kaus diisolasi (eksperimen mikro terkontrol): atribusi byte POST completion-only vs tangkapan produksi b=8192 pra-komplet (atribusi inkremental) | terverifikasi | SOURCE-VERIFIED |
+| Perbaikan attrReader (inkremental) + regresi TestV45IncrementalUploadAttribution (kontrol-negatif GAGAL pra-fix) | terimplementasi | TEST-PASS |
+| Upacara RC v1.6.0-beta.4 (SHA f1dcec3; CI run #51702262472 SUCCESS; kit bertanda tangan; release 496814200; verifikasi URL) + deployment fleet ter-tanda tangan | tereksekusi | RUNTIME-OBSERVED |
+| Run-2 (fleet beta.4): sesi PENUH PASS — 66 ms / 293,56 Mbps / 83,43 Mbps; hasil terpublikasi 20064489911; bukti sisi-server: stream stats 301 baris hingga duration | tereksekusi | RUNTIME-OBSERVED |
+| Item U-14 live-lane rerun (terikat RC+rekonsiliasi fleet, antrean V41) | TERTUTUP | — |
+
+## V45-11 — Disiplin bagian 2
+
+| Item | Status |
+|---|---|
+| Mutasi fleet hanya via kanal berwenang bertanda tangan + backup + audit | TERPEGANG |
+| Nol mutasi DNS/Cloudflare/registrasi | TERPEGANG |
+| Hasil klien terpublikasi hanya bentuk genuine §0.1 (run-2 U-14; run-1 gagal upload — tidak ada hasil menyesatkan yang terpublikasi) | TERPEGANG |
+| Kredensial tidak masuk repo/bukti/log | TERPEGANG |
+| Evaluator/ambang tidak diubah | TERPEGANG |

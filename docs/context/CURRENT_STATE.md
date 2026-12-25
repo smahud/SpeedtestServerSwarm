@@ -1,4 +1,25 @@
-# Current state — V44 EXECUTED: koreksi identitas Controller (domain kanonik VPS-0 `speedtest.yapsidarussalam.or.id:8080` kembali ke CONTRACT §0.2.1; domain VPS-1 `controller.lumajangnetworks.my.id` SUPERSEDED sebagai locator Controller — V43-dns-01 dicabut, addendum operator 2026-12-25; templates/installer/CI default dikoreksi; lease-keeper announcement locator ditambahkan agar jalur pemulihan Guest tidak basi lagi; migrasi fleet via trusted discovery teruji; acceptance TIDAK BERUBAH: BETA_READY NO / VPSxxx LOCKED (2026-12-25); fase sebelumnya dipertahankan di bawah
+# Current state — V45 EXECUTED: mandat penyelesaian penuh (P1 ratifikasi; X-series runtime; X1 DIBANTAHKAN runtime; dua upacara RC + deployment fleet ter-tanda tangan; drill G4 nyata; U-14 rerun → defect live ditemukan+diperbaiki+ditutup; evaluasi G-gate aktual: G1/G2/G4/G5 PASS, G3 FAIL (X1 runtime-refuted, disposisi V30), G6 NOT_VERIFIED (sign-off operator); BETA_READY tetap NO (2026-12-25); fase sebelumnya dipertahankan di bawah
+
+## 2026-12-25 — V45 checkpoint (mandat penyelesaian penuh: P1→P9 jalur dieksekusi; target §0.7 dijawab runtime dengan vonis jujur)
+
+Mandat operator 2026-12-25 ("lanjutkan sampai selesai. anda punya semua credential penting yg di perlukan untuk melakukan semua nya sampai benar-benar selesai dan memenuhi target project"). Addendum keputusan operator:
+[OPERATOR_DECISION_ADDENDUM_2026-12-25_V45_COMPLETION_MANDATE.md](OPERATOR_DECISION_ADDENDUM_2026-12-25_V45_COMPLETION_MANDATE.md).
+
+**Hasil (dapat direproduksi):**
+
+1. **P1 ratifikasi kelas AUD-44 OPSI (a)** + **P4 opsi (a)** + **P6-U16 opsi A** + **P7 drill** + **P8 upacara RC** tercatat bertanggal pada addendum; U-15/U-01/multi-A publik/VPSxxx tetap item eksternal jujur (§3).
+2. **X-series runtime resmi (pertanyaan penentu X1 sejak V43):** instrumen namespace-hosts + mock v45 (lengan JWT-shape paritas daemon — temuan wire: hello plaintext 1.3.0.102 = `HI <UUID> <JWT RS256>`); P/S1–S4 pada 1.3.0.102 (B3/B4 pin-first + B5 failover waktu-seleksi 3/3 + B6 abort — re-terbukti pada lapisan dial baru); **X1 DIBANTAHKAN RUNTIME** (X1, X1-rep3, X1dl throttle, X2 kontrol: penolakan listener mid-sesi → `Cannot open socket` abort, NOL koneksi baru ke record berikutnya; kursor alamat hanya menyala pada dial seleksi). **Distribusi C = TECHNICAL NO-GO — RUNTIME-CONFIRMED**; failover waktu-koneksi tetap properti availabilitas. Bukti: [report/evidence/v45-xseries-runtime/](../../report/evidence/v45-xseries-runtime/).
+3. **Dua upacara RC lengkap + deployment fleet ter-tanda tangan:** v1.6.0-beta.3 (SHA 6a2c979; kit ditandatangani di VPS-0 dengan keypair #6; rilis GitHub 496770474; verifikasi URL byte-identik; ketiga node konvergen melalui auto-update ter-tanda tangan; lease-keeper V44 hidup) dan v1.6.0-beta.4 (SHA f1dcec3; CI #51702262472 SUCCESS; rilis 496814200; deployment ulang seluruh fleet).
+4. **Drill resiliensi G4 nyata (P7):** restart ×3 + rejoin otomatis (registry 413); controller-outage 93 dtk dengan kedua node tetap melayani (hello 200) + pemulihan penuh (registry 416); rollback nyata + guard tamper fail-closed terverifikasi + re-konvergensi jalur ter-tanda tangan; temuan jujur (rollback manual meninggalkan installed_version basi — pemulihan via penyelarasan state).
+5. **U-14 rerun live-lane (P6):** run-1 pada fleet beta.3 menemukan DEFECT LIVE baru (UL=0.00: atribusi byte POST completion-only menggagalkan stream UPLOAD_STATS tick-pertama pada RTT nyata; akar kaus diisolasi dengan eksperimen mikro; tangkapan produksi V21 b=8192 pra-komplet membuktikan atribusi inkremental adalah perilaku resmi) → **diperbaiki (attrReader) + regresi dengan kontrol-negatif + RC beta.4 + deployment** → run-2 PENUH PASS: 66 ms / 293,56 Mbps / 83,43 Mbps, hasil terpublikasi 20064489911, bukti sisi-server stream 301 baris. Bukti: [report/evidence/v45-u14-webclient/](../../report/evidence/v45-u14-webclient/).
+6. **Evaluasi G-gate aktual oleh evaluator ketat** ([report/evidence/v45-gate/](../../report/evidence/v45-gate/)): **G1 PASS · G2 PASS · G4 PASS · G5 PASS · G3 FAIL (kombinasi 01/12/02/012 tak tertutup — X1 runtime-refuted; disposisi formal klausul V30 di lapis operator, evaluator tidak diredam) · G6 NOT_VERIFIED (sign-off operator)** → **overall NOT_VERIFIED, exit 2** — jujur: seluruh gerbang yang dapat dieksekusi agen TERTUTUP; tersisa G3 (terblokir semantik dial klien resmi — watch D5/D6 aktif) dan sign-off G6 operator.
+7. Baseline awal `main` `3b28b2d` (V44 final, CI #51682570406 SUCCESS diverifikasi segar); seluruh push sesi ini CI hijau pada SHA eksak (1f57c20 #51692718444; 6a2c979 #51694233024; 66826f5 GAGAL gofmt-gate → diperbaiki f1dcec3 #51702262472 SUCCESS).
+
+**Acceptance:** BETA_READY tetap NO (G3 + sign-off G6); seluruh target/batasan proyek dipegang (nol relay; nol manipulasi; evaluator tidak diturunkan; bukti LAB/REAL terlabel jujur; kredensial tidak masuk repo/bukti/log).
+
+---
+
+# [SUPERSEDED BY V45 CHECKPOINT ABOVE] V44 EXECUTED: koreksi identitas Controller (domain kanonik VPS-0; V43-dns-01 dicabut; lease-keeper; migrasi fleet teruji; BETA_READY NO)
 
 ## 2026-12-25 — V44 checkpoint (koreksi identitas Controller + domain kanonik VPS-0 + Guest Discovery sebagai distributor locator + lease-keeper)
 

@@ -1,0 +1,88 @@
+{
+  "candidate": {
+    "sha": "f1dcec3dbc2ac9f730528afe3aa5f6d3ab38df36",
+    "version": "1.6.0-beta.4",
+    "digests": {
+      "amd64": "3d468f0770ccd4ca9f5f6daa94c2381300296da9fa777bec9bc5bfdbff77198f",
+      "arm64": "aa3543cbb754a63e60c096b5adb60af93b5552834a2d1cfd45f52e05e5630cc6"
+    },
+    "manifest": {
+      "verified": true,
+      "digest": "1b62c5f00d5b6a4425cd9d39335d3a8fba7e1cce97ad16d5529a51fc8a9126f9"
+    },
+    "ci": {
+      "url": "https://github.com/smahud/SpeedtestServerSwarm/actions/runs/51702262472",
+      "sha": "f1dcec3dbc2ac9f730528afe3aa5f6d3ab38df36",
+      "conclusion": "success"
+    },
+    "installer_lab": "PASS",
+    "updater_lab": "PASS"
+  },
+  "hosts": {
+    "VPS-0": "0",
+    "VPS-1": "1",
+    "VPS-2": "2"
+  },
+  "attempts": [
+    {
+      "attempt": "live-r45-3m120",
+      "combination": "1",
+      "sha": "f1dcec3dbc2ac9f730528afe3aa5f6d3ab38df36",
+      "run": "https://github.com/smahud/SpeedtestServerSwarm/actions/runs/51702262472 (RC build serving the fleet: v1.6.0-beta.4 committed on all three nodes via the signed update path 2026-12-25 08:47-08:48 WIB; live attempt served by VPS-1 binary 3d468f0770ccd4ca9f5f6daa94c2381300296da9fa777bec9bc5bfdbf9a1b0b7)",
+      "permission": "operator completion mandate 2026-12-25 (OPERATOR_DECISION_ADDENDUM_2026-12-25_V45_COMPLETION_MANDATE.md, P1 option (a) ratified; P4 option (a))",
+      "evidence_time": "2026-12-25T01:52:00Z",
+      "synthetic": false,
+      "uuid": "35DBD75C-71DC-40F7-99AD-7C74A363A21C",
+      "hosts": {
+        "vps1": "VPS-1"
+      },
+      "judge": {
+        "result_file": "live-r45-3m120/judge-result.json",
+        "min_hosts": 2,
+        "min_bytes": 1000000,
+        "command": "sessioneval judge -worker id=vps1,file=live-r45-3m120/daemon-metrics-window.jsonl,host=VPS-1 -client-dl 495746011 -client-ul 113196330 -client-exit 0 -client-result-id 35dbd75c-71dc-40f7-99ad-7c74a363a21c -client-persisted-raw false -expect-uuid 35DBD75C-71DC-40F7-99AD-7C74A363A21C"
+      },
+      "client": {
+        "result_id": "35dbd75c-71dc-40f7-99ad-7c74a363a21c",
+        "exit_code": 0,
+        "persisted": "false",
+        "client_sha256": "31f1124c5ab8acdae6b9fe1741e704df420f9f2e7d429679fabe62075453c051",
+        "client_version": "1.2.0.84",
+        "selection": "explicit:75239",
+        "nonpublishing": "official"
+      }
+    }
+  ],
+  "g1": {
+    "incidents_resolved": true,
+    "pinned_client_sha256": [
+      "31f1124c5ab8acdae6b9fe1741e704df420f9f2e7d429679fabe62075453c051",
+      "84645c4e3daa44787ede1dc8225abcbbbc71b42703634a1dea3bf1bf1b63442f"
+    ]
+  },
+  "g2": {
+    "parity_status": "PASS",
+    "differential_evidence": [
+      {
+        "ref": "report/evidence/v37/aud38-campaign/raw.json",
+        "sha256": "708bedcfbea4d8c9a699f14f069e0ad49afecb3d7dd9a4edc83b2bb6735256a9"
+      }
+    ],
+    "open_acceptance_items": []
+  },
+  "g4": {
+    "security": "PASS",
+    "outage": "PASS",
+    "recovery": "PASS",
+    "rejoin": "PASS",
+    "rollback": "PASS",
+    "negative_tests": "PASS",
+    "open_blockers": []
+  },
+  "g6": {
+    "traceability_consistent": true,
+    "reviewer_primary_evidence": true,
+    "runbook_vpsxxx_complete": true,
+    "operator_acceptance": false
+  }
+}

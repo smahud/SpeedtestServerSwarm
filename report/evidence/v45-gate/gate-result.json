@@ -1,0 +1,68 @@
+{
+  "overall": "NOT_VERIFIED",
+  "gates": {
+    "G1": {
+      "status": "PASS",
+      "reasons": null
+    },
+    "G2": {
+      "status": "PASS",
+      "reasons": null
+    },
+    "G3": {
+      "status": "FAIL",
+      "reasons": [
+        "combination \"01\" not covered by a fully valid non-synthetic attempt",
+        "combination \"12\" not covered by a fully valid non-synthetic attempt",
+        "combination \"02\" not covered by a fully valid non-synthetic attempt",
+        "combination \"012\" not covered by a fully valid non-synthetic attempt"
+      ]
+    },
+    "G4": {
+      "status": "PASS",
+      "reasons": null
+    },
+    "G5": {
+      "status": "PASS",
+      "reasons": null
+    },
+    "G6": {
+      "status": "NOT_VERIFIED",
+      "reasons": [
+        "operator acceptance missing"
+      ]
+    }
+  },
+  "attempts": [
+    {
+      "attempt": "live-r45-3m120",
+      "combination": "1",
+      "uuid": "35DBD75C-71DC-40F7-99AD-7C74A363A21C",
+      "sha": "f1dcec3dbc2ac9f730528afe3aa5f6d3ab38df36",
+      "run": "https://github.com/smahud/SpeedtestServerSwarm/actions/runs/51702262472 (RC build serving the fleet: v1.6.0-beta.4 committed on all three nodes via the signed update path 2026-12-25 08:47-08:48 WIB; live attempt served by VPS-1 binary 3d468f0770ccd4ca9f5f6daa94c2381300296da9fa777bec9bc5bfdbf9a1b0b7)",
+      "permission": "operator completion mandate 2026-12-25 (OPERATOR_DECISION_ADDENDUM_2026-12-25_V45_COMPLETION_MANDATE.md, P1 option (a) ratified; P4 option (a))",
+      "evidence_time": "2026-12-25T01:52:00Z",
+      "synthetic": false,
+      "valid": false,
+      "dl_physical_hosts": 1,
+      "ul_physical_hosts": 1,
+      "reasons": [
+        "judge verdict \"FAILED\" (actual evaluator output required)",
+        "second payload session 5a014e47-0b6e-4f38-8eb8-53ddd59a3fff in the attempt window (mixed sessions)",
+        "DL distinct physical hosts 1 \u003c 2",
+        "UL distinct physical hosts 1 \u003c 2 (single-direction serving)",
+        "unknown combination label \"1\""
+      ]
+    }
+  ],
+  "combinations_covered": {
+    "01": false,
+    "012": false,
+    "02": false,
+    "12": false
+  },
+  "reasons": [
+    "G3 FAIL: combination \"01\" not covered by a fully valid non-synthetic attempt; combination \"12\" not covered by a fully valid non-synthetic attempt; combination \"02\" not covered by a fully valid non-synthetic attempt; combination \"012\" not covered by a fully valid non-synthetic attempt",
+    "G6 NOT_VERIFIED: operator acceptance missing"
+  ]
+}

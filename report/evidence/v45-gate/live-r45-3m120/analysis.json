@@ -1,0 +1,62 @@
+{
+ "label": "live-r45-3m120",
+ "lane": "genuine-registered-endpoint (V22) + nonpublishing instrument (P1 option a, ratified 2026-12-25)",
+ "client_version": "1.2.0.84",
+ "client_sha256": "31f1124c5ab8acdae6b9fe1741e704df420f9f2e7d429679fabe62075453c051",
+ "registered_server_id": 75239,
+ "client": {
+  "exit_code": 0,
+  "elapsed_s": 24.2,
+  "persisted": false,
+  "result_id": "35dbd75c-71dc-40f7-99ad-7c74a363a21c",
+  "server_ip": "45.126.249.250",
+  "server_host": "speedtest.lumajangnetworks.my.id",
+  "dl_bytes": 495746011,
+  "ul_bytes": 113196330,
+  "packet_loss": 0.373134328358209,
+  "ping_latency": 66.27
+ },
+ "server_side": {
+  "metrics_offset_before": 41798033,
+  "window_events": 876,
+  "dl_done_bytes": 256000000,
+  "ul_done_bytes": 64000000,
+  "sessions": [
+   "35DBD75C-71DC-40F7-99AD-7C74A363A21C",
+   "5a014e47-0b6e-4f38-8eb8-53ddd59a3fff",
+   "76644DBE-AFE9-49DD-AB8D-2933F3187F65",
+   "FBEB25F9-2D86-44AA-8906-B3A25F28B548"
+  ],
+  "per_uuid": {
+   "FBEB25F9-2D86-44AA-8906-B3A25F28B548": {
+    "dl_done": 0,
+    "ul_done": 0,
+    "udp_loss": 195,
+    "events": 195
+   },
+   "35DBD75C-71DC-40F7-99AD-7C74A363A21C": {
+    "dl_done": 256000000,
+    "ul_done": 64000000,
+    "udp_loss": 192,
+    "events": 294
+   },
+   "76644DBE-AFE9-49DD-AB8D-2933F3187F65": {
+    "dl_done": 0,
+    "ul_done": 0,
+    "udp_loss": 269,
+    "events": 269
+   },
+   "5a014e47-0b6e-4f38-8eb8-53ddd59a3fff": {
+    "dl_done": 0,
+    "ul_done": 0,
+    "udp_loss": 0,
+    "events": 8
+   }
+  },
+  "unattributed_payload": {
+   "dl_done": 0,
+   "ul_done": 0,
+   "count": 0
+  }
+ }
+}
