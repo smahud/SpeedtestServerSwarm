@@ -189,3 +189,15 @@ verifikasi pembersihan (iptables/tc kosong pasca-sesi); nol modifikasi
 klien; nol relay (instrumen hanya menyentuh timing ESTABLISHMENT koneksi,
 bukan konten payload/latensi terukur/hasil); kredensial tak masuk
 bukti; acceptance TIDAK diturunkan; BETA_READY tetap NO (G3 + G6).
+
+## 6. Penutup sesi (pasca-push)
+
+Commit bukti sesi `e8a5825` (upacara + evaluator mesin + register +
+dokumen konteks) ter-push ke `main`; **CI run #51737240180 pada SHA eksak
+= SUCCESS** (diverifikasi via API GitHub pasca-push; lihat
+[REQUIREMENT_TRACEABILITY_V46.md](REQUIREMENT_TRACEABILITY_V46.md) §V46-11). Seluruh item eksekusi V46
+tuntas: X-series jalur nyata, perbaikan updater §10.1, upacara RC
+v1.6.0-beta.5 + deployment fleet ter-tanda tangan, evaluator ketat
+mesin, dan rekonsiliasi dokumen konteks. Item yang tersisa tetap milik
+operator (§V46-10): sign-off G6, disposisi formal G3 (klausul V30), dan
+item host eksternal — dicatat jujur, tidak dipalsukan.

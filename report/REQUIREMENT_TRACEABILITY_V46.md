@@ -123,3 +123,11 @@ runbook tersedia) · VPSxxx host beta + deploy manual · sign-off G6 ·
 disposisi formal G3 (klausul V30) · pembersihan nPerfServer/cron VPS-2
 (keputusan host operator; temuan tercatat) · pembaruan domain master
 VPS-2 `.env` (opsional; locator kanonik tetap sumber kebenaran runtime).
+
+## V46-11 — CI remote + hygiene (pasca-push)
+
+| Item | Hasil | Kelas |
+|---|---|---|
+| CI run # + status pada SHA eksak commit sesi (`e8a5825` — bukti upacara + evaluator + dokumen konteks + register ini) | run **#51737240180** (`ci`) = **SUCCESS** (diverifikasi via API GitHub pasca-push) | RUNTIME-OBSERVED |
+| CI pada SHA eksak release-prep `b2f63f2` (tag `v1.6.0-beta.5`) | run **#51731663271** (`ci`) = **SUCCESS** (check-run `build-test` + `scale-lab` hijau) | RUNTIME-OBSERVED |
+| State repo pasca-sesi: `main` = commit sesi; nol file tak-terlacak; kredensial tak masuk repo/bukti/log | terverifikasi | SOURCE-VERIFIED |
