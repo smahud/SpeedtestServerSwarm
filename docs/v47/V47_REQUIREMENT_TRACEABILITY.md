@@ -94,3 +94,14 @@ OPERATOR — no silent waivers; a passing subset never closes a gate.
   **overall NOT_VERIFIED — G1 PASS · G2 PASS · G3 FAIL · G4 PASS ·
   G5 PASS · G6 NOT_VERIFIED** (evidence:
   `v47q2-attempt/gate-result.json`). BETA_READY remains NO.
+
+## Integration session final CI record (2026-12-25)
+
+- V48 integration push `9a7d0fd` (independent-verification package
+  cherry-picked from the unpushed handoff bundle 9f14a44, conflicts
+  resolved with dated integration notes in CURRENT_STATE/START_HERE) —
+  **GitHub Actions run #51795940461 SUCCESS** (verified post-push).
+- Closing push `e3ff4cc` — run #51793887807 SUCCESS (recorded above).
+- All four session pushes green on the exact SHAs: `a907ab6`
+  (#51787355463, release tag), `2fe212c` (#51791509002), `e3ff4cc`
+  (#51793887807), `9a7d0fd` (#51795940461).
