@@ -1,0 +1,149 @@
+{
+ "label": "X4a-ctrl",
+ "hosts": [
+  "127.0.0.2",
+  "203.0.113.1"
+ ],
+ "per_node": {
+  "A1": {
+   "addr": "127.0.0.2",
+   "dl_bytes": 12704000000,
+   "ul_bytes": 1216000000,
+   "connections": 14,
+   "udp_loss_events": 557,
+   "conn_open_times": [
+    {
+     "t_rel": 0.236
+    },
+    {
+     "t_rel": 0.236
+    },
+    {
+     "t_rel": 0.238
+    },
+    {
+     "t_rel": 0.238
+    },
+    {
+     "t_rel": 0.239
+    },
+    {
+     "t_rel": 0.257
+    },
+    {
+     "t_rel": 0.269
+    },
+    {
+     "t_rel": 0.269
+    },
+    {
+     "t_rel": 9.163
+    },
+    {
+     "t_rel": 9.164
+    },
+    {
+     "t_rel": 9.165
+    },
+    {
+     "t_rel": 9.164
+    },
+    {
+     "t_rel": 9.165
+    },
+    {
+     "t_rel": 9.165
+    }
+   ]
+  }
+ },
+ "total_dl_bytes": 12704000000,
+ "total_ul_bytes": 1216000000,
+ "timeline": [
+  {
+   "t_rel": 0.236,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.236,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.238,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.238,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.239,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.257,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.269,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.269,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 9.163,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 9.164,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 9.164,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 9.165,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 9.165,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 9.165,
+   "node": "A1",
+   "ev": "conn_open"
+  }
+ ],
+ "client": {
+  "exit_code": 0,
+  "persisted": "False",
+  "server_ip": "127.0.0.2",
+  "dl_bytes": 12703995904,
+  "ul_bytes": 1184221878,
+  "result_id": "c2936af8-9069-4dc7-a593-d7f9bd52947f",
+  "server_id": 75239,
+  "uuid": "c2936af8-9069-4dc7-a593-d7f9bd52947f",
+  "client_version": "1.3.0.102",
+  "client_sha256": "84645c4e3daa44787ede1dc8225abcbbbc71b42703634a1dea3bf1bf1b63442f",
+  "elapsed_s": 19.5
+ },
+ "hosts_override": "/home/z/my-project/work/v46-lab/lab/out/X4a-ctrl/hosts.override",
+ "nonpublishing_lane": "namespace-hosts (P1 option a, ratified 2026-12-25)"
+}

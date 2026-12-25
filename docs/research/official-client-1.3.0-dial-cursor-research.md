@@ -101,3 +101,42 @@ steering yang terbukti. Register tertutup tetap tertutup.
 - Sesi ini tidak mengubah satu pun konfigurasi/taraf/gerbang, tidak
   menyentuh DNS (item operator V43-dns-01 diserahkan lewat antrean
   keputusan), dan tidak membangun komponen spekulatif apa pun.
+
+---
+
+## Addendum V46 (2026-12-25) — runtime closure of the timeout & delay classes on the REAL fleet
+
+Pertanyaan pivot V43 §2 ("pemetaan errno→status pada poll transport konkret")
+kini TERJAWAB untuk KEDUA kelas yang tersisa, di jalur fleet fisik (bukti:
+[report/evidence/v46-xseries-runtime/](../../report/evidence/v46-xseries-runtime/)):
+
+1. **Kelas TIMEOUT (inconclusive/SYN-blackhole) PADA SELEKSI → failover**
+   (X4a mock EXIT=0 whole-session pada record kedua; X4b-v6 fleet EXIT=0
+   `server_ip=record-2`, nol payload node pertama). Kelas B6 lama
+   ("blackhole → abort") TIDAK berlaku pada seleksi 1.3.0.102 — kini
+   tercatat sebagai temuan baru: **failover seleksi menerima KEDUA kelas
+   kegagalan (refusal S3 + timeout X4a/v6)**.
+2. **Kelas TIMEOUT MID-SESI → ABORT** (X4b-v8: EXIT=2
+   `{"error":"Cannot open socket"}`; DL established tetap terlayani sampai
+   engine menyerah; node kedua menerima koneksi tapi nol payload) —
+   keluaran identik dengan kelas refusal X1 (V45). Pembantahan ini
+   MEMPERKUAT vonis X1 dari mock ke fleet nyata.
+3. **Delay-race per-koneksi TIDAK ADA di level engine** (X5: netem
+   SYN-ACK 250/600/1200/2000 ms ± jitter, empat run EXIT=0, SELURUH
+   payload pada record terpilih setiap kali) — sesi mem-pin seluruh
+   koneksi pengukuran pada record terpilih; kursor per-dial tidak
+   menghasilkan pembelahan pada kondisi apapun yang diuji.
+4. **Temuan lingkungan struktural** (register operasional): kedua provider
+   fleet memasang L4 edge dengan pool backend half-open pra-buka pada
+   port 8080 (mengalahkan drop SYN murni; instrumen admission yang benar =
+   drop SYN + drain `ss -K state syn-recv`); VPS-2 memuat beban kerja
+   nPerfServer provider + cron speedtest loopback operator (kontaminasi
+   atribusi kelas-peer wajib); daemon di belakang edge hanya melihat IP
+   proxy (atribusi per-klien mustahil di 8080).
+
+**Konsekuensi register:** koridor §0.7 kini tertutup REAL-FLEET untuk
+ketiga keluarga steering admission sisi-node (refusal/timeout/delay).
+Failover seleksi tetap properti availabilitas (mem-pin satu sesi ke satu
+host). Distribusi C: TECHNICAL NO-GO — REAL-FLEET CONFIRMED. Vonis tetap
+terikat kombinasi klien ter-pin (1.2.0.84 / 1.3.0.102, platform teruji);
+D5/D6 (kemampuan pihak Ookla) tetap watch aktif.

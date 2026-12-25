@@ -1,0 +1,27 @@
+{
+ "label": "X4a-2",
+ "hosts": [
+  "203.0.113.1",
+  "198.51.100.1"
+ ],
+ "per_node": {},
+ "total_dl_bytes": 0,
+ "total_ul_bytes": 0,
+ "timeline": [],
+ "client": {
+  "exit_code": 2,
+  "persisted": "missing",
+  "server_ip": null,
+  "dl_bytes": null,
+  "ul_bytes": null,
+  "result_id": null,
+  "server_id": null,
+  "uuid": null,
+  "stderr_tail": "=======================================================================\n\nYou may only use this Speedtest software and information generated\nfrom it for personal, non-commercial use, through a command line\ninterface on a personal computer. Your use of this software is subject\nto the End User License Agreement, Terms of Use and Privacy Policy at\nthese URLs:\n\n\thttps://www.speedtest.net/about/eula\n\thttps://www.speedtest.net/about/terms\n\thttps://www.speedtest.net/about/privacy\n\n==============================================================================\n\nLicense acceptance recorded. Continuing.\n\n",
+  "client_version": "1.3.0.102",
+  "client_sha256": "84645c4e3daa44787ede1dc8225abcbbbc71b42703634a1dea3bf1bf1b63442f",
+  "elapsed_s": 6.3
+ },
+ "hosts_override": "/home/z/my-project/work/v46-lab/lab/out/X4a-2/hosts.override",
+ "nonpublishing_lane": "namespace-hosts (P1 option a, ratified 2026-12-25)"
+}

@@ -1,0 +1,49 @@
+{
+ "label": "X4b",
+ "hosts": [
+  "45.126.249.250",
+  "157.20.207.213"
+ ],
+ "gate_events": [
+  {
+   "t_rel": 6.68,
+   "ev": "gate_closed",
+   "resp": "{\n  \"exit_code\": 0,\n  \"stdout\": \"\",\n  \"stderr\": \"\",\n  \"duration_ms\": 3,\n  \"timed_out\": false,\n  \"stdout_bytes\": 0,\n  \"st"
+  },
+  {
+   "t_rel": 35.29,
+   "ev": "gate_reopened",
+   "resp": "{\n  \"exit_code\": 0,\n  \"stdout\": \"\",\n  \"stderr\": \"\",\n  \"duration_ms\": 30,\n  \"timed_out\": false,\n  \"stdout_bytes\": 0,\n  \"s"
+  },
+  {
+   "t_rel": 35.5,
+   "ev": "gate_check",
+   "resp": "{\n  \"exit_code\": 0,\n  \"stdout\": \"ABSENT\\n4\\n\",\n  \"stderr\": \"\",\n  \"duration_ms\": 3,\n  \"timed_out\": false,\n  \"stdout_bytes"
+  }
+ ],
+ "per_node": {
+  "VPS1": {
+   "raw": "{\n  \"exit_code\": 1,\n  \"stdout\": \"\",\n  \"stderr\": \"  File \\\"<string>\\\", line 1\\n    import json,sys\\\\nt0,t1,mp=1798172116.401,1798172143.008,'/var/lib/speedtestserver-node/metrics.jsonl'\\\\nout={'dl_done':0,'ul_done':0,'dl_events':0,'ul_events':0,'conn_open':0,'tls':0,'ws_open':0,'rows':[]}\\\\nimport datetime\\\\ndef p(ts):\\\\n    return datetime.datetime.fromisoformat(ts.replace('Z','+00:00')).timestamp()\\\\nfor line in open(mp):\\\\n    try: r=json.loads(line)\\\\n    except Exception: continue\\\\n    ts=r.get('ts')\\\\n    if not ts: continue\\\\n    t=p(ts)\\\\n    if t<t0 or t>t1: continue\\\\n    e=r.get('ev"
+  },
+  "VPS2": {
+   "raw": "{\n  \"exit_code\": 1,\n  \"stdout\": \"\",\n  \"stderr\": \"  File \\\"<string>\\\", line 1\\n    import json,sys\\\\nt0,t1,mp=1798172116.401,1798172143.008,'/var/lib/speedtestserver-node/metrics.jsonl'\\\\nout={'dl_done':0,'ul_done':0,'dl_events':0,'ul_events':0,'conn_open':0,'tls':0,'ws_open':0,'rows':[]}\\\\nimport datetime\\\\ndef p(ts):\\\\n    return datetime.datetime.fromisoformat(ts.replace('Z','+00:00')).timestamp()\\\\nfor line in open(mp):\\\\n    try: r=json.loads(line)\\\\n    except Exception: continue\\\\n    ts=r.get('ts')\\\\n    if not ts: continue\\\\n    t=p(ts)\\\\n    if t<t0 or t>t1: continue\\\\n    e=r.get('ev"
+  }
+ },
+ "client": {
+  "exit_code": 0,
+  "persisted": "False",
+  "server_ip": "45.126.249.250",
+  "dl_bytes": 533117892,
+  "ul_bytes": 112008647,
+  "result_id": "cdd33617-cbf2-4f3d-b138-2b7c00db2864",
+  "server_id": 75239,
+  "uuid": "cdd33617-cbf2-4f3d-b138-2b7c00db2864",
+  "client_version": "1.3.0.102",
+  "client_sha256": "84645c4e3daa44787ede1dc8225abcbbbc71b42703634a1dea3bf1bf1b63442f",
+  "elapsed_s": 23.6
+ },
+ "hosts_override": "/home/z/my-project/work/v46-lab/lab/out/X4b-v4/hosts.override",
+ "client_public_ip": "47.57.232.232",
+ "nonpublishing_lane": "namespace-hosts (P1 option a, ratified 2026-12-25); targets are the REAL fleet nodes (LAB-labeled)",
+ "instrument": "node-side iptables SYN-drop (client-IP scoped), applied/removed via authorized uaeg channel"
+}

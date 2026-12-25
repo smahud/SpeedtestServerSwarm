@@ -1,0 +1,44 @@
+{
+ "label": "X5",
+ "hosts": [
+  "45.126.249.250",
+  "157.20.207.213"
+ ],
+ "gate_events": [
+  {
+   "t_rel": 1.43,
+   "ev": "netem_applied",
+   "resp": "{\n  \"exit_code\": 0,\n  \"stdout\": \"NETEM:ON dev=eth0 delay=2000ms jitter=200ms\\nqdisc prio 1: root refcnt 65 bands 3 priomap 1 2 2 2 1 2 0 0 1 1 1 1 1 1 1 1\\nqdisc netem 30: parent 1:3 limit 1000 delay 2s  200ms seed 7310390463840827776\\n\",\n  \"stderr\": \"\",\n  \"duration_ms\": 7,\n  \"timed_out\": false,\n  \""
+  },
+  {
+   "t_rel": null,
+   "ev": "netem_removed",
+   "resp": "{\n  \"exit_code\": 0,\n  \"stdout\": \"NETEM:OFF\\nqdisc mq 0: root \\nqdisc fq_codel 0: parent :6 limit 10240p flows 1024 quantum 1514 target 5ms interval 100ms memory_limit 32Mb ecn drop_batch 64 \\n\",\n  \"stderr\": \"\",\n  \"duration_ms\": 6,\n  \"timed_out\": false,\n  \"stdout_bytes\": 156,\n  \"stderr_bytes\": 0,\n  \""
+  }
+ ],
+ "per_node": {
+  "VPS1": {
+   "raw": "{\n  \"exit_code\": 1,\n  \"stdout\": \"\",\n  \"stderr\": \"  File \\\"<string>\\\", line 1\\n    import json,sys\\\\nt0,t1,mp=1798173107.796,1798173144.542,'/var/lib/speedtestserver-node/metrics.jsonl'\\\\nout={'dl_done':0,'ul_done':0,'dl_events':0,'ul_events':0,'conn_open':0,'tls':0,'ws_open':0,'rows':[]}\\\\nimport datetime\\\\ndef p(ts):\\\\n    return datetime.datetime.fromisoformat(ts.replace('Z','+00:00')).timestamp()\\\\nfor line in open(mp):\\\\n    try: r=json.loads(line)\\\\n    except Exception: continue\\\\n    ts=r.get('ts')\\\\n    if not ts: continue\\\\n    t=p(ts)\\\\n    if t<t0 or t>t1: continue\\\\n    e=r.get('ev"
+  },
+  "VPS2": {
+   "raw": "{\n  \"exit_code\": 1,\n  \"stdout\": \"\",\n  \"stderr\": \"  File \\\"<string>\\\", line 1\\n    import json,sys\\\\nt0,t1,mp=1798173107.796,1798173144.542,'/var/lib/speedtestserver-node/metrics.jsonl'\\\\nout={'dl_done':0,'ul_done':0,'dl_events':0,'ul_events':0,'conn_open':0,'tls':0,'ws_open':0,'rows':[]}\\\\nimport datetime\\\\ndef p(ts):\\\\n    return datetime.datetime.fromisoformat(ts.replace('Z','+00:00')).timestamp()\\\\nfor line in open(mp):\\\\n    try: r=json.loads(line)\\\\n    except Exception: continue\\\\n    ts=r.get('ts')\\\\n    if not ts: continue\\\\n    t=p(ts)\\\\n    if t<t0 or t>t1: continue\\\\n    e=r.get('ev"
+  }
+ },
+ "client": {
+  "exit_code": 0,
+  "persisted": "False",
+  "server_ip": "45.126.249.250",
+  "dl_bytes": 719312240,
+  "ul_bytes": 171017384,
+  "result_id": "ccbaddd0-b1e2-44f8-8290-9eba01bcc5a6",
+  "server_id": 75239,
+  "uuid": "ccbaddd0-b1e2-44f8-8290-9eba01bcc5a6",
+  "client_version": "1.3.0.102",
+  "client_sha256": "84645c4e3daa44787ede1dc8225abcbbbc71b42703634a1dea3bf1bf1b63442f",
+  "elapsed_s": 33.7
+ },
+ "hosts_override": "/home/z/my-project/work/v46-lab/lab/out/X5-d2000/hosts.override",
+ "client_public_ip": "47.57.232.232",
+ "nonpublishing_lane": "namespace-hosts (P1 option a, ratified 2026-12-25); targets are the REAL fleet nodes (LAB-labeled)",
+ "instrument": "node-side tc netem SYN-delay (client-IP scoped), applied/removed via authorized uaeg channel"
+}

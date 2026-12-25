@@ -1,0 +1,9 @@
+127.0.0.1	localhost
+::1	localhost ip6-localhost ip6-loopback
+fe00::0	ip6-localnet
+fe00::0	ip6-mcastprefix
+fe00::1	ip6-allnodes
+fe00::2	ip6-allrouters
+45.126.249.250	speedtest.lumajangnetworks.my.id
+157.20.207.213	speedtest.lumajangnetworks.my.id
+127.0.0.1	results.speedtest.net   # non-publishing refused
