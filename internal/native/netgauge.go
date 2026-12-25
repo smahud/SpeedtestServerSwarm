@@ -3,6 +3,8 @@ package native
 import (
 	"bufio"
 	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -546,21 +548,38 @@ func (s *Server) connIP(c net.Conn) string {
 	return ""
 }
 
-// validJWTShape reports the three-segment base64url token shape (client
-// auth token gate; expiration/ip checks follow the reference validator).
-func validJWTShape(tok string) bool {
+// parsesAsClientJWT reports whether tok has the pinned reference
+// daemon's client-JWT structure (OoklaServer 2.11.5.2 clientAuthToken
+// parse gate; V47 differential, evidence
+// report/evidence/v47-re-hello-differential/): three dot-separated
+// segments where the HEADER and CLAIMS segments are non-empty base64url
+// that decode to JSON values; the SIGNATURE segment is unconstrained and
+// may be empty. This is stricter than the pre-V47 charset-only shape
+// check, which accepted e.g. "a.b.c" — a form the reference closes
+// ("Disconnect Exception: JWT parsing failed"). Signature and expiry
+// are NOT verified here: on the reference the RS256 validation runs
+// asynchronously after the hello is answered (a failed validation
+// retracts the session; an offline daemon has no Ookla trust material
+// to verify against — documented deviation, structure-only parse).
+func parsesAsClientJWT(tok string) bool {
 	parts := strings.Split(tok, ".")
 	if len(parts) != 3 {
 		return false
 	}
-	for _, p := range parts {
+	for _, p := range parts[:2] {
 		if p == "" {
 			return false
 		}
-		for _, r := range p {
-			if !(r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
+		raw, err := base64.RawURLEncoding.DecodeString(p)
+		if err != nil {
+			raw, err = base64.URLEncoding.DecodeString(p)
+			if err != nil {
 				return false
 			}
+		}
+		var v any
+		if json.Unmarshal(raw, &v) != nil {
+			return false
 		}
 	}
 	return true
@@ -690,11 +709,37 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 			}
 			return []byte("ERROR\n"), false, false // bad arg: not a strike
 		}
-		// 3+ tokens (or trailing space): the daemon parses the second token as
-		// a client JWT (clientAuthToken). JWT-shaped and unexpired -> HELLO;
-		// otherwise "Disconnect Exception: JWT parsing failed" closes the
-		// connection with no reply (verified F-24-adjacent behavior).
-		if len(fields) >= 3 && validJWTShape(fields[2]) {
+		// 3+ tokens (or trailing space): the daemon parses token 2 as a client
+		// JWT (clientAuthToken) and token 1 as the session UUID.
+		//
+		// V47 differential parity (pinned reference OoklaServer 2.11.5.2,
+		// evidence report/evidence/v47-re-hello-differential/): the reference
+		// REGISTERS THE SESSION from this form exactly like the 2-token form
+		// (INITPLOSS answers OK immediately after the hello; without any HI it
+		// answers ERROR — the F3 session gate) and only retracts the session
+		// if its ASYNC token validation later fails. The offline native
+		// performs no signature validation (no Ookla trust material;
+		// documented deviation — same posture as before), so the registration
+		// is unconditional. Wire identity evidence (same bundle, E1): official
+		// clients >= 1.3.0 send the session UUID (== the client result id,
+		// uppercase) as token 1 on every TCP measurement connection —
+		// registering it restores TCP-path per-session attribution (the
+		// V46-09 gap).
+		//
+		// Reject paths (T03 + the E6c boundary): a token that does not PARSE
+		// as a client JWT -> "Disconnect Exception: JWT parsing failed" ->
+		// close, no reply. A malformed UUID argument -> ERROR (not a strike),
+		// mirroring the 2-token arm.
+		if len(fields) >= 3 {
+			if !validUUID(fields[1]) {
+				return []byte("ERROR\n"), false, false // bad arg: not a strike
+			}
+			if !parsesAsClientJWT(fields[2]) {
+				return nil, false, true
+			}
+			cs.uuid = fields[1] // exact per-connection session identity
+			s.registerSession(fields[1], c.RemoteAddr())
+			s.GuardRegisterConn(cs.uuid, c)
 			return []byte("HELLO " + s.cfg.Version + "\n"), false, false
 		}
 		return nil, false, true

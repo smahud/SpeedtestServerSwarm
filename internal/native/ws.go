@@ -205,6 +205,12 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 						one := make([]byte, 0, n)
 						written = s.sendDownloadTo(n, func(b []byte) bool {
 							one = append(one, b...)
+							// V47 product fix (audit finding): the WS-lane DOWNLOAD
+							// must feed the per-session download registry exactly
+							// like the TCP lane's write hook (netgauge.go), or the
+							// F04 distribution-guard census and DownloadSummaries
+							// stay blind to WS-lane download bytes.
+							s.downloadSessions.AddBytes(cs.uuid, int64(len(b)))
 							return true
 						})
 						if written >= n {
@@ -214,7 +220,11 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 						}
 					} else {
 						written = s.sendDownloadTo(n, func(b []byte) bool {
-							return writeWSFrameBinary(c, b) == nil
+							if writeWSFrameBinary(c, b) != nil {
+								return false
+							}
+							s.downloadSessions.AddBytes(cs.uuid, int64(len(b)))
+							return true
 						})
 					}
 					ip, sport := connAttribution(c)
