@@ -1,0 +1,177 @@
+{
+ "label": "S1",
+ "addrs": [
+  "127.0.0.2:8080",
+  "127.0.0.3:8080"
+ ],
+ "per_node": {
+  "A1": {
+   "dl_bytes": 15712000000,
+   "ul_bytes": 2048000000,
+   "connections": 15,
+   "udp_loss_events": 657,
+   "gate_events": [],
+   "conn_open_times": [
+    {
+     "t_rel": -0.301
+    },
+    {
+     "t_rel": 0.27
+    },
+    {
+     "t_rel": 0.271
+    },
+    {
+     "t_rel": 0.272
+    },
+    {
+     "t_rel": 0.272
+    },
+    {
+     "t_rel": 0.272
+    },
+    {
+     "t_rel": 0.284
+    },
+    {
+     "t_rel": 0.371
+    },
+    {
+     "t_rel": 0.366
+    },
+    {
+     "t_rel": 9.862
+    },
+    {
+     "t_rel": 9.863
+    },
+    {
+     "t_rel": 9.863
+    },
+    {
+     "t_rel": 9.864
+    },
+    {
+     "t_rel": 9.865
+    },
+    {
+     "t_rel": 9.866
+    }
+   ],
+   "sessions": []
+  },
+  "A2": {
+   "dl_bytes": 0,
+   "ul_bytes": 0,
+   "connections": 1,
+   "udp_loss_events": 0,
+   "gate_events": [],
+   "conn_open_times": [
+    {
+     "t_rel": -0.0
+    }
+   ],
+   "sessions": []
+  }
+ },
+ "total_dl_bytes": 15712000000,
+ "total_ul_bytes": 2048000000,
+ "timeline": [
+  {
+   "t_rel": -0.301,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": -0.0,
+   "node": "A2",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.27,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.271,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.272,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.272,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.272,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.284,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.366,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.371,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 9.862,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 9.863,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 9.863,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 9.864,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 9.865,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 9.866,
+   "node": "A1",
+   "ev": "conn_open"
+  }
+ ],
+ "client": {
+  "exit_code": 0,
+  "persisted": "False",
+  "server_ip": "127.0.0.2",
+  "dl_bytes": 15711995904,
+  "ul_bytes": 1997499106,
+  "result_id": "3bfafe9d-9b93-4d72-9107-5af4dff3fa34",
+  "server_id": 75239,
+  "uuid": "3bfafe9d-9b93-4d72-9107-5af4dff3fa34",
+  "results_host_refusal_evidence": false,
+  "client_version": "1.3.0.102",
+  "client_sha256": "84645c4e3daa44787ede1dc8225abcbbbc71b42703634a1dea3bf1bf1b63442f",
+  "elapsed_s": 23.8
+ },
+ "hosts_override": "/home/z/my-project/work/v45-lab/lab/S1/hosts.override",
+ "nonpublishing_lane": "namespace-hosts (P1 option a, ratified 2026-12-25)"
+}

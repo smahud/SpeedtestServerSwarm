@@ -1,0 +1,158 @@
+{
+ "label": "P",
+ "addrs": [
+  "127.0.0.2:8080"
+ ],
+ "per_node": {
+  "A1": {
+   "dl_bytes": 21728000000,
+   "ul_bytes": 2176000000,
+   "connections": 15,
+   "udp_loss_events": 836,
+   "gate_events": [],
+   "conn_open_times": [
+    {
+     "t_rel": 0.0
+    },
+    {
+     "t_rel": 0.248
+    },
+    {
+     "t_rel": 0.248
+    },
+    {
+     "t_rel": 0.249
+    },
+    {
+     "t_rel": 0.25
+    },
+    {
+     "t_rel": 0.249
+    },
+    {
+     "t_rel": 0.256
+    },
+    {
+     "t_rel": 0.289
+    },
+    {
+     "t_rel": 0.25
+    },
+    {
+     "t_rel": 13.757
+    },
+    {
+     "t_rel": 13.758
+    },
+    {
+     "t_rel": 13.759
+    },
+    {
+     "t_rel": 13.76
+    },
+    {
+     "t_rel": 13.76
+    },
+    {
+     "t_rel": 13.76
+    }
+   ],
+   "sessions": []
+  }
+ },
+ "total_dl_bytes": 21728000000,
+ "total_ul_bytes": 2176000000,
+ "timeline": [
+  {
+   "t_rel": 0.0,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.248,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.248,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.249,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.249,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.25,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.25,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.256,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.289,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 13.757,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 13.758,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 13.759,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 13.76,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 13.76,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 13.76,
+   "node": "A1",
+   "ev": "conn_open"
+  }
+ ],
+ "client": {
+  "exit_code": 0,
+  "persisted": "False",
+  "server_ip": "127.0.0.2",
+  "dl_bytes": 21727995904,
+  "ul_bytes": 2177605445,
+  "result_id": "5773c1f1-80ef-4342-a190-d0800c5dec1c",
+  "server_id": 75239,
+  "uuid": "5773c1f1-80ef-4342-a190-d0800c5dec1c",
+  "results_host_refusal_evidence": false,
+  "client_version": "1.3.0.102",
+  "client_sha256": "84645c4e3daa44787ede1dc8225abcbbbc71b42703634a1dea3bf1bf1b63442f",
+  "elapsed_s": 29.0
+ },
+ "hosts_override": "/home/z/my-project/work/v45-lab/lab/P/hosts.override",
+ "nonpublishing_lane": "namespace-hosts (P1 option a, ratified 2026-12-25)"
+}

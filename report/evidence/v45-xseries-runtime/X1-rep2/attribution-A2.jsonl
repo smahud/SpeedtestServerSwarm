@@ -1,0 +1,4 @@
+{"t":1798157518.154,"node":"A2","ev":"listening","addr":"127.0.0.3:8080","mute":false,"gate":null}
+{"t":1798157518.154,"node":"A2","ev":"udp_listening","addr":"127.0.0.3:8080"}
+{"t":1798157518.252,"node":"A2","ev":"conn_open","peer":"127.0.0.1:44834"}
+{"t":1798157518.252,"node":"A2","ev":"conn_close","peer":"127.0.0.1:44834","session":null,"dl_bytes":0,"ul_bytes":0}

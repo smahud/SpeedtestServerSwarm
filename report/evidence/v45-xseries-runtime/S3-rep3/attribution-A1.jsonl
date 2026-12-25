@@ -1,0 +1,5 @@
+{"t":1798157493.614,"node":"A1","ev":"listening","addr":"127.0.0.2:8080","mute":false,"gate":"/home/z/my-project/work/v45-lab/lab/S3-rep3/gate-A1.ctl"}
+{"t":1798157493.614,"node":"A1","ev":"udp_listening","addr":"127.0.0.2:8080"}
+{"t":1798157493.616,"node":"A1","ev":"conn_open","peer":"127.0.0.1:50452"}
+{"t":1798157493.616,"node":"A1","ev":"conn_close","peer":"127.0.0.1:50452","session":null,"dl_bytes":0,"ul_bytes":0}
+{"t":1798157494.117,"node":"A1","ev":"gate_closed","note":"listener closed; established connections continue"}

@@ -1,0 +1,187 @@
+{
+ "label": "S3",
+ "addrs": [
+  "127.0.0.2:8080",
+  "127.0.0.3:8080"
+ ],
+ "per_node": {
+  "A1": {
+   "dl_bytes": 0,
+   "ul_bytes": 0,
+   "connections": 1,
+   "udp_loss_events": 0,
+   "gate_events": [
+    {
+     "t_rel": 0.2,
+     "ev": "gate_closed"
+    }
+   ],
+   "conn_open_times": [
+    {
+     "t_rel": -0.301
+    }
+   ],
+   "sessions": []
+  },
+  "A2": {
+   "dl_bytes": 14400000000,
+   "ul_bytes": 2016000000,
+   "connections": 15,
+   "udp_loss_events": 619,
+   "gate_events": [],
+   "conn_open_times": [
+    {
+     "t_rel": -0.0
+    },
+    {
+     "t_rel": 0.278
+    },
+    {
+     "t_rel": 0.278
+    },
+    {
+     "t_rel": 0.279
+    },
+    {
+     "t_rel": 0.279
+    },
+    {
+     "t_rel": 0.285
+    },
+    {
+     "t_rel": 0.311
+    },
+    {
+     "t_rel": 0.317
+    },
+    {
+     "t_rel": 0.377
+    },
+    {
+     "t_rel": 8.864
+    },
+    {
+     "t_rel": 8.864
+    },
+    {
+     "t_rel": 8.864
+    },
+    {
+     "t_rel": 8.864
+    },
+    {
+     "t_rel": 8.865
+    },
+    {
+     "t_rel": 8.865
+    }
+   ],
+   "sessions": []
+  }
+ },
+ "total_dl_bytes": 14400000000,
+ "total_ul_bytes": 2016000000,
+ "timeline": [
+  {
+   "t_rel": -0.301,
+   "node": "A1",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": -0.0,
+   "node": "A2",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.2,
+   "node": "A1",
+   "ev": "gate_closed"
+  },
+  {
+   "t_rel": 0.278,
+   "node": "A2",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.278,
+   "node": "A2",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.279,
+   "node": "A2",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.279,
+   "node": "A2",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.285,
+   "node": "A2",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.311,
+   "node": "A2",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.317,
+   "node": "A2",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.377,
+   "node": "A2",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 8.864,
+   "node": "A2",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 8.864,
+   "node": "A2",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 8.864,
+   "node": "A2",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 8.864,
+   "node": "A2",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 8.865,
+   "node": "A2",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 8.865,
+   "node": "A2",
+   "ev": "conn_open"
+  }
+ ],
+ "client": {
+  "exit_code": 0,
+  "persisted": "False",
+  "server_ip": "127.0.0.3",
+  "dl_bytes": 14400028672,
+  "ul_bytes": 1970488245,
+  "result_id": "28361d85-c44b-467c-99d2-d1f9d43fdb04",
+  "server_id": 75239,
+  "uuid": "28361d85-c44b-467c-99d2-d1f9d43fdb04",
+  "results_host_refusal_evidence": false,
+  "client_version": "1.3.0.102",
+  "client_sha256": "84645c4e3daa44787ede1dc8225abcbbbc71b42703634a1dea3bf1bf1b63442f",
+  "elapsed_s": 22.9
+ },
+ "hosts_override": "/home/z/my-project/work/v45-lab/lab/S3-rep3/hosts.override",
+ "nonpublishing_lane": "namespace-hosts (P1 option a, ratified 2026-12-25)"
+}

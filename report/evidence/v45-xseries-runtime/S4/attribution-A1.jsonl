@@ -1,0 +1,9 @@
+{"t":1798157246.481,"node":"A1","ev":"listening","addr":"127.0.0.2:8080","mute":true,"gate":null}
+{"t":1798157246.481,"node":"A1","ev":"udp_listening","addr":"127.0.0.2:8080"}
+{"t":1798157246.57,"node":"A1","ev":"conn_open","peer":"127.0.0.1:49390"}
+{"t":1798157246.57,"node":"A1","ev":"conn_close","peer":"127.0.0.1:49390","session":null,"dl_bytes":0,"ul_bytes":0}
+{"t":1798157247.078,"node":"A1","ev":"conn_open","peer":"127.0.0.1:49402"}
+{"t":1798157247.078,"node":"A1","ev":"conn_open","peer":"127.0.0.1:49410"}
+{"t":1798157247.078,"node":"A1","ev":"conn_err","peer":"127.0.0.1:49402","err":"[Errno 104] Connection reset by peer"}
+{"t":1798157247.079,"node":"A1","ev":"conn_close","peer":"127.0.0.1:49402","session":null,"dl_bytes":0,"ul_bytes":0}
+{"t":1798157247.079,"node":"A1","ev":"conn_close","peer":"127.0.0.1:49410","session":null,"dl_bytes":0,"ul_bytes":0}

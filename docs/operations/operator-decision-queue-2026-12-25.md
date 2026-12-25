@@ -1,5 +1,7 @@
 # Antrean Keputusan Operator menuju Production Beta (V41, 2026-12-25)
 
+**Pembaruan V45 (2026-12-25):** mandat operator "lanjutkan sampai selesai… memenuhi target project" tercatat pada [addendum V45](../context/OPERATOR_DECISION_ADDENDUM_2026-12-25_V45_COMPLETION_MANDATE.md) dan me-resolusi P1 (opsi a), P4 (opsi a), P6-U16 (opsi A), P7, P8; P5/D3 terisi hasil X-series: **X1 DIBANTAHKAN RUNTIME** ([laporan V45 §1](../../report/2026-12-25-v45-xseries-runtime-executed.md)) — disposisi G3 mengikuti klausul V30; item eksternal tetap §3 addendum (U-15, U-01, multi-A publik, VPSxxx).
+
 **Status:** dokumen operasional aditif di bawah CONTRACT.md; TIDAK mengubah gerbang, ambang, atau invarian arsitektur apa pun. Disusun sesi V41 sebagai bentuk nyata mandat "pastikan target masuk production beta bisa tercapai dengan cara apapun": seluruh pekerjaan sisi-agent yang tersisa telah selesai/tervalidasi, dan jalur menuju `BETA_READY` kini murni rangkaian keputusan operator. Dokumen ini menyajikan pilihan; ia TIDAK mengambil satu pun keputusan (CONTRACT §0: perubahan gerbang/invarian memerlukan persetujuan operator bertanggal).
 
 **Sumber kebenaran:** [peta ketercapaian production-beta](production-beta-achievability-map.md) (V40 — graf P1–P9), [CONTRACT.md](../../CONTRACT.md) §0.4/§9, [addendum operator 2026-12-18 (network entropy)](../context/OPERATOR_DECISION_ADDENDUM_2026-12-18_NETWORK_ENTROPY.md), [addendum operator 2026-12-19 (client behavior foundation)](../context/OPERATOR_DECISION_ADDENDUM_2026-12-19_CLIENT_BEHAVIOR_FOUNDATION.md), register V35–V40.
