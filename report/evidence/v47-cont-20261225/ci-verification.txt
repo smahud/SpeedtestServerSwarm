@@ -1,0 +1,46 @@
+CI verification — v1.6.0-beta.6 release SHA a907ab6 (exact-SHA evidence)
+=========================================================================
+
+Workflow `ci` (jobs build-test + scale-lab), triggered by the push of
+`main` + tag `v1.6.0-beta.6` (a907ab6b9126a4dc4b39faf70e096dd59f4b9481):
+
+- GitHub Actions run #51787355463 — CONCLUSION: SUCCESS
+  https://github.com/smahud/SpeedtestServerSwarm/actions/runs/51787355463
+  (verified via the authenticated API, 2026-12-25T13:03Z, this session)
+
+- Honest flake note (recorded, not hidden): the FIRST attempt of run
+  #51787355463 failed in job build-test at step "Unit tests (full,
+  internal + cmd)" on TestUDPPortsIndependentBinding
+  (internal/native/v20_webclient_test.go:242: "server not ready (no bind
+  error — starvation beyond 30 s)") — the documented runner-starvation
+  flake class for that test (its own source comment records the precedent
+  run 49380210839 and the widened 30 s deadline + fresh-port retries
+  added for it; the release delta e0fa1bc→a907ab6 touches no code in
+  internal/native — version strings, installer pins, one installer-lab
+  test assertion only; the same test passed CI on e0fa1bc run
+  #51753032238 and in this session's local full battery twice incl.
+  -race). The failed jobs were re-run through the GitHub re-run
+  mechanism (same SHA, same commit, no code change, no test change, no
+  assertion change) and the run completed SUCCESS. No test was disabled,
+  skipped or weakened to obtain this status.
+
+- scale-lab job: SUCCESS on the first attempt of the same run (full
+  100-node lab: convergence/recovery/locator/throughput/CPU targets —
+  GitHub 4-core runner).
+
+Local battery on the same SHA (this session, 2-CPU pids-limited sandbox
+`c-6b2e59ee…`): build OK; version coherence 1.6.0-beta.6; gofmt clean;
+config parity ALL PASS; R15 ALL HOLD; ngp12/AUD38/E3 replay PASS; vet OK;
+unit -count=1 14 pkgs OK (incl. TestUDPPortsIndependentBinding); e2e OK;
+race 14 pkgs OK; cross-build amd64+arm64 OK; shell syntax OK;
+installer+updater lab ALL PASS (T6p both pins == 6a21d3da… at the local
+tag; M6 upgraded binary == 1.6.0-beta.6); guest tsc + 16 vitest OK.
+Scale lab on this sandbox: 100-node run is environment-bound (pids
+cgroup thread ceiling: "runtime: failed to create new OS thread …
+errno=11 / fatal error: newosproc" during controller restart rounds —
+log: scale-a907ab6-100node-envbound.log; an earlier same-code 44d42f8
+run completed all 7 steps with two marginal misses: locator 120.67 s vs
+≤120 s, CPU overhead 6.39 % vs ≤5 %); the 50-node run on a907ab6 = ALL
+TARGETS MET (scale-a907ab6-50node.json: convergence 6.03 s, recovery
+1.50 s, locator 2.05 s, CPU 1.22 %). The authoritative full-scale row
+for the tag is the CI scale-lab job (above).

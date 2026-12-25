@@ -1,0 +1,33 @@
+{
+  "nodes": 50,
+  "convergence_sec": 6.026747476,
+  "conv_p50_ms": 5521.630695,
+  "conv_p95_ms": 6026.411457,
+  "conv_p99_ms": 6026.639236,
+  "conv_target_met_120s": true,
+  "recovery_sec": 1.503079955,
+  "recovery_target_met_300s": true,
+  "locator_migration_sec": 2.050371696,
+  "locator_applied_nodes": 50,
+  "locator_target_met_120s": true,
+  "rss_avg_kb": 15362,
+  "rss_max_kb": 15500,
+  "rss_total_kb": 768140,
+  "state_disk_kb": 1200,
+  "download_baseline_mbps": 47244.640256,
+  "download_swarm_mbps": 42144.366592,
+  "throughput_regression_pct": 10.795454545454547,
+  "baseline_server_cpu_ms_per_mb": 0.1076421522556391,
+  "swarm_server_cpu_ms_per_mb": 0.10895093945720251,
+  "server_cpu_overhead_pct": 1.2158686668166714,
+  "regression_ok_le_5pct": true,
+  "stress_1000_identities": {
+    "enroll_p50_ms": 3.343524,
+    "apply_p50_ms": 4.1335,
+    "apply_p95_ms": 4.558489,
+    "apply_p99_ms": 4.8635459999999995,
+    "members": 1000,
+    "envelope_kb": 344
+  },
+  "env": "c-6b2e59ee-1463cd94-706f9f67f622 go-scalelab"
+}

@@ -1,0 +1,21 @@
+# VPS-1 (node, LUMAJANG NETWORKS) — deployed FIRST (V45 §5.1 order)
+# 20261225T130822Z · layout /opt/speedtestserver-node · unit speedtestserver-node.service
+
+== role=node unit=speedtestserver-node.service workdir=/opt/speedtestserver-node ts=20261225T130822Z ==
+== backup at /root/pre-beta6-backup-20261225T130822Z: auto-update.sh.bak env.bak installed_version.bak release.pub.bak speedtestserver.bin.bak ==
+== pre state: installed_version=1.6.0-beta.5 unit=active ==
+== refreshing updater from live release (digest-pinned) ==
+/tmp/auto-update.sh.new: OK
+== updater refreshed: 13bab5d7e3f622d8… ==
+== running signed update (manifest %s -> arch) ==
+auto-update: converging 1.6.0-beta.5 -> 1.6.0-beta.6 (staged: download, verify sha256, swap, probe, commit)
+auto-update: committed 1.6.0-beta.6 (role=node, probe passed, last-known-good kept)
+== updater exit=0 ==
+== post state ==
+installed_version: 1.6.0-beta.6
+unit: active
+hello: hello 2.11 (2.11.5) 2026-06-04.1737.7d0993d
+bin.sha256: e344ad7a6a37ac6db6954bbce9d630f5739adec4dc12f7239fca423eb1502cb6
+lkg sidecars: 6
+lkg.ver=1.6.0-beta.5 lkg.sha256=e7a4c3e707161f20…
+== deploy_beta6 OK ==

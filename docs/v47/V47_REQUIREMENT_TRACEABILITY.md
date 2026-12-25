@@ -66,3 +66,26 @@ OPERATOR — no silent waivers; a passing subset never closes a gate.
   authenticated API 2026-12-25, this session; both V47 commits included).
 - The session's closing commit records this row (V46 closing-commit
   precedent).
+
+## Continuation session record (2026-12-25, RC v1.6.0-beta.6)
+
+- **Push SHA `a907ab6`** (release-prep; tag `v1.6.0-beta.6`) — the V47
+  attribution/parity fix release vehicle (operator queue V47-Q1,
+  executed per recommendation).
+- **GitHub Actions run #51787355463 on `a907ab6` — SUCCESS** (workflow
+  `ci`, jobs `build-test` + `scale-lab`; verified via the authenticated
+  API 2026-12-25, continuation session; honest flake note: the first
+  attempt failed on the documented starvation class of
+  `TestUDPPortsIndependentBinding` and was re-run through GitHub's
+  re-run mechanism with zero changes — full record in
+  `report/evidence/v47-cont-20261225/ci-verification.txt`).
+- Signed kit from VPS-0 (signer keypair #6), GitHub release 497334313
+  (13 byte-verified assets), signed fleet deployment VPS-1 → VPS-2 →
+  VPS-0 (all three nodes committed 1.6.0-beta.6), post-deploy
+  verification and the FIRST FULLY-ATTRIBUTED production row (V47-Q2):
+  `report/evidence/v47-cont-20261225/` + the dated report
+  `report/2026-12-25-v47-continuation-rc-beta6-first-attributed-row.md`.
+- Strict gate on the actual state (sessioneval from `a907ab6`):
+  **overall NOT_VERIFIED — G1 PASS · G2 PASS · G3 FAIL · G4 PASS ·
+  G5 PASS · G6 NOT_VERIFIED** (evidence:
+  `v47q2-attempt/gate-result.json`). BETA_READY remains NO.

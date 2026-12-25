@@ -1,4 +1,66 @@
-# Current state — V47 EXECUTED: identitas sesi protokol terpecahkan penuh (hello 3-token klien resmi TERBUKTI membawa UUID sesi; reference daemon MENDAFTARKAN sesi — validasi RS256 asinkron + denyInvalid + parse-boundary terdekripsi; registry loss case-sensitive; artefak instrumen mock dikoreksi); parity fix native MENUTUP celah atribusi TCP V46-09 (nol byte tak-teratribusi, dua generasi klien, lab end-to-end; jalur-tolak identik-byte acuan) + fix registry WS-lane; Distribusi C TETAP NO-GO dengan model protokol lengkap; evaluator/ambang tak diubah → BETA_READY tetap NO (2026-12-25); fase sebelumnya dipertahankan di bawah
+# Current state — V47-continuation TUNTAS: RC v1.6.0-beta.6 ter-upacara penuh + deployment ter-tanda tangan 3/3 node; BARIS PRODUKSI PERTAMA TER-ATRIBUSI PENUH (865.602.402 byte payload node 100% ter-atribusi UUID sesi, UNATTRIBUTED=0, rekonsiliasi DL 106,4%/UL 101,1% — celah V46-09 TERTUTUP di jalur nyata; BUKAN klaim G3); gate ketat aktual: G1/G2/G4/G5 PASS, G3 FAIL jujur, G6 NOT_VERIFIED → BETA_READY tetap NO; watch D5/D6/kanal diprobe ulang (semua UNMET; delta jujur non-material loadedLatency dicatat); fase sebelumnya dipertahankan di bawah
+
+## 2026-12-25 — V47-continuation checkpoint (RC beta.6 + deployment ter-tanda tangan + baris produksi pertama ter-atribusi penuh)
+
+Mandat operator 2026-12-25: `lanjutkan sampai selesai` (kelas mandat
+penyelesaian penuh, preseden addendum V45 §1). Baseline awal `main`
+`44d42f8` (V47 final; CI #51753032238 SUCCESS pada `e0fa1bc` terekam
+traceability; nol commit pasca-V47). Kredensial kanal berwenang yang
+sudah ada dipakai: token push GitHub + uaeg ketiga VPS + signer
+keypair #6 (off-repo di VPS-0).
+
+**Hasil (dapat direproduksi — bukti:
+[report/evidence/v47-cont-20261225/](../report/evidence/v47-cont-20261225/)
++ laporan seri
+[report/2026-12-25-v47-continuation-rc-beta6-first-attributed-row.md](../report/2026-12-25-v47-continuation-rc-beta6-first-attributed-row.md)):**
+
+1. **RC v1.6.0-beta.6** — release-prep `a907ab6` (bentuk diff identik
+   preseden beta.5; F26 re-pin: CORE_SHA256 `6a21d3da…`,
+   UPDATER/anchor tak berubah), baterai lokal penuh hijau pada SHA eksak
+   (termasuk T6p/M6 pada tag lokal); CI run **#51787355463 SUCCESS**
+   pada SHA tag eksak (satu flake kelas starvation terdokumentasi
+   di-re-run jujur tanpa perubahan apa pun — catatan lengkap di
+   ci-verification.txt); kit dibangun+ditandatangani di VPS-0
+   (signer #6; self-check semua lolos; transfer uaeg 13/13 terverifikasi
+   ganda); **GitHub release 497334313** — 13 aset, seluruh URL live
+   byte-identik.
+2. **Deployment ter-tanda tangan** VPS-1 → VPS-2 → VPS-0 (backup per
+   node; updater digest-pinned; manifest Ed25519 + anti-rollback
+   terverifikasi): ketiga node `committed 1.6.0-beta.6`, unit aktif,
+   digest on-disk == kit amd64 `e344ad7a…`, LKG sidecars hidup.
+   Pasca-deploy: registry 3/3 sehat+reachable+heartbeat segar; locator
+   rev 7; discovery ter-tanda tangan segar (13:11:03Z oleh controller
+   beta.6); hello 200 eksternal 3/3 endpoint.
+3. **Baris produksi pertama ter-atribusi penuh (V47-Q2):** satu sesi
+   klien resmi 1.3.0.102 nonpublishing (P1 opsi (a)) terhadap VPS-1
+   nyata via hostname registrasi — EXIT=0, `persisted=false`, result
+   `95cab2ee-b944-4daf-9ce0-ad47e5a9f253`; **seluruh 865.602.402 byte
+   payload node ter-atribusi UUID sesi; UNATTRIBUTED=0**; rekonsiliasi
+   dalam toleransi (DL 106,4%, UL 101,1%); VPS-2 nol payload. Celah
+   V46-09 TERTUTUP di jalur produksi. **BUKAN klaim G3** (distribusi
+   tetap 1-host per arah — jujur).
+4. **Gate ketat aktual** (`sessioneval gate` dari SHA kandidat eksak):
+   **overall NOT_VERIFIED: G1 PASS · G2 PASS · G3 FAIL (kombinasi
+   01/12/02/012 tak tertutup) · G4 PASS · G5 PASS · G6 NOT_VERIFIED
+   (operator)**. BETA_READY tetap NO.
+5. **Watch segar:** D5/D6 kunci absen (4 fetch config live); kanal CLI
+   1.3.0.102 tetap terbaru (1.3.1/1.4.0 → 403). Delta jujur
+   non-material: blok `loadedLatency` kini absen dari config live
+   (bukan kunci watch; kanal itu sudah REJECTED H-A8) — tangkapan mentah
+   di bundle.
+6. **Vonis arsitektur:** TIDAK berubah — Distribusi C tetap TECHNICAL
+   NO-GO pada klien ter-pin di bawah batasan beku; antrean operator
+   V47-Q1/Q2 TER-RESOLVE persis rekomendasi agen; Q3 (deviasi
+   denyInvalid dipertahankan) + Q4 (catatan instrumen) terkonfirmasi
+   tanpa tindakan.
+
+**Acceptance:** BETA_READY tetap NO (G3 + sign-off G6). Seluruh batasan
+dipegang: nol publikasi (`persisted=false` pada satu-satunya
+peluncuran klien resmi); nol modifikasi klien; nol relay; nol mutasi
+DNS/registrasi; evaluator/ambang tak diubah; kredensial tak masuk repo.
+
+---
+
 
 ## 2026-12-25 — V47 checkpoint (session-identity differential + attribution closure + product hardening; NO-GO distribusi dikonfirmasi ulang dengan model protokol lengkap)
 

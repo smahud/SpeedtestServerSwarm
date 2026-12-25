@@ -1,0 +1,48 @@
+Kit transfer + release publication — v1.6.0-beta.6
+====================================================
+
+Kit built + signed ON VPS-0 (signer keypair #6, private half OFF-repo at
+/root/rel-key-kp6.pem; anchor b1c483c6cfc47f2f13dfa23abd08273d7f782970a627b7a57fa1c3be010bbc45):
+
+  tools/build-release.sh a907ab6 /root/rc-v1.6.0-beta.6 /root/rel-key-kp6.pem
+  (built from /root/SpeedtestServerSwarm-build @ a907ab6; go1.24.4, CGO_ENABLED=0)
+  - linux/amd64 double build — byte-identical (determinism) — manifest verified
+  - linux/arm64 double build — byte-identical — manifest verified
+  - manifest round-trip (signature + digest) verified both arches
+  - tamper-negative: REFUSED (good)
+  - launcher CORE_SHA256 pins match installer/install-core.sh at a907ab6
+  - release.pub matches templates/release.pub at a907ab6
+  - KIT COMPLETE: 13 files at /root/rc-v1.6.0-beta.6
+  Note: the first build attempt hit "no space left on device" during the
+  arm64 compile — the /tmp tmpfs (451M) was full of stale go-build dirs
+  from earlier sessions (193M + 177M); cleaned, then rebuilt with
+  TMPDIR=/root/build-tmp (root filesystem: 114G free). No source change
+  between attempts.
+
+Transfer through the authorized uaeg channel (base64 chunks <=700 KB,
+shell_exec 1 MiB output cap) to
+/home/z/my-project/work/v47-lab/rc-v1.6.0-beta.6 — EVERY file's sha256
+verified against the node-side inventory AND against the kit's own
+SHA256SUMS (10 checksum lines): 13/13 OK.
+
+  auto-update.sh                      13bab5d7e3f622d88a2c668537180149c7a685d182a76c85f6be977b62ba0268
+  BUILD_PROVENANCE.md                 8a2d3bd7c0ab6c82...
+  install-controller.sh               c6df2dd3469e0767...
+  install-node.sh                     71be72bbcbb3db18...
+  manifest-linux-amd64.json           fe512180817cabf941601e1f05dffdee15f38ba8eea03ba890f727c88772579e
+  manifest-linux-arm64.json           cd33de52105079a1bc64e62b87577df80a06e9a94f7a028fffe5e6132abef9e0
+  release.pub                         b1c483c6cfc47f2f13dfa23abd08273d7f782970a627b7a57fa1c3be010bbc45
+  SBOM.spdx                           c95b30224dbbeed5...
+  SHA256SUMS                          ee87ee302437499f...
+  speedtestserver-linux-amd64        e344ad7a6a37ac6db6954bbce9d630f5739adec4dc12f7239fca423eb1502cb6
+  speedtestserver-linux-amd64.sha256  8c645b28cd7113bce6d6556b4628adcfe2de5c5f00a63d6a65ed7fea42f9e406
+  speedtestserver-linux-arm64        1731ce3bc88ab44323999540105232a5d12ab91e3291f4e24bec5d4b1e771bb7
+  speedtestserver-linux-arm64.sha256  575d427893519b9c722d520755b6a63ddb8bd51e8fa3f010c4ce95c06f154eac
+
+GitHub release (created through the authenticated API, this session):
+
+  release id 497334313 — https://github.com/smahud/SpeedtestServerSwarm/releases/tag/v1.6.0-beta.6
+  prerelease=true, target tag v1.6.0-beta.6 (a907ab6)
+  13 assets uploaded (ids 940679860 .. 940682447)
+  EVERY live download URL re-fetched and verified byte-identical
+  (sha256 local == live): 13/13 OK

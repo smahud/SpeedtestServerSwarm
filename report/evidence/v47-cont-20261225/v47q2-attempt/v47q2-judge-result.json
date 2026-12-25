@@ -1,0 +1,98 @@
+{
+  "Verdict": "FAILED",
+  "Integrity": {
+    "ParseErrors": null,
+    "UnattributedPayload": 0,
+    "InvalidValues": null,
+    "UnclassifiedEvents": 0,
+    "Gaps": null,
+    "MissingFiles": null
+  },
+  "Sessions": [
+    {
+      "UUID": "95cab2ee-b944-4daf-9ce0-ad47e5a9f253",
+      "DLHosts": [
+        "VPS-1"
+      ],
+      "ULHosts": [
+        "VPS-1"
+      ],
+      "PerWorker": {
+        "vps1": {
+          "Conns": 0,
+          "DL": 352000000,
+          "UL": 96000000,
+          "UDPEvents": 257,
+          "UDPBytes": 14539,
+          "Intr": 417602402,
+          "IntrDL": 353370400,
+          "IntrUL": 64232002
+        }
+      },
+      "IntrBytes": {
+        "vps1": 417602402
+      },
+      "DrainBytes": {},
+      "PostWithdrawNewFlows": 0
+    },
+    {
+      "UUID": "96aadaa9-94b4-434a-8d29-6607f345927f",
+      "DLHosts": null,
+      "ULHosts": null,
+      "PerWorker": {
+        "vps1": {
+          "Conns": 0,
+          "DL": 0,
+          "UL": 0,
+          "UDPEvents": 261,
+          "UDPBytes": 17638,
+          "Intr": 0,
+          "IntrDL": 0,
+          "IntrUL": 0
+        }
+      },
+      "IntrBytes": {},
+      "DrainBytes": {},
+      "PostWithdrawNewFlows": 0
+    },
+    {
+      "UUID": "aac0b3b9-c5ef-493c-b6ba-005fe41fa5c0",
+      "DLHosts": null,
+      "ULHosts": null,
+      "PerWorker": {
+        "vps1": {
+          "Conns": 0,
+          "DL": 0,
+          "UL": 0,
+          "UDPEvents": 223,
+          "UDPBytes": 15054,
+          "Intr": 0,
+          "IntrDL": 0,
+          "IntrUL": 0
+        }
+      },
+      "IntrBytes": {},
+      "DrainBytes": {},
+      "PostWithdrawNewFlows": 0
+    }
+  ],
+  "AttrDL": 106.37785964082411,
+  "AttrUL": 101.10109917977829,
+  "Client": {
+    "ResultID": "95cab2ee-b944-4daf-9ce0-ad47e5a9f253",
+    "DLBytes": 663080083,
+    "ULBytes": 158486904,
+    "ExitCode": 0,
+    "Persisted": false,
+    "PersistedMissing": false,
+    "PersistedInvalid": ""
+  },
+  "Reasons": [
+    "expected session 95cab2ee found: distribution enforced on this session only, all other sessions reported (R6)",
+    "client exit=0 result=95cab2ee-b944-4daf-9ce0-ad47e5a9f253 persisted=false",
+    "session 95cab2ee: DL contributors 1 (\u003c2): [VPS-1]",
+    "session 95cab2ee: UL contributors 1 (\u003c2): [VPS-1]",
+    "attribution session 95cab2ee: node DL 705370400 vs client 663080083 = 106.4% (tolerance 95..110%); node UL 160232002 vs client 158486904 = 101.1% (tolerance 90..115%) - within tolerance",
+    "all-sessions done sums: dl=352000000 ul=96000000 across 3 session(s) (cross-session leakage check)"
+  ]
+}

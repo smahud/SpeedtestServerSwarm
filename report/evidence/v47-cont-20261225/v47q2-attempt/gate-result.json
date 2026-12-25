@@ -1,0 +1,67 @@
+{
+  "overall": "NOT_VERIFIED",
+  "gates": {
+    "G1": {
+      "status": "PASS",
+      "reasons": null
+    },
+    "G2": {
+      "status": "PASS",
+      "reasons": null
+    },
+    "G3": {
+      "status": "FAIL",
+      "reasons": [
+        "combination \"01\" not covered by a fully valid non-synthetic attempt",
+        "combination \"12\" not covered by a fully valid non-synthetic attempt",
+        "combination \"02\" not covered by a fully valid non-synthetic attempt",
+        "combination \"012\" not covered by a fully valid non-synthetic attempt"
+      ]
+    },
+    "G4": {
+      "status": "PASS",
+      "reasons": null
+    },
+    "G5": {
+      "status": "PASS",
+      "reasons": null
+    },
+    "G6": {
+      "status": "NOT_VERIFIED",
+      "reasons": [
+        "operator acceptance missing"
+      ]
+    }
+  },
+  "attempts": [
+    {
+      "attempt": "v47q2-first-attributed-cli-lane",
+      "combination": "1",
+      "uuid": "95cab2ee-b944-4daf-9ce0-ad47e5a9f253",
+      "sha": "a907ab6b9126a4dc4b39faf70e096dd59f4b9481",
+      "run": "V47-Q2 first fully-attributed fleet attempt (report/evidence/v47-cont-20261225/): official pinned CLI 1.3.0.102 against the physical fleet via the P1-ratified nonpublishing instrument lane (REGISTERED_HOST -\u003e VPS-1 single-A, identical to the public DNS state; results.speedtest.net refused at loopback). EXIT=0, persisted=false, explicit selection of 75239 (server_ip=VPS-1 45.126.249.250), whole session served by VPS-1, VPS-2 zero payload in the window; client DL 663080083 / UL 158486904 bytes. FIRST PRODUCTION ROW WITH COMPLETE TCP-PATH ATTRIBUTION: all 865602402 node payload bytes carry the announced session UUID 95CAB2EE-B944-4DAF-9CE0-AD47E5A9F253 (3-token hello registration, beta.6 fix; judge Integrity.UnattributedPayload=0); byte reconciliation within tolerance (DL 106.4%, UL 101.1%). Distribution unchanged and honestly FAILED by the judge (DL contributors 1 (\u003c2), UL contributors 1 (\u003c2)) — this row is evidence-chain validation only, NOT a G3 claim. RC serving the fleet at attempt time: v1.6.0-beta.6 on all three nodes.",
+      "permission": "operator continuation mandate 2026-12-25 (lanjutkan sampai selesai; V47-Q1/Q2 resolution, V45 completion-mandate precedent); the P1 option (a) nonpublishing instrument lane ratified by OPERATOR_DECISION_ADDENDUM_2026-12-25_V45_COMPLETION_MANDATE.md §1.1 held on this launch; zero published results",
+      "evidence_time": "2026-12-25T13:13:06Z",
+      "synthetic": false,
+      "valid": false,
+      "dl_physical_hosts": 1,
+      "ul_physical_hosts": 1,
+      "reasons": [
+        "judge verdict \"FAILED\" (actual evaluator output required)",
+        "DL distinct physical hosts 1 \u003c 2",
+        "UL distinct physical hosts 1 \u003c 2 (single-direction serving)",
+        "unknown combination label \"1\""
+      ]
+    }
+  ],
+  "combinations_covered": {
+    "01": false,
+    "012": false,
+    "02": false,
+    "12": false
+  },
+  "reasons": [
+    "G3 FAIL: combination \"01\" not covered by a fully valid non-synthetic attempt; combination \"12\" not covered by a fully valid non-synthetic attempt; combination \"02\" not covered by a fully valid non-synthetic attempt; combination \"012\" not covered by a fully valid non-synthetic attempt",
+    "G6 NOT_VERIFIED: operator acceptance missing"
+  ]
+}

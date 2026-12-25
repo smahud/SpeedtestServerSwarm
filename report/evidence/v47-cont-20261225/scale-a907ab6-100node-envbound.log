@@ -1,0 +1,14 @@
+scale lab: building daemon + driver (CGO_ENABLED=0 — the RELEASE build
+configuration: the pure-Go resolver avoids the cgo thread pool, which
+matters at 100 concurrent daemons on a thread-budgeted sandbox)
+scale lab: workdir /tmp/sts-scale-cf3dEv
+[1/7] preparing controller state (daemon starts after the baseline)
+[2/7] starting 100 node daemons (real processes, real sockets; controller still down)
+[3/7] starting controller (enrollment + heartbeats + gossip begin)
+      convergence watch (target <= 120s for 100 members)
+      converged in 6.1s (p50 5568ms p95 6096ms p99 6097ms)
+[5/7] resource metrics
+      RSS total 1518896 KB (avg 15188, max 17176), state disk 4100 KB
+[6/7] native DOWNLOAD: interleaved baseline/swarm rounds (controller down/up)
+scalelab: daemon on 127.100.0.1 never became healthy
+scale lab: report at /tmp/scale-a907ab6.json (rc=1)
