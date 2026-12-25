@@ -60,5 +60,9 @@ OPERATOR — no silent waivers; a passing subset never closes a gate.
 
 ## Post-push CI record
 
-(filled after the V47 push — the run ID and SHA are recorded here; the
-push commit is the session's closing commit.)
+- Push SHA `4e7d19f` (fix) + `e0fa1bc` (docs package, session head).
+- **GitHub Actions run #51753032238 on `e0fa1bc6` — SUCCESS**
+  (workflow `ci`, jobs `build-test` + `scale-lab`; verified via the
+  authenticated API 2026-12-25, this session; both V47 commits included).
+- The session's closing commit records this row (V46 closing-commit
+  precedent).
