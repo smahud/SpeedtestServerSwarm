@@ -146,21 +146,37 @@ func (s *Server) muxConn(c net.Conn) {
 	// Upstream parity (ServerCore.onFirst): decide from the FIRST read
 	// chunk (one syscall) — TLS ClientHello byte, HTTP method head, else
 	// NetGauge. The chunk is prepended to the stream for the next stage.
+	//
+	// V49-N3 (anti-slowloris): a read deadline bounds accept→first-byte;
+	// without it a silent socket holds its MaxConnections slot forever
+	// (no deadline existed before the per-lane loops, which only start
+	// AFTER this read). Cleared right after the chunk arrives so the
+	// per-lane MaxConnectionSeconds loop deadlines take over.
+	if s.cfg.FirstByteSeconds > 0 {
+		_ = c.SetReadDeadline(time.Now().Add(time.Duration(s.cfg.FirstByteSeconds) * time.Second))
+	}
 	buf := make([]byte, 4096)
 	n, err := c.Read(buf)
 	if err != nil || n == 0 {
 		c.Close()
 		return
 	}
+	_ = c.SetReadDeadline(time.Time{})
 	first := buf[:n]
 	if first[0] == 0x16 && s.tlsConf != nil {
 		// the first read chunk IS the (start of the) ClientHello — replay it
 		// into the TLS layer via MultiReader (upstream unshift parity).
 		replayed := &replayConn{Conn: c, head: append([]byte(nil), first...)}
 		tlsConn := tls.Server(replayed, s.tlsConf)
+		// V49-N3: bound the handshake itself too (a stalled mid-handshake
+		// client previously held the slot with no deadline at all).
+		if s.cfg.FirstByteSeconds > 0 {
+			_ = tlsConn.SetDeadline(time.Now().Add(time.Duration(s.cfg.FirstByteSeconds) * time.Second))
+		}
 		if err := tlsConn.Handshake(); err == nil {
 			s.emit(EventTlsHand, map[string]any{"ip": remoteIP, "proto": tlsConn.ConnectionState().NegotiatedProtocol})
 		}
+		_ = tlsConn.SetDeadline(time.Time{})
 		// after TLS, the same multiplexer applies to the plaintext stream
 		s.muxPlain(tlsConn)
 		return
@@ -200,12 +216,18 @@ func (b bufioConn) Buffered() *bufio.Reader { return b.br }
 // -> HTTP handler; otherwise NetGauge engine. The first chunk read drives
 // the decision (upstream parity); the chunk is prepended via io.MultiReader.
 func (s *Server) muxPlain(c net.Conn) {
+	// V49-N3: the plaintext first chunk gets the same first-byte bound as
+	// the outer lane (the TLS handshake deadline was just cleared).
+	if s.cfg.FirstByteSeconds > 0 {
+		_ = c.SetReadDeadline(time.Now().Add(time.Duration(s.cfg.FirstByteSeconds) * time.Second))
+	}
 	buf := make([]byte, 4096)
 	n, err := c.Read(buf)
 	if err != nil || n == 0 {
 		c.Close()
 		return
 	}
+	_ = c.SetReadDeadline(time.Time{})
 	first := buf[:n]
 	if isHTTPHead(first) {
 		head := string(first)
@@ -320,6 +342,25 @@ func (s *Server) serveNetGaugeChunk(c net.Conn, head []byte) {
 func (s *Server) serveNetGaugeReader(c net.Conn, br *bufio.Reader) {
 	cs := connState{} // per-connection session identity (V17 exact correlation; AUD-35: probe-shape default removed with V33 steering)
 	defer c.Close()
+	// V49-N2 (guard leak, 2026-12-27): the LIVE TCP lane registers the
+	// connection into the distribution guard at HI (dispatchCommand's
+	// GuardRegisterConn) but never UNREGISTERED it — only the dead
+	// serveNetGauge path and the WS lane carried the defer (run-50210912285
+	// class). With STS_DISTRIBUTION_GUARD=1 every TCP HI connection leaked
+	// a net.Conn into guardConns forever, pinning dead sessions "live" in
+	// the guard census (memory growth + re-kill loops). Mirror the WS
+	// lane's guard defer exactly.
+	//
+	// NOTE (deliberate difference from the WS lane): no cancelStats
+	// "conn-end" here — the TCP UPLOAD_STATS stream goroutine self-
+	// terminates on its own write failure and the V27-pinned terminal for
+	// a mid-stream hangup is "client-close" (netgauge_v27_test.go:185);
+	// a conn-end cancel would preempt that pinned observable.
+	defer func() {
+		if cs.uuid != "" {
+			s.GuardUnregisterConn(cs.uuid, c)
+		}
+	}()
 	var strikes int
 	for {
 		if err := c.SetDeadline(time.Now().Add(time.Duration(s.cfg.MaxConnectionSeconds) * time.Second)); err != nil {

@@ -299,6 +299,51 @@ func (a *APIServer) SetEndpointPolicy(p EndpointPolicy) {
 	a.mu.Unlock()
 }
 
+// guardedHTTPClient (V49-C1, 2026-12-27): an http.Client whose dial path
+// enforces the SAME SSRF guard as probeReachable — every resolved address
+// must be public unless the policy allows private endpoints. Previously
+// ONLY the reachability probe used the guarded transport: admin-task
+// delivery (deliverTo), live-state refresh (refreshTaskState) and the
+// health probe (probeHTTPHealth) dialed member endpoints with a plain
+// client, so a node that re-pointed its (signed-heartbeat-movable)
+// Endpoint hostname at a private address turned the controller into an
+// internal-port probe oracle ("node answered %d" + timeout reflection).
+// All controller→node HTTP now rides this transport. The guard admits
+// the production fleet unchanged (public VPS endpoints); the lab policy
+// (AllowPrivate) keeps loopback labs working.
+func (a *APIServer) guardedHTTPClient(timeout time.Duration) *http.Client {
+	a.mu.Lock()
+	pol := a.epPolicy
+	a.mu.Unlock()
+	return &http.Client{
+		Timeout: timeout,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse // never follow redirects
+		},
+		Transport: &http.Transport{
+			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+				d := net.Dialer{Timeout: timeout}
+				host, port, err := net.SplitHostPort(addr)
+				if err != nil {
+					return nil, err
+				}
+				if !pol.AllowPrivate {
+					ips, rerr := net.DefaultResolver.LookupIPAddr(ctx, host)
+					if rerr != nil {
+						return nil, rerr
+					}
+					for _, ip := range ips {
+						if !ipIsPublic(ip.IP) {
+							return nil, fmt.Errorf("dial refused: %s resolves to non-public %s (SSRF guard)", host, ip.IP)
+						}
+					}
+				}
+				return d.DialContext(ctx, network, net.JoinHostPort(host, port))
+			},
+		},
+	}
+}
+
 func NewAPIServer(trust *swarm.Trust, signer ed25519.PrivateKey, terms string) (*APIServer, error) {
 	return NewAPIServerState(trust, signer, terms, "")
 }

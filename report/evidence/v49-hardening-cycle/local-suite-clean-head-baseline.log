@@ -1,0 +1,69 @@
+=== V49 local suite start 2026-12-26T19:11:08Z HEAD=df4aa41 ===
+--- [1/12] build
+PASS-build
+--- [2/12] version coherence
+PASS-version-coherence (1.6.0-beta.7)
+--- [3/12] gofmt
+PASS-gofmt
+--- [4/12] config parity
+PASS-parity
+--- [5/12] R15 evaluator-integrity regression
+PASS-r15
+--- [6/12] NGP12 differential probe self-test
+PASS-ngp12
+--- [7/12] AUD38
+PASS-aud38
+--- [8/12] E3 replay
+PASS-e3
+--- [9/12] vet
+PASS-vet
+--- [10/12] unit tests (internal+cmd)
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/admintask	0.004s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/attempttimeline	0.009s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/configfile	0.005s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/consent	0.006s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/control	4.824s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/executor	0.453s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/httpapi	18.088s
+?   	github.com/smahud/SpeedtestServerSwarm/cmd/attempttimeline	[no test files]
+?   	github.com/smahud/SpeedtestServerSwarm/cmd/preflight	[no test files]
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/native	68.736s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/preflight	0.001s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/routeplan	0.003s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/sessioneval	0.051s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/swarm	33.399s
+ok  	github.com/smahud/SpeedtestServerSwarm/cmd/sessioneval	0.007s
+ok  	github.com/smahud/SpeedtestServerSwarm/cmd/speedtestserver	0.002s
+--- [11/12] e2e tests
+ok  	github.com/smahud/SpeedtestServerSwarm/tests/e2e	7.892s
+--- [12/12] race
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/admintask	1.070s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/attempttimeline	1.008s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/configfile	1.016s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/consent	1.013s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/control	6.093s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/executor	1.474s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/httpapi	21.631s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/native	73.012s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/preflight	1.006s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/routeplan	1.014s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/sessioneval	1.180s
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/swarm	42.196s
+ok  	github.com/smahud/SpeedtestServerSwarm/cmd/sessioneval	1.022s
+ok  	github.com/smahud/SpeedtestServerSwarm/cmd/speedtestserver	1.008s
+--- cross-build amd64
+PASS-xbuild-amd64
+--- cross-build arm64
+PASS-xbuild-arm64
+--- installer shell syntax
+PASS-shellsyntax
+--- installer+updater lab (L+K+semver+U series)
+  [32mPASS[0m M7 failed disable -> INSTALL_FAILED (fail closed)
+  [32mPASS[0m M7 no inventory written (no unproven stopped+disabled claim)
+  [32mPASS[0m M7 properties backups survive the failed migration
+  [32mPASS[0m M8 inventory write failure -> INSTALL_FAILED (fail closed)
+  [32mPASS[0m M9 UDP 8080 occupancy -> INSTALL_FAILED (tcp+udp verified)
+
+==========================================
+INSTALLER + UPDATER LAB: FAILURES PRESENT
+=== V49 local suite end 2026-12-26T19:15:19Z ===

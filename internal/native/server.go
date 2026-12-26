@@ -93,7 +93,13 @@ type Config struct {
 	Version string
 	// MaxConnections caps concurrent TCP conns (0 -> 4096).
 	MaxConnections int64
-	// PerIPSessionCap caps concurrent sessions per source IP (0 -> 500).
+	// PerIPSessionCap caps concurrent sessions per source IP (0 -> 64,
+	// the enforced upstream-parity value). V49-N8 (2026-12-27): this knob
+	// was documented but NEVER READ — the registries enforced the
+	// hard-coded upstream constant 64 regardless of the configured value
+	// (the pre-V49 NewServer default of 500 was silently ignored). The
+	// knob is now authoritative; the default keeps the enforced behavior
+	// identical (64).
 	PerIPSessionCap int
 	// MaxLineBytes bounds a single command line (0 -> 1 MiB).
 	MaxLineBytes int
@@ -102,6 +108,15 @@ type Config struct {
 	MaxUploadBytes   int64
 	// MaxConnectionSeconds bounds idle lifetime (0 -> 3600).
 	MaxConnectionSeconds int
+	// FirstByteSeconds (V49-N3, anti-slowloris): bounds the time from TCP
+	// accept to the FIRST read chunk (and the TLS handshake / WS upgrade
+	// header phase). 0 -> 30. Official clients send their first bytes
+	// immediately (ClientHello / HTTP head / HI line); a silent socket
+	// holding a MaxConnections slot forever is a resource-exhaustion
+	// vector, previously bounded only by nothing at all. The deadline is
+	// CLEARED once the first chunk is consumed — the per-lane loops keep
+	// managing their own MaxConnectionSeconds deadlines afterwards.
+	FirstByteSeconds int
 	// TLSCert, if set, enables TLS-wrapped NetGauge on all ports.
 	TLSCert *tls.Config
 	// HTTPHandler, if set, receives HTTP connections demultiplexed from
@@ -215,7 +230,7 @@ func NewServer(cfg Config) (*Server, error) {
 		cfg.MaxConnections = 4096
 	}
 	if cfg.PerIPSessionCap <= 0 {
-		cfg.PerIPSessionCap = 500
+		cfg.PerIPSessionCap = maxSessionsPerIP // V49-N8: 64 (upstream parity; previously documented as 500 but never enforced)
 	}
 	if cfg.MaxLineBytes <= 0 {
 		cfg.MaxLineBytes = 1 << 20
@@ -228,6 +243,10 @@ func NewServer(cfg Config) (*Server, error) {
 	}
 	if cfg.MaxConnectionSeconds <= 0 {
 		cfg.MaxConnectionSeconds = 3600
+	}
+	// V49-N3: first-byte/handshake deadline default (see Config field).
+	if cfg.FirstByteSeconds <= 0 {
+		cfg.FirstByteSeconds = 30
 	}
 	ipCfg := cfg.IpTracking
 	if ipCfg.MaxConnPerIp <= 0 {

@@ -242,7 +242,8 @@ func (a *APIServer) deliverTo(endpoint string, sealed []byte) (bool, string) {
 		return false, err.Error()
 	}
 	req.Header.Set("Content-Type", "application/json")
-	client := &http.Client{Timeout: 20 * time.Second}
+	// V49-C1: guarded dial (SSRF) — was a plain http.Client.
+	client := a.guardedHTTPClient(20 * time.Second)
 	resp, err := client.Do(req)
 	if err != nil {
 		return false, admintask.Redact(err.Error())
@@ -290,7 +291,8 @@ func (a *APIServer) refreshTaskState(rec *AdminTaskRecord) {
 			return
 		}
 		target := strings.TrimSuffix(member.Endpoint, "/") + "/swarm/v1/admin/tasks/" + rec.TaskID
-		client := &http.Client{Timeout: 15 * time.Second}
+		// V49-C1: guarded dial (SSRF) — was a plain http.Client.
+		client := a.guardedHTTPClient(15 * time.Second)
 		resp, err := client.Get(target)
 		if err != nil || resp.StatusCode != 200 {
 			return
@@ -549,15 +551,17 @@ func (a *APIServer) handleAdminUpdate(w http.ResponseWriter, r *http.Request) {
 		m, ok := a.members[req.NodeID]
 		a.mu.Unlock()
 		if ok && m.Endpoint != "" {
-			health = probeHTTPHealth(m.Endpoint)
+			health = a.probeHTTPHealthGuarded(m.Endpoint)
 		}
 	}
 	jsonResp(w, map[string]any{"ok": true, "task": final, "health": health})
 }
 
-// probeHTTPHealth does a direct bounded GET {endpoint}/swarm/v1/health.
-func probeHTTPHealth(endpoint string) string {
-	client := &http.Client{Timeout: 8 * time.Second}
+// probeHTTPHealthGuarded does a direct bounded GET {endpoint}/swarm/v1/health
+// through the V49-C1 SSRF-guarded transport.
+func (a *APIServer) probeHTTPHealthGuarded(endpoint string) string {
+	// V49-C1: guarded dial (SSRF) — was a plain http.Client.
+	client := a.guardedHTTPClient(8 * time.Second)
 	resp, err := client.Get(strings.TrimSuffix(endpoint, "/") + "/swarm/v1/health")
 	if err != nil {
 		return "unreachable: " + admintask.Redact(err.Error())

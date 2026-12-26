@@ -88,7 +88,7 @@ func TestLossSessionConcurrentAccess(t *testing.T) {
 				default:
 				}
 				_ = srv.LossSummaries(16)
-				_, _, _ = srv.latestLossStats()
+				_, _, _ = srv.latestLossStatsForIP("127.0.0.1") // V49-N4: fallback is IP-filtered now
 			}
 		}()
 	}

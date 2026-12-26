@@ -35,6 +35,12 @@ var Version = "2.11 (2.11.5) 2026-06-04.1737.7d0993d"
 type Options struct {
 	// VersionString reported by /hi (defaults to Version).
 	VersionString string
+	// HTTPIdleSeconds (V49-N3, anti-slowloris): bounds the time waiting for
+	// each request HEAD on a keep-alive connection (and the first request
+	// after the multiplexer handed the conn over). 0 -> 30. Cleared as soon
+	// as the head is parsed — request bodies (the upload lane) are NOT
+	// bounded by this.
+	HTTPIdleSeconds int
 	// AllowedDomains is OoklaServer.allowedDomains (nil/empty -> ["*"]).
 	AllowedDomains []string
 	// ExcludeDefaultDomains is OoklaServer.excludeDefaultDomains.
@@ -270,6 +276,16 @@ func New(opts *Options) func(net.Conn) {
 			br = bufio.NewReaderSize(c, 64<<10)
 		}
 		for {
+			// V49-N3: bound the wait for the next request head on this
+			// keep-alive connection — previously a client could hold the
+			// socket (and its native-lane admission slot) open forever
+			// between requests. Cleared immediately after the head is
+			// parsed so streaming upload bodies stay unbounded by it.
+			idle := opts.HTTPIdleSeconds
+			if idle <= 0 {
+				idle = 30
+			}
+			_ = c.SetReadDeadline(time.Now().Add(time.Duration(idle) * time.Second))
 			if !serveOneHTTP(c, br, opts, domains, portsList, pool, version) {
 				return
 			}
@@ -311,6 +327,9 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 	if err != nil {
 		return false
 	}
+	// V49-N3: request head parsed — clear the idle deadline before any
+	// body streaming (the upload lane manages its own holds).
+	_ = c.SetReadDeadline(time.Time{})
 	// V21 differential HEP-26b: echo the request's HTTP version in the
 	// response status line (official parity).
 	c = &protoConn{Conn: c, proto: req.Proto}

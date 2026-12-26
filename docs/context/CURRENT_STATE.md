@@ -1,3 +1,82 @@
+# Current state — V49 hardening + verifikasi: 14 perbaikan produk berbasis audit (termasuk perbaikan remote-crash N1 + downgrade-pencegah U1) pada RC v1.6.0-beta.7 (kode lengkap, baterai lokal hijau, menunggu keputusan kendaraan rilis); siklus watch segar SEMUA UNMET; rekonsiliasi armada ter-autentikasi 3/3 beta.6 sehat; BARIS PRODUKSI TER-ATRIBUSI KEDUA (klien resmi 1.2.0.84 nonpublishing, EXIT=0, persisted=false, UNATTRIBUTED=0, rekonsiliasi DL 107,8%/UL 101,3% — BUKAN klaim G3); gate ketat aktual: G1/G2/G4/G5 PASS, G3 FAIL jujur, G6 NOT_VERIFIED → BETA_READY tetap NO; Distribusi C tetap TECHNICAL NO-GO (audit ulang 8 tautan: SEMUA BERDIRI); fase sebelumnya dipertahankan di bawah
+
+## 2026-12-27 — V49 checkpoint (audit implementasi tiga-sub-agen + hardening Workstream A + watch + fleet + gate)
+
+Mandat operator 2026-12-27: master prompt V49 ("Evidence first. Reverse
+engineering first. Architecture compliance always."). Baseline awal `main`
+`df4aa41` (V47-cont/V48 final; CI hijau; nol commit pasca-V48).
+
+**Hasil (dapat direproduksi — bukti:
+[report/evidence/v49-hardening-cycle/](../report/evidence/v49-hardening-cycle/)
++ seri laporan
+[report/V49_PHASE0_PROJECT_AND_AUTHORITY_AUDIT.md](../report/V49_PHASE0_PROJECT_AND_AUTHORITY_AUDIT.md)
+…
+[report/V49_PHASE8_DOCUMENTATION_CLOSURE.md](../report/V49_PHASE8_DOCUMENTATION_CLOSURE.md)):**
+
+1. **Audit implementasi** (tiga sub-agen independen + verifikasi utama
+   per-temuan di baris sumber eksak): 14 defect ditemukan dan DIPERBAIKI
+   (N1 remote-crash WS 64-bit length — CRITICAL; N2 kebocoran guard jalur
+   TCP; N3 deadline byte-pertama/TLS/WS/HTTP-idle anti-slowloris; N4
+   kebocoran lintas-sesi fallback PLOSS; N5 drift banner versi; N6 cap
+   stream WS UPLOAD_STATS; N7 admisi per-IP ganda WS; N8 knob
+   PerIPSessionCap mati; U1 comparator SemVer ketat pengganti `sort -V`
+   pencegah downgrade final→prerelease; U2 hardening updater: timeout
+   unduh + cek svc stop + kegagalan jurnal/komit fail-closed; U3 backup
+   binary jalur-upgrade installer; C1 transport SSRF-guarded untuk semua
+   HTTP controller→node; C2 bearer constant-time; C3 SECURITY.md
+   dikoreksi). Setiap perbaikan punya tes regresi; dead-code menyesatkan
+   dihapus; 3 keluarga tes negatif baru (U15/U15b/U16).
+2. **RC v1.6.0-beta.7** disiapkan penuh (VERSION/daemonVersion/RELEASE_TAG,
+   F26 re-pin CORE_SHA256+UPDATER_SHA256; preseden beta.6 diikuti persis).
+   Baterai lokal: SEMUA hijau; lab installer 235 baris PASS — dua baris
+   T6p tag-dependent (hijau di CI pasca-tag, preseden beta.6). Rilis ke
+   armada = keputusan operator V49-Q1.
+3. **Watch segar — SEMUA kondisi pembuka-ulang UNMET**: kunci D5/D6/W4
+   absen; kanal server byte-identik dengan pin 2.11.5.2 (`ce180aa3…`);
+   halaman resmi apps masih 1.3.0. Catatan jujur: kanal artefak CLI kini
+   403 dari SEMUA vantage yang dicoba (termasuk artefak yang berhasil
+   diunduh V48 pada 12-25) — S3 AccessDenied tak membedakan blokir
+   vantage vs penghapusan; tercatat sebagai kunci watch H-V49-08.
+4. **Rekonsiliasi armada TER-AUTENTIKASI** (jalur V36/V37-class yang tak
+   dijalankan V48; via UAEG MCP): 3/3 node AKTIF pada beta.6, digest
+   `e344ad7a…` == kit, agent enrolled (registry 3), discovery ter-tanda
+   tangan segar (locator_rev 7, net-cab5e1b2, master_api kanonik).
+   Temuan higienis (operator-owned, tanpa tindakan): binary warisan
+   beta.1 dorman di VPS-2; nPerfServer 1336% CPU (C5); drift domain
+   master di .env VPS-1 (alias kini benar).
+5. **Baris produksi ter-atribusi KEDUA**: klien resmi 1.2.0.84 ter-pin
+   (`31f1124c…`) dari vantage eksternal VPS-0 → F-Node 75239 via
+   hostname registrasi (seleksi eksplisit `-s 75239`), nonpublishing
+   (results.speedtest.net ditolak di loopback; `persisted=false`
+   terverifikasi): EXIT=0; UUID sesi `A622A3D3-…` == UPPERCASE(result
+   id); atribusi server-side DL 181.983.286 B (107,8%) / UL 39.744.772 B
+   (101,3%); **UNATTRIBUTED=0**; VPS-2 nol payload. Baris pertama dari
+   generasi 1.2.0.84 — rantai atribusi terbukti stabil-replikasi lintas
+   generasi klien dan lintas vantage. BUKAN klaim G3 (distribusi
+   1-host; judge jujur FAIL floor).
+6. **Gate ketat aktual** (`sessioneval gate`, evaluator TIDAK diubah):
+   **overall NOT_VERIFIED: G1 PASS · G2 PASS · G3 FAIL (01/12/02/012
+   tak tertutup) · G4 PASS · G5 PASS (basis beta.6 ter-deploy) · G6
+   NOT_VERIFIED (operator)**. BETA_READY tetap NO.
+7. **Vonis arsitektur**: TIDAK berubah — Distribusi C tetap TECHNICAL
+   NO-GO pada set klien ter-pin; audit ulang independen V49 atas 8
+   tautan penutupan: SEMUA BERDIRI (watch D5/D6/W4 semuanya UNMET).
+   Backlog keamanan yang memerlukan keputusan operator terdokumentasi
+   di PHASE1 §D + antrean PHASE8 §C (status-read admin tanpa
+   autentikasi; TOFU http; verifikasi lease routelink; rate-limit
+   gossip; state daemon-writable; fsync) — tidak ada yang di-waive
+   diam-diam.
+
+**Acceptance:** BETA_READY tetap NO (G3 + sign-off G6). Seluruh batasan
+dipegang: nol publikasi (satu-satunya peluncuran klien resmi
+nonpublishing, persisted=false); nol modifikasi klien; nol relay; nol
+mutasi DNS/registrasi/fleet (semua aksi fleet read-only kecuali sesi
+klien yang diratifikasi); evaluator/ambang tak diubah; kredensial tak
+masuk repo; file terkunci tak disentuh; hasil historis V48 tak
+ditulis-ulang.
+
+---
+
 # Current state — V47-continuation TUNTAS + verifikasi-independen V48 terintegrasi: RC v1.6.0-beta.6 ter-upacara penuh + deployment ter-tanda tangan 3/3 node; BARIS PRODUKSI PERTAMA TER-ATRIBUSI PENUH (865.602.402 byte payload node 100% ter-atribusi UUID sesi, UNATTRIBUTED=0, rekonsiliasi DL 106,4%/UL 101,1% — celah V46-09 TERTUTUP di jalur nyata; BUKAN klaim G3); gate ketat aktual: G1/G2/G4/G5 PASS, G3 FAIL jujur, G6 NOT_VERIFIED → BETA_READY tetap NO; siklus V48 (replikasi rantai V47 di lingkungan segar, watch ALL UNMET, audit independen NO-GO) terintegrasi; fase sebelumnya dipertahankan di bawah
 
 ## 2026-12-25 — V47-continuation checkpoint (RC beta.6 + deployment ter-tanda tangan + baris produksi pertama ter-atribusi penuh)

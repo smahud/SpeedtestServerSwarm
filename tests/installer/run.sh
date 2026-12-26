@@ -745,6 +745,46 @@ echo "$out" | grep -qi "refusing" && ok "U14b refusal message present" || bad "U
 # restore the healthy v9 binary for the remaining cases
 cp -f "$LAB/sts-v9" "$WORKNODE/bin/speedtestserver"; chmod 0755 "$WORKNODE/bin/speedtestserver"
 
+# U15 (V49) — staged-phase journal recovery: a crash between the artifact
+# download and the binary swap leaves phase=staged. The rerun must recover
+# (drop the staged temp, restart + probe the CURRENT binary, clear the
+# journal) and then proceed with the signed update normally. Self-contained:
+# signs a fresh channel version against the sts-v9 bytes.
+sign_manifest 9.9.14 "$LAB/sts-v9" "$LAB/manifest-v914.json"
+bash "$STS_SYSTEMCTL" stop speedtestserver-node.service >/dev/null 2>&1
+printf '{"phase":"staged","version":"9.9.13"}\n' > "$STATEN/update.txn"
+out="$(run_updater "$WORKNODE" "file://$LAB/manifest-v914.json" 2>&1)"; rc=$?
+[ "$rc" = "0" ] && ok "U15 staged-recovery run completes" || bad "U15 rc=$rc: $(echo "$out" | tail -1)"
+[ "$(cat "$STATEN/installed_version" 2>/dev/null)" = "9.9.14" ] && ok "U15 converged to the channel version" || bad "U15 version after recovery: $(cat "$STATEN/installed_version" 2>/dev/null)"
+[ ! -f "$STATEN/update.txn" ] && ok "U15 staged journal cleared" || bad "U15 journal remains"
+curl -fsS -m 2 http://127.0.0.1:8080/swarm/v1/health >/dev/null 2>&1 && ok "U15 service healthy after staged recovery" || bad "U15 service unhealthy after staged recovery"
+
+# U15b (V49) — corrupt/unknown journal phase: a garbage journal must be
+# discarded (never executed as a known phase) and the run must continue
+# from a clean state through a normal signed update.
+printf 'not-json-at-all\n' > "$STATEN/update.txn"
+sign_manifest 9.9.15 "$LAB/sts-v9" "$LAB/manifest-v915.json"
+out="$(run_updater "$WORKNODE" "file://$LAB/manifest-v915.json" 2>&1)"; rc=$?
+[ "$rc" = "0" ] && ok "U15b corrupt journal discarded, run completes" || bad "U15b rc=$rc: $(echo "$out" | tail -1)"
+[ "$(cat "$STATEN/installed_version" 2>/dev/null)" = "9.9.15" ] && ok "U15b converged to 9.9.15" || bad "U15b version: $(cat "$STATEN/installed_version" 2>/dev/null)"
+[ ! -f "$STATEN/update.txn" ] && ok "U15b corrupt journal cleared" || bad "U15b journal remains"
+curl -fsS -m 2 http://127.0.0.1:8080/swarm/v1/health >/dev/null 2>&1 && ok "U15b service healthy" || bad "U15b service unhealthy"
+
+# U16 (V49) — wrong-arch manifest: a correctly-signed manifest bound to a
+# foreign architecture must be REFUSED (the arch binding in auto-update.sh
+# and install-core.sh was previously untested end-to-end); the installed
+# binary stays untouched.
+[ "$ARCH_TAG" = "amd64" ] && WRONG_ARCH="arm64" || WRONG_ARCH="amd64"
+_arch_tag_saved="$ARCH_TAG"; ARCH_TAG="$WRONG_ARCH"
+sign_manifest 9.9.16 "$LAB/sts-v9" "$LAB/manifest-wrongarch.json"
+ARCH_TAG="$_arch_tag_saved"
+cur_sha="$(sha256sum "$WORKNODE/bin/speedtestserver" | awk '{print $1}')"
+out="$(run_updater "$WORKNODE" "file://$LAB/manifest-wrongarch.json" 2>&1)"; rc=$?
+[ "$rc" != "0" ] && ok "U16 wrong-arch manifest refused" || bad "U16 wrong-arch manifest ACCEPTED (rc=0)"
+[ "$(sha256sum "$WORKNODE/bin/speedtestserver" | awk '{print $1}')" = "$cur_sha" ] && ok "U16 installed binary untouched" || bad "U16 installed binary replaced by a wrong-arch update"
+[ "$(cat "$STATEN/installed_version" 2>/dev/null)" = "9.9.15" ] && ok "U16 recorded version unchanged" || bad "U16 version changed: $(cat "$STATEN/installed_version" 2>/dev/null)"
+
+
 # U7 — controller-only role: no native plane exists, so the updater probes
 # the control-plane health route ONLY (no native HI probe).
 run_node_installer --uninstall >/dev/null 2>&1 || true
@@ -1116,7 +1156,7 @@ PY
 
 # M6 — upgrade across a signer rotation (V18-F16 regression): a binary
 # installed from an OLD channel (own signer keyA, manifest v1.5.0-beta.1)
-# is rerun against the NEW channel (different signer, v1.6.0-beta.6):
+# is rerun against the NEW channel (different signer, v1.6.0-beta.7):
 # the install-time trust record proves the old binary intact, the version
 # comparison takes the SIGNED upgrade path, the trust dir rotates to the
 # new anchor, and a third rerun is an idempotent keep.
@@ -1148,7 +1188,7 @@ grep -q 'proven intact by its install-time trust record' <<< "$out" && ok "M6 ol
 grep -q 'SIGNED upgrade path' <<< "$out" && ok "M6 older binary takes the SIGNED upgrade path" || bad "M6 upgrade path not taken (see $M6_WORK/rerun2.out): $(grep -E 'binary|upgrade|version' "$M6_WORK/rerun2.out" | head -4 | tr '\n' ' ')"
 grep -q 'STATUS=ENROLLED' <<< "$out" && ok "M6 rotation-upgrade rerun ENROLLED" || bad "M6 upgrade rerun failed: $(echo "$out" | tail -3 | tr '\n' ' ')"
 iv2="$(cat "$M6_WORK/prefix/var/lib/speedtestserver-node/installed_version" 2>/dev/null || echo MISSING)"
-[ "$iv2" = "1.6.0-beta.6" ] && ok "M6 upgraded binary = 1.6.0-beta.6" || bad "M6 upgraded version = $iv2"
+[ "$iv2" = "1.6.0-beta.7" ] && ok "M6 upgraded binary = 1.6.0-beta.7" || bad "M6 upgraded version = $iv2"
 cmp -s "$M6_WORK/prefix/opt/speedtestserver-node/trust/release.pub" "$ASSETS/release.pub" \
   && ok "M6 trust anchor ROTATED to the new channel" || bad "M6 trust anchor not rotated"
 sha_up="$(sha256sum "$M6_WORK/prefix/opt/speedtestserver-node/bin/speedtestserver" | awk '{print $1}')"
@@ -1556,7 +1596,7 @@ fi
 # T6p — V20 F6: the launcher CORE_SHA256 pins equal the sha256 of
 # installer/install-core.sh AT the live release tag (self-consistent
 # one-command install path; the tag exists and serves those exact bytes).
-RELEASE_TAG_LIVE="v1.6.0-beta.6"
+RELEASE_TAG_LIVE="v1.6.0-beta.7"
 # CI checkouts are shallow and may not carry the tag object; fetch tags
 # from origin when needed (public repo; the local full clone already has
 # them). An unverifiable tag is a test FAILURE, never a skip.

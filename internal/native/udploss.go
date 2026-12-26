@@ -17,7 +17,7 @@ func (s *Server) registerSession(uuid string, remote net.Addr) {
 		if len(s.sessions) >= maxLossSessions {
 			s.evictOldestLocked()
 		}
-		if s.perIP[ip] >= maxSessionsPerIP {
+		if s.perIP[ip] >= int64(s.cfg.PerIPSessionCap) {
 			return // per-IP bound: refuse extra session
 		}
 		s.sessions[uuid] = &lossSession{uuid: uuid, ip: ip, last: time.Now()}
@@ -39,7 +39,7 @@ func (s *Server) bindLossAnchor(uuid string, remote net.Addr) {
 		if len(s.sessions) >= maxLossSessions {
 			s.evictOldestLocked()
 		}
-		if s.perIP[ip] >= maxSessionsPerIP {
+		if s.perIP[ip] >= int64(s.cfg.PerIPSessionCap) {
 			return
 		}
 		sess = &lossSession{uuid: uuid, ip: ip, last: time.Now()}
@@ -112,17 +112,31 @@ func (s *Server) mergedLossStats(uuid string) (count, dupes, maxSeq int64, remot
 	return count, dupes, maxSeq, remoteMerged
 }
 
-// latestLossStats returns (count, dupes, maxSeq) of the most recently
-// active session (LEGACY fallback for UUID-less connections).
-func (s *Server) latestLossStats() (int64, int64, int64) {
+// latestLossStatsForIP returns (count, dupes, maxSeq) of the most recently
+// active session FROM THE REQUESTING PEER'S OWN IP (LEGACY fallback for
+// UUID-less connections).
+//
+// V49-N4 (cross-session leak, 2026-12-27): the previous global-latest
+// scan answered a UUID-less PLOSS with ANOTHER client's loss numbers —
+// any probe connection could read the counters of whichever session
+// happened to be most recently active fleet-wide on that node, and the
+// emitted event mode ("ip-latest-fallback") already described an
+// IP-filtered semantic the code did not implement. The fallback now
+// filters by the requesting connection's source IP (registerSession and
+// peerIP share the same host normalization), so the degenerate legacy
+// path can only ever observe the requester's own sessions.
+func (s *Server) latestLossStatsForIP(ip string) (int64, int64, int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var latest *lossSession
 	var latestLast time.Time
 	for _, sess := range s.sessions {
 		sess.mu.Lock()
-		last := sess.last
+		last, sip := sess.last, sess.ip
 		sess.mu.Unlock()
+		if sip != ip {
+			continue
+		}
 		if latest == nil || last.After(latestLast) {
 			latest, latestLast = sess, last
 		}
@@ -311,7 +325,7 @@ func (s *Server) udpCount(seqStr, uuid, ip string) (count, dupes, maxSeq int64) 
 	s.mu.Lock()
 	sess, ok := s.sessions[uuid]
 	if !ok {
-		if len(s.sessions) < maxLossSessions && s.perIP[ip] < maxSessionsPerIP {
+		if len(s.sessions) < maxLossSessions && s.perIP[ip] < int64(s.cfg.PerIPSessionCap) {
 			sess = &lossSession{uuid: uuid, ip: ip, last: time.Now()}
 			s.sessions[uuid] = sess
 			s.perIP[ip]++

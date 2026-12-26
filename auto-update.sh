@@ -247,7 +247,10 @@ fetch() { # $1=source(file://|path|URL) $2=dest — fails visibly
   case "$src" in
     file://*) cp "${src#file://}" "$dest" ;;
     /*)       cp "$src" "$dest" ;;
-    *)        curl -fsSL --retry 2 "${GH_CURL_ARGS[@]}" "$src" -o "$dest" ;;
+    # V49-U2 (D6): --max-time bounds the download — a stalled CDN
+    # connection previously hung the updater indefinitely while it held
+    # the flock (the oneshot update service has no TimeoutStartSec).
+    *)        curl -fsSL --retry 2 --max-time 300 --connect-timeout 15 "${GH_CURL_ARGS[@]}" "$src" -o "$dest" ;;
   esac
 }
 
@@ -607,10 +610,27 @@ if [ "$actual" != "$MF_SHA" ]; then
 fi
 chmod 0755 "$TMP/sts.new"
 
-journal_write staged "$new"
+# V49-U2 (D5a): a failed journal write previously silenced the failure
+# and the transaction continued WITHOUT its journal — crash recovery then
+# had nothing to recover from. Fail closed instead.
+if ! journal_write staged "$new"; then
+  echo "auto-update: transaction journal write failed — refusing to continue unjournalled" >&2
+  exit 1
+fi
 
 # swapped: stop → move current to LKG (with its V46 §10.1 sidecars) → place new binary
-svc stop "$UNIT"
+# V49-U2 (D7): a failed stop previously went UNDETECTED — the binary was
+# replaced under the running process, the probe then blessed the OLD
+# process, and the new version was committed for bytes not running
+# (converging only on the next run). A stop failure now aborts BEFORE the
+# swap: nothing has changed on disk yet (journal staged is removed; the
+# service keeps serving the current binary).
+if ! svc stop "$UNIT"; then
+  echo "auto-update: service stop failed — aborting BEFORE the swap (binary unchanged)" >&2
+  rm -f "$JOURNAL" 2>/dev/null
+  svc start "$UNIT" 2>/dev/null || true
+  exit 1
+fi
 lkg_save "$cur"
 install -m 0755 "$TMP/sts.new" "$BIN" || {
   echo "auto-update: binary install failed — restoring last-known-good" >&2
@@ -631,8 +651,20 @@ if ! probe_role; then
 fi
 
 # committed: the version becomes real only after the probe proved the service
-commit_version "$new"
-commit_state_digest "$actual"
-rm -f "$JOURNAL" 2>/dev/null
-echo "auto-update: committed $new (role=$ROLE, probe passed, last-known-good kept)"
-exit 0
+# V49-U2 (D5b): commit write failures previously printed SUCCESS anyway and
+# cleared the journal. A failed commit now KEEPS the journal and exits 1:
+# the next run's swapped-phase recovery re-probes the healthy binary and
+# re-commits idempotently (the designed convergence path), instead of the
+# state silently diverging until the next update.
+commit_ok=0
+if commit_version "$new" && commit_state_digest "$actual"; then
+  commit_ok=1
+fi
+if [ "$commit_ok" = "1" ]; then
+  rm -f "$JOURNAL" 2>/dev/null
+  echo "auto-update: committed $new (role=$ROLE, probe passed, last-known-good kept)"
+  exit 0
+else
+  echo "auto-update: state commit FAILED (version/digest write) — journal kept; next run recovers via the swapped phase" >&2
+  exit 1
+fi

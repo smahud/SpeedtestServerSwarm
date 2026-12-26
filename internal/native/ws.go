@@ -38,9 +38,19 @@ var rawUploadFramePrefix = []byte("UPLOAD ")
 // raw UPLOAD frames, framed binary DOWNLOAD, UPLOAD_STATS JSON stream).
 func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 	defer c.Close()
-	// minimal HTTP header parse for the upgrade request
+	// V49-N3: bound the upgrade-header phase (the outer first-byte
+	// deadline was cleared when the request line chunk arrived; without
+	// this a client completing the request line but never finishing the
+	// headers held the slot with no deadline). V49-N3b: cap the header
+	// COUNT — the map previously grew without bound (each line also
+	// bounded only by MaxLineBytes).
+	if s.cfg.FirstByteSeconds > 0 {
+		_ = c.SetReadDeadline(time.Now().Add(time.Duration(s.cfg.FirstByteSeconds) * time.Second))
+	}
+	wsMaxHandshakeHeaders := 256
 	headers := make(map[string]string)
 	headers["reqline"] = reqLine
+	nHeaders := 0
 	for {
 		line, err := readLineRaw(br, s.cfg.MaxLineBytes)
 		if err != nil {
@@ -48,6 +58,10 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 		}
 		if line == "" || line == "\r" {
 			break
+		}
+		nHeaders++
+		if nHeaders > wsMaxHandshakeHeaders {
+			return
 		}
 		l := line
 		if strings.HasSuffix(l, "\r") {
@@ -70,18 +84,24 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 	}
 	key := headers["sec-websocket-key"]
 	accept := wsAcceptHash(key)
+	// handshake headers complete: clear the handshake deadline before the
+	// 101 write — the per-frame loop below manages its own deadlines.
+	_ = c.SetDeadline(time.Time{})
 	fmt.Fprintf(c, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: %s\r\n\r\n", accept)
 
 	remoteIP := ""
 	if ra := c.RemoteAddr(); ra != nil {
 		remoteIP = normalizeIP(ra.String())
 	}
-	if allowed, reason := s.ipStats.RecordConnection(remoteIP); !allowed {
-		s.emit(EventRefused, map[string]any{"ip": remoteIP, "reason": reason, "lane": "ws"})
-		return
-	}
+	// V49-N7 (double admission, 2026-12-27): this second RecordConnection
+	// was redundant — BOTH entry paths (plain muxConn and the TLS lane via
+	// muxPlain) already ran the per-IP admission BEFORE demultiplexing to
+	// the WS lane, so every WS connection consumed TWO of the 500 per-IP
+	// slots (effective WS cap 250/IP) and double-counted in the per-IP
+	// stats. The admission decision (and its refusal event + RecordClose
+	// balance) is owned by the multiplexer; the lane only records the
+	// ws_open event.
 	s.emit(EventWsOpen, map[string]any{"ip": remoteIP})
-	defer s.ipStats.RecordClose(remoteIP)
 	cs := &connState{} // per-connection session identity (V17 exact correlation; V16-16 attribution)
 	defer func() {
 		// F04 guard: the WS lane REGISTERS the connection at HI (via
@@ -322,7 +342,14 @@ func readWSFrame(c net.Conn, limit int) (payload []byte, opcode byte, err error)
 		}
 		plen = int64(binary.BigEndian.Uint64(ext[:]))
 	}
-	if plen > int64(limit) {
+	// V49-N1 (security, 2026-12-27): a 64-bit extended length with the high
+	// bit set converts to a NEGATIVE int64 — it slipped past the old
+	// `plen > int64(limit)` check (negative never exceeds the limit) and
+	// reached make([]byte, plen), panicking the serving goroutine and
+	// KILLING the whole daemon (no recover() on the path). Frame lengths
+	// >= 2^63 are protocol garbage: reject them exactly like an oversized
+	// frame (RST, no reply) instead of allocating.
+	if plen < 0 || plen > int64(limit) {
 		return nil, 0, errFrameTooBig
 	}
 	var mask [4]byte

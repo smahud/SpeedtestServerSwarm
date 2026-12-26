@@ -187,7 +187,7 @@ UNITFILE="$PREFIX/etc/systemd/system/$UNIT_NAME"
 EXEC_UNITFILE="$PREFIX/etc/systemd/system/$EXEC_UNIT"
 SYSTEMCTL="${STS_SYSTEMCTL:-systemctl}"
 TEMPLATE_BASE="${STS_ASSET_DIR:-}"
-RELEASE_TAG="${STS_RELEASE_TAG:-v1.6.0-beta.6}"
+RELEASE_TAG="${STS_RELEASE_TAG:-v1.6.0-beta.7}"
 ENV_FILE="$WORKDIR/.env"
 PROPS_FILE="$WORKDIR/OoklaServer.properties"
 BIN="$BINDIR/speedtestserver"
@@ -200,7 +200,7 @@ APPROVAL_EFFECTIVE="2026-12-10"
 RELEASE_ANCHOR_PEM="-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEA5y4rxKBNeK/wQ+8EzxKCJG4GSl3zELpExUOd82YxemM=
 -----END PUBLIC KEY-----"
-UPDATER_SHA256="13bab5d7e3f622d88a2c668537180149c7a685d182a76c85f6be977b62ba0268"
+UPDATER_SHA256="cdd9eb7adc1ab7a69d59c7866846f7d815ec8f0fd912fb0d0885d87807f5147f"
 
 ANCHOR_PATH=""
 setup_anchor() { # materialize the trust anchor for this run (idempotent)
@@ -405,7 +405,21 @@ rollback_created() {
       rm -f "$UNITFILE"
     fi
   fi
-  [ "$CREATED_BIN" = "1" ] && rm -f "$BIN"
+  if [ "$CREATED_BIN" = "1" ]; then
+    # V49-U3: an upgrade rerun RESTORES the backed-up previous binary
+    # instead of leaving the host with none.
+    if [ "${UPGRADE_BACKUP:-0}" = "1" ] && [ -f "$STATE/binary.pre-upgrade" ]; then
+      if cp -f "$STATE/binary.pre-upgrade" "$BIN" 2>/dev/null; then
+        [ -f "$STATE/binary.pre-upgrade.sha256" ] && cp -f "$STATE/binary.pre-upgrade.sha256" "$STATE/binary.sha256" 2>/dev/null || true
+        [ -f "$STATE/binary.pre-upgrade.version" ] && cp -f "$STATE/binary.pre-upgrade.version" "$STATE/installed_version" 2>/dev/null || true
+        err "restored the pre-upgrade binary (V49-U3 rollback safety)"
+      else
+        rm -f "$BIN"
+      fi
+    else
+      rm -f "$BIN"
+    fi
+  fi
   if [ "$ENV_EXISTED" = "0" ]; then rm -f "$ENV_FILE"; fi
   if [ "$PROPS_EXISTED" = "0" ]; then rm -f "$PROPS_FILE"; fi
   if [ "$EXEC_STATE_EXISTED" = "0" ]; then rm -rf "$EXEC_STATE"; fi
@@ -1645,10 +1659,97 @@ if [ "$have_bin" = "1" ]; then
     rm -f "$tmpmf"
     echo "existing binary revalidated (release channel OK; trusted manifest repaired): $BIN"
   fi
-  # version-aware decision (V18-F16): a proven-intact binary OLDER than the
-  # release channel takes the SIGNED UPGRADE path (download + verify against
-  # the embedded anchor); NEWER is kept (no silent downgrade); equal is
-  # the idempotent keep.
+# ---- strict SemVer 2.0.0 precedence (V49-U1, 2026-12-27) ---------------------
+# Verbatim copy of auto-update.sh's F27 comparator (single-file deployment
+# constraint: install-core.sh must stay standalone — CORE_SHA256-pinned —
+# so it cannot source the updater). `sort -V` is NOT SemVer: it orders
+# "1.6.0" BEFORE "1.6.0-beta.6" (a prerelease ABOVE its release), so the
+# pre-V49 keep-decision silently took the "signed upgrade" path when a
+# FINAL release was installed and the channel carried a PRERELEASE — a
+# downgrade the updater itself would have refused (strict comparator +
+# anti-rollback), bypassed through the installer's own swap.
+semver_re='^([0-9]+)\.([0-9]+)\.([0-9]+)(-([0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*))?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+
+semver_split() {
+  local v="$1"
+  [[ "$v" =~ $semver_re ]] || return 2
+  local maj="${BASH_REMATCH[1]}" min="${BASH_REMATCH[2]}" pat="${BASH_REMATCH[3]}" pre="${BASH_REMATCH[5]}"
+  local n
+  for n in "$maj" "$min" "$pat"; do
+    [[ "$n" =~ ^0[0-9] ]] && return 2
+  done
+  if [ -n "$pre" ]; then
+    local id
+    local IFS='.'
+    for id in $pre; do
+      [ -n "$id" ] || return 2
+      if [[ "$id" =~ ^[0-9]+$ ]]; then
+        [[ "$id" =~ ^0[0-9] ]] && return 2
+      elif [[ ! "$id" =~ ^[0-9A-Za-z-]+$ ]]; then
+        return 2
+      fi
+    done
+  fi
+  printf -v "$2" '%s' "$maj"
+  printf -v "$3" '%s' "$min"
+  printf -v "$4" '%s' "$pat"
+  printf -v "$5" '%s' "$pre"
+}
+
+semver_id_class() { [[ "$1" =~ ^[0-9]+$ ]] && echo 0 || echo 1; }
+
+semver_pre_cmp() {
+  local a="$1" b="$2"
+  if [ "$a" = "$b" ]; then echo 0; return 0; fi
+  if [ -z "$a" ] && [ -n "$b" ]; then echo 1; return 0; fi
+  if [ -n "$a" ] && [ -z "$b" ]; then echo -1; return 0; fi
+  local ia=() ib=() x
+  local IFS='.'
+  for x in $a; do ia+=("$x"); done
+  for x in $b; do ib+=("$x"); done
+  local i len=${#ia[@]}; [ ${#ib[@]} -lt "$len" ] && len=${#ib[@]}
+  local ca cb na nb
+  for ((i=0; i<len; i++)); do
+    if [ "${ia[$i]}" = "${ib[$i]}" ]; then continue; fi
+    ca="$(semver_id_class "${ia[$i]}")"; cb="$(semver_id_class "${ib[$i]}")"
+    if [ "$ca" -ne "$cb" ]; then
+      [ "$ca" -lt "$cb" ] && echo -1 || echo 1
+      return 0
+    fi
+    if [ "$ca" = "0" ]; then
+      na=$((10#${ia[$i]})); nb=$((10#${ib[$i]}))
+      [ "$na" -lt "$nb" ] && echo -1 || echo 1
+      return 0
+    fi
+    [[ "${ia[$i]}" < "${ib[$i]}" ]] && echo -1 || echo 1
+    return 0
+  done
+  [ ${#ia[@]} -lt ${#ib[@]} ] && echo -1 || echo 1
+}
+
+semver_cmp() {
+  local a1 a2 a3 a4 b1 b2 b3 b4
+  semver_split "$1" a1 a2 a3 a4 || { echo "install-core: malformed SemVer $1" >&2; return 2; }
+  semver_split "$2" b1 b2 b3 b4 || { echo "install-core: malformed SemVer $2" >&2; return 2; }
+  local f
+  for f in 1 2 3; do
+    local av bv
+    eval "av=\$a$f; bv=\$b$f"
+    if [ "$av" != "$bv" ]; then
+      [ "$av" -lt "$bv" ] && echo -1 || echo 1
+      return 0
+    fi
+  done
+  semver_pre_cmp "$a4" "$b4"
+}
+
+  # version-aware decision (V18-F16 + V49-U1): a proven-intact binary
+  # OLDER than the release channel takes the SIGNED UPGRADE path (download
+  # + verify against the embedded anchor); NEWER is kept (no silent
+  # downgrade); equal is the idempotent keep. Pre-V49 this decision used
+  # `sort -V`, which is not SemVer (see the comparator block above): a
+  # final release installed against a prerelease channel was judged
+  # "older" and silently downgraded through the installer swap.
   installed_version="$(run_with_env "$ENV_FILE" "$BIN" -state "$STATE" -status 2>/dev/null | grep '^STATUS_JSON=' | cut -d= -f2- | sed -n 's/.*"version":"\([^"]*\)".*/\1/p' || true)"
   channel_version="$(expected_version)"
   # keep decision (V18-F16): a proven-intact installed binary is KEPT by
@@ -1656,13 +1757,21 @@ if [ "$have_bin" = "1" ]; then
   # path below (the keep echo prints for the non-upgrade paths).
   need_bin=0
   if [ -n "$installed_version" ] && [ "$installed_version" != "$channel_version" ]; then
-    older="$(printf '%s\n%s\n' "$installed_version" "$channel_version" | sort -V | head -1)"
-    if [ "$older" = "$installed_version" ]; then
-      echo "installed binary $installed_version is older than the release channel $channel_version — taking the SIGNED upgrade path"
-      need_bin=1
-    else
-      echo "NOTE: installed binary $installed_version is NEWER than this installer's release channel $channel_version — keeping the installed binary (no silent downgrade)"
-    fi
+    cmp_result="$(semver_cmp "$installed_version" "$channel_version")" || cmp_result="malformed"
+    case "$cmp_result" in
+      -1)
+        echo "installed binary $installed_version is older than the release channel $channel_version — taking the SIGNED upgrade path"
+        need_bin=1
+        ;;
+      0|1)
+        echo "NOTE: installed binary $installed_version is NEWER than or equal to this installer's release channel $channel_version — keeping the installed binary (no silent downgrade)"
+        ;;
+      *)
+        # malformed version strings: FAIL CLOSED — keep the proven-intact
+        # binary rather than guessing a direction the spec cannot express.
+        echo "WARNING: installed version '$installed_version' or channel '$channel_version' is not valid SemVer — keeping the installed binary (fail closed)"
+        ;;
+    esac
   fi
   if [ "$need_bin" = "0" ]; then
     echo "existing binary kept: $BIN (version ${installed_version:-unknown})"
@@ -1692,6 +1801,23 @@ if [ "$need_bin" = "1" ]; then
   actual="$(sha256sum "$tmpbin" | awk '{print $1}')"
   [ "$actual" = "$MF_SHA" ] || { rm -f "$tmpbin" "$tmpmf"; install_failed "artifact digest mismatch vs SIGNED manifest (got ${actual}, want ${MF_SHA})"; }
   chmod 0755 "$tmpbin"
+  # V49-U3 (upgrade-path binary loss, 2026-12-27): on an UPGRADE rerun the
+  # mv below used to overwrite the working binary with NO backup; any
+  # later install_failed -> rollback_created rm -f'd $BIN, leaving the
+  # host with NO binary at all (the updater's LKG protection exists only
+  # in auto-update.sh). Back up the proven-intact previous binary first;
+  # rollback_created restores it instead of deleting.
+  UPGRADE_BACKUP=0
+  if [ -f "$BIN" ]; then
+    if cp -f "$BIN" "$STATE/binary.pre-upgrade" 2>/dev/null; then
+      UPGRADE_BACKUP=1
+      [ -f "$STATE/binary.sha256" ] && cp -f "$STATE/binary.sha256" "$STATE/binary.pre-upgrade.sha256" 2>/dev/null || true
+      [ -f "$STATE/installed_version" ] && cp -f "$STATE/installed_version" "$STATE/binary.pre-upgrade.version" 2>/dev/null || true
+      echo "previous binary backed up (rollback safety): $STATE/binary.pre-upgrade"
+    else
+      err "WARNING: could not back up the existing binary before the upgrade swap — continuing without a rollback copy"
+    fi
+  fi
   mv "$tmpbin" "$BIN"
   CREATED_BIN=1
   printf '%s\n' "$MF_SHA" > "$STATE/binary.sha256" 2>/dev/null || true

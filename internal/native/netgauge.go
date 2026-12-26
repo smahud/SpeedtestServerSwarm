@@ -233,6 +233,16 @@ func (s *Server) startUploadStatsWS(cs *connState, uuid string, dur, interval, i
 		defer t.Stop()
 		k := int64(0)
 		firstLineAt := time.Time{}
+		// V49-N6 (unbounded stream, 2026-12-27): the TCP lane caps an
+		// UPLOAD_STATS stream at uploadStatsStreamCap (~15 s, AUD-38
+		// reference parity) but the WS lane closed only at `dur` — a
+		// hostile `UPLOAD_STATS 9223372036854775807 1` kept a 1 ms
+		// interval stream running for as long as the client kept reading
+		// (bounded only by MaxConnectionSeconds per frame). The same
+		// reference cap now bounds this lane, checked AFTER the crossing
+		// sample is emitted — mirroring the TCP lane's measured close
+		// 11-16 ms behind the last line.
+		streamStart := time.Now()
 		for {
 			select {
 			case <-cancel:
@@ -266,6 +276,13 @@ func (s *Server) startUploadStatsWS(cs *connState, uuid string, dur, interval, i
 				k++
 				if time.Since(firstLineAt) >= time.Duration(dur)*time.Millisecond {
 					s.emitStatsTerminal(cs, local, remote, "duration", dur, interval)
+					finish()
+					return
+				}
+				// V49-N6: the AUD-38 ~15 s reference cap (same check as the
+				// TCP lane's, after the crossing sample).
+				if time.Since(streamStart) >= uploadStatsStreamCap {
+					s.emitStatsTerminal(cs, local, remote, "cap-15s", dur, interval)
 					finish()
 					return
 				}
@@ -477,76 +494,11 @@ func (s *Server) startUploadStatsTCP(cs *connState, uuid string, dur, interval, 
 	return true
 }
 
-// serveNetGauge runs the plaintext line protocol on one connection.
-// Upstream parity notes implemented here:
-//   - one trailing \r is stripped before dispatch (except GETIP strictness);
-//   - HI with bad arg replies ERROR and does NOT count as a strike;
-//   - three cumulative ERRORs close the connection;
-//   - commands with tolerated extra args behave as upstream;
-//   - QUIT closes; unknown/binary input (incl. the CLI's encrypted hello) -> ERROR.
-func (s *Server) serveNetGauge(c net.Conn) {
-	defer c.Close()
-	if !s.acquireConn() {
-		return // admission control: over MaxConnections
-	}
-	defer s.releaseConn()
-
-	br := bufio.NewReaderSize(c, 64<<10)
-	var strikes int
-	cs := connState{}
-	// F04 guard: the connection leaves its session's tracked set when
-	// the serving goroutine ends (whatever the exit path).
-	defer func() {
-		if cs.uuid != "" {
-			s.GuardUnregisterConn(cs.uuid, c)
-		}
-	}()
-	for {
-		if err := c.SetDeadline(time.Now().Add(time.Duration(s.cfg.MaxConnectionSeconds) * time.Second)); err != nil {
-			return
-		}
-		raw, err := readLineRaw(br, s.cfg.MaxLineBytes)
-		if err != nil {
-			return // EOF, closed, deadline, or oversized line
-		}
-		// GETIP strictness uses the RAW line (before \r strip).
-		if rawStrictGetIP(raw) {
-			// first-line GETIP with trailing bytes in same read: upstream
-			// mutes; we treat as strict-GETIP failure -> mute.
-			return
-		}
-		line := raw
-		if strings.HasSuffix(line, "\r") {
-			line = line[:len(line)-1]
-		}
-		reply, mute, close := s.dispatchCommand(c, br, line, &cs)
-		if mute {
-			return
-		}
-		if reply != nil {
-			if _, err := c.Write(reply); err != nil {
-				return
-			}
-		}
-		if close {
-			return
-		}
-		if replyIsError(reply) && !isHIbadArg(line) {
-			strikes++
-			if strikes >= 3 {
-				return
-			}
-		}
-	}
-}
-
-// connIP returns the normalized remote IP for accounting keys.
-func (s *Server) connIP(c net.Conn) string {
-	if ra := c.RemoteAddr(); ra != nil {
-		return normalizeIP(ra.String())
-	}
-	return ""
-}
+// V49-N2 cleanup (2026-12-27): the DEAD serveNetGauge loop was removed.
+// It duplicated the LIVE serveNetGaugeReader (internal/native/mux.go) while
+// missing the first-byte deadline, and historically carried the guard-unregister
+// defer the live path lacked — a trap for every future reader. The live path
+// now owns the guard/cancel defers (V49-N2).
 
 // parsesAsClientJWT reports whether tok has the pinned reference
 // daemon's client-JWT structure (OoklaServer 2.11.5.2 clientAuthToken
@@ -796,7 +748,7 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 				mode = "exact-local-only"
 			}
 		} else {
-			cnt, dupes, maxSeq = s.latestLossStats()
+			cnt, dupes, maxSeq = s.latestLossStatsForIP(ip)
 			mode = "ip-latest-fallback"
 		}
 		s.emit(EventPloss, map[string]any{
@@ -914,13 +866,6 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 // It returns the number of bytes ACTUALLY written (V17 §6 accounting: a
 // requested count is not proof of transmission; partial writes on a
 // broken connection are reported, never assumed).
-func (s *Server) sendDownload(c net.Conn, n int64) int64 {
-	return s.sendDownloadTo(n, func(b []byte) bool {
-		_, err := c.Write(b)
-		return err == nil
-	})
-}
-
 // sendDownloadTo writes exactly n bytes: "DOWNLOAD " prefix, pool bytes, \n.
 // write is transport-specific (TCP socket; WS binary frames). It returns the
 // number of bytes ACTUALLY written (V17 §6 accounting: a requested count is

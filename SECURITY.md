@@ -33,7 +33,18 @@ Dedicated machine; no unrelated application or tenant workloads; least-privilege
 
 The privileged executor must not expose an unauthenticated network shell. It accepts only authenticated/encrypted, Controller-signed, target-bound, expiry-bounded and replay-protected tasks for the single canonical project NetworkID. NetworkID/NodeID are cryptographic target checks, not a membership opt-in or carve-out; every project VPS is in this fleet. All execution is audited; secret output is redacted. Local leave disables it immediately, including while offline. UAEG may remain as approved management infrastructure but is not a runtime dependency.
 
-The expanded root authority is mandatory P0 policy, not currently implemented at the audited source baseline. Do not enable it in a release until secure transport, task validation, executor isolation, revocation, audit and test gates pass.
+**Implementation status (V49, 2026-12-27 — supersedes the earlier "not
+currently implemented" note):** the P0-C channel described above IS
+implemented and deployed: sealed, Ed25519-signed, target-bound,
+expiry-bounded, replay-protected admin tasks (`internal/admintask`), the
+root-owned executor with a durable journal and secret redaction
+(`internal/executor`), and the operator HTTP surface
+(`internal/control/admintasks.go`). The remaining hardening backlog from
+the V49 security audit is tracked in
+[report/V49_PHASE1_IMPLEMENTATION_AUDIT.md](report/V49_PHASE1_IMPLEMENTATION_AUDIT.md)
+(unauthenticated node-side task-status reads, plain-HTTP trust bootstrap,
+routelink lease verification, inbound rate limiting) — each queued for an
+operator decision; none is silently waived.
 
 ## What we will never do
 

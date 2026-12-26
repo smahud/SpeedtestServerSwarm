@@ -37,6 +37,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/subtle"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -530,12 +531,27 @@ func main() {
 	// V27 continuation (F04): the per-UUID download byte registry — the
 	// same bounded type, feeding the distribution guard census evidence.
 	downloadSessions := native.NewUploadSessionRegistry(0)
+	// V49-N5: the single resolved version string for BOTH lanes (the
+	// -version flag overrides, otherwise the native default banner).
+	resolvedVersion := strings.TrimSpace(*version)
+	if resolvedVersion == "" {
+		resolvedVersion = native.DefaultVersion
+	}
 	handler := httpapi.New(&httpapi.Options{
 		AllowedDomains:         allowedDomains,
 		ExcludeDefaultDomains:  strings.TrimSpace(propsRaw(props, "OoklaServer.excludeDefaultDomains")) == "true",
 		UserAgentFilterEnabled: uaFilter,
 		Ports:                  portList,
 		AllowedHosts:           certHosts,
+		// V49-N5 (version drift, 2026-12-27): the -version flag previously
+		// overrode ONLY the native TCP HELLO banner — the HTTP /hi and /hello
+		// parity surface kept the package default, so a -version override
+		// reported DIFFERENT versions on the two lanes of the same daemon.
+		// Both lanes now report the same resolved version string.
+		VersionString: resolvedVersion,
+		// V49-N3: HTTP keep-alive idle deadline (same knob as the native
+		// first-byte bound; default 30).
+		HTTPIdleSeconds: int(int64Env("STS_FIRST_BYTE_SECONDS", 0)),
 		// REVERIFIED 2026-12-16 (HEP-18, pinned 2.11.5.2): HasCustomCert
 		// gates ONLY the cert-bearing surface deltas (HSTS/CSP suffix) —
 		// the pinned reference serves every Host even with a pair loaded.
@@ -641,6 +657,9 @@ func main() {
 		TLSCert:           tlsConf,
 		IpTracking:        ipTrack,
 		MetricsSink:       sink,
+		// V49-N3: accept→first-byte / TLS-handshake / WS-upgrade deadline
+		// (anti-slowloris; env STS_FIRST_BYTE_SECONDS, default 30).
+		FirstByteSeconds: int(int64Env("STS_FIRST_BYTE_SECONDS", 0)),
 		// V17 §5: metadata-only cross-worker PLOSS aggregation. The
 		// agent pointer is wired after the agent is built (the native
 		// server starts first); before that, lookups degrade to
@@ -705,7 +724,7 @@ func main() {
 		GuardMinBytes: int64Env("STS_DISTRIBUTION_GUARD_MIN_BYTES", 0),
 	}
 	if *version != "" {
-		cfg.Version = *version
+		cfg.Version = resolvedVersion
 	}
 	srv, err := native.NewServer(cfg)
 	if err != nil {
@@ -837,8 +856,18 @@ func operatorAuth() func(*http.Request) bool {
 	if tok == "" {
 		return nil
 	}
+	want := []byte("Bearer " + tok)
 	return func(r *http.Request) bool {
-		return r.Header.Get("Authorization") == "Bearer "+tok
+		// V49-C2 (2026-12-27): constant-time comparison — the previous
+		// plain == on the header gave a remote timing oracle on the token
+		// (noisy but real). crypto/subtle collapses the early-exit leak.
+		got := []byte(r.Header.Get("Authorization"))
+		if len(got) != len(want) {
+			// still burn a comparison of equal length to keep the timing flat
+			subtle.ConstantTimeCompare(got, got)
+			return false
+		}
+		return subtle.ConstantTimeCompare(got, want) == 1
 	}
 }
 
@@ -1688,7 +1717,7 @@ func propsRaw(p *configfile.Properties, key string) string {
 	return strings.TrimSpace(p.Raw[key])
 }
 
-var daemonVersion = "1.6.0-beta.6"
+var daemonVersion = "1.6.0-beta.7"
 
 // minTLSVersion maps openSSL.server.minimumTLSProtocol (official key) to the
 // daemon's TLS floor (V19 Part 5.5). 1.2 is the official default and this
