@@ -1,0 +1,286 @@
+  -- lab prefix: /home/z/my-project/v50-work/src/tests/installer/lab/rootfs (assets: local release dir; signed manifest version 1.6.0-beta.8)
+L1: fresh install DECLINED (no --accept-terms, EOF at the prompt) leaves NOTHING
+  [32mPASS[0m L1 decline path STATUS=DECLINED
+  [32mPASS[0m L1 exit 13
+  [32mPASS[0m L1 no .env left
+  [32mPASS[0m L1 no properties left
+  [32mPASS[0m L1 no project state left
+  [32mPASS[0m L1 no unit
+  [32mPASS[0m L1 no executor unit
+L2: one-invocation install with --accept-terms — auto-config, signed binary, pinned anchor, executor, ENROLLED
+inactive
+started (prefix-tag 859757; restarts recorded: 0)
+executor service started: speedtestserver-executor-node.service
+inactive
+started (prefix-tag 859757; restarts recorded: 0)
+service restarted: binary upgraded this run (speedtestserver-node.service)
+role updater installed (sha256 pin verified): /home/z/my-project/v50-work/src/tests/installer/lab/rootfs/opt/speedtestserver-node/auto-update.sh
+release trust anchor installed (embedded, pinned): /home/z/my-project/v50-work/src/tests/installer/lab/rootfs/opt/speedtestserver-node/trust/release.pub
+health: OK (http://127.0.0.2:8080/swarm/v1/health)
+native: OK (HI→HELLO on 127.0.0.2:8080)
+executor: OK (anchor pinned, acceptance enabled)
+
+== INSTALLATION COMPLETE (node) ==
+STATUS=ENROLLED
+agent state: enrolled (heartbeats + gossip active; verified this invocation)
+  [32mPASS[0m L2 install exit 0
+  [32mPASS[0m L2 STATUS=ENROLLED (the only valid node success)
+  [32mPASS[0m L2 unit written
+  [32mPASS[0m L2 executor unit written
+  [32mPASS[0m L2 binary installed
+  [32mPASS[0m L2 consent recorded durably
+  [32mPASS[0m L2 consent is tos-2026-12-10 + network-bound (installer source)
+  [32mPASS[0m L2 root executor anchor pinned
+  [32mPASS[0m L2 executor anchor == verified discovery (net+admin)
+  [32mPASS[0m L2 anchor auto-bootstrapped == controller signer
+  [32mPASS[0m L2 executor ping verified
+  [32mPASS[0m L2 controller registry has the node
+  [32mPASS[0m L2 durable identity
+  [32mPASS[0m L2 durable peer cache
+L3: dedicated-host preflight rejects unrelated workloads (report only, nothing killed)
+  [32mPASS[0m L3 unrelated workload REFUSED (CONFIG_INVALID)
+  [32mPASS[0m L3 refusal report names the offender
+  [32mPASS[0m L3 exit 11
+  [32mPASS[0m L3 management agents classified as infrastructure
+L5: idempotent rerun — no restart, no truncation, no new identity
+  [32mPASS[0m L5 rerun exit 0
+  [32mPASS[0m L5 no unnecessary restart
+  [32mPASS[0m L5 identity stable
+L6: invalid config (duplicate key) stops without touching the live service
+  [32mPASS[0m L6 CONFIG_INVALID
+  [32mPASS[0m L6 exit code 11
+  [32mPASS[0m L6 live service untouched
+L8: unreachable controller fails CLOSED before any mutation (no pending-unenrolled success)
+install-core: WARNING: STS_MASTER_API uses plain HTTP with an operator-pinned anchor — the anchor fetch transport is NOT encrypted; the pinned key fingerprint was verified out-of-band by the operator
+curl: (7) Failed to connect to 127.0.0.1 port 9 after 0 ms: Could not connect to server
+install-core: CONFIG_INVALID: trust bootstrap: cannot reach http://127.0.0.1:9/swarm/v1/discovery — set STS_TRUST_PUB manually and rerun
+STATUS=CONFIG_INVALID
+  [32mPASS[0m L8 unreachable controller -> CONFIG_INVALID (trust bootstrap fail-closed)
+  [32mPASS[0m L8 exit 11
+  [32mPASS[0m L8 no unit left
+  [32mPASS[0m L8 no binary left
+  [32mPASS[0m L8 fresh-install state rolled back
+L8b: port-conflict install rolls the whole install back (no pending-unenrolled success)
+native: OK (HI→HELLO on 127.0.0.2:8080)
+executor: OK (anchor pinned, acceptance enabled)
+install-core: INSTALL_FAILED: verified enrollment did not complete within 8s — rolling back (no NATIVE_READY_PENDING_ENROLLMENT success exists under P0) — rolling back what this run created
+STATUS=INSTALL_FAILED
+  [32mPASS[0m L8b port conflict (L2 daemon holds 127.0.0.2:8080) -> INSTALL_FAILED rollback
+  [32mPASS[0m L8b exit 12
+  [32mPASS[0m L8b no unit left
+  [32mPASS[0m L8b no binary left
+  [32mPASS[0m L8b fresh-install state rolled back
+L10: unreadable TLS pair is refused before any mutation (F21)
+  [32mPASS[0m L10 CONFIG_INVALID on unreadable TLS pair
+  [32mPASS[0m L10 exit 11
+  [32mPASS[0m L10 live service untouched
+L9: privilege hardening + P0-C root-executor artifacts
+  [32mPASS[0m L9 release trust anchor installed (root-owned)
+  [32mPASS[0m L9 role updater installed
+  [32mPASS[0m L9 daemon unit writable = STATE only
+  [32mPASS[0m L9 executor unit ExecStart runs -executor (root component)
+  [32mPASS[0m L9 .env 0600
+  [32mPASS[0m L9 properties 0644
+  [32mPASS[0m L9 binary 0755
+  [32mPASS[0m L9 BINDIR not service-owned (z)
+  [32mPASS[0m L9 executor anchor 0600 (root)
+L7: uninstall preserves state; --purge removes it
+  [32mPASS[0m L7 uninstall exit 0
+  [32mPASS[0m L7 unit removed
+  [32mPASS[0m L7 executor unit removed
+  [32mPASS[0m L7 binary removed
+  [32mPASS[0m L7 identity preserved without --purge
+  [32mPASS[0m L7 config preserved without --purge
+U-series: role-aware signed updater lab (F19/F20)
+K-series: F26 signed first-install / rerun / channel verification
+  [32mPASS[0m K1 signed first install passes (ENROLLED-lab; P0: no pending success exists)
+  [32mPASS[0m K1 trusted manifest installed
+  [32mPASS[0m K1 trust anchor installed
+  [32mPASS[0m K2 tampered binary + matching sidecar REFUSED (manifest digest mismatch)
+  [32mPASS[0m K3 wrong-key manifest REFUSED
+  [32mPASS[0m K4 version-mismatch manifest REFUSED
+  [32mPASS[0m K5 missing manifest REFUSED (fail closed)
+  [32mPASS[0m K6 tampered installed binary REFUSED on rerun (trusted manifest)
+  [32mPASS[0m K7 tampered trusted manifest REPAIRED from the verified release channel
+  [32mPASS[0m K8 tampered updater REFUSED (sha256 pin, fail closed)
+  [32mPASS[0m K9 tampered installer core REFUSED by the launcher sha pin
+  [32mPASS[0m K9 tampered core never executed
+== SemVer comparator table (F27) ==
+  [32mPASS[0m F27 semver table (42 cases)
+  [32mPASS[0m U0 node reinstalled (lab: asset/updater path, enrollment gate skipped loudly)
+  [32mPASS[0m U0 lab hatch loudly labeled
+  [32mPASS[0m U0 node serves health on 8080
+  [32mPASS[0m U1 update exit 0
+  [32mPASS[0m U1 installed_version=9.9.9
+  [32mPASS[0m U1 last-known-good kept
+  [32mPASS[0m U1 transaction journal committed (cleared)
+  [32mPASS[0m U1 service healthy after update
+  [32mPASS[0m U2 tampered manifest refused
+  [32mPASS[0m U2 refusal names signature
+  [32mPASS[0m U2 version untouched
+  [32mPASS[0m U2 service untouched
+  [32mPASS[0m U3 hash mismatch refused
+  [32mPASS[0m U3 version untouched
+  [32mPASS[0m U4 rollback refused
+  [32mPASS[0m U4 version untouched
+  [32mPASS[0m U4 operator-approved recovery downgrade allowed (STS_ALLOW_ROLLBACK=1)
+  [32mPASS[0m U4 override converged to 9.9.8
+  [32mPASS[0m U4 re-converged to 9.9.9
+  [32mPASS[0m U4 version back at 9.9.9
+  [32mPASS[0m U5 broken update failed visibly
+  [32mPASS[0m U5 rollback executed
+  [32mPASS[0m U5 version rolled back
+  [32mPASS[0m U5 service healthy on last-known-good
+  [32mPASS[0m U5 binary is the LKG (v9)
+  [32mPASS[0m U6 binary restored from journal recovery
+  [32mPASS[0m U6 journal cleared after recovery
+  [32mPASS[0m U6 service healthy after recovery
+  [32mPASS[0m U8 second run skipped
+  [32mPASS[0m U8 in-flight exit 0
+  [32mPASS[0m U12 baseline converge to 9.9.12 (distinct-bytes build)
+  [32mPASS[0m U12 recorded 9.9.12
+  [32mPASS[0m U12 LKG sidecar names the pre-swap version
+  [32mPASS[0m U12 manual swap done (binary is the LKG)
+  [32mPASS[0m U12 swap detected by the updater
+  [32mPASS[0m U12 state realigned 9.9.12 -> 9.9.9
+  [32mPASS[0m U12 re-converged via the signed channel (exit 0)
+  [32mPASS[0m U12 recorded state is 9.9.9
+  [32mPASS[0m U12 binary is the manifest v9 build
+  [32mPASS[0m U13 baseline at 9.9.12
+  [32mPASS[0m U13 --rollback succeeded
+  [32mPASS[0m U13 --rollback committed the LKG version
+  [32mPASS[0m U13 recorded 9.9.9
+  [32mPASS[0m U13 binary is the LKG
+  [32mPASS[0m U13 service healthy after --rollback
+  [32mPASS[0m U14 tampered-LKG --rollback refused
+  [32mPASS[0m U14 digest-mismatch reason given
+  [32mPASS[0m U14 recorded state untouched
+  [32mPASS[0m U14b untrusted binary refused (tamper guard intact)
+  [32mPASS[0m U14b refusal message present
+  [32mPASS[0m U15 staged-recovery run completes
+  [32mPASS[0m U15 converged to the channel version
+  [32mPASS[0m U15 staged journal cleared
+  [32mPASS[0m U15 service healthy after staged recovery
+  [32mPASS[0m U15b corrupt journal discarded, run completes
+  [32mPASS[0m U15b converged to 9.9.15
+  [32mPASS[0m U15b corrupt journal cleared
+  [32mPASS[0m U15b service healthy
+  [32mPASS[0m U16 wrong-arch manifest refused
+  [32mPASS[0m U16 installed binary untouched
+  [32mPASS[0m U16 recorded version unchanged
+  [32mPASS[0m U17 plain-HTTP TOFU refused by default (CONFIG_INVALID)
+  [32mPASS[0m U17 no anchor pinned by the refusal
+  [32mPASS[0m U17b pinned anchor proceeds past the plain-HTTP gate
+  [32mPASS[0m U17b operator-pinned anchor validated
+  [32mPASS[0m U7 controller+node installed (P0: controller-only is not a production role)
+  [32mPASS[0m U7 STATUS=CONTROLLER_PLUS_NODE
+  [32mPASS[0m U7 controller health up
+  [32mPASS[0m U7 controller+node native plane answers HI
+  [32mPASS[0m U7 controller role updated with HEALTH-ONLY probe (no native HI)
+  [32mPASS[0m U7 controller version committed
+  [32mPASS[0m U7 controller healthy after update
+  [32mPASS[0m U9 node reinstalled (lab hatch path)
+  [32mPASS[0m U9 %s placeholder manifest resolved to amd64 and updated
+  [32mPASS[0m U9 installed_version=9.9.12 (placeholder resolved)
+B-series: V10 §6.4 trust bootstrap — fail-closed verification
+  [32mPASS[0m B2 unreachable controller -> CONFIG_INVALID (fail closed)
+  [32mPASS[0m B2 no anchor pinned
+  [32mPASS[0m B2 nothing installed
+  [32mPASS[0m B-series: live controller doc snapshot present
+  [32mPASS[0m B3 corrupted signature REFUSED
+  [32mPASS[0m B3 no anchor pinned
+  [32mPASS[0m B4 master_api mismatch REFUSED (anchor bound to dialed locator)
+  [32mPASS[0m B4 no anchor pinned
+  [32mPASS[0m B5 pre-V10 controller (no signer_pub) REFUSED with guidance
+M-series (V18 Part 7): legacy official OoklaServer migration
+  [32mPASS[0m M-series: lab controller restarted (durable identity net-f57a12e7, signed discovery verified)
+  [32mPASS[0m M1 legacy unit discovered
+  [32mPASS[0m M1 legacy unit stopped+disabled
+  [32mPASS[0m M1 original properties untouched
+  [32mPASS[0m M1 legacy unit file preserved (rollback possible)
+  [32mPASS[0m M1 timestamped properties backup recorded
+  [32mPASS[0m M1 ACTIVE legacy properties ADOPTED byte-identically
+  [32mPASS[0m M1 legacy service process stopped
+  [32mPASS[0m M1 inventory complete (unit+props+sha+rollback, secret-free)
+  [32mPASS[0m M1 install completed after migration
+  [32mPASS[0m M2 custom-named unit discovered by CONTENT and migrated
+  [32mPASS[0m M2 inactive legacy properties NOT adopted arbitrarily
+  [32mPASS[0m M2 fresh project got the generated 8080-only properties
+  [32mPASS[0m M2 legacy properties preserved as backup
+  [32mPASS[0m M3 BOTH legacy units stopped+disabled
+  [32mPASS[0m M3 ACTIVE service's properties adopted (not the inactive one)
+  [32mPASS[0m M3 inactive unit's properties preserved untouched
+  [32mPASS[0m M3 inventory lists both installations
+  [32mPASS[0m M4 fixture orphan alive pre-install
+  [32mPASS[0m M4 fixture decoy alive pre-install
+  [32mPASS[0m M4 identity-verified orphan TERM'd
+  [32mPASS[0m M4 verified orphan terminated
+  [32mPASS[0m M4 non-matching decoy SURVIVED (no broad substring kill)
+  [32mPASS[0m M5 rerun: legacy kept as backup only
+  [32mPASS[0m M5 rerun completed
+  [32mPASS[0m M5 inventory appended (history kept)
+  [32mPASS[0m M6 old-channel install ENROLLED (keyA, v1.5.0-beta.1)
+  [32mPASS[0m M6 installed_version = 1.5.0-beta.1 (old binary)
+  [32mPASS[0m M6 old binary proven by its install-time anchor (rotation-safe)
+  [32mPASS[0m M6 older binary takes the SIGNED upgrade path
+  [32mPASS[0m M6 rotation-upgrade rerun ENROLLED
+  [32mPASS[0m M6 upgraded binary = 1.6.0-beta.8
+  [32mPASS[0m M6 trust anchor ROTATED to the new channel
+  [32mPASS[0m M6 installed binary == new channel binary
+  [32mPASS[0m M6 third rerun idempotent (no re-upgrade)
+  [32mPASS[0m M6 idempotent rerun ENROLLED
+  [32mPASS[0m T1 node .env rendered from the release template
+  [32mPASS[0m T1 rendered .env structurally matches templates/env.node (required keys substituted)
+  [32mPASS[0m T1 trust anchor appended post-render
+  [32mPASS[0m T2 controller .env rendered from templates/env.controller (NodeActive=1, token+advertise substituted)
+  [32mPASS[0m T3 repair is backed up byte-identically (pre-repair .env preserved)
+  [32mPASS[0m T3 legacy .env repaired with both mandatory keys
+  [32mPASS[0m T3 original keys untouched by repair
+  [32mPASS[0m T3 repaired .env has no duplicates
+  [32mPASS[0m T4 deployment template: 8080-only, no active TLS placeholders
+  [32mPASS[0m T5 ACTIVE TLS placeholder refused (CONFIG_INVALID)
+  [32mPASS[0m T5 mismatched TLS pair refused before mutation
+  [32mPASS[0m T5 https advertise without pair refused
+  [32mPASS[0m T2b rendered .env mode 600 (created securely, not post-hoc)
+  [32mPASS[0m T2b no staging residue (atomic swap completed)
+  [32mPASS[0m T6 uncovered SAN refused (CONFIG_INVALID, no mutation)
+  [32mPASS[0m T6 exact SAN covers the advertised hostname (preflight passes)
+  [32mPASS[0m T6 wildcard SAN covers the advertised hostname
+  [32mPASS[0m AUD0 fixture install exit 0
+  [32mPASS[0m AUD1 valid pair rerun exit 0
+  [32mPASS[0m AUD1 preflight expiry line printed with a real date
+  [32mPASS[0m AUD1 stderr clean (no trap_no/command not found)
+  [32mPASS[0m AUD1 no TLS scratch files leaked
+  [32mPASS[0m AUD2 SAN mismatch -> CONFIG_INVALID exit 11
+  [32mPASS[0m AUD2 refusal names the advertised hostname
+  [32mPASS[0m AUD2 failure path cleans TLS scratch files
+  [32mPASS[0m AUD2 no mutation (.env untouched)
+  [32mPASS[0m AUD2 live service untouched
+tests/installer/run.sh: line 1541: x509: command not found
+  [32mPASS[0m AUD3 mismatch still refused under exit-code-inert openssl stub
+  [32mPASS[0m AUD4a wildcard SAN rerun exit 0, stderr clean
+  [32mPASS[0m AUD4b wildcard does NOT cover the apex
+  [32mPASS[0m AUD5 bracketed IPv6+port covered by IP SAN (exit 0, no leaks)
+  [32mPASS[0m AUD5b IPv6 mismatch refused naming the full literal
+  [32mPASS[0m AUD6 unterminated bracket host refused as malformed
+  [32mPASS[0m AUD7a IP literal NOT covered by same-text DNS SAN
+  [32mPASS[0m AUD7b hostname NOT covered by an IP SAN
+  [32mPASS[0m AUD8 CN-only cert refused (SAN-only, fail closed)
+  [32mPASS[0m T6u owner-read 600 readable by owner
+  [32mPASS[0m T6u group-read 640 readable by group member
+  [32mPASS[0m T6u world-read 644 readable by anyone
+  [32mPASS[0m T6u root-only 0600 key refused for the service user
+  [32mPASS[0m T6u different-group 660 refused
+  [31mFAIL[0m T6p install-controller.sh pin 59bfff222c2e5628fe677b805d181117af11d7b6a421e5d674a6142b27a5f4ca != tag core e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+  [31mFAIL[0m T6p install-node.sh pin 59bfff222c2e5628fe677b805d181117af11d7b6a421e5d674a6142b27a5f4ca != tag core e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+enabled (recorded)
+  [32mPASS[0m M7 failed disable detected (still-enabled)
+  [32mPASS[0m M7 failed disable -> INSTALL_FAILED (fail closed)
+  [32mPASS[0m M7 no inventory written (no unproven stopped+disabled claim)
+  [32mPASS[0m M7 properties backups survive the failed migration
+  [32mPASS[0m M8 inventory write failure -> INSTALL_FAILED (fail closed)
+  [32mPASS[0m M9 UDP 8080 occupancy -> INSTALL_FAILED (tcp+udp verified)
+
+==========================================
+INSTALLER + UPDATER LAB: FAILURES PRESENT
+LAB_EXIT=1

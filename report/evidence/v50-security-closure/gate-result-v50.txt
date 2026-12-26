@@ -1,0 +1,3 @@
+GATE NOT_VERIFIED G1=PASS G2=PASS G3=FAIL G4=PASS G5=PASS G6=NOT_VERIFIED
+  - G3 FAIL: combination "01" not covered by a fully valid non-synthetic attempt; combination "12" not covered by a fully valid non-synthetic attempt; combination "02" not covered by a fully valid non-synthetic attempt; combination "012" not covered by a fully valid non-synthetic attempt
+  - G6 NOT_VERIFIED: operator acceptance missing

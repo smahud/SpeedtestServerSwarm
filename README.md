@@ -2,6 +2,32 @@
 
 Native, cooperative speedtest server infrastructure in Go. One project fleet and one NetworkID cover VPS-0, VPS-1, VPS-2 and every future project VPS. Each project host is dedicated; the Master Controller has full root-level administration authority over every project VPS, including itself. 8080 is the only mandatory inbound Swarm port.
 
+**V50 (2026-12-27, executed):** the closure session under the operator's
+full-completion mandate — the V49-Q1/Q2/Q3 operator queues are EXECUTED.
+**v1.6.0-beta.7 is LIVE fleet-wide** (the N1 CRITICAL remote-crash fix:
+release 498829674, 13/13 byte-identical live URLs, signed deployment
+VPS-1→VPS-2→VPS-0, all three nodes committed, registry healthy). **The
+entire V49-Q2 security backlog is IMPLEMENTED and deployed as
+v1.6.0-beta.8** (release 498923720; CI green on the exact SHA == tag):
+signed status queries close the unauthenticated task-read hole (proven
+LIVE: unsigned reads now 401), plain-HTTP TOFU fails closed, the
+routelink op re-verifies controller-signed leases itself, gossip is
+per-IP rate-limited (CI scale-lab green with the limiter live), and the
+control-plane transaction chain is fsync-durable with root-owned update
+state. **Fleet hygiene executed under the locked dedicated-host term**
+(legacy beta.1 tree removed, measurement crons removed, nPerfServer
+stopped on both workers — all reversible with documented backups; VPS-1
+.env normalized to the canonical domain). Fresh watch: ALL reopening
+conditions UNMET (both official artifact channels now AccessDenied from
+the execution vantage — honest H-V49-08 extension). Strict gate:
+G1/G2/G4/G5 PASS, G3 FAIL (honest — the distribution mechanism remains
+absent), G6 NOT_VERIFIED (operator) → **BETA_READY = NO, VPSxxx LOCKED**
+(the remaining path is the operator's G6 sign-off + G3 disposition).
+Execution record:
+[report/2026-12-27-v50-security-closure-executed.md](report/2026-12-27-v50-security-closure-executed.md)
+· register: [REQUIREMENT_TRACEABILITY_V50.md](report/REQUIREMENT_TRACEABILITY_V50.md)
+· evidence: [report/evidence/v50-security-closure/](report/evidence/v50-security-closure/).
+
 **V42 (2026-12-25, executed):** server-side investigation session (mandate: native OoklaServer replacement + intelligent swarm distribution). Baseline `main` = `02ebb245` (V41 final) verified fresh — CI run #51644812745 green on that exact SHA, zero open PRs, zero commits after V41. Full local Go matrix + race clean on the baseline tree; the X-series harness reproduced in a FOURTH fresh environment (25/25 conformance, 7/7 scenario selftests, T1–T4 ALL PASS, `--official` refuses exit 2 without `--ratify-aud44`); the client-behavior register re-reviewed with NO new findings (B1–B14 stand). Delivered: native-server capability analysis, swarm distribution feasibility (A client-population available / B connection-distribution pending X1+P1 / C single-session payload stays TECHNICAL NO-GO UNDER CURRENT CONSTRAINTS — reported separately), swarm coordination & scheduling, target-achievement roadmap and the investigation verdict. **NEW fleet finding (read-only, three independent vantage points): the Master Controller VPS-0 (36.90.174.87) is UNREACHABLE on 3902/8080 since ~Dec 22 — both worker nodes' agents sit `pending` with the retry loop alive while BOTH nodes keep serving `/hello` = 200 with the manifest-matching v1.6.0-beta.2 binary (the first physical runtime proof of the designed degraded-mode); controller restoration is a new operator item.** The V41-disclosed pending backfills are closed (CURRENT_STATE V41+V42 checkpoints, START_HERE 3o, main register §V38–§V42, this README block). Sessions V38–V41 (client 1.3.0 delta + D-series methods, cross-platform/dial-path + harness delivery, X1 dial-path deep-dive + two-sided emission closure + achievability map, baseline-closure + G6 evidence-half + the operator decision queue) are recorded in their registers: [V38](report/REQUIREMENT_TRACEABILITY_V38.md) · [V39](report/REQUIREMENT_TRACEABILITY_V39.md) · [V40](report/REQUIREMENT_TRACEABILITY_V40.md) · [V41](report/REQUIREMENT_TRACEABILITY_V41.md) · [V42](report/REQUIREMENT_TRACEABILITY_V42.md). Zero official-client launches (AUD-36/44), zero host/DNS/Cloudflare/fleet mutation, no evaluator/threshold/locked-doc/RC change. Acceptance unchanged: **BETA_READY = NO, VPSxxx LOCKED** (P1 AUD-44 ratification remains the keystone operator decision; see the [decision queue](docs/operations/operator-decision-queue-2026-12-25.md)).
 
 **V37 (2026-12-22, executed):** baseline verification + evaluator-hardening
@@ -331,21 +357,24 @@ A production Controller-only installation is forbidden. `NodeActive=1` is mandat
 
 **Guest Discovery Worker is NOT a runtime role.** It runs on Cloudflare, outside the VPS fleet, and may be shared by all Swarm Nodes. It is discovery-only and has no host-administration authority.
 
-## Install (P0 release v1.6.0-beta.2 — LIVE since 2026-12-15)
+## Install (P0 release v1.6.0-beta.8 — LIVE since 2026-12-27)
 
-The signed P0 release **`v1.6.0-beta.2`** (published 2026-12-15 from green
-`41b5ad9`, CI 4/4; kit built and signed on the operator's VPS-0 with
-signer keypair #6 — the rotation and its full custody history are recorded
-in CONTRACT §9) is the current release channel; it carries the full V21
-differential-campaign parity fixes
-([report/2026-12-15-v21-differential.md](report/2026-12-15-v21-differential.md)).
-`v1.6.0-beta.1` and older remain verifiable by nodes pinned to the same
-anchor but upgrades travel through this release's installer (rotation-safe
-by design). The fleet reconciliation to v1.6.0-beta.2 is EXECUTED and
-verified on all three live nodes (VPS-0/VPS-1/VPS-2, 2026-12-15 — see
-[report/2026-12-15-v22-fleet-reconciliation-and-acceptance.md](report/2026-12-15-v22-fleet-reconciliation-and-acceptance.md));
+The signed P0 release **`v1.6.0-beta.8`** (published 2026-12-27 from green
+`39116b7` == tag, CI green on the exact SHA; kit built and signed on the
+operator's VPS-0 with signer keypair #6 — the rotation and its full custody
+history are recorded in CONTRACT §9) is the current release channel. It
+carries the full V21 differential-campaign parity fixes, the V49 hardening
+cycle (incl. the N1 remote-crash fix), and the V50 security-backlog closure
+(signed status queries, plain-HTTP TOFU refusal, routelink lease
+verification, gossip rate limiting, fsync-durable control-plane state —
+[report/2026-12-27-v50-security-closure-executed.md](report/2026-12-27-v50-security-closure-executed.md)).
+Older releases remain verifiable by nodes pinned to the same anchor but
+upgrades travel through this release's installer (rotation-safe by design).
+The fleet is DEPLOYED and verified on all three live nodes
+(VPS-0/VPS-1/VPS-2, 2026-12-27 — registry 3/3 healthy, digest == kit);
 the next new host (VPSxxx) is deployed manually by the operator per
-[docs/operations/vpsxxx-runbook.md](docs/operations/vpsxxx-runbook.md).
+[docs/operations/vpsxxx-runbook.md](docs/operations/vpsxxx-runbook.md)
+(LOCKED while BETA_READY = NO).
 
 The required install experience is one invocation:
 1. Run the verified role entrypoint from the new signed P0 release.

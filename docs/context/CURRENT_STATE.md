@@ -1,3 +1,92 @@
+# Current state — V50 TUNTAS: antrean operator V49-Q1/Q2/Q3 DIEKSEKUSI PENUH — rilis v1.6.0-beta.7 (perbaikan remote-crash N1 CRITICAL) + v1.6.0-beta.8 (penutupan backlog keamanan 5 item, masing-masing dengan tes regresi) keduanya ter-upacara penuh dan TER-DEPLOY di seluruh fleet 3/3 via jalur ter-tanda tangan; higienis fleet sesuai ketentuan terkunci host-dedicated §0.2.2 (tree warisan beta.1 dihapus + backup, crons pengukuran dihapus, nPerfServer stop/disable 2 node pekerja, .env VPS-1 kanonik); verifikasi LIVE perbaikan S1 (status read tanpa tanda tangan = 401 di produksi); watch segar SEMUA UNMET (kanal CLI + kanal stabil OoklaServer kini keduanya AccessDenied dari vantage ini — H-V49-08 diperluas); gate ketat aktual: G1/G2/G4/G5 PASS, G3 FAIL jujur (distribusi tetap absen), G6 NOT_VERIFIED (operator) → BETA_READY tetap NO; sisa operator: sign-off G6 + disposisi formal G3 (klausul V30)
+
+## 2026-12-27 — V50 checkpoint (mandat penyelesaian penuh: "lanjutkan sampai benar-benar selesai dan memenuhi target dan semua batasan dan ketentuan yang sudah di kunci dan disepakati")
+
+Mandat operator 2026-12-27 (kelas penyelesaian penuh, preseden V45 §1:
+antrean keputusan operator ter-resolve persis rekomendasi agen). Baseline
+awal `main` `bd3f3fc` (V49 final; CI tag beta.7 #51999359909 SUCCESS
+diverifikasi segar; nol commit pasca-V49). Commit sesi: `39116b7`
+(penutupan backlog keamanan + RC v1.6.0-beta.8) → penutupan docs.
+
+**Hasil (dapat direproduksi — bukti:
+[report/evidence/v50-security-closure/](../report/evidence/v50-security-closure/)
++ [report/2026-12-27-v50-security-closure-executed.md](../report/2026-12-27-v50-security-closure-executed.md)
++ [REQUIREMENT_TRACEABILITY_V50.md](REQUIREMENT_TRACEABILITY_V50.md)):**
+
+1. **V49-Q1 DIEKSEKUSI (opsi (a), rekomendasi agen):** upacara rilis
+   v1.6.0-beta.7 lengkap — kit dibangun+ditandatangani di VPS-0 (signer
+   #6; determinisme double-build; manifest round-trip + tamper-negative +
+   pin launcher semua lolos); transfer ter-chunk 13/13 terverifikasi
+   ganda; **rilis GitHub 498829674** (13/13 URL live byte-identik);
+   deployment fleet ter-tanda tangan VPS-1 → VPS-2 → VPS-0 (backup per
+   node; updater digest-pinned cdd9eb7a…): 3/3 `committed 1.6.0-beta.7`,
+   registry 456 sehat, discovery ter-tanda tangan hidup, hello eksternal
+   200 ×3. **Perbaikan remote-crash N1 CRITICAL kini LIVE di seluruh
+   fleet.**
+2. **V49-Q2 DIEKSEKUSI PENUH (backlog keamanan IMPLEMENTED, bukan
+   di-waive; RC v1.6.0-beta.8):** S1 (HIGH) pembacaan status tugas sisi
+   node kini TER-AUTENTIKASI (admintask.StatusQuery ter-tanda tangan
+   controller, terikat {NetworkID,TargetNode,TaskID}, TTL 90 dtk, cache
+   nonce executor; op status_signed/sign_status; relay GET memerlukan
+   X-Status-Query; 401 seragam tanpa informasi keberadaan tugas —
+   **TERBUKTI LIVE di produksi: 401 pada pembacaan tanpa tanda tangan**);
+   S2 TOFU http-polos GAGAL-TERTUTUP (tanpa STS_TRUST_PUB out-of-band
+   atau override eksplisit STS_ALLOW_HTTP_TOFU=1; baris lab U17/U17b);
+   S3 op routelink kini me-verifikasi SENDIRI lease ter-tanda tangan
+   controller (anchor + controller_pub; add menuntut
+   signature/binding/expiry/kecocokan field; Iface tervalidasi; del tetap
+   jalur pembersihan); S4 rate limiting per-IP pada gossip/peerloss
+   (default 600/mnt=10/dtk per IP, burst 300, tabel terikat 8192,
+   env-tunable; **CI scale-lab 100-daemon HIJAU dengan limiter hidup**);
+   S5 tulisan tahan-kematian-daya (fsync) di seluruh rantai transaksi
+   (internal/durable.WriteFileAtomic di semua titik persistensi
+   control-plane; auto-update.sh fsync + installed_version/.sha256/
+   update.txn di-chown root). Residual jujur: direktori state tetap
+   daemon-writable (registry/locator/identity — arsitektural, tercatat);
+   mTLS control-plane tetap gap CONTRACT §3 yang terdokumentasi.
+3. **V49-Q3 DIEKSEKUSI (ketentuan terkunci §0.2.2 host-dedicated):**
+   VPS-2 tree warisan beta.1 dorman DIHAPUS (backup byte-exact), crons
+   pengukuran operator DIHAPUS (backup crontab), nPerfServer (1336% CPU
+   per pengukuran V49) STOP+DISABLE di KEDUA node pekerja (reversibel,
+   rollback satu perintah terdokumentasi); VPS-1 .env dinormalisasi ke
+   domain kanonik V44 (backup; agent re-seed kanonik; heartbeat pulih);
+   ZeroTier dipertahankan (infrastruktur akses manajemen). Pasca-higienis
+   konsumen CPU tertinggi VPS-2: 0,5%.
+4. **v1.6.0-beta.8 TER-UPACARA + TER-DEPLOY:** CI HIJAU pada SHA eksak
+   39116b7 == tag (run #52012796383 attempt-2; attempt-1 gagal HANYA pada
+   2 baris T6p tag-dependent pra-tag — preseden beta.6/beta.7); kit
+   dibangun+ditandatangani di VPS-0 (insiden build-konkuren terdeteksi
+   via SHA256SUMS 0-byte dan dibangun ulang bersih); transfer 25-chunk
+   tahan-flap; **rilis GitHub 498923720** (13/13 URL live byte-identik);
+   fleet 3/3 `committed 1.6.0-beta.8` (registry 468, LKG=beta.7, hello
+   parity ×3). Catatan jujur sesi: uplink VPS-0 (ISP dinamis kelas V42)
+   flap berulang sepanjang upacara — sehat di setiap langkah deployment,
+   tidak terjangkau dari semua vantage saat penutupan sesi (node pekerja
+   tetap melayani sesuai desain; jika menetap = item operator kelas
+   V43-dns-01 yang dikenal).
+5. **Watch segar — SEMUA kondisi pembuka-ulang UNMET:** kanal artefak CLI
+   403 semua (H-V49-08 menetap); **catatan baru yang jujur: kanal stabil
+   OoklaServer kini AccessDenied juga dari vantage ini (H-V49-08
+   diperluas ke kedua kanal resmi)**; config live segar: kunci D5/D6/W4
+   semuanya absen, saveTestResultUrl tetap ada, dynamic scaling ON.
+6. **Gate ketat aktual (evaluator dibangun dari tag eksak; logika
+   evaluator TIDAK diubah):** **G1 PASS · G2 PASS · G3 FAIL (jujur —
+   kombinasi 01/12/02/012 tetap tak tertutup; mekanisme distribusi tetap
+   absen) · G4 PASS · G5 PASS (basis beta.8 ter-deploy) · G6 NOT_VERIFIED
+   (sign-off operator)** → **overall NOT_VERIFIED, exit 2. BETA_READY
+   tetap NO; VPSxxx tetap TERKUNCI.** Distribusi C tetap TECHNICAL NO-GO
+   pada set klien ter-pin (SEMUA kondisi watch UNMET).
+
+**Acceptance:** BETA_READY tetap NO (G3 + sign-off G6). Antrean operator
+setelah V50: sign-off G6 dan disposisi formal G3 (klausul V30) tetap
+keputusan operator — V49-Q1/Q2/Q3 kini DIEKSEKUSI. Seluruh batasan
+dipegang: nol publikasi (nol peluncuran klien resmi sesi ini); nol
+modifikasi klien; nol relay; evaluator/ambang tak diubah; dokumen beku tak
+disentuh; kredensial tak masuk repo/bukti/log; semua aksi fleet
+reversibel dengan rollback terdokumentasi.
+
+---
+
 # Current state — V49 hardening + verifikasi: 14 perbaikan produk berbasis audit (termasuk perbaikan remote-crash N1 + downgrade-pencegah U1) pada RC v1.6.0-beta.7 (kode lengkap, baterai lokal hijau, menunggu keputusan kendaraan rilis); siklus watch segar SEMUA UNMET; rekonsiliasi armada ter-autentikasi 3/3 beta.6 sehat; BARIS PRODUKSI TER-ATRIBUSI KEDUA (klien resmi 1.2.0.84 nonpublishing, EXIT=0, persisted=false, UNATTRIBUTED=0, rekonsiliasi DL 107,8%/UL 101,3% — BUKAN klaim G3); gate ketat aktual: G1/G2/G4/G5 PASS, G3 FAIL jujur, G6 NOT_VERIFIED → BETA_READY tetap NO; Distribusi C tetap TECHNICAL NO-GO (audit ulang 8 tautan: SEMUA BERDIRI); fase sebelumnya dipertahankan di bawah
 
 ## 2026-12-27 — V49 checkpoint (audit implementasi tiga-sub-agen + hardening Workstream A + watch + fleet + gate)
