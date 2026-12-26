@@ -534,3 +534,189 @@ func Redact(s string) string {
 	}
 	return out
 }
+
+// ---------------------------------------------------------------------------
+// V50-S1: SIGNED STATUS QUERIES (V49-Q2 item 1).
+//
+// The node's public GET /swarm/v1/admin/tasks/{id} relay previously served
+// task state, redacted root-command output, exit codes and failure reasons
+// to ANY unauthenticated caller on the mandatory-open 8080 surface (and the
+// 404-vs-200 distinction was a task-id enumeration oracle). Status reads
+// now require a controller-signed StatusQuery: the executor verifies the
+// administration signature against its ROOT-OWNED pinned anchor, the
+// network/target/task binding, a short validity window and a nonce replay
+// cache before answering. The CONTROLLER-role executor mints these queries
+// with the same root-held administration signer used for tasks; node-role
+// executors can only VERIFY them (a node can never mint read authority).
+// ---------------------------------------------------------------------------
+
+// KindStatus is the status-query kind marker.
+const KindStatus = "status"
+
+// Status-query validity bounds: a read is a bounded, short-lived
+// authorization — tighter than the task TTL on purpose.
+const (
+	DefaultStatusTTL = 90 * time.Second // minted validity window
+	MaxStatusTTL     = 5 * time.Minute  // hard cap on expires_at - issued_at
+	MaxStatusBytes   = 8 * 1024         // signed query JSON cap
+)
+
+// StatusQuery is the signed read authorization for ONE task's status on
+// ONE node. It binds NetworkID + TargetNode + TaskID into the signed body
+// so a captured query for one task/node cannot be replayed against
+// another (the executor additionally binds the request's task id).
+type StatusQuery struct {
+	QueryID    string `json:"query_id"`    // "q-" + 32 hex, random
+	NetworkID  string `json:"network_id"`  // the single canonical NetworkID
+	TargetNode string `json:"target_node"` // exact NodeID of the answering host
+	TaskID     string `json:"task_id"`     // the task being asked about
+	Issuer     string `json:"issuer"`      // administration signer fingerprint
+	IssuedAt   int64  `json:"issued_at"`   // unix seconds
+	ExpiresAt  int64  `json:"expires_at"`  // unix seconds
+	Nonce      string `json:"nonce"`       // 32 hex random (replay cache key)
+	Kind       string `json:"kind"`        // "status"
+}
+
+// statusBody is the wire form of a signed query (same shape discipline as
+// innerBody: exact bytes + signature, no re-serialization ambiguity).
+type statusBody struct {
+	QueryB64 string `json:"query_b64"`
+	Sig      string `json:"sig"` // base64 std of ed25519.Sign(adminPriv, queryBytes)
+}
+
+// NewStatusQueryID returns a fresh query id and nonce.
+func NewStatusQueryID() (queryID, nonce string) {
+	return "q-" + randomHex(16), randomHex(16)
+}
+
+// BuildStatusQuery constructs a StatusQuery with fresh id/nonce and the
+// default TTL. The caller signs it with the administration signer.
+func BuildStatusQuery(adminPub ed25519.PublicKey, networkID, targetNode, taskID string, now time.Time) (*StatusQuery, error) {
+	if networkID == "" || targetNode == "" || taskID == "" {
+		return nil, errors.New("admintask: status query requires network, target and task id")
+	}
+	qid, nonce := NewStatusQueryID()
+	return &StatusQuery{
+		QueryID:    qid,
+		NetworkID:  networkID,
+		TargetNode: targetNode,
+		TaskID:     taskID,
+		Issuer:     IssuerFingerprint(adminPub),
+		IssuedAt:   now.Unix(),
+		ExpiresAt:  now.Add(DefaultStatusTTL).Unix(),
+		Nonce:      nonce,
+		Kind:       KindStatus,
+	}, nil
+}
+
+// SignStatusQuery signs the exact canonical query bytes and returns the
+// statusBody wire JSON.
+func SignStatusQuery(adminPriv ed25519.PrivateKey, q *StatusQuery) ([]byte, error) {
+	if q == nil || q.Kind != KindStatus {
+		return nil, errors.New("admintask: not a status query")
+	}
+	qBytes, err := json.Marshal(q)
+	if err != nil {
+		return nil, err
+	}
+	if len(qBytes) > MaxStatusBytes {
+		return nil, fmt.Errorf("admintask: status query too large (%d > %d)", len(qBytes), MaxStatusBytes)
+	}
+	sig := ed25519.Sign(adminPriv, qBytes)
+	return json.Marshal(statusBody{
+		QueryB64: base64.StdEncoding.EncodeToString(qBytes),
+		Sig:      base64.StdEncoding.EncodeToString(sig),
+	})
+}
+
+// VerifiedStatusQuery is a signature-verified query plus its exact bytes.
+type VerifiedStatusQuery struct {
+	Query      *StatusQuery
+	QueryBytes []byte
+}
+
+// ParseStatusQuery verifies a statusBody against the pinned administration
+// key and returns the query. It performs NO policy validation (binding and
+// window checks live in ValidateStatusQuery).
+func ParseStatusQuery(body []byte, adminPub ed25519.PublicKey) (*VerifiedStatusQuery, error) {
+	if len(body) == 0 || len(body) > MaxStatusBytes {
+		return nil, errors.New("admintask: status query body empty or oversized")
+	}
+	if len(adminPub) != ed25519.PublicKeySize {
+		return nil, errors.New("admintask: no administration anchor")
+	}
+	var sb statusBody
+	if err := json.Unmarshal(body, &sb); err != nil {
+		return nil, fmt.Errorf("admintask: status body parse: %w", err)
+	}
+	qBytes, err := base64.StdEncoding.DecodeString(sb.QueryB64)
+	if err != nil || len(qBytes) == 0 || len(qBytes) > MaxStatusBytes {
+		return nil, errors.New("admintask: bad query bytes")
+	}
+	sig, err := base64.StdEncoding.DecodeString(sb.Sig)
+	if err != nil || len(sig) != ed25519.SignatureSize {
+		return nil, errors.New("admintask: bad signature encoding")
+	}
+	if !ed25519.Verify(adminPub, qBytes, sig) {
+		return nil, errors.New("admintask: status query signature INVALID")
+	}
+	var q StatusQuery
+	if err := json.Unmarshal(qBytes, &q); err != nil {
+		return nil, fmt.Errorf("admintask: status query parse: %w", err)
+	}
+	return &VerifiedStatusQuery{Query: &q, QueryBytes: qBytes}, nil
+}
+
+// StatusQueryValidateParams is the pinned state the executor checks a
+// status query against (all fail-closed).
+type StatusQueryValidateParams struct {
+	NetworkID  string // local canonical NetworkID
+	TargetNode string // THIS host's NodeID
+	TaskID     string // the task id the caller asked about
+	AdminPub   ed25519.PublicKey
+	Now        int64 // unix seconds
+}
+
+// ValidateStatusQuery enforces every authorization bound of a SIGNED
+// status query: kind, issuer == pinned admin signer, network/target/task
+// binding and the short validity window. Nonce replay is enforced by the
+// executor's cache (dedupe on first acceptance).
+func ValidateStatusQuery(q *StatusQuery, p StatusQueryValidateParams) error {
+	if q == nil {
+		return errors.New("admintask: no status query")
+	}
+	if q.Kind != KindStatus {
+		return fmt.Errorf("admintask: unknown query kind %q", q.Kind)
+	}
+	if len(p.AdminPub) != ed25519.PublicKeySize {
+		return errors.New("admintask: administration anchor missing (fail closed)")
+	}
+	if want := IssuerFingerprint(p.AdminPub); q.Issuer != want {
+		return fmt.Errorf("admintask: query issuer %q is not the pinned administration signer", q.Issuer)
+	}
+	if p.NetworkID == "" || q.NetworkID != p.NetworkID {
+		return fmt.Errorf("admintask: status query network binding failed (query=%q local=%q)", q.NetworkID, p.NetworkID)
+	}
+	if p.TargetNode == "" || q.TargetNode != p.TargetNode {
+		return fmt.Errorf("admintask: status query targeted at %q, this node is %q", q.TargetNode, p.TargetNode)
+	}
+	if p.TaskID != "" && q.TaskID != p.TaskID {
+		return fmt.Errorf("admintask: status query asks about %q but the request names %q", q.TaskID, p.TaskID)
+	}
+	if q.QueryID == "" || len(q.QueryID) > 40 {
+		return errors.New("admintask: bad query id")
+	}
+	if q.ExpiresAt <= 0 || q.IssuedAt-p.Now > Skew {
+		return fmt.Errorf("admintask: status query not yet valid (issued_at %d vs now %d)", q.IssuedAt, p.Now)
+	}
+	if p.Now-q.ExpiresAt > Skew {
+		return fmt.Errorf("admintask: status query expired (expires_at %d vs now %d)", q.ExpiresAt, p.Now)
+	}
+	if q.ExpiresAt < q.IssuedAt || q.ExpiresAt-q.IssuedAt > int64(MaxStatusTTL.Seconds()) {
+		return fmt.Errorf("admintask: status query window out of bounds (%d..%d)", q.IssuedAt, q.ExpiresAt)
+	}
+	if n, err := hex.DecodeString(q.Nonce); err != nil || len(n) < 16 {
+		return errors.New("admintask: bad status query nonce")
+	}
+	return nil
+}

@@ -16,6 +16,9 @@ package executor
 // forward packets and cannot modify any other interface configuration.
 
 import (
+	"crypto/ed25519"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net"
 	"os/exec"
@@ -33,18 +36,26 @@ type RouteLink struct {
 	Iface     string `json:"iface"`      // closed interface-name shape
 }
 
-// valid reports structural validity of the typed request.
+// valid reports structural validity of the typed request (V50-S3: the
+// interface name is now structurally validated too — it was previously
+// never checked on this path, an audit finding).
 func (r RouteLink) valid() error {
 	if r.Action != "add" && r.Action != "del" {
 		return fmt.Errorf("route link: unknown action %q (closed set: add | del)", r.Action)
 	}
-	return routeplan.ValidateVIP(r.VIP, r.PrefixLen)
+	if err := routeplan.ValidateVIP(r.VIP, r.PrefixLen); err != nil {
+		return err
+	}
+	return routeplan.ValidateIface(r.Iface)
 }
 
 // opRouteLink applies or removes the serving VIP locally. Both directions
 // are idempotent: an already-present address adds as success, an absent
 // address deletes as success (crash/restart convergence must never wedge).
-func (s *Server) opRouteLink(req *RouteLink) *Response {
+// opRouteLink applies or removes the serving VIP locally. rawLease is the
+// raw controller-SIGNED LeaseEnvelope JSON from the socket request (used
+// by the "add" path's independent re-verification, V50-S3).
+func (s *Server) opRouteLink(req *RouteLink, rawLease json.RawMessage) *Response {
 	if req == nil {
 		return &Response{OK: false, Error: "route link: empty request"}
 	}
@@ -61,6 +72,23 @@ func (s *Server) opRouteLink(req *RouteLink) *Response {
 		// hold. Removing requires no new privilege and cannot extend
 		// serving authority; journaling marks the context.
 		s.journal("routelink_del_while_disabled", map[string]any{"reason": reason, "vip": req.VIP})
+	}
+	// V50-S3 (V49-Q2 item 3): the "add" direction — the ONLY privilege-
+	// granting direction — now requires the controller-SIGNED lease
+	// envelope and re-verifies it HERE against the root-owned pinned
+	// controller signer: signature, network binding, target binding,
+	// expiry, and an exact match of {vip, prefix_len, iface} between the
+	// lease and the typed request. Previously the executor validated only
+	// structure and trusted the daemon's verified-lease claim (a
+	// compromised daemon could add ANY address on ANY interface). The
+	// "del" direction stays lease-free: removing a locally-present address
+	// grants no new privilege (crash/restart convergence + the V16-06
+	// disabled-node cleanup path must keep working).
+	if req.Action == "add" {
+		if err := s.verifyRouteLease(req, rawLease); err != nil {
+			s.journal("routelink_rejected", map[string]any{"reason": err.Error()})
+			return &Response{OK: false, Error: err.Error()}
+		}
 	}
 	// argv is CONSTRUCTED from validated fields only — never passed through.
 	addr := fmt.Sprintf("%s/%d", net.ParseIP(strings.TrimSpace(req.VIP)).String(), req.PrefixLen)
@@ -113,4 +141,44 @@ func (s *Server) ipBinary() string {
 		}
 	}
 	return "ip" // resolved via PATH by exec (validated by LookPath semantics)
+}
+
+// verifyRouteLease re-verifies the controller-signed lease envelope for a
+// routelink "add" against the executor's own root-owned pinned trust
+// (V50-S3). The envelope arrives as the raw LeaseEnvelope JSON bytes on
+// the socket request; the executor re-parses it from the raw bytes and
+// never trusts the daemon's parsing.
+func (s *Server) verifyRouteLease(req *RouteLink, rawLease json.RawMessage) error {
+	s.mu.Lock()
+	anchor := s.anchor
+	s.mu.Unlock()
+	if anchor == nil || anchor.ControllerPub == "" {
+		return fmt.Errorf("route link add refused: no pinned controller signer (V50-S3; re-run the installer to pin controller_pub — fail closed)")
+	}
+	if len(rawLease) == 0 {
+		return fmt.Errorf("route link add refused: controller-signed lease envelope required (V50-S3)")
+	}
+	pub, err := hex.DecodeString(anchor.ControllerPub)
+	if err != nil || len(pub) != ed25519.PublicKeySize {
+		return fmt.Errorf("route link add refused: pinned controller signer invalid")
+	}
+	var env routeplan.LeaseEnvelope
+	if err := json.Unmarshal(rawLease, &env); err != nil {
+		return fmt.Errorf("route lease: envelope parse: %v", err)
+	}
+	lease, err := routeplan.VerifyLease(ed25519.PublicKey(pub), env)
+	if err != nil {
+		return fmt.Errorf("route lease: %v", err)
+	}
+	if err := lease.BoundTo(anchor.NetworkID, string(s.nodeID)); err != nil {
+		return fmt.Errorf("route lease: %v", err)
+	}
+	if lease.Expired(time.Now().Unix()) {
+		return fmt.Errorf("route lease: expired (expires_at %d)", lease.ExpiresAt)
+	}
+	if lease.VIP != req.VIP || lease.PrefixLen != req.PrefixLen || lease.Iface != req.Iface {
+		return fmt.Errorf("route link add refused: typed fields do not match the lease (lease=%s/%d dev %s, request=%s/%d dev %s)",
+			lease.VIP, lease.PrefixLen, lease.Iface, req.VIP, req.PrefixLen, req.Iface)
+	}
+	return nil
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/smahud/SpeedtestServerSwarm/internal/durable"
 	"os"
 	"path/filepath"
 	"sync"
@@ -271,12 +272,8 @@ func (r *Registry) Save(stateDir string) error {
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(stateDir, "registry.json")
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	// V50-S5: durable (fsync) write — the peer cache is recovery state.
+	return durable.WriteFileAtomic(filepath.Join(stateDir, "registry.json"), b, 0o600)
 }
 
 // LoadRegistry restores a previously persisted registry (durable peer

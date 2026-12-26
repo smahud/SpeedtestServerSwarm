@@ -187,7 +187,7 @@ UNITFILE="$PREFIX/etc/systemd/system/$UNIT_NAME"
 EXEC_UNITFILE="$PREFIX/etc/systemd/system/$EXEC_UNIT"
 SYSTEMCTL="${STS_SYSTEMCTL:-systemctl}"
 TEMPLATE_BASE="${STS_ASSET_DIR:-}"
-RELEASE_TAG="${STS_RELEASE_TAG:-v1.6.0-beta.7}"
+RELEASE_TAG="${STS_RELEASE_TAG:-v1.6.0-beta.8}"
 ENV_FILE="$WORKDIR/.env"
 PROPS_FILE="$WORKDIR/OoklaServer.properties"
 BIN="$BINDIR/speedtestserver"
@@ -200,7 +200,7 @@ APPROVAL_EFFECTIVE="2026-12-10"
 RELEASE_ANCHOR_PEM="-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEA5y4rxKBNeK/wQ+8EzxKCJG4GSl3zELpExUOd82YxemM=
 -----END PUBLIC KEY-----"
-UPDATER_SHA256="cdd9eb7adc1ab7a69d59c7866846f7d815ec8f0fd912fb0d0885d87807f5147f"
+UPDATER_SHA256="5fc0e3176b922ee0b2d8a2c3b70342e19245ec70ea7eb0f0fba0b63912a2b27b"
 
 ANCHOR_PATH=""
 setup_anchor() { # materialize the trust anchor for this run (idempotent)
@@ -1487,7 +1487,16 @@ bootstrap_trust_anchor() {
   local master="${ENVS[STS_MASTER_API]:-}"
   case "$master" in
     https://*) : ;;
-    http://*)  err "WARNING: STS_MASTER_API uses plain HTTP — the anchor fetch transport is NOT encrypted; verify the printed key fingerprint out-of-band with the controller operator" ;;
+    http://*)
+      # V50-S7 (V49-Q2 item 2): TOFU over plain HTTP previously WARNED and
+      # proceeded — an on-path attacker could substitute its own key during
+      # first bootstrap. It now FAILS CLOSED unless the operator pinned the
+      # controller signer out-of-band (STS_TRUST_PUB) or explicitly took
+      # the risk (STS_ALLOW_HTTP_TOFU=1, labs/emergency only).
+      if [ -z "${ENVS[STS_TRUST_PUB]:-}" ] && [ "${STS_ALLOW_HTTP_TOFU:-}" != "1" ]; then
+        fail_invalid "trust bootstrap: STS_MASTER_API uses plain HTTP and no STS_TRUST_PUB is pinned — TOFU over unencrypted transport is REFUSED (V50-S7). Pin the controller signer out-of-band (STS_TRUST_PUB, 64 hex), or use an https:// locator; labs/emergency override: STS_ALLOW_HTTP_TOFU=1"
+      fi
+      err "WARNING: STS_MASTER_API uses plain HTTP with an operator-pinned anchor — the anchor fetch transport is NOT encrypted; the pinned key fingerprint was verified out-of-band by the operator" ;;
     *) fail_invalid "trust bootstrap: STS_MASTER_API must start with http:// or https:// (got: ${master:-<empty>})" ;;
   esac
   local doc pem payload sigfile pubhex netfile adminfile

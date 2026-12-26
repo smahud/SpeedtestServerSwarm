@@ -46,6 +46,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/smahud/SpeedtestServerSwarm/internal/durable"
 	"github.com/smahud/SpeedtestServerSwarm/internal/executor"
 	"github.com/smahud/SpeedtestServerSwarm/internal/swarm"
 )
@@ -1620,12 +1621,10 @@ func (a *APIServer) saveMembers() error {
 	if err != nil {
 		return err
 	}
-	tmp := a.membersPath() + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return fmt.Errorf("write %s: %w", tmp, err)
-	}
-	if err := os.Rename(tmp, a.membersPath()); err != nil {
-		return fmt.Errorf("rename %s: %w", a.membersPath(), err)
+	// V50-S5: durable (fsync) write — registry persistence is
+	// fail-visible AND power-loss safe.
+	if err := durable.WriteFileAtomic(a.membersPath(), b, 0o600); err != nil {
+		return fmt.Errorf("write members.json: %w", err)
 	}
 	return nil
 }
@@ -1643,12 +1642,9 @@ func (a *APIServer) saveInventory() error {
 	if err != nil {
 		return err
 	}
-	tmp := a.inventoryPath() + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return fmt.Errorf("write %s: %w", tmp, err)
-	}
-	if err := os.Rename(tmp, a.inventoryPath()); err != nil {
-		return fmt.Errorf("rename %s: %w", a.inventoryPath(), err)
+	// V50-S5: durable (fsync) write.
+	if err := durable.WriteFileAtomic(a.inventoryPath(), b, 0o600); err != nil {
+		return fmt.Errorf("write inventory.json: %w", err)
 	}
 	return nil
 }
@@ -1736,12 +1732,9 @@ func (a *APIServer) saveOpsLocked() error {
 	if err != nil {
 		return err
 	}
-	tmp := a.opsPath() + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return fmt.Errorf("write %s: %w", tmp, err)
-	}
-	if err := os.Rename(tmp, a.opsPath()); err != nil {
-		return fmt.Errorf("rename %s: %w", a.opsPath(), err)
+	// V50-S5: durable (fsync) write.
+	if err := durable.WriteFileAtomic(a.opsPath(), b, 0o600); err != nil {
+		return fmt.Errorf("write ops.json: %w", err)
 	}
 	return nil
 }

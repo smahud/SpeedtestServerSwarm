@@ -79,6 +79,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/smahud/SpeedtestServerSwarm/internal/durable"
 	"github.com/smahud/SpeedtestServerSwarm/internal/routeplan"
 )
 
@@ -190,7 +191,9 @@ type AgentConfig struct {
 	// LAB may wire a direct netlink applier (runs as root; loudly labeled).
 	// nil = the node REFUSES route directives (fail closed — it cannot
 	// honor a lease it is unable to apply).
-	RouteApply func(vip string, prefixLen int, iface string, on bool) error
+	// V50-S3: the envelope is passed through so the root-owned executor can
+	// independently re-verify the controller-signed lease ("add" only).
+	RouteApply func(vip string, prefixLen int, iface string, on bool, env *routeplan.LeaseEnvelope) error
 
 	// RouteAnnouncer is the OPTIONAL fabric-side announcement endpoint
 	// (V15): production = the operator's routing arrangement (BGP fabric
@@ -1261,7 +1264,7 @@ func (a *Agent) applyDirectiveOp(env *Signed) {
 			// (kernel and durable state never diverge silently)
 			compensate = func() {
 				if a.cfg.RouteApply != nil {
-					if cerr := a.cfg.RouteApply(rec.Lease.VIP, rec.Lease.PrefixLen, rec.Lease.Iface, false); cerr != nil {
+					if cerr := a.cfg.RouteApply(rec.Lease.VIP, rec.Lease.PrefixLen, rec.Lease.Iface, false, nil); cerr != nil {
 						a.routeEvent("route_compensate_error", map[string]any{"vip": rec.Lease.VIP, "error": cerr.Error()})
 					} else {
 						a.routeEvent("route_compensated", map[string]any{"vip": rec.Lease.VIP, "phase": "announce-persist-failed"})
@@ -1275,8 +1278,9 @@ func (a *Agent) applyDirectiveOp(env *Signed) {
 			// (an expired/invalid prior lease leaves the kernel clean — the
 			// fail-closed outcome). The pending directive is re-delivered.
 			compensate = func() {
+				prevEnv := prevRoute.Envelope
 				if prevRoute.Applied && !prevRoute.Lease.Expired(time.Now().Unix()) && a.cfg.RouteApply != nil {
-					if cerr := a.cfg.RouteApply(prevRoute.Lease.VIP, prevRoute.Lease.PrefixLen, prevRoute.Lease.Iface, true); cerr != nil {
+					if cerr := a.cfg.RouteApply(prevRoute.Lease.VIP, prevRoute.Lease.PrefixLen, prevRoute.Lease.Iface, true, &prevEnv); cerr != nil {
 						a.routeEvent("route_compensate_error", map[string]any{"vip": prevRoute.Lease.VIP, "error": cerr.Error()})
 					} else {
 						a.routeEvent("route_compensated", map[string]any{"vip": prevRoute.Lease.VIP, "phase": "withdraw-persist-failed"})
@@ -1438,12 +1442,9 @@ func (a *Agent) persistMaintenance() error {
 	if err != nil {
 		return err
 	}
-	tmp := filepath.Join(a.cfg.StateDir, "maintenance.json.tmp")
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return fmt.Errorf("write %s: %w", tmp, err)
-	}
-	if err := os.Rename(tmp, filepath.Join(a.cfg.StateDir, "maintenance.json")); err != nil {
-		return fmt.Errorf("rename maintenance.json: %w", err)
+	// V50-S5: durable (fsync) write — directive ack state is transactional.
+	if err := durable.WriteFileAtomic(filepath.Join(a.cfg.StateDir, "maintenance.json"), b, 0o600); err != nil {
+		return fmt.Errorf("write maintenance.json: %w", err)
 	}
 	return nil
 }
@@ -1532,11 +1533,10 @@ func (a *Agent) persistLocatorLocked() {
 	if err != nil {
 		return
 	}
-	tmp := filepath.Join(a.cfg.StateDir, "master_locator.json.tmp")
-	if os.WriteFile(tmp, b, 0o600) != nil {
+	// V50-S5: durable (fsync) write.
+	if durable.WriteFileAtomic(filepath.Join(a.cfg.StateDir, "master_locator.json"), b, 0o600) != nil {
 		return
 	}
-	_ = os.Rename(tmp, filepath.Join(a.cfg.StateDir, "master_locator.json"))
 }
 
 // LocatorState returns the agent's currently APPLIED locator state (F30/T19

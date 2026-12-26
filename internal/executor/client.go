@@ -84,9 +84,33 @@ func (c *Client) Submit(sealedJSON []byte) (*Response, error) {
 	return c.call(Request{Op: "submit", Sealed: json.RawMessage(sealedJSON)}, 30*time.Second)
 }
 
-// Status fetches the durable task record (redacted output).
+// Status fetches the durable task record (redacted output). LOCAL IPC
+// only (the controller daemon's self-target refresh path); the PUBLIC
+// relay surface must use StatusSigned (V50-S1).
 func (c *Client) Status(taskID string) (*Response, error) {
 	return c.call(Request{Op: "status", TaskID: taskID}, 15*time.Second)
+}
+
+// StatusSigned relays a SIGNED status query for one task; the executor
+// verifies the administration signature, network/target/task binding,
+// window and nonce replay before answering (V50-S1). This is the only
+// status path the public node mux may use.
+func (c *Client) StatusSigned(taskID string, signedQuery []byte) (*Response, error) {
+	return c.call(Request{Op: "status_signed", TaskID: taskID, StatusQuery: signedQuery}, 15*time.Second)
+}
+
+// SignStatus asks a CONTROLLER-role executor to mint a signed status
+// query for {targetNode, taskID} using the root-held administration
+// signer (V50-S1). Returns the signed query wire JSON.
+func (c *Client) SignStatus(targetNode, taskID string) ([]byte, error) {
+	resp, err := c.call(Request{Op: "sign_status", StatusTarget: &StatusTarget{TargetNode: targetNode, TaskID: taskID}}, 15*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	if !resp.OK || resp.SignedQuery == "" {
+		return nil, errors.New("executor: sign_status refused: " + resp.Error)
+	}
+	return []byte(resp.SignedQuery), nil
 }
 
 // List fetches the bounded recent-task list.
@@ -112,8 +136,19 @@ func (c *Client) DisableRequest(reason string) error {
 // root-owned typed routelink op (V15). The daemon holds a VERIFIED
 // controller-signed route lease before calling this; the executor
 // independently re-validates every field (closed typed surface).
+//
+// V50-S3: the "add" direction additionally carries the raw signed lease
+// envelope; the executor re-verifies it against its own pinned controller
+// signer (RouteApply remains for callers without an envelope — the
+// executor REFUSES unleased adds).
 func (c *Client) RouteApply(r *RouteLink) (*Response, error) {
 	return c.call(Request{Op: "routelink", Route: r}, 20*time.Second)
+}
+
+// RouteApplyLease is the V50-S3 route op: the typed request plus the raw
+// controller-SIGNED lease envelope bytes for the "add" direction.
+func (c *Client) RouteApplyLease(r *RouteLink, rawLease []byte) (*Response, error) {
+	return c.call(Request{Op: "routelink", Route: r, Lease: rawLease}, 20*time.Second)
 }
 
 // Sign asks a CONTROLLER-role executor to build, sign and seal a task with

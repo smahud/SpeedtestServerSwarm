@@ -41,6 +41,7 @@ import (
 	"time"
 
 	"github.com/smahud/SpeedtestServerSwarm/internal/admintask"
+	"github.com/smahud/SpeedtestServerSwarm/internal/durable"
 	"github.com/smahud/SpeedtestServerSwarm/internal/executor"
 	"github.com/smahud/SpeedtestServerSwarm/internal/swarm"
 )
@@ -121,11 +122,8 @@ func (a *APIServer) persistAdminTasksLocked() error {
 	if err != nil {
 		return err
 	}
-	tmp := filepath.Join(a.stateDir, adminTasksFile) + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, filepath.Join(a.stateDir, adminTasksFile))
+	// V50-S5: durable (fsync) write — the issuance journal is transactional.
+	return durable.WriteFileAtomic(filepath.Join(a.stateDir, adminTasksFile), b, 0o600)
 }
 
 // issueRequest is the operator request shape for POST /swarm/v1/admin/tasks.
@@ -291,9 +289,23 @@ func (a *APIServer) refreshTaskState(rec *AdminTaskRecord) {
 			return
 		}
 		target := strings.TrimSuffix(member.Endpoint, "/") + "/swarm/v1/admin/tasks/" + rec.TaskID
+		// V50-S1: status reads are AUTHENTICATED — mint a short-lived
+		// controller-SIGNED status query with the root-held administration
+		// signer and present it in the X-Status-Query header. The
+		// node-side executor verifies signature, binding, window and
+		// nonce before answering.
+		signedQ, err := exec.SignStatus(rec.NodeID, rec.TaskID)
+		if err != nil {
+			return
+		}
+		reqQ, err := http.NewRequest(http.MethodGet, target, nil)
+		if err != nil {
+			return
+		}
+		reqQ.Header.Set("X-Status-Query", string(signedQ))
 		// V49-C1: guarded dial (SSRF) — was a plain http.Client.
 		client := a.guardedHTTPClient(15 * time.Second)
-		resp, err := client.Get(target)
+		resp, err := client.Do(reqQ)
 		if err != nil || resp.StatusCode != 200 {
 			return
 		}

@@ -22,6 +22,7 @@ package main
 // signed lease metadata, never payload.
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
 	"os"
@@ -42,7 +43,7 @@ const (
 )
 
 // buildRouteApplier returns (apply, mode) for the agent wiring.
-func buildRouteApplier() (func(vip string, prefixLen int, iface string, on bool) error, string) {
+func buildRouteApplier() (func(vip string, prefixLen int, iface string, on bool, env *routeplan.LeaseEnvelope) error, string) {
 	if strings.TrimSpace(os.Getenv("STS_ROUTE_DIRECT")) == "1" {
 		// LAB-ONLY direct netlink path: refuses to engage when the process
 		// does not actually run as root (production service user).
@@ -58,12 +59,23 @@ func buildRouteApplier() (func(vip string, prefixLen int, iface string, on bool)
 		return nil, routeApplyNone
 	}
 	cli := executor.NewClient(sock)
-	return func(vip string, prefixLen int, iface string, on bool) error {
+	return func(vip string, prefixLen int, iface string, on bool, env *routeplan.LeaseEnvelope) error {
 		action := "add"
 		if !on {
 			action = "del"
 		}
-		resp, err := cli.RouteApply(&executor.RouteLink{Action: action, VIP: vip, PrefixLen: prefixLen, Iface: iface})
+		req := &executor.RouteLink{Action: action, VIP: vip, PrefixLen: prefixLen, Iface: iface}
+		var rawLease []byte
+		if on && env != nil {
+			b, err := json.Marshal(env)
+			if err != nil {
+				return fmt.Errorf("executor routelink: lease marshal: %w", err)
+			}
+			rawLease = b
+		}
+		// V50-S3: "add" carries the signed lease envelope; the executor
+		// re-verifies it against its own pinned controller signer.
+		resp, err := cli.RouteApplyLease(req, rawLease)
 		if err != nil {
 			return err
 		}
@@ -76,7 +88,7 @@ func buildRouteApplier() (func(vip string, prefixLen int, iface string, on bool)
 
 // directRouteApply runs iproute2 directly (LAB ONLY — see buildRouteApplier).
 // Same strict validation + idempotency semantics as the executor op.
-func directRouteApply(vip string, prefixLen int, iface string, on bool) error {
+func directRouteApply(vip string, prefixLen int, iface string, on bool, env *routeplan.LeaseEnvelope) error {
 	if err := routeplan.ValidateVIP(vip, prefixLen); err != nil {
 		return err
 	}

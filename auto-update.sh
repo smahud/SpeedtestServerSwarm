@@ -311,9 +311,19 @@ probe_role() {
 svc() { "$SYSTEMCTL" "$@" 2>/dev/null; }
 
 # ---- transaction journal ----------------------------------------------------
+# fsync_path (V50-S5): power-loss durability for one file/dir. Best-effort
+# on filesystems that reject file syncs.
+fsync_path() { sync "$1" 2>/dev/null || sync -d "$1" 2>/dev/null || true; }
 journal_write() { # $1=phase $2=version
-  printf '{"phase":"%s","version":"%s"}\n' "$1" "$2" > "$JOURNAL.tmp" 2>/dev/null && \
-    mv -f "$JOURNAL.tmp" "$JOURNAL" 2>/dev/null
+  # V50-S5: fsync before rename (power-loss durability) + root ownership of
+  # the update-critical journal. Write/rename failures REMAIN failures
+  # (V49-U2 fail-closed semantics preserved); fsync/chown are best-effort.
+  printf '{"phase":"%s","version":"%s"}\n' "$1" "$2" > "$JOURNAL.tmp" 2>/dev/null || return 1
+  fsync_path "$JOURNAL.tmp"
+  mv -f "$JOURNAL.tmp" "$JOURNAL" 2>/dev/null || return 1
+  fsync_path "$JOURNAL"
+  chown root:root "$JOURNAL" 2>/dev/null || true
+  return 0
 }
 
 commit_version() { # $1=version — the single authority after a proven update.
@@ -321,8 +331,16 @@ commit_version() { # $1=version — the single authority after a proven update.
   # and rename over the target, so a crash mid-write can never leave a
   # truncated/partial version file (the reader either sees the old or the
   # new value, never garbage).
-  printf '%s\n' "$1" > "${VERSION_FILE}.tmp" 2>/dev/null && \
-    mv -f "${VERSION_FILE}.tmp" "$VERSION_FILE" 2>/dev/null
+  # V50-S5: fsync (power-loss durability) + ROOT ownership — the daemon
+  # user can read but never modify the anti-rollback authority. Write/rename
+  # failures remain failures; fsync/chown are best-effort.
+  printf '%s\n' "$1" > "${VERSION_FILE}.tmp" 2>/dev/null || return 1
+  fsync_path "${VERSION_FILE}.tmp"
+  mv -f "${VERSION_FILE}.tmp" "$VERSION_FILE" 2>/dev/null || return 1
+  fsync_path "$VERSION_FILE"
+  chown root:root "$VERSION_FILE" 2>/dev/null || true
+  chmod 0644 "$VERSION_FILE" 2>/dev/null || true
+  return 0
 }
 
 # commit_state_digest: the digest sidecar of the COMMITTED state — the
@@ -331,8 +349,13 @@ commit_version() { # $1=version — the single authority after a proven update.
 # re-release of the SAME bytes under a new version records the same digest
 # and must NOT be mistaken for a manual rollback (the lab's sts-v9 case).
 commit_state_digest() { # $1=sha256 of the committed binary
-  printf '%s\n' "$1" > "${VERSION_FILE}.sha256.tmp" 2>/dev/null && \
-    mv -f "${VERSION_FILE}.sha256.tmp" "$VERSION_FILE.sha256" 2>/dev/null
+  printf '%s\n' "$1" > "${VERSION_FILE}.sha256.tmp" 2>/dev/null || return 1
+  fsync_path "${VERSION_FILE}.sha256.tmp"
+  mv -f "${VERSION_FILE}.sha256.tmp" "$VERSION_FILE.sha256" 2>/dev/null || return 1
+  fsync_path "$VERSION_FILE.sha256"
+  chown root:root "$VERSION_FILE.sha256" 2>/dev/null || true
+  chmod 0644 "$VERSION_FILE.sha256" 2>/dev/null || true
+  return 0
 }
 committed_digest() { cat "$VERSION_FILE.sha256" 2>/dev/null; }
 
@@ -348,6 +371,7 @@ lkg_digest()  { cat "$LKG.sha256" 2>/dev/null; }
 # is known to be — that is what the LKG becomes when it is saved.
 lkg_save() { # $1=version of the binary being recorded as LKG
   cp -f "$BIN" "$LKG" 2>/dev/null || cat "$BIN" > "$LKG" 2>/dev/null
+  fsync_path "$LKG" # V50-S5: power-loss durability of the rollback point
   chmod 0755 "$LKG" 2>/dev/null
   sha256sum "$LKG" 2>/dev/null | awk '{print $1}' > "${LKG}.sha256.tmp" 2>/dev/null && mv -f "${LKG}.sha256.tmp" "$LKG.sha256" 2>/dev/null
   printf '%s\n' "$1" > "${LKG}.ver.tmp" 2>/dev/null && mv -f "${LKG}.ver.tmp" "$LKG.ver" 2>/dev/null
@@ -637,6 +661,7 @@ install -m 0755 "$TMP/sts.new" "$BIN" || {
   rollback_to_lkg
   exit 1
 }
+fsync_path "$BIN" # V50-S5: the swapped-in binary is on stable storage before the probe
 journal_write swapped "$new"
 
 # probe: the new binary must actually SERVE its role before it is committed

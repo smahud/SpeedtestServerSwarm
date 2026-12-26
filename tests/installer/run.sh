@@ -42,6 +42,12 @@ set -o pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
+
+# V50-S7: the lab bootstraps EVERYTHING over http://127.0.0.1 (by design);
+# the production installer refuses plain-HTTP TOFU without an out-of-band
+# pinned anchor. The lab takes the explicit override globally; U17 asserts
+# the DEFAULT refusal by clearing it for one invocation.
+export STS_ALLOW_HTTP_TOFU=1
 LAB="$HERE/lab"
 
 fail=0
@@ -785,6 +791,50 @@ out="$(run_updater "$WORKNODE" "file://$LAB/manifest-wrongarch.json" 2>&1)"; rc=
 [ "$(cat "$STATEN/installed_version" 2>/dev/null)" = "9.9.15" ] && ok "U16 recorded version unchanged" || bad "U16 version changed: $(cat "$STATEN/installed_version" 2>/dev/null)"
 
 
+# U17 (V50) — plain-HTTP TOFU is REFUSED by default: without an out-of-band
+# pinned anchor (STS_TRUST_PUB) and without the explicit lab override, the
+# installer must fail closed BEFORE fetching/pinning anything over the
+# unencrypted transport (an on-path attacker must not be able to substitute
+# the anchor during first bootstrap — V50-S7).
+U17P="$LAB/u17-prefix"; mkdir -p "$U17P/opt/speedtestserver-node"
+cat > "$U17P/opt/speedtestserver-node/.env" <<'ENVEOF'
+NodeName="U17-Node"
+NodeAddress="Jl. U17 No. 1"
+NodeCity="Lumajang"
+NodeProvince="Jawa Timur"
+NodeCountry="Indonesia"
+STS_ROLE=node
+STS_MASTER_API=http://127.0.0.1:8080
+STS_ADVERTISE_ENDPOINT=http://127.0.0.5:8080
+ENVEOF
+printf 'OoklaServer.tcpPorts = 8080\nOoklaServer.udpPorts = 8080\nOoklaServer.httpPorts = 8080\nOoklaServer.ssl.useLetsEncrypt = false\n' \
+  > "$U17P/opt/speedtestserver-node/OoklaServer.properties"
+out="$(STS_INSTALLER_PREFIX="$U17P" STS_SYSTEMCTL="$HERE/systemctl-shim.sh" \
+  STS_ASSET_DIR="$ASSETS" STS_SKIP_USER=1 STS_LAB_NO_ENROLL=1 \
+  STS_ALLOW_HTTP_TOFU= \
+  bash "$ROOT/installer/install-core.sh" node --accept-terms 2>&1)"; rc=$?
+[ "$rc" = "11" ] && grep -q 'TOFU over unencrypted transport is REFUSED' <<< "$out" \
+  && ok "U17 plain-HTTP TOFU refused by default (CONFIG_INVALID)" || bad "U17 rc=$rc: $(echo "$out" | grep -m1 'TOFU' || echo "$out" | tail -1)"
+grep -q 'STS_TRUST_PUB=' "$U17P/opt/speedtestserver-node/.env" \
+  && bad "U17 pinned an anchor anyway" || ok "U17 no anchor pinned by the refusal"
+
+# U17b (V50) — the out-of-band PINNED anchor over http:// is the sanctioned
+# operator path: the installer proceeds past the plain-HTTP gate with NO
+# override when STS_TRUST_PUB is present.
+U17Q="$LAB/u17b-prefix"; mkdir -p "$U17Q/opt/speedtestserver-node"
+cp -a "$U17P/opt/speedtestserver-node/." "$U17Q/opt/speedtestserver-node/"
+CTRL_PUB_HEX="$(python3 -c "import json;print(json.load(open('$STATEC/controller_signer.json'))['priv'][-64:])")"
+printf 'STS_TRUST_PUB=%s\n' "$CTRL_PUB_HEX" >> "$U17Q/opt/speedtestserver-node/.env"
+out="$(STS_INSTALLER_PREFIX="$U17Q" STS_SYSTEMCTL="$HERE/systemctl-shim.sh" \
+  STS_ASSET_DIR="$ASSETS" STS_SKIP_USER=1 STS_LAB_NO_ENROLL=1 \
+  STS_ALLOW_HTTP_TOFU= \
+  bash "$ROOT/installer/install-core.sh" node --accept-terms 2>&1)"; rc=$?
+grep -q 'TOFU over unencrypted transport is REFUSED' <<< "$out" \
+  && bad "U17b pinned-anchor install still refused at the http gate" \
+  || ok "U17b pinned anchor proceeds past the plain-HTTP gate"
+grep -q 'operator-provided STS_TRUST_PUB' <<< "$out" \
+  && ok "U17b operator-pinned anchor validated" || bad "U17b anchor validation line missing"
+
 # U7 — controller-only role: no native plane exists, so the updater probes
 # the control-plane health route ONLY (no native HI probe).
 run_node_installer --uninstall >/dev/null 2>&1 || true
@@ -1156,7 +1206,7 @@ PY
 
 # M6 — upgrade across a signer rotation (V18-F16 regression): a binary
 # installed from an OLD channel (own signer keyA, manifest v1.5.0-beta.1)
-# is rerun against the NEW channel (different signer, v1.6.0-beta.7):
+# is rerun against the NEW channel (different signer, the current release):
 # the install-time trust record proves the old binary intact, the version
 # comparison takes the SIGNED upgrade path, the trust dir rotates to the
 # new anchor, and a third rerun is an idempotent keep.
@@ -1188,7 +1238,7 @@ grep -q 'proven intact by its install-time trust record' <<< "$out" && ok "M6 ol
 grep -q 'SIGNED upgrade path' <<< "$out" && ok "M6 older binary takes the SIGNED upgrade path" || bad "M6 upgrade path not taken (see $M6_WORK/rerun2.out): $(grep -E 'binary|upgrade|version' "$M6_WORK/rerun2.out" | head -4 | tr '\n' ' ')"
 grep -q 'STATUS=ENROLLED' <<< "$out" && ok "M6 rotation-upgrade rerun ENROLLED" || bad "M6 upgrade rerun failed: $(echo "$out" | tail -3 | tr '\n' ' ')"
 iv2="$(cat "$M6_WORK/prefix/var/lib/speedtestserver-node/installed_version" 2>/dev/null || echo MISSING)"
-[ "$iv2" = "1.6.0-beta.7" ] && ok "M6 upgraded binary = 1.6.0-beta.7" || bad "M6 upgraded version = $iv2"
+[ "$iv2" = "1.6.0-beta.8" ] && ok "M6 upgraded binary = 1.6.0-beta.8" || bad "M6 upgraded version = $iv2"
 cmp -s "$M6_WORK/prefix/opt/speedtestserver-node/trust/release.pub" "$ASSETS/release.pub" \
   && ok "M6 trust anchor ROTATED to the new channel" || bad "M6 trust anchor not rotated"
 sha_up="$(sha256sum "$M6_WORK/prefix/opt/speedtestserver-node/bin/speedtestserver" | awk '{print $1}')"
@@ -1596,7 +1646,7 @@ fi
 # T6p — V20 F6: the launcher CORE_SHA256 pins equal the sha256 of
 # installer/install-core.sh AT the live release tag (self-consistent
 # one-command install path; the tag exists and serves those exact bytes).
-RELEASE_TAG_LIVE="v1.6.0-beta.7"
+RELEASE_TAG_LIVE="v1.6.0-beta.8"
 # CI checkouts are shallow and may not carry the tag object; fetch tags
 # from origin when needed (public repo; the local full clone already has
 # them). An unverifiable tag is a test FAILURE, never a skip.

@@ -36,6 +36,9 @@ type adminFixture struct {
 	nodeExec    *executor.Client
 	ctrlExecDir string
 	nodeExecDir string
+	// V50: exposed for the signed-status-query relay tests
+	ctrlSocket string
+	nodeID     string
 }
 
 func newAdminFixture(t *testing.T) *adminFixture {
@@ -86,6 +89,7 @@ func newAdminFixture(t *testing.T) *adminFixture {
 		_ = srv.ListenAndServe(ctx)
 	}()
 	waitExecUp(t, ctrlSocket)
+	f.ctrlSocket = ctrlSocket
 	api.SetAdminChannel(executor.NewClient(ctrlSocket), string(ctrlID.NodeID()))
 	// expose the admin pub in discovery/snapshots (like main.go does)
 	if resp, err := executor.NewClient(ctrlSocket).Ping(); err == nil && resp.OK {
@@ -121,6 +125,7 @@ func newAdminFixture(t *testing.T) *adminFixture {
 	}()
 	waitExecUp(t, f.nodeSocket)
 	f.nodeExec = executor.NewClient(f.nodeSocket)
+	f.nodeID = string(nodeID.NodeID())
 	nodeMux := NodeMuxApplier(swarm.NewGossiper(nodeID.NodeID(), swarm.NewRegistry()), nil, nil, f.nodeExec, nil)
 	nodeSrv := httptest.NewServer(nodeMux)
 	t.Cleanup(nodeSrv.Close)

@@ -36,6 +36,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/smahud/SpeedtestServerSwarm/internal/durable"
 	"github.com/smahud/SpeedtestServerSwarm/internal/routeplan"
 )
 
@@ -96,7 +97,7 @@ func (a *Agent) applyRouteDirective(d MaintenanceDirective) (routeplan.LeaseReco
 			return routeplan.LeaseRecord{}, fmt.Errorf("route lease refused: no route applier wired (executor path not configured)")
 		}
 		rec := routeplan.LeaseRecord{Applied: true, Lease: lease, Envelope: *d.Route, AppliedAt: time.Now().Unix()}
-		if err := a.cfg.RouteApply(lease.VIP, lease.PrefixLen, lease.Iface, true); err != nil {
+		if err := a.cfg.RouteApply(lease.VIP, lease.PrefixLen, lease.Iface, true, d.Route); err != nil {
 			return routeplan.LeaseRecord{}, fmt.Errorf("%s: %v", routeplan.ReasonApplyError, err)
 		}
 		a.announceLease(rec) // fabric announcer (optional; best effort WITH retry)
@@ -116,7 +117,7 @@ func (a *Agent) applyRouteDirective(d MaintenanceDirective) (routeplan.LeaseReco
 		}
 		var lastErr error
 		for attempt := 1; attempt <= routeWithdrawAttempts; attempt++ {
-			if err := a.cfg.RouteApply(vip, plen, iface, false); err != nil {
+			if err := a.cfg.RouteApply(vip, plen, iface, false, nil); err != nil {
 				lastErr = err
 				a.routeEvent("route_withdraw_apply_error", map[string]any{
 					"error": err.Error(), "vip": vip, "attempt": attempt,
@@ -166,12 +167,10 @@ func (a *Agent) persistRouteLease() error {
 	if err != nil {
 		return err
 	}
-	tmp := filepath.Join(a.cfg.StateDir, "route_lease.json.tmp")
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return fmt.Errorf("write %s: %w", tmp, err)
-	}
-	if err := os.Rename(tmp, filepath.Join(a.cfg.StateDir, routeLeaseFile)); err != nil {
-		return fmt.Errorf("rename route_lease.json: %w", err)
+	// V50-S5: durable (fsync) write — lease state is transactional
+	// (durable-before-ack).
+	if err := durable.WriteFileAtomic(filepath.Join(a.cfg.StateDir, routeLeaseFile), b, 0o600); err != nil {
+		return fmt.Errorf("write route_lease.json: %w", err)
 	}
 	return nil
 }
@@ -238,7 +237,7 @@ func (a *Agent) loadRouteLease() error {
 			a.setRouteLease(rec)
 		}
 		if a.cfg.RouteApply != nil {
-			if err := a.applyLeaseWithRetry(lease); err == nil {
+			if err := a.applyLeaseWithRetry(lease, rec.Envelope); err == nil {
 				a.routeEvent("route_reapplied", map[string]any{"vip": lease.VIP, "rev": lease.Rev})
 				// re-present the still-valid credential to the fabric: a
 				// production BGP speaker re-advertises on restart, and the
@@ -256,7 +255,7 @@ func (a *Agent) loadRouteLease() error {
 	if !valid {
 		a.routeEvent("route_withdrawn_startup", map[string]any{"vip": rec.Lease.VIP, "reason": routeplan.ReasonUnverif + "/" + routeplan.ReasonExpired})
 		if a.cfg.RouteApply != nil {
-			if err := a.cfg.RouteApply(rec.Lease.VIP, rec.Lease.PrefixLen, rec.Lease.Iface, false); err != nil {
+			if err := a.cfg.RouteApply(rec.Lease.VIP, rec.Lease.PrefixLen, rec.Lease.Iface, false, nil); err != nil {
 				a.routeEvent("route_withdraw_apply_error", map[string]any{"vip": rec.Lease.VIP, "error": err.Error(), "phase": "startup"})
 			}
 		}
@@ -270,10 +269,10 @@ func (a *Agent) loadRouteLease() error {
 // applyLeaseWithRetry applies the VIP with bounded immediate retries
 // (V16-15: a transient netlink failure heals now, not at the next lease
 // refresh ±TTL/2).
-func (a *Agent) applyLeaseWithRetry(lease routeplan.RouteLease) error {
+func (a *Agent) applyLeaseWithRetry(lease routeplan.RouteLease, env routeplan.LeaseEnvelope) error {
 	var lastErr error
 	for attempt := 1; attempt <= routeWithdrawAttempts; attempt++ {
-		if err := a.cfg.RouteApply(lease.VIP, lease.PrefixLen, lease.Iface, true); err != nil {
+		if err := a.cfg.RouteApply(lease.VIP, lease.PrefixLen, lease.Iface, true, &env); err != nil {
 			lastErr = err
 			time.Sleep(routeWithdrawDelay)
 			continue
@@ -295,7 +294,7 @@ func (a *Agent) sweepOrphanVIPs(vips []string) {
 		if vip == "" {
 			continue
 		}
-		if err := a.cfg.RouteApply(vip, 32, "lo", false); err != nil {
+		if err := a.cfg.RouteApply(vip, 32, "lo", false, nil); err != nil {
 			a.routeEvent("route_orphan_sweep_error", map[string]any{"vip": vip, "error": err.Error()})
 		} else {
 			a.routeEvent("route_orphan_swept", map[string]any{"vip": vip})
@@ -347,7 +346,8 @@ func (a *Agent) routeLeaseLoop(ctx context.Context) {
 		if !rec.Lease.Expired(time.Now().Unix()) {
 			// V16-15 periodic self-heal (idempotent re-apply)
 			if tick%routeSelfHealEvery == 0 && a.cfg.RouteApply != nil {
-				if err := a.cfg.RouteApply(rec.Lease.VIP, rec.Lease.PrefixLen, rec.Lease.Iface, true); err != nil {
+				selfhealEnv := rec.Envelope
+				if err := a.cfg.RouteApply(rec.Lease.VIP, rec.Lease.PrefixLen, rec.Lease.Iface, true, &selfhealEnv); err != nil {
 					a.routeEvent("route_selfheal_error", map[string]any{"vip": rec.Lease.VIP, "error": err.Error()})
 				} else if rec.Lease.Expired(time.Now().Unix() + 1) { // borderline: fall through to expiry
 				} else {
@@ -363,7 +363,7 @@ func (a *Agent) routeLeaseLoop(ctx context.Context) {
 		clean := false
 		if a.cfg.RouteApply != nil {
 			for attempt := 1; attempt <= routeWithdrawAttempts; attempt++ {
-				if err := a.cfg.RouteApply(vip, plen, iface, false); err != nil {
+				if err := a.cfg.RouteApply(vip, plen, iface, false, nil); err != nil {
 					a.routeEvent("route_withdraw_apply_error", map[string]any{"vip": vip, "error": err.Error(), "attempt": attempt, "phase": "expiry"})
 					time.Sleep(routeWithdrawDelay)
 					continue

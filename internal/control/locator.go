@@ -44,6 +44,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/smahud/SpeedtestServerSwarm/internal/durable"
 	"github.com/smahud/SpeedtestServerSwarm/internal/swarm"
 )
 
@@ -190,12 +191,10 @@ func (a *APIServer) persistLocatorLocked() error {
 	if err != nil {
 		return err
 	}
-	tmp := a.locatorPath() + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return fmt.Errorf("write %s: %w", tmp, err)
-	}
-	if err := os.Rename(tmp, a.locatorPath()); err != nil {
-		return fmt.Errorf("rename locator.json: %w", err)
+	// V50-S5: durable (fsync) write — locator revisions are transactional
+	// (persist atomically before publish/ack, CONTRACT §0.2.1).
+	if err := durable.WriteFileAtomic(a.locatorPath(), b, 0o600); err != nil {
+		return fmt.Errorf("write locator.json: %w", err)
 	}
 	return nil
 }

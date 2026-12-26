@@ -26,7 +26,7 @@ type routeApplierRecorder struct {
 	failOn bool
 }
 
-func (r *routeApplierRecorder) apply(vip string, plen int, iface string, on bool) error {
+func (r *routeApplierRecorder) apply(vip string, plen int, iface string, on bool, env *routeplan.LeaseEnvelope) error {
 	r.calls = append(r.calls, vip+"|"+strings.ToLower(map[bool]string{true: "add", false: "del"}[on]))
 	if r.failOn {
 		return os.ErrPermission
@@ -417,7 +417,7 @@ func TestRouteLeaseVerifiedObjectWins(t *testing.T) {
 		NodeName:         "route-test",
 		NetworkIDConsent: "net-v15test",
 		RequireConsent:   func() error { return nil },
-		RouteApply: func(vip string, plen int, iface string, on bool) error {
+		RouteApply: func(vip string, plen int, iface string, on bool, env *routeplan.LeaseEnvelope) error {
 			if on {
 				applied++
 			} else {
@@ -450,7 +450,7 @@ func TestRouteWithdrawFailVisible(t *testing.T) {
 	now := time.Now().Unix()
 
 	var addCalls, delCalls int
-	failingDel := func(vip string, plen int, iface string, on bool) error {
+	failingDel := func(vip string, plen int, iface string, on bool, env *routeplan.LeaseEnvelope) error {
 		if on {
 			addCalls++
 			return nil

@@ -56,17 +56,28 @@ import (
 	"time"
 
 	"github.com/smahud/SpeedtestServerSwarm/internal/admintask"
+	"github.com/smahud/SpeedtestServerSwarm/internal/durable"
 	"github.com/smahud/SpeedtestServerSwarm/internal/swarm"
 )
 
 // Request is the unix-socket wire protocol (one JSON object per line).
 type Request struct {
-	Op     string          `json:"op"`                // ping | submit | status | list | sign | disable | revoke
-	Sealed json.RawMessage `json:"sealed,omitempty"`  // submit: raw Sealed envelope bytes
-	TaskID string          `json:"task_id,omitempty"` // status: task id
-	Reason string          `json:"reason,omitempty"`  // disable/revoke
-	Sign   *SignRequest    `json:"sign,omitempty"`    // sign: build+sign+seal a task
-	Route  *RouteLink      `json:"route,omitempty"`   // routelink: V15 typed serving-VIP op
+	Op           string          `json:"op"`                      // ping | submit | status | list | sign | disable | revoke
+	Sealed       json.RawMessage `json:"sealed,omitempty"`        // submit: raw Sealed envelope bytes
+	TaskID       string          `json:"task_id,omitempty"`       // status: task id
+	Reason       string          `json:"reason,omitempty"`        // disable/revoke
+	Sign         *SignRequest    `json:"sign,omitempty"`          // sign: build+sign+seal a task
+	Route        *RouteLink      `json:"route,omitempty"`         // routelink: V15 typed serving-VIP op
+	StatusQuery  json.RawMessage `json:"status_query,omitempty"`  // status_signed: the SIGNED status-query body (V50-S1)
+	StatusTarget *StatusTarget   `json:"status_target,omitempty"` // sign_status: what to mint a query for (V50-S1)
+	Lease        json.RawMessage `json:"lease,omitempty"`         // routelink add: the controller-SIGNED lease envelope (V50-S3)
+}
+
+// StatusTarget names the {target_node, task_id} a minted status query is
+// bound to (sign_status op).
+type StatusTarget struct {
+	TargetNode string `json:"target_node"`
+	TaskID     string `json:"task_id"`
 }
 
 // SignRequest asks a CONTROLLER-role executor to build, sign and seal a
@@ -93,23 +104,24 @@ type SignResult struct {
 
 // Response is the uniform socket reply.
 type Response struct {
-	OK        bool          `json:"ok"`
-	Error     string        `json:"error,omitempty"`
-	Disabled  bool          `json:"disabled,omitempty"`   // ping
-	Anchor    bool          `json:"anchor,omitempty"`     // ping: pinned admin anchor present
-	Role      string        `json:"role,omitempty"`       // ping: controller|node
-	NodeID    string        `json:"node_id,omitempty"`    // ping
-	NetworkID string        `json:"network_id,omitempty"` // ping
-	AdminPub  string        `json:"admin_pub,omitempty"`  // ping: pinned administration signer public half (PUBLIC data)
-	Version   string        `json:"version,omitempty"`    // ping
-	TaskID    string        `json:"task_id,omitempty"`    // submit/sign/status
-	State     string        `json:"state,omitempty"`      // queued|running|completed|failed|interrupted|rejected
-	Reason    string        `json:"reason,omitempty"`     // rejection reason (redacted)
-	ExitCode  *int          `json:"exit_code,omitempty"`  // status/completed
-	Output    string        `json:"output,omitempty"`     // status: REDACTED bounded output
-	SeqHigh   int64         `json:"seq_high,omitempty"`   // ping
-	Sign      *SignResult   `json:"sign,omitempty"`
-	List      []TaskSummary `json:"list,omitempty"`
+	OK          bool          `json:"ok"`
+	Error       string        `json:"error,omitempty"`
+	Disabled    bool          `json:"disabled,omitempty"`   // ping
+	Anchor      bool          `json:"anchor,omitempty"`     // ping: pinned admin anchor present
+	Role        string        `json:"role,omitempty"`       // ping: controller|node
+	NodeID      string        `json:"node_id,omitempty"`    // ping
+	NetworkID   string        `json:"network_id,omitempty"` // ping
+	AdminPub    string        `json:"admin_pub,omitempty"`  // ping: pinned administration signer public half (PUBLIC data)
+	Version     string        `json:"version,omitempty"`    // ping
+	TaskID      string        `json:"task_id,omitempty"`    // submit/sign/status
+	State       string        `json:"state,omitempty"`      // queued|running|completed|failed|interrupted|rejected
+	Reason      string        `json:"reason,omitempty"`     // rejection reason (redacted)
+	ExitCode    *int          `json:"exit_code,omitempty"`  // status/completed
+	Output      string        `json:"output,omitempty"`     // status: REDACTED bounded output
+	SeqHigh     int64         `json:"seq_high,omitempty"`   // ping
+	Sign        *SignResult   `json:"sign,omitempty"`
+	SignedQuery string        `json:"signed_query,omitempty"` // sign_status: the signed status-query JSON (V50-S1)
+	List        []TaskSummary `json:"list,omitempty"`
 }
 
 // TaskSummary is one entry of the bounded diagnostic list.
@@ -145,6 +157,13 @@ type Anchor struct {
 	Role      string `json:"role"`      // controller | node
 	PinnedAt  int64  `json:"pinned_at"`
 	Source    string `json:"source"` // installer | manual
+	// ControllerPub (V50-S3): the pinned CONTROLLER signer public half
+	// (64 hex) the routelink op uses to independently verify route LEASE
+	// envelopes. Empty on pre-V50 anchors: the "add" direction then FAILS
+	// CLOSED until the operator re-runs the installer to pin it (route
+	// leases are dormant in production — the fabric path is out of scope
+	// per the V30 network-entropy decision — so no live flow regresses).
+	ControllerPub string `json:"controller_pub,omitempty"`
 }
 
 // Config configures the executor service.
@@ -181,10 +200,14 @@ type Server struct {
 	mu      sync.Mutex
 	seqHigh int64 // durable per-issuer accept high-water
 	signSeq int64 // durable sign counter (controller role only)
-	tasks   map[string]*TaskRecord
-	order   []string                   // task_id insertion order for bounded pruning
-	pending map[string]*admintask.Task // accepted, unexecuted payloads (in-memory ONLY)
-	queue   chan string
+	// V50-S1: bounded replay cache for signed status queries (query id ->
+	// expiry). A status read is a short-lived authorization; replay beyond
+	// the cache window is bounded by the query TTL itself.
+	statusNonces map[string]int64
+	tasks        map[string]*TaskRecord
+	order        []string                   // task_id insertion order for bounded pruning
+	pending      map[string]*admintask.Task // accepted, unexecuted payloads (in-memory ONLY)
+	queue        chan string
 
 	connMu sync.Mutex
 	conns  map[net.Conn]struct{} // live client connections; closed on shutdown
@@ -211,12 +234,13 @@ func New(cfg Config) (*Server, error) {
 		return nil, fmt.Errorf("executor: node identity: %w", err)
 	}
 	s := &Server{
-		cfg:     cfg,
-		nodeID:  id.NodeID(),
-		tasks:   map[string]*TaskRecord{},
-		pending: map[string]*admintask.Task{},
-		queue:   make(chan string, queueDepth),
-		conns:   map[net.Conn]struct{}{},
+		cfg:          cfg,
+		nodeID:       id.NodeID(),
+		tasks:        map[string]*TaskRecord{},
+		pending:      map[string]*admintask.Task{},
+		queue:        make(chan string, queueDepth),
+		conns:        map[net.Conn]struct{}{},
+		statusNonces: map[string]int64{},
 	}
 	if b, err := os.ReadFile(filepath.Join(cfg.StateDir, anchorFile)); err == nil {
 		var a Anchor
@@ -232,6 +256,12 @@ func New(cfg Config) (*Server, error) {
 		}
 		if a.NetworkID == "" {
 			return nil, errors.New("executor: anchor network_id missing")
+		}
+		if a.ControllerPub != "" {
+			craw, cerr := hex.DecodeString(a.ControllerPub)
+			if cerr != nil || len(craw) != ed25519.PublicKeySize {
+				return nil, errors.New("executor: anchor controller_pub must be 64 hex when present")
+			}
 		}
 		s.anchor = &a
 	}
@@ -311,12 +341,10 @@ func (s *Server) persistSignSeqLocked() error {
 	return atomicWrite(filepath.Join(s.cfg.StateDir, signSeqFile), b, 0o600)
 }
 
+// atomicWrite is the single durability choke point of the executor state
+// (V50-S5): tmp + fsync(file) + rename + fsync(dir) — power-loss safe.
 func atomicWrite(path string, b []byte, mode os.FileMode) error {
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, mode); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return durable.WriteFileAtomic(path, b, mode)
 }
 
 // journal appends one bounded audit event (redacted excerpt only).
@@ -571,6 +599,10 @@ func (s *Server) handle(req Request) *Response {
 		return s.opSubmit(req)
 	case "status":
 		return s.opStatus(req.TaskID)
+	case "status_signed":
+		return s.opStatusSigned(req)
+	case "sign_status":
+		return s.opSignStatus(req)
 	case "list":
 		return s.opList()
 	case "disable", "revoke":
@@ -585,7 +617,7 @@ func (s *Server) handle(req Request) *Response {
 	case "sign":
 		return s.opSign(req.Sign)
 	case "routelink":
-		return s.opRouteLink(req.Route)
+		return s.opRouteLink(req.Route, req.Lease)
 	default:
 		return &Response{OK: false, Error: "unknown op"}
 	}

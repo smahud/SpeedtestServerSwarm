@@ -72,6 +72,10 @@ func newChainNode(t *testing.T, label string, seed *swarm.Member) *chainNode {
 var chainAnchor ed25519.PublicKey
 
 func TestSparseChainConvergence100(t *testing.T) {
+	// V50-S4: 100 single-source (127.0.0.1) convergence bursts exceed any
+	// sane per-IP gossip budget — the lab disables the limiter explicitly
+	// (production peers arrive from distinct addresses).
+	t.Setenv("STS_GOSSIP_RATE_PER_MIN", "0")
 	if testing.Short() {
 		t.Skip("chain topology test is long-form")
 	}
