@@ -38,3 +38,8 @@
 ## 5. Non-claims
 
 No gate, threshold, or evaluator rule changed. No fleet mutation beyond the single ratified nonpublishing client session. No client modification. No relay. No DNS/registration/provider change. No success claim beyond the evidence above. The V48 NO-GO outcome is preserved; V49 re-audited it and it stands.
+
+## 6. Post-push CI record (2026-12-27)
+
+- `main` `9b80b14` (V49 hardening + release-prep; == tag `v1.6.0-beta.7` SHA): CI run **#51999359909 COMPLETED SUCCESS** — build, version coherence (1.6.0-beta.7), gofmt, config parity, R15, NGP12, AUD38, E3 replay, vet, unit, e2e, race, cross-builds, shell syntax, installer+updater lab (T6p green against the pushed tag), guest worker tests.
+- The two tag-dependent T6p rows of the local RC lab run (§2) are therefore closed green in CI — the beta.6 ceremony's exact precedent (CI on the exact tag SHA).

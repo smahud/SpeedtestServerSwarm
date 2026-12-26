@@ -15,6 +15,7 @@
 | V49-M7 | Phase 6 real fleet validation within authorization (no production interruption; no DNS/provider change) | PASS | `report/V49_PHASE6_REAL_FLEET_VALIDATION.md` — read-only reconciliation + ONE ratified nonpublishing client session (persisted=false) |
 | V49-M8 | Phase 7 acceptance evaluation with the unmodified evaluator | PASS | `report/V49_PHASE7_FINAL_ACCEPTANCE.md` — machine verdict: overall NOT_VERIFIED; G3 FAIL honest |
 | V49-M9 | Phase 8 documentation closure preserving history | PASS | `report/V49_PHASE8_DOCUMENTATION_CLOSURE.md` + CURRENT_STATE/START_HERE/this register |
+| V49-M11 | Push to the authorized channel (main only) with green CI on the exact SHA | PASS | commit `9b80b14` pushed to `main` (no other branch); tag `v1.6.0-beta.7` pushed; CI run #51999359909 SUCCESS on the exact SHA |
 | V49-M10 | Preserve every constraint (zero-relay, client integrity, measurement integrity, frozen gates, no credentials in repo) | PASS | zero relay; zero client modification; zero published results (persisted=false on the only client launch); evaluator floors untouched (R15 counterexamples re-run PASS); frozen files untouched; credentials excluded from every artifact |
 
 ## Gate rows (G1–G6 — strict `sessioneval gate` on the actual state, 2026-12-27)
