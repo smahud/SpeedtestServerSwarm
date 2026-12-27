@@ -1,0 +1,40 @@
+{
+  "meta": {
+    "agent": "V52 Agent3 (Reference Server Investigator)",
+    "date": "2026-12-27",
+    "binary": "OoklaServer-linux-x86_64 renamed to OoklaServer in lab dir",
+    "sha256": "f19e5ed240dc185bcaf6ca96e0fa40d5ee53e3a543f4c562082ac0d8d92f027a",
+    "version_line": "2.11.5.2 build 2026-06-04.1737.7d0993d",
+    "labels": ["OBSERVED=directly seen in this lab", "VERIFIED=re-tested and matches prior catalog", "INFERRED=mechanism conclusion", "HYPOTHESIS", "UNKNOWN", "NOT-TESTED", "BLOCKED"]
+  },
+  "interactive_findings": [
+    {"id": "X01", "claim": "UDP LOSS 5-field with prior TCP HI+INITPLOSS announcement -> RECV", "obs": "LOSS 111 7 <guid> 222 -> RECV 7 222 [1 7 0]; second LOSS 111 8 <guid> 223 -> RECV 8 223 [2 8 0]; 4-field LOSS -> NO-REPLY; without session -> all NO-REPLY", "label": "OBSERVED; matches NGP-28/29/30/31 VERIFIED"},
+    {"id": "X02", "claim": "PLOSS output shapes", "obs": "fresh conn -> 'PLOSS 0 0 0'; HI-session without INITPLOSS -> 'PLOSS 0' (2 fields); after loss test -> 'PLOSS 3 0 9'", "label": "OBSERVED; the 2-field shape is a micro-delta not in prior catalog"},
+    {"id": "X03", "claim": "Engine coalesced-write handling", "obs": "'PING 3\\nGETIP\\n' one write -> PONG + YOURIP (line-by-line OK); 'GETIP\\nPING 3\\n' one write -> silence; 'GETIP\\nX' + '\\n' -> HTTP/1.1 400 Bad Request + close; 'HEAD/POST/OPTIONS\\nX\\n' -> HTTP 400 + close; 'GET\\nX\\n' -> engine ERROR ERROR; 'UPLOAD 20\\n'+data one write -> OK", "label": "OBSERVED; internal classifier rule UNKNOWN; irrelevant to well-behaved one-command-per-write clients"},
+    {"id": "X04", "claim": "WS handshake requires User-Agent header", "obs": "no-UA upgrade -> 0B close; with any UA -> 101", "label": "OBSERVED"},
+    {"id": "X05", "claim": "WS paths", "obs": "/ws, /ws/download, /ws/upload, /ws/latency -> 101 + full engine; /anything/else -> 404", "label": "OBSERVED"},
+    {"id": "X06", "claim": "WS frame semantics", "obs": "text frame 'HI' -> 45B frame (0x81 0x2B) 'HELLO ...d' 43B payload NO newline; 'HI\\n' (newline in frame) -> ERROR; GETIP -> 'YOURIP 127.0.0.1\\n'; CAPABILITIES -> no trailing newline; PING 1 -> 'PONG <ms>\\n'; DOWNLOAD 100 -> BINARY frame 0x82 with 100B; DOWNLOAD 0 -> ERROR; QUIT -> ERROR (session stays); unknown -> ERROR; binary-opcode frames behave identically", "label": "OBSERVED; catalog WS rows VERIFIED"},
+    {"id": "X07", "claim": "WS upload lane", "obs": "frame 'UPLOAD '+1000B data (1007B payload) -> 'OK 1007 <epoch-ms>\\n' per frame; 'UPLOAD 32' frame -> 'OK 9 <ms>' (counts whole frame payload)", "label": "OBSERVED"},
+    {"id": "X08", "claim": "WS UPLOAD_STATS frame", "obs": "'UPLOAD_STATS 1 10 0' frame after 5 upload frames -> ERROR; cataloged JSON stream + close 1000 NOT reproduced in this lab", "label": "OBSERVED as ERROR; catalog JSON stream = NOT-TESTED (needs web-SDK session shape)"},
+    {"id": "X09", "claim": "websocket.frameSizeLimitBytes", "obs": "4MiB frame -> processed (ERROR reply); 6MiB frame -> connection RESET", "label": "OBSERVED; 5MiB guard effective"},
+    {"id": "X10", "claim": "HTTP /hello guid validation", "obs": "guid=<valid-uuid> -> 200 'hello ...' 44B; guid=short/empty/not-uuid -> 400 empty body; no guid param -> 200", "label": "OBSERVED"},
+    {"id": "X11", "claim": "User-Agent header required on whole HTTP surface", "obs": "missing UA -> minimal 'HTTP/1.1 500 Internal Server Error\\r\\nConnection: Close\\r\\n\\r\\n' (57B, no Date) on /, /hello, /upload, /capabilities, /latency.txt, /getip; missing Host WITH UA -> 200", "label": "OBSERVED; RE-ATTRIBUTES prior catalog 'missing Host -> minimal 500' to missing User-Agent"},
+    {"id": "X12", "claim": "userAgentFilterEnabled block behavior", "obs": "with filter on: curl/7.68.0 -> 500 (with Date) on /hello and /upload and WS-handshake; Go-http-client/1.1 -> 500; Python-urllib/3.10, libcurl/8.0, Wget/1.21.1, browser UA, hgo -> 200/101", "label": "OBSERVED; note Python-urllib/libcurl NOT blocked empirically though present in strings list"},
+    {"id": "X13", "claim": "allowedDomains -> crossdomain.xml + CSP connect-src", "obs": "allowedDomains=* -> domain=\"*\" and connect-src *; allowedDomains='*.ookla.com, probe.example-test.net' -> 4 allow-access-from entries (explicit + auto-appended defaults *.speedtest.net *.speedtestcustom.com) and connect-src lists all; excludeDefaultDomains=true removes defaults", "label": "OBSERVED"},
+    {"id": "X14", "claim": "maxConnections / openFirewall not binary knobs", "obs": "maxConnections=2 -> 7 concurrent connections still served (0 refused); key absent from binary strings", "label": "OBSERVED no effect; keys not in binary strings"},
+    {"id": "X15", "claim": "host.id not client-visible", "obs": "OoklaServer.host.id set -> SERVERID still returns instance UUID", "label": "OBSERVED"},
+    {"id": "X16", "claim": "CORS reflection", "obs": "OPTIONS /upload with Origin -> 200, Access-Control-Allow-Origin: <origin>, Vary: Origin", "label": "OBSERVED"},
+    {"id": "X17", "claim": "INITPLOSS session gate", "obs": "without session -> ERROR; with HI session -> OK with any args", "label": "OBSERVED; NGP-09 VERIFIED"},
+    {"id": "X18", "claim": "DOWNLOAD unparsable/negative -> unbounded stream", "obs": "DOWNLOAD -1 / abc / 99999999999999999999 -> streams until client closes (probe caps 4.2-8.4MB hit, server kept sending); DOWNLOAD bare -> ERROR; DOWNLOAD 1000 extra -> exactly 1000B", "label": "OBSERVED; NGP-14/HEP-13 re-confirmed"},
+    {"id": "X19", "claim": "LE certificate generation retries", "obs": "every ~5min: 'Failed to generate LE certificate: 401 Unauthorized' (outbound, non-fatal, self-signed cert keeps serving)", "label": "OBSERVED"},
+    {"id": "X20", "claim": "redirect machinery is outbound-only", "obs": "strings: all Location/302/307/redirect hits are Poco HTTPClientSession/URI outbound classes (URIRedirection, TooManyURIRedirects, UnsupportedRedirectException); no server-side redirect template, no edgeHandoffUrl string", "label": "VERIFIED from strings (static) + full response scan (no Location header ever emitted)"}
+  ],
+  "operator_spotcheck": {
+    "method": "single read-only GETs, 2026-12-27",
+    "results": [
+      {"node": "speedtest.lumajangnetworks.my.id", "https_443": "closed (connection refused)", "http_8080_/hello?guid=<valid-uuid>&nocache=v52lab": "200, 'hello 2.11 (2.11.5) 2026-06-04.1737.7d0993d' 44B byte-identical to reference", "http_8080_/hello?guid=probe": "400 empty body (guid validation parity with reference)", "http_8080_/capabilities": "200, 'capabilities SERVER_HOST_AUTH UPLOAD_STATS' 43B byte-identical"},
+      {"node": "kudus.an-group.my.id", "https_443": "closed (connection refused)", "http_8080_/hello?guid=<valid-uuid>&nocache=v52lab": "200, 44B byte-identical", "http_8080_/hello?guid=probe": "400 empty body", "http_8080_/capabilities": "200, 43B byte-identical"}
+    ],
+    "note": "Fleet serves on 8080 only; 443 closed. Native daemon answers the fixed vocabulary identically to the reference binary on probed surface."
+  }
+}

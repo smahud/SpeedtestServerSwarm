@@ -1,0 +1,30 @@
+##### speedtest.lumajangnetworks.my.id
+=== GET /hello?guid=a3f5d2e1-4b6c-4d8e-9f01-234567890abc&nocache=v52lab
+hello 2.11 (2.11.5) 2026-06-04.1737.7d0993d
+
+[http_code=200 size=44]
+
+=== GET /hello?guid=probe&nocache=v52lab
+
+[http_code=400 size=0]
+
+=== GET /capabilities
+capabilities SERVER_HOST_AUTH UPLOAD_STATS
+
+[http_code=200 size=43]
+
+##### kudus.an-group.my.id
+=== GET /hello?guid=a3f5d2e1-4b6c-4d8e-9f01-234567890abc&nocache=v52lab
+hello 2.11 (2.11.5) 2026-06-04.1737.7d0993d
+
+[http_code=200 size=44]
+
+=== GET /hello?guid=probe&nocache=v52lab
+
+[http_code=400 size=0]
+
+=== GET /capabilities
+capabilities SERVER_HOST_AUTH UPLOAD_STATS
+
+[http_code=200 size=43]
+

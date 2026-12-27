@@ -1,0 +1,25 @@
+# V52 Agent 1 — Rekonsiliasi klaim V40/KESIMPULAN vs verifikasi ulang independen
+Label: CONFIRMED (bukti primer saya cocok) / PARTIAL (cocok sebagian atau tak bisa dituntaskan statis) / COULD-NOT-VERIFY (di luar jangkauan sesi ini).
+
+| Klaim lama (sumber) | Isi klaim | Verifikasi ulang saya | Label |
+|---|---|---|---|
+| V40-4 (dialpath) | 1.3.0 resolver: default limit pertimbangan alamat = 1, `movl $0x1` @0x9634e; override via ctx+0x98 dgn flag ctx+0x9d | Disassembly 0x96316–0x96fd1: instruksi ada di 0x9634e persis; override di 0x9635d–0x9636c (bool@0x9d → u32@0x98); loop head 0x96382 `cmp`+`jle 0x96fa8` | CONFIRMED |
+| V40-4 (nuansa) | "daftar penuh tetap direkam (DnsQueryRecorder), hanya alamat pertama masuk mesin dial" | RTTI DnsQueryRecorder ada (0x18fd60); tapi log "Resolved address %d: %s" berada DI DALAM loop ter-limit (ref 0x96b3b) → jalur perekam-penuh tidak terlihat dari fungsi ini | PARTIAL |
+| V40-3 | Klien 1.3.0: SERVER_HOST_AUTH absen; klien 1.2.0: hanya di tabel pointer 0x669340 tanpa xref | 1.3.0 strings count=0; 1.2.0: string file-0x1d84a1, tepat 1 pointer @file 0x269340 (vaddr 0x669340), 0 ref kode, 0 pointer lain | CONFIRMED |
+| V40-6 | SameServerConnectionStrategy::next() melempar tanpa syarat ("may only be used to reconnect") | String ada di kedua biner (1.2.0 file 0x1d4fc7; 1.3.0 0x1a2104) + validasi scope reconnect; RTTI kelas ada. Analisis vtable level-instruksi tidak diulang (cukup string+RTTI utk tujuan sesi) | CONFIRMED (string/RTTI level) |
+| V40-9 | Kanal CLI: 1.3.0 = 200; 1.3.1–1.7.0 = 403; 1.3.0.102 tetap terbaru | Saya probe 1.3.0=200, {1.3.1, 1.4.0, 1.5.0, 2.0.0}=403 (S3 AccessDenied) → konsisten; 1.7.0 tidak saya ulang | CONFIRMED (subset) |
+| V40-9 | Kunci watch config live SEMUA absen; scaling dinamis ON; saveTestResultUrl hadir | Live probe 2026-12-27: connectionStrategies/serverCount/firstServerIndex/reconnectionStrategy/serverHTTPFallback/addressLimit = SEMUA ABSENT; suite.global.dynamic.download.isScalingEnabled=true, maxConnections=32, threadCount=4, testDurationSeconds=15, pingCount=5, isServerUploadEnabled=true, saveTestResultUrl=https://results.speedtest.net/reports | CONFIRMED |
+| KESIMPULAN §1.2/§1.3 | Protokol netgauge biner di 8080; server list dari cli.speedtest.net; -s/-o hanya memilih dari daftar | String config URL di kedua biner; opsi man page "Specify a server from the server list using its hostname"; error "Cannot find host in configuration"; server-object field set konsisten | CONFIRMED |
+| KESIMPULAN L2 (engine diprogram config server) | threadCount 4 / maxConnections 32 / scaling / stableStop dari config | Live config memuat semuanya (nilai sama persis: 4/32/true/true) | CONFIRMED |
+| RE-6 (via V40-1..3) | Closure emisi server→klien: tak ada field pembawa alamat; klien tak mem-parse kapabilitas server | Sisi klien saya verifikasi (string-level). Sisi wire-catalog 51 kasus TIDAK diulang sesi ini (di luar scope Agent 1; berkas bukti V40 tidak tersedia di workspace ini) | PARTIAL (sisi klien CONFIRMED; sisi wire NOT re-tested) |
+| D5 (multi-server keys) | Kunci strategi multi-server ada di biner tapi absen di config live | Kedua biner memuat parser penuh (connectionStrategies/numServers/single-server/round-robin/firstServerIndex 1.3.0); live config = absent | CONFIRMED |
+| D6 (http-download stage) | suite.stages + httpDownload | String `httpDownload` (0x1a08ba) + `suite.stages` ("expected an array") ada di 1.3.0; live config TIDAK memuat suite.stages; "Running HTTP test suite" ada di kedua biner | CONFIRMED |
+| X3/V40 prior (1.2.0 resolver) | (implisit: limit-1 berlaku juga 1.2.0) | 1.2.0 fungsi padanan (0x492420) TIDAK memiliki bound limit — semua alamat diumumkan; limit=1 adalah fitur 1.3.0 | PARTIAL/REFINED — generalisasi lintas versi klaim V40-4 TIDAK berlaku untuk 1.2.0 |
+
+Temuan BARU (tidak ada di V40):
+1. Config API menambahkan `message.text`/`priority` bila UA mengandung token speedtest/ookla-versi: "Upgrade required: the minimum version supported is 3.6.0" (priority=warning). Binari CLI mem-parse message.text/message.priority dengan nilai `warning` dan `fatal` → potensi kill-switch versi dikendalikan Ookla. OBSERVED (live) + OBSERVED (strings). Implikasi fatal=TIDAK DIUJI (NOT-TESTED).
+2. Legacy API `www.speedtest.net/api/js/servers?engine=js` MASIH hidup (301→200); field per-server: url, lat, lon, distance, name, country, cc, sponsor, id, preferred, isp_id, https_functional, host — TIDAK ada url2/url3/host2/host3 lagi. api/v2/servers = 404. OBSERVED.
+3. Header config API: `allow: OPTIONS, GET`, `x-ookla-version: 1.1.1`, `server: cloudflare`. OBSERVED.
+4. Field `host` pada legacy API berbentuk `1010.hkspeedtest.com.prod.hosts.ooklaserver.net:8080` (domain ooklaserver.net) — bukti lapisan naming infra Ookla. OBSERVED.
+5. 1.3.0 menambah `clientAuthToken` config key (absen di 1.2.0) + `suite.global.dns.attempts` (default 1 pada parser: `mov $0x1,%edx` sebelum read attempts @0x71fba). OBSERVED.
+6. Dari vantage sandbox ini (egress HKG), download CLI 1.3.0 SUCCEED (200) — berbeda dari laporan sesi sebelumnya yang melihat 403; S3 AccessDenied untuk versi tak-dipublikasi. OBSERVED.

@@ -1,0 +1,16 @@
+{"case": "M01 GETIP single line", "writes": ["GETIP\n"], "resp": "YOURIP 127.0.0.1\n", "resp_len": 17}
+{"case": "M02 PING single line", "writes": ["PING 3\n"], "resp": "PONG 1798398722135\n", "resp_len": 19}
+{"case": "M03 PING+GETIP one write", "writes": ["PING 3\nGETIP\n"], "resp": "PONG 1798398723936\nYOURIP 127.0.0.1\n", "resp_len": 36}
+{"case": "M04 FOO+BAR one write", "writes": ["FOO\nBAR\n"], "resp": "ERROR\nERROR\n", "resp_len": 12}
+{"case": "M05 A+B+C three strikes", "writes": ["A\nB\nC\n"], "resp": "ERROR\nERROR\nERROR\n<CLOSED>", "resp_len": 26}
+{"case": "M06 GETIP+trailing-byte", "writes": ["GETIP\nX"], "resp": "", "resp_len": 0}
+{"case": "M07 GETIP+X+newline -> HTTP400", "writes": ["GETIP\nX", "\n"], "resp": "HTTP/1.1 400 Bad Request\r\nConnection: Close\r\n\r\n<CLOSED>", "resp_len": 55}
+{"case": "M08 GETIP+GETIP one write", "writes": ["GETIP\nGETIP\n"], "resp": "", "resp_len": 0}
+{"case": "M09 GETIP+PING one write", "writes": ["GETIP\nPING 3\n"], "resp": "", "resp_len": 0}
+{"case": "M10 GETIP extra-arg then blank", "writes": ["GETIP extra\n", "\n"], "resp": "", "resp_len": 0}
+{"case": "M11 HEAD+X+nl", "writes": ["HEAD\nX\n"], "resp": "HTTP/1.1 400 Bad Request\r\nConnection: Close\r\n\r\n<CLOSED>", "resp_len": 55}
+{"case": "M12 POST+X+nl", "writes": ["POST\nX\n"], "resp": "HTTP/1.1 400 Bad Request\r\nConnection: Close\r\n\r\n<CLOSED>", "resp_len": 55}
+{"case": "M13 OPTIONS+X+nl", "writes": ["OPTIONS\nX\n"], "resp": "HTTP/1.1 400 Bad Request\r\nConnection: Close\r\n\r\n<CLOSED>", "resp_len": 55}
+{"case": "M14 GET+X+nl", "writes": ["GET\nX\n"], "resp": "ERROR\nERROR\n", "resp_len": 12}
+{"case": "M15 UPLOAD+data one write", "writes": ["UPLOAD 20\ndddddddddd"], "resp": "OK 20 1798398755164\n", "resp_len": 20}
+{"case": "M16 GETIP then later GETIP", "writes": ["GETIP\n", "GETIP\n"], "resp": "YOURIP 127.0.0.1\nYOURIP 127.0.0.1\n", "resp_len": 34}

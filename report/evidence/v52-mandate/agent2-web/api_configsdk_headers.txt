@@ -1,0 +1,17 @@
+HTTP/2 200 
+date: Sun, 27 Dec 2026 18:59:59 GMT
+content-type: application/json
+content-length: 4236
+cf-ray: a70a90c57ce58622-HKG
+cf-cache-status: BYPASS
+cache-control: private, no-cache
+server: cloudflare
+x-frame-options: SAMEORIGIN
+strict-transport-security: max-age=31536000; includeSubDomains
+vary: Origin, Accept-Encoding
+access-control-allow-credentials: true
+content-security-policy: frame-ancestors 'none'; upgrade-insecure-requests
+referrer-policy: strict-origin-when-cross-origin
+x-content-type-options: nosniff
+set-cookie: geoRC=;path=/;
+

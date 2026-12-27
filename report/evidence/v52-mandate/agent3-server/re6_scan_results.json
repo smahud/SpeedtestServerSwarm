@@ -1,0 +1,333 @@
+{
+ "meta": {
+  "files_scanned": [
+   "probe_results.jsonl",
+   "probe_results_followup.jsonl",
+   "probe_results_knobs.jsonl",
+   "probe_results_mux_edges.jsonl",
+   "probe_results_uafilter.jsonl",
+   "probe_results_ws.jsonl",
+   "probe_results_ws_full.jsonl",
+   "probe_run2_followup.jsonl",
+   "probe_run2_http.jsonl",
+   "probe_run2_tcp.jsonl",
+   "probe_run2_tls.jsonl",
+   "probe_run2_ws.jsonl",
+   "probe_run2_ws2.jsonl"
+  ],
+  "records_scanned": 551,
+  "response_bytes_scanned": 150482,
+  "allowlist_ips": [
+   "0.0.0.0",
+   "127.0.0.1"
+  ]
+ },
+ "hits": [
+  {
+   "file_case": "probe_results_knobs.jsonl::?::OPTIONS /upload",
+   "pat": "url",
+   "match": "http://web.example-test.net",
+   "context": "ss-Control-Allow-Origin: http://web.example-test.net\\r\\nVary: Origin\\r\\nContent-T"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::OPTIONS /upload",
+   "pat": "domainlike",
+   "match": "web.example-test.net",
+   "context": "rol-Allow-Origin: http://web.example-test.net\\r\\nVary: Origin\\r\\nContent-T"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::POST /upload CORS",
+   "pat": "url",
+   "match": "http://web.example-test.net",
+   "context": "ss-Control-Allow-Origin: http://web.example-test.net\\r\\nVary: Origin\\r\\nContent-T"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::POST /upload CORS",
+   "pat": "domainlike",
+   "match": "web.example-test.net",
+   "context": "rol-Allow-Origin: http://web.example-test.net\\r\\nVary: Origin\\r\\nContent-T"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::GET /crossdomain.xml",
+   "pat": "domainlike",
+   "match": "ookla.com",
+   "context": "c 'none';  connect-src *.ookla.com *.probe.example-test.net"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::GET /crossdomain.xml",
+   "pat": "domainlike",
+   "match": "probe.example-test.net",
+   "context": "onnect-src *.ookla.com *.probe.example-test.net *.speedtest.net *.speedt"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::GET /crossdomain.xml",
+   "pat": "domainlike",
+   "match": "speedtest.net",
+   "context": "probe.example-test.net *.speedtest.net *.speedtestcustom.com\\r\\nC"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::GET /crossdomain.xml",
+   "pat": "domainlike",
+   "match": "speedtestcustom.com",
+   "context": "st.net *.speedtest.net *.speedtestcustom.com\\r\\nContent-Type: text/xml\\r"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::GET /crossdomain.xml",
+   "pat": "domainlike",
+   "match": "ookla.com",
+   "context": "ow-access-from domain=\"*.ookla.com\" to-ports=\"8080\"/>\\n<allo"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::GET /crossdomain.xml",
+   "pat": "domainlike",
+   "match": "probe.example-test.net",
+   "context": "ow-access-from domain=\"*.probe.example-test.net\" to-ports=\"8080\"/>\\n<allo"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::GET /crossdomain.xml",
+   "pat": "domainlike",
+   "match": "speedtest.net",
+   "context": "ow-access-from domain=\"*.speedtest.net\" to-ports=\"8080\"/>\\n<allo"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::GET /crossdomain.xml",
+   "pat": "domainlike",
+   "match": "speedtestcustom.com",
+   "context": "ow-access-from domain=\"*.speedtestcustom.com\" to-ports=\"8080\"/>\\n</cro"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::GET / (CSP header)",
+   "pat": "domainlike",
+   "match": "ookla.com",
+   "context": "c 'none';  connect-src *.ookla.com *.probe.example-test.net"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::GET / (CSP header)",
+   "pat": "domainlike",
+   "match": "probe.example-test.net",
+   "context": "onnect-src *.ookla.com *.probe.example-test.net *.speedtest.net *.speedt"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::GET / (CSP header)",
+   "pat": "domainlike",
+   "match": "speedtest.net",
+   "context": "probe.example-test.net *.speedtest.net *.speedtestcustom.com\\r\\nC"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::GET / (CSP header)",
+   "pat": "domainlike",
+   "match": "speedtestcustom.com",
+   "context": "st.net *.speedtest.net *.speedtestcustom.com\\r\\nContent-Type: text/html"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::POST /upload badtoken",
+   "pat": "domainlike",
+   "match": "ookla.com",
+   "context": "c 'none';  connect-src *.ookla.com *.probe.example-test.net"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::POST /upload badtoken",
+   "pat": "domainlike",
+   "match": "probe.example-test.net",
+   "context": "onnect-src *.ookla.com *.probe.example-test.net *.speedtest.net *.speedt"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::POST /upload badtoken",
+   "pat": "domainlike",
+   "match": "speedtest.net",
+   "context": "probe.example-test.net *.speedtest.net *.speedtestcustom.com\\r\\nC"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::POST /upload badtoken",
+   "pat": "domainlike",
+   "match": "speedtestcustom.com",
+   "context": "st.net *.speedtest.net *.speedtestcustom.com\\r\\nContent-Type: text/plai"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::POST /upload notoken",
+   "pat": "domainlike",
+   "match": "ookla.com",
+   "context": "c 'none';  connect-src *.ookla.com *.probe.example-test.net"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::POST /upload notoken",
+   "pat": "domainlike",
+   "match": "probe.example-test.net",
+   "context": "onnect-src *.ookla.com *.probe.example-test.net *.speedtest.net *.speedt"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::POST /upload notoken",
+   "pat": "domainlike",
+   "match": "speedtest.net",
+   "context": "probe.example-test.net *.speedtest.net *.speedtestcustom.com\\r\\nC"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::POST /upload notoken",
+   "pat": "domainlike",
+   "match": "speedtestcustom.com",
+   "context": "st.net *.speedtest.net *.speedtestcustom.com\\r\\nContent-Type: text/plai"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::OPTIONS /upload",
+   "pat": "domainlike",
+   "match": "ookla.com",
+   "context": "c 'none';  connect-src *.ookla.com *.probe.example-test.net"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::OPTIONS /upload",
+   "pat": "domainlike",
+   "match": "probe.example-test.net",
+   "context": "onnect-src *.ookla.com *.probe.example-test.net *.speedtest.net *.speedt"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::OPTIONS /upload",
+   "pat": "domainlike",
+   "match": "speedtest.net",
+   "context": "probe.example-test.net *.speedtest.net *.speedtestcustom.com\\r\\nC"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::OPTIONS /upload",
+   "pat": "domainlike",
+   "match": "speedtestcustom.com",
+   "context": "st.net *.speedtest.net *.speedtestcustom.com\\r\\nContent-Type: text/plai"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::POST /upload CORS",
+   "pat": "domainlike",
+   "match": "ookla.com",
+   "context": "c 'none';  connect-src *.ookla.com *.probe.example-test.net"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::POST /upload CORS",
+   "pat": "domainlike",
+   "match": "probe.example-test.net",
+   "context": "onnect-src *.ookla.com *.probe.example-test.net *.speedtest.net *.speedt"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::POST /upload CORS",
+   "pat": "domainlike",
+   "match": "speedtest.net",
+   "context": "probe.example-test.net *.speedtest.net *.speedtestcustom.com\\r\\nC"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::POST /upload CORS",
+   "pat": "domainlike",
+   "match": "speedtestcustom.com",
+   "context": "st.net *.speedtest.net *.speedtestcustom.com\\r\\nContent-Type: text/plai"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::GET /crossdomain.xml",
+   "pat": "domainlike",
+   "match": "ookla.com",
+   "context": "c 'none';  connect-src *.ookla.com\\r\\nContent-Type: text/xml\\r"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::GET /crossdomain.xml",
+   "pat": "domainlike",
+   "match": "ookla.com",
+   "context": "ow-access-from domain=\"*.ookla.com\" to-ports=\"8080\"/>\\n</cro"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::GET / (CSP header)",
+   "pat": "domainlike",
+   "match": "ookla.com",
+   "context": "c 'none';  connect-src *.ookla.com\\r\\nContent-Type: text/html"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::POST /upload badtoken",
+   "pat": "domainlike",
+   "match": "ookla.com",
+   "context": "c 'none';  connect-src *.ookla.com\\r\\nContent-Type: text/plai"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::POST /upload notoken",
+   "pat": "domainlike",
+   "match": "ookla.com",
+   "context": "c 'none';  connect-src *.ookla.com\\r\\nContent-Type: text/plai"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::OPTIONS /upload",
+   "pat": "domainlike",
+   "match": "ookla.com",
+   "context": "c 'none';  connect-src *.ookla.com\\r\\nContent-Type: text/plai"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::POST /upload CORS",
+   "pat": "domainlike",
+   "match": "ookla.com",
+   "context": "c 'none';  connect-src *.ookla.com\\r\\nContent-Type: text/plai"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::OPTIONS /upload",
+   "pat": "url",
+   "match": "http://web.example-test.net",
+   "context": "ss-Control-Allow-Origin: http://web.example-test.net\\r\\nVary: Origin\\r\\nContent-T"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::OPTIONS /upload",
+   "pat": "domainlike",
+   "match": "web.example-test.net",
+   "context": "rol-Allow-Origin: http://web.example-test.net\\r\\nVary: Origin\\r\\nContent-T"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::POST /upload CORS",
+   "pat": "url",
+   "match": "http://web.example-test.net",
+   "context": "ss-Control-Allow-Origin: http://web.example-test.net\\r\\nVary: Origin\\r\\nContent-T"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::POST /upload CORS",
+   "pat": "domainlike",
+   "match": "web.example-test.net",
+   "context": "rol-Allow-Origin: http://web.example-test.net\\r\\nVary: Origin\\r\\nContent-T"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::OPTIONS /upload",
+   "pat": "url",
+   "match": "http://web.example-test.net",
+   "context": "ss-Control-Allow-Origin: http://web.example-test.net\\r\\nVary: Origin\\r\\nContent-T"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::OPTIONS /upload",
+   "pat": "domainlike",
+   "match": "web.example-test.net",
+   "context": "rol-Allow-Origin: http://web.example-test.net\\r\\nVary: Origin\\r\\nContent-T"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::POST /upload CORS",
+   "pat": "url",
+   "match": "http://web.example-test.net",
+   "context": "ss-Control-Allow-Origin: http://web.example-test.net\\r\\nVary: Origin\\r\\nContent-T"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::POST /upload CORS",
+   "pat": "domainlike",
+   "match": "web.example-test.net",
+   "context": "rol-Allow-Origin: http://web.example-test.net\\r\\nVary: Origin\\r\\nContent-T"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::OPTIONS /upload",
+   "pat": "url",
+   "match": "http://web.example-test.net",
+   "context": "ss-Control-Allow-Origin: http://web.example-test.net\\r\\nVary: Origin\\r\\nContent-T"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::OPTIONS /upload",
+   "pat": "domainlike",
+   "match": "web.example-test.net",
+   "context": "rol-Allow-Origin: http://web.example-test.net\\r\\nVary: Origin\\r\\nContent-T"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::POST /upload CORS",
+   "pat": "url",
+   "match": "http://web.example-test.net",
+   "context": "ss-Control-Allow-Origin: http://web.example-test.net\\r\\nVary: Origin\\r\\nContent-T"
+  },
+  {
+   "file_case": "probe_results_knobs.jsonl::?::POST /upload CORS",
+   "pat": "domainlike",
+   "match": "web.example-test.net",
+   "context": "rol-Allow-Origin: http://web.example-test.net\\r\\nVary: Origin\\r\\nContent-T"
+  }
+ ]
+}

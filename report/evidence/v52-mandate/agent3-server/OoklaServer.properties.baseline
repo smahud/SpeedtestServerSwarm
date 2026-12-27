@@ -1,0 +1,19 @@
+# knob experiment config (agent3)
+OoklaServer.tcpPorts = 8080
+OoklaServer.udpPorts = 8080
+OoklaServer.httpPorts = 8080
+OoklaServer.useIPv4 = true
+OoklaServer.useIPv6 = false
+OoklaServer.addresses = 0.0.0.0
+OoklaServer.allowedDomains = *
+OoklaServer.excludeDefaultDomains = false
+OoklaServer.userAgentFilterEnabled = false
+OoklaServer.enableAutoUpdate = false
+OoklaServer.binaryAutoUpdate = false
+OoklaServer.openFirewall = false
+OoklaServer.maxConnections = 100
+OoklaServer.maxConnectionSeconds = 3600
+OoklaServer.clientAuthToken.denyInvalid = false
+logging.loggers.app.name = Application
+logging.loggers.app.channel.class = ConsoleChannel
+logging.loggers.app.level = information

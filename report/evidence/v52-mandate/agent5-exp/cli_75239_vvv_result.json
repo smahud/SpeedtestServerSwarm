@@ -1,0 +1,55 @@
+{
+    "type": "result",
+    "timestamp": "2026-12-27T19:50:12Z",
+    "ping": {
+        "jitter": 0.178,
+        "latency": 65.919,
+        "low": 65.770,
+        "high": 66.304
+    },
+    "download": {
+        "bandwidth": 61359891,
+        "bytes": 726117749,
+        "elapsed": 13409,
+        "latency": {
+            "iqm": 99.771,
+            "low": 73.992,
+            "high": 128.534,
+            "jitter": 25.013
+        }
+    },
+    "upload": {
+        "bandwidth": 13320923,
+        "bytes": 131123885,
+        "elapsed": 10309,
+        "latency": {
+            "iqm": 92.729,
+            "low": 67.625,
+            "high": 118.001,
+            "jitter": 16.725
+        }
+    },
+    "packetLoss": 5.1660516605166054,
+    "isp": "Alibaba",
+    "interface": {
+        "internalIp": "21.0.8.29",
+        "name": "eth0",
+        "macAddr": "86:09:27:9A:E3:CB",
+        "isVpn": false,
+        "externalIp": "45.126.249.249"
+    },
+    "server": {
+        "id": 75239,
+        "host": "speedtest.lumajangnetworks.my.id",
+        "port": 8080,
+        "name": "LUMAJANG NETWORKS",
+        "location": "Lumajang",
+        "country": "Indonesia",
+        "ip": "45.126.249.250"
+    },
+    "result": {
+        "id": "f6166c36-2208-4c4e-80f8-5b2cf84e137f",
+        "url": "https://www.speedtest.net/result/c/f6166c36-2208-4c4e-80f8-5b2cf84e137f",
+        "persisted": true
+    }
+}

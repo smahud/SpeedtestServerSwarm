@@ -1,0 +1,12 @@
+=== https://speedtest.lumajangnetworks.my.id/hello?guid=probe&nocache=v52lab
+curl: (7) Failed to connect to speedtest.lumajangnetworks.my.id port 443 after 71 ms: Could not connect to server
+code=000 size=0 err=
+=== https://speedtest.lumajangnetworks.my.id/capabilities
+curl: (7) Failed to connect to speedtest.lumajangnetworks.my.id port 443 after 71 ms: Could not connect to server
+code=000 size=0 err=
+=== https://kudus.an-group.my.id/hello?guid=probe&nocache=v52lab
+curl: (7) Failed to connect to kudus.an-group.my.id port 443 after 130 ms: Could not connect to server
+code=000 size=0 err=
+=== https://kudus.an-group.my.id/capabilities
+curl: (7) Failed to connect to kudus.an-group.my.id port 443 after 132 ms: Could not connect to server
+code=000 size=0 err=

@@ -1,0 +1,41 @@
+{
+  "meta": {
+    "session": "RETRY run 2 (fresh re-run after backend timeout; run-1 artifacts kept)",
+    "date": "2026-12-27",
+    "agent": "V52 Agent3 (Reference Server Investigator)",
+    "binary": "lab/OoklaServer (copy of OoklaServer-linux-x86_64)",
+    "sha256": "f19e5ed240dc185bcaf6ca96e0fa40d5ee53e3a543f4c562082ac0d8d92f027a",
+    "lab_status": "RUN (manager PID + ward child on 0.0.0.0:8080, plaintext+TLS same port, baseline properties restored)"
+  },
+  "fresh_batteries_run2": {
+    "probe_run2_tcp.jsonl": 37, "probe_run2_tls.jsonl": 34, "probe_run2_http.jsonl": 40,
+    "probe_run2_ws.jsonl": 48, "probe_run2_ws2.jsonl": 25, "probe_run2_followup.jsonl": 31,
+    "note": "215 fresh cases; plus run-1 files (probe_results*.jsonl = 336 records) retained as independent repetition"
+  },
+  "new_findings_session2": [
+    {"id": "S1", "claim": "Manager/Ward architecture confirmed live", "obs": "manager process (argv0 only) spawns ward child with argv '--ward --server-id=<instance-uuid>'; ward owns :8080; ward exits after manager is killed ('The manager is down' string in binary)", "label": "OBSERVED"},
+    {"id": "S2", "claim": "InstanceLocker singleton per exe directory", "obs": "second concurrent instance started from same binary path prints banner then exits silently (no 'Listening'); a copy of the binary in another directory runs fine concurrently on port 8082", "label": "OBSERVED"},
+    {"id": "S3", "claim": "Config file resolved relative to executable directory, not cwd", "obs": "instance started with cwd=cfg-hostid but binary path=lab/ loaded lab/OoklaServer.properties; copy in cfg-hostid/ loaded cfg-hostid/OoklaServer.properties", "label": "OBSERVED"},
+    {"id": "S4", "claim": "OoklaServer.host.id IS client-visible: it sets the instance ID returned by SERVERID", "obs": "instance with OoklaServer.host.id = aaaabbbb-cccc-dddd-eeee-ffff00001111 on :8082 -> console 'instance ID aaaabbbb-...' AND engine 'SERVERID aaaabbbb-cccc-dddd-eeee-ffff00001111\\n' (46B). Baseline instance returns its generated instance UUID. CORRECTS run-1 X15 ('host.id not client-visible' was wrong)", "label": "OBSERVED (corrects X15)"},
+    {"id": "S5", "claim": "HSTS header NOT emitted by reference binary", "obs": "zero 'Strict-Transport-Security' across run1+run2 HTTP/TLS responses; protocol-parity.md line 38 lists HSTS among security headers", "label": "OBSERVED (delta vs protocol-parity.md)"},
+    {"id": "S6", "claim": "clientAuthToken.denyInvalid=true has no effect on probed /upload shapes", "obs": "K04 knob run: POST /upload with X-Ookla-Client-Auth-Token: garbage.token.here -> still 200 'size=8\\n'; deeper token/session lanes NOT-TESTED", "label": "OBSERVED for probed shape"},
+    {"id": "S7", "claim": "RE-6 full-surface rescan", "obs": "551 records / 150482 response-bytes scanned (run1+run2): only hits = client-IP echo (127.0.0.1), CORS Origin reflection (client-supplied), allowedDomains reflections in CSP connect-src + crossdomain.xml (operator's own allowlist), SERVERID opaque UUID. Zero server-originated URL/address/endpoint; zero Location/302/307", "label": "OBSERVED + VERIFIED (strings: redirect machinery is outbound-only Poco HTTPClient classes; no edgeHandoffUrl string)"}
+  ],
+  "operator_spotcheck_session2": {
+    "https_443": "both nodes: connection refused (port closed)",
+    "http_8080": {
+      "speedtest.lumajangnetworks.my.id": {
+        "/hello?guid=<valid-uuid>&nocache=v52lab": "200, 44B 'hello 2.11 (2.11.5) 2026-06-04.1737.7d0993d' byte-identical to reference",
+        "/hello?guid=probe&nocache=v52lab": "400, 0B (invalid-guid parity)",
+        "/capabilities": "200, 43B 'capabilities SERVER_HOST_AUTH UPLOAD_STATS' byte-identical"
+      },
+      "kudus.an-group.my.id": {
+        "/hello?guid=<valid-uuid>&nocache=v52lab": "200, 44B byte-identical",
+        "/hello?guid=probe&nocache=v52lab": "400, 0B",
+        "/capabilities": "200, 43B byte-identical"
+      }
+    },
+    "verdict": "fleet Go native daemon matches reference binary byte-for-byte on probed surface; no differences found",
+    "files": ["spotcheck_https.txt", "spotcheck_http8080.txt"]
+  }
+}
