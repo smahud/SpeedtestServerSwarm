@@ -1,0 +1,36 @@
+HTTP/2 301 
+date: Sun, 27 Dec 2026 21:07:03 GMT
+content-type: text/plain; charset=utf-8
+content-length: 39
+location: /apps
+cf-ray: a70b4ae8ebfbcb79-HKG
+cf-cache-status: BYPASS
+cache-control: public, max-age=60
+content-language: en
+server: cloudflare
+x-frame-options: DENY
+vary: Accept, Accept-Encoding
+access-control-allow-credentials: true
+content-security-policy: frame-ancestors 'none'; upgrade-insecure-requests
+set-cookie: [REDACTED:cookie]
+
+HTTP/2 200 
+date: Sun, 27 Dec 2026 21:07:03 GMT
+content-type: text/html; charset=utf-8
+cf-ray: a70b4aed88bacb79-HKG
+cf-cache-status: HIT
+age: 73353
+cache-control: public, max-age=60
+set-cookie: [REDACTED:cookie]
+content-language: en
+etag: W/"110f4-xzaNROqT8vhaUOIcovokFC1nUuE"
+server: cloudflare
+x-frame-options: DENY
+strict-transport-security: max-age=31536000; includeSubDomains; preload
+vary: Origin, Accept-Encoding
+access-control-allow-credentials: true
+content-security-policy: frame-ancestors 'none'; upgrade-insecure-requests
+permissions-policy: accelerometer=(), camera=(), geolocation=(self), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()
+referrer-policy: strict-origin-when-cross-origin
+x-content-type-options: nosniff
+

@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<settings>
+ <config enableServerUploadMeasurement="true" pping="true">
+  <dynamic stopCount="9" femaPeriod="12" semaPeriod="26" endStopEnabled="true" enableDownloadConnScaling="true" downloadConnScalingMaxPerAttempt="24" downloadMaxConnections="24" downloadConnScalingWindowSize="100000"/>
+ </config>
+ <packetLoss delayMS="50"/>
+ <servers>
+  <server url="http://1010.hkspeedtest.com:8080/speedtest/upload.php" lat="22.2760" lon="114.1751" name="Hong Kong" sponsor="1010" id="43356" host="1010.hkspeedtest.com:8080"/>
+  <server url="http://kami.smartone.com:8080/speedtest/upload.php" lat="22.2796" lon="114.1592" name="Hong Kong" sponsor="SmarTone" id="35791" host="kami.smartone.com:8080"/>
+  <server url="http://speedtest.dropmail.icu:8080/speedtest/upload.php" lat="22.3027" lon="114.1772" name="&#x9999;&#x6E2F;" sponsor="Isvoro" id="77335" host="speedtest.dropmail.icu:8080"/>
+  <server url="http://hkspeedtest.netvigator.com:8080/speedtest/upload.php" lat="22.2864" lon="114.1491" name="Hong Kong" sponsor="Netvigator" id="63143" host="hkspeedtest.netvigator.com:8080"/>
+  <server url="http://hkgspeedtest.cmctelecom.vn:8080/speedtest/upload.php" lat="22.3000" lon="114.2000" name="Hong Kong" sponsor="CMC Telecom" id="57571" host="hkgspeedtest.cmctelecom.vn:8080"/>
+  <server url="http://suntechspeedtest.com:8080/speedtest/upload.php" lat="22.2500" lon="114.1667" name="Hong Kong" sponsor="STC" id="1536" host="suntechspeedtest.com:8080"/>
+  <server url="http://speedtest.hkg.fdcservers.net:8080/speedtest/upload.php" lat="22.2500" lon="114.1667" name="Hong Kong" sponsor="fdcservers.net" id="28912" host="speedtest.hkg.fdcservers.net:8080"/>
+  <server url="http://hk1.speedtest.gslnetworks.com:8080/speedtest/upload.php" lat="22.2500" lon="114.1667" name="Hong Kong" sponsor="GSL Networks" id="48446" host="hk1.speedtest.gslnetworks.com:8080"/>
+  <server url="http://hkt.hkspeedtest.com:8080/speedtest/upload.php" lat="22.2500" lon="114.1667" name="Hong Kong" sponsor="Club SIM by HKT" id="60177" host="hkt.hkspeedtest.com:8080"/>
+  <server url="http://sunmobile.hkspeedtest.com:8080/speedtest/upload.php" lat="22.2500" lon="114.1667" name="Hong Kong" sponsor="Sun Mobile" id="60178" host="sunmobile.hkspeedtest.com:8080"/>
+  <server url="http://speedtest21.hkbn.net:8080/speedtest/upload.php" lat="22.2500" lon="114.1667" name="Hong Kong" sponsor="HKBN" id="65463" host="speedtest21.hkbn.net:8080"/>
+  <server url="http://hk-hkg12.speed.misaka.one:8080/speedtest/upload.php" lat="22.2500" lon="114.1667" name="Hong Kong" sponsor="Misaka Network, Inc." id="44745" host="hk-hkg12.speed.misaka.one:8080"/>
+  <server url="http://speedtest-hkg.retn.net:8080/speedtest/upload.php" lat="22.2500" lon="114.1667" name="Hong Kong" sponsor="RETN" id="68983" host="speedtest-hkg.retn.net:8080"/>
+  <server url="http://speedtest.rfchost.net:8080/speedtest/upload.php" lat="22.2500" lon="114.1667" name="Hong Kong" sponsor="RFCHOST" id="69119" host="speedtest.rfchost.net:8080"/>
+  <server url="http://speedtest1c.hkix.net:8080/speedtest/upload.php" lat="22.2500" lon="114.1667" name="Hong Kong" sponsor="HKIX" id="61296" host="speedtest1c.hkix.net:8080"/>
+  <server url="http://hkthspeedtest02.telstraglobal.net:8080/speedtest/upload.php" lat="22.2500" lon="114.1667" name="Hong Kong" sponsor="Telstra International" id="44340" host="hkthspeedtest02.telstraglobal.net:8080"/>
+  <server url="http://speedtest-hk.tgb-host.com:8080/speedtest/upload.php" lat="22.2500" lon="114.1667" name="Hong Kong" sponsor="TheGigabit" id="75531" host="speedtest-hk.tgb-host.com:8080"/>
+  <server url="http://hoshiyomi.ratatoskr.org:8080/speedtest/upload.php" lat="22.2500" lon="114.1667" name="Hong Kong" sponsor="&#x30E9;&#x30BF;&#x30C8;&#x30B9;&#x30AF;" id="57779" host="hoshiyomi.ratatoskr.org:8080"/>
+  <server url="http://sosimhk.datapath.three.com.hk:8080/speedtest/upload.php" lat="22.2500" lon="114.1667" name="Hong Kong" sponsor="SoSIM" id="63076" host="sosimhk.datapath.three.com.hk:8080"/>
+  <server url="http://speedtestbb.hk.chinamobile.com:8080/speedtest/upload.php" lat="22.3193" lon="114.1694" name="Hong Kong" sponsor="CMHK Broadband" id="37639" host="speedtestbb.hk.chinamobile.com:8080"/>
+  <server url="http://speedtest.hk.chinamobile.com:8080/speedtest/upload.php" lat="22.3193" lon="114.1694" name="Hong Kong" sponsor="CMHK Mobile Service" id="32155" host="speedtest.hk.chinamobile.com:8080"/>
+  <server url="http://speedtest.three.com.hk:8080/speedtest/upload.php" lat="22.3193" lon="114.1694" name="Hong Kong" sponsor="Hutchison HK" id="33414" host="speedtest.three.com.hk:8080"/>
+  <server url="http://speedtesthkg.fpt.vn:8080/speedtest/upload.php" lat="22.3193" lon="114.1694" name="Hong Kong" sponsor="FPT Telecom" id="67826" host="speedtesthkg.fpt.vn:8080"/>
+  <server url="http://ookla.hk2.as6453.net:8080/speedtest/upload.php" lat="22.3193" lon="114.1694" name="Hong Kong" sponsor="Tata Communications" id="73629" host="ookla.hk2.as6453.net:8080"/>
+  <server url="http://csl.hkspeedtest.com:8080/speedtest/upload.php" lat="22.3668" lon="114.1302" name="Hong Kong" sponsor="CSL" id="13538" host="csl.hkspeedtest.com:8080"/>
+  <server url="http://ookla-speedtest.hgconair.hgc.com.hk:8080/speedtest/upload.php" lat="22.3771" lon="114.1974" name="Sha Tin" sponsor="HGC&#x74B0;&#x96FB;" id="16176" host="ookla-speedtest.hgconair.hgc.com.hk:8080"/>
+  <server url="http://speedtest.hk.aixxycode.id:8080/speedtest/upload.php" lat="22.3964" lon="114.1095" name="Hong Kong" sponsor="AIXXYCODE.ID" id="72916" host="speedtest.hk.aixxycode.id:8080"/>
+  <server url="http://speedtest2.macau.ctm.net:8080/speedtest/upload.php" lat="22.1987" lon="113.5439" name="Macau" sponsor="CTM Mobile Services" id="33794" host="speedtest2.macau.ctm.net:8080"/>
+  <server url="http://speedtest6.macau.ctm.net:8080/speedtest/upload.php" lat="22.1987" lon="113.5439" name="Macau" sponsor="CTM Broadband" id="69435" host="speedtest6.macau.ctm.net:8080"/>
+  <server url="http://mtelspeedtest2.cyberpig.tech:8080/speedtest/upload.php" lat="22.1987" lon="113.5439" name="Macao" sponsor="MTel Telecommunication Company Ltd" id="75832" host="mtelspeedtest2.cyberpig.tech:8080"/>
+  <server url="http://tnv3-1.speedtest.idv.tw:8080/speedtest/upload.php" lat="22.9833" lon="120.1833" name="Tainan" sponsor="Chief Telecom" id="4413" host="tnv3-1.speedtest.idv.tw:8080"/>
+  <server url="http://tn-speedtest.homeplus.net.tw:8080/speedtest/upload.php" lat="22.9833" lon="120.1833" name="Tainan" sponsor="Homeplus" id="24377" host="tn-speedtest.homeplus.net.tw:8080"/>
+  <server url="http://tn1.chtm.hinet.net:8080/speedtest/upload.php" lat="22.9833" lon="120.1833" name="Tainan" sponsor="Chunghwa Mobile" id="18607" host="tn1.chtm.hinet.net:8080"/>
+  <server url="http://speedtestookla.hya.tw:8080/speedtest/upload.php" lat="22.9833" lon="120.1833" name="Tainan" sponsor="HYA" id="36122" host="speedtestookla.hya.tw:8080"/>
+  <server url="http://spttn2.taiwanmobile.com:8080/speedtest/upload.php" lat="22.9833" lon="120.1833" name="Tainan" sponsor="Taiwan Mobile" id="11711" host="spttn2.taiwanmobile.com:8080"/>
+  <server url="http://seednet-tn1.seed.net.tw:8080/speedtest/upload.php" lat="22.9833" lon="120.1833" name="Tainan" sponsor="SEEDNET" id="40728" host="seednet-tn1.seed.net.tw:8080"/>
+  <server url="http://sc-speedtest.homeplus.net.tw:8080/speedtest/upload.php" lat="22.9564" lon="120.1878" name="Tainan South District" sponsor="Homeplus" id="29284" host="sc-speedtest.homeplus.net.tw:8080"/>
+  <server url="http://khv3-1.speedtest.idv.tw:8080/speedtest/upload.php" lat="22.6333" lon="120.2667" name="Kaohsiung" sponsor="Chief Telecom" id="4941" host="khv3-1.speedtest.idv.tw:8080"/>
+  <server url="http://ks-speedtest.homeplus.net.tw:8080/speedtest/upload.php" lat="22.6333" lon="120.2667" name="Kaohsiung" sponsor="Homeplus" id="8968" host="ks-speedtest.homeplus.net.tw:8080"/>
+  <server url="http://kh1.chtm.hinet.net:8080/speedtest/upload.php" lat="22.6333" lon="120.2667" name="Kaohsiung" sponsor="Chunghwa Mobile" id="18458" host="kh1.chtm.hinet.net:8080"/>
+  <server url="http://sptkh2.taiwanmobile.com:8080/speedtest/upload.php" lat="22.6333" lon="120.2667" name="Kaohsiung" sponsor="Taiwan Mobile" id="11713" host="sptkh2.taiwanmobile.com:8080"/>
+  <server url="http://phc-speed.twmbroadband.com:8080/speedtest/upload.php" lat="22.6273" lon="120.3014" name="&#x9AD8;&#x96C4;" sponsor="&#x9CF3;&#x4FE1;" id="14696" host="phc-speed.twmbroadband.com:8080"/>
+  <server url="http://fetkt1.seed.net.tw:8080/speedtest/upload.php" lat="22.6205" lon="120.3120" name="Kaohsiung" sponsor="FarEasTone Telecom" id="17269" host="fetkt1.seed.net.tw:8080"/>
+  <server url="http://gd-speedtest.homeplus.net.tw:8080/speedtest/upload.php" lat="22.6269" lon="120.3263" name="Kaohsiung Lingya" sponsor="Homeplus" id="29253" host="gd-speedtest.homeplus.net.tw:8080"/>
+  <server url="http://hyv3-1.speedtest.idv.tw:8080/speedtest/upload.php" lat="23.3120" lon="120.3040" name="Hsinying" sponsor="Chief Telecom" id="4945" host="hyv3-1.speedtest.idv.tw:8080"/>
+  <server url="http://ks-speed.kbro.com.tw:8080/speedtest/upload.php" lat="22.6558" lon="120.4703" name="&#x5C4F;&#x6771;" sponsor="&#x5C4F;&#x6771;" id="14690" host="ks-speed.kbro.com.tw:8080"/>
+  <server url="http://sptcy2.taiwanmobile.com:8080/speedtest/upload.php" lat="23.4801" lon="120.4491" name="Chiayi" sponsor="Taiwan Mobile" id="41191" host="sptcy2.taiwanmobile.com:8080"/>
+  <server url="http://fetcy1.seed.net.tw:8080/speedtest/upload.php" lat="23.4801" lon="120.4491" name="Chiayi City" sponsor="FarEasTone Telecom" id="17188" host="fetcy1.seed.net.tw:8080"/>
+  <server url="http://dlv3-1.speedtest.idv.tw:8080/speedtest/upload.php" lat="23.7078" lon="120.5409" name="Douliu" sponsor="Chief Telecom" id="18478" host="dlv3-1.speedtest.idv.tw:8080"/>
+  <server url="http://fetdl2.seed.net.tw:8080/speedtest/upload.php" lat="23.7078" lon="120.5409" name="Douliu City" sponsor="FarEasTone Telecom" id="50582" host="fetdl2.seed.net.tw:8080"/>
+  <server url="http://chv3-1.speedtest.idv.tw:8080/speedtest/upload.php" lat="23.9333" lon="120.5333" name="Changhua" sponsor="Chief Telecom" id="5164" host="chv3-1.speedtest.idv.tw:8080"/>
+  <server url="http://ch1.chtm.hinet.net:8080/speedtest/upload.php" lat="23.9333" lon="120.5333" name="Changhua" sponsor="Chunghwa Mobile" id="18611" host="ch1.chtm.hinet.net:8080"/>
+  <server url="http://sptch2.taiwanmobile.com:8080/speedtest/upload.php" lat="23.9333" lon="120.5333" name="Changhua" sponsor="Taiwan Mobile" id="11709" host="sptch2.taiwanmobile.com:8080"/>
+  <server url="http://ncc-speed.kbro.com.tw:8080/speedtest/upload.php" lat="24.0518" lon="120.5161" name="&#x5F70;&#x5316;" sponsor="&#x65B0;&#x983B;&#x9053;" id="14656" host="ncc-speed.kbro.com.tw:8080"/>
+  <server url="http://fetyl1.seed.net.tw:8080/speedtest/upload.php" lat="23.9596" lon="120.5855" name="Yuanlin City" sponsor="FarEasTone Telecom" id="17204" host="fetyl1.seed.net.tw:8080"/>
+  <server url="http://txg-speedtest.infinirc.com:8080/speedtest/upload.php" lat="24.1471" lon="120.6085" name="Taichung" sponsor="Infinirc" id="69301" host="txg-speedtest.infinirc.com:8080"/>
+  <server url="http://fetnt1.seed.net.tw:8080/speedtest/upload.php" lat="23.9180" lon="120.6775" name="Nantou City" sponsor="FarEasTone Telecom" id="17189" host="fetnt1.seed.net.tw:8080"/>
+  <server url="http://tcv3-1.speedtest.idv.tw:8080/speedtest/upload.php" lat="24.1500" lon="120.6667" name="Taichung" sponsor="Chief Telecom" id="4940" host="tcv3-1.speedtest.idv.tw:8080"/>
+  <server url="http://custom.tbcnet.net.tw:8080/speedtest/upload.php" lat="24.1500" lon="120.6667" name="Taichung" sponsor="TBC" id="12000" host="custom.tbcnet.net.tw:8080"/>
+  <server url="http://tc1.chtm.hinet.net:8080/speedtest/upload.php" lat="24.1500" lon="120.6667" name="Taichung" sponsor="Chunghwa Mobile" id="18456" host="tc1.chtm.hinet.net:8080"/>
+  <server url="http://speedtest.tinp.net.tw:8080/speedtest/upload.php" lat="24.1500" lon="120.6667" name="Taichung" sponsor="Tinp" id="55261" host="speedtest.tinp.net.tw:8080"/>
+  <server url="http://tcg.speedtest.pni.tw:8080/speedtest/upload.php" lat="24.1500" lon="120.6667" name="Taichung" sponsor="Pittqiao Network Information Co.,Ltd." id="61560" host="tcg.speedtest.pni.tw:8080"/>
+  <server url="http://seednet-tc1.seed.net.tw:8080/speedtest/upload.php" lat="24.1500" lon="120.6667" name="Taichung" sponsor="SEEDNET" id="40727" host="seednet-tc1.seed.net.tw:8080"/>
+  <server url="http://spttc2.taiwanmobile.com:8080/speedtest/upload.php" lat="24.1500" lon="120.6667" name="Taichung" sponsor="Taiwan Mobile" id="11707" host="spttc2.taiwanmobile.com:8080"/>
+  <server url="http://wrlcc.synology.me:8080/speedtest/upload.php" lat="24.1500" lon="120.6667" name="Taichung" sponsor="WRLCC" id="76549" host="wrlcc.synology.me:8080"/>
+  <server url="http://hoyalclub.synology.me:8080/speedtest/upload.php" lat="24.1477" lon="120.6736" name="Taichung" sponsor="&#x9EC3;&#x5BB6;&#x4FF1;&#x6A02;&#x90E8;" id="76571" host="hoyalclub.synology.me:8080"/>
+  <server url="http://ttv3-1.speedtest.idv.tw:8080/speedtest/upload.php" lat="22.7546" lon="121.1138" name="Taitung" sponsor="Chief Telecom" id="18480" host="ttv3-1.speedtest.idv.tw:8080"/>
+  <server url="http://fetml1.seed.net.tw:8080/speedtest/upload.php" lat="24.5712" lon="120.8154" name="Miaoli City" sponsor="FarEasTone Telecom" id="17185" host="fetml1.seed.net.tw:8080"/>
+  <server url="http://sptdl2.taiwanmobile.com:8080/speedtest/upload.php" lat="24.5712" lon="120.8154" name="Miaoli City" sponsor="Taiwan Mobile" id="56277" host="sptdl2.taiwanmobile.com:8080"/>
+  <server url="http://ct-speed.kbro.com.tw:8080/speedtest/upload.php" lat="24.8138" lon="120.9675" name="&#x65B0;&#x7AF9;" sponsor="&#x65B0;&#x7AF9;&#x632F;&#x9053;" id="14654" host="ct-speed.kbro.com.tw:8080"/>
+  <server url="http://spthc1.taiwanmobile.com:8080/speedtest/upload.php" lat="24.8167" lon="120.9833" name="Hsinchu" sponsor="Taiwan Mobile" id="11705" host="spthc1.taiwanmobile.com:8080"/>
+  <server url="http://hc1.chtm.hinet.net:8080/speedtest/upload.php" lat="24.8167" lon="120.9833" name="Hsinchu" sponsor="Chunghwa Mobile" id="18450" host="hc1.chtm.hinet.net:8080"/>
+  <server url="http://seednet-hc1.seed.net.tw:8080/speedtest/upload.php" lat="24.8167" lon="120.9833" name="Hsinchu" sponsor="SEEDNET" id="40704" host="seednet-hc1.seed.net.tw:8080"/>
+  <server url="http://fetzl1.seed.net.tw:8080/speedtest/upload.php" lat="24.9722" lon="121.2054" name="Zhongli" sponsor="FarEasTone Telecom" id="17186" host="fetzl1.seed.net.tw:8080"/>
+  <server url="http://tyv3-1.speedtest.idv.tw:8080/speedtest/upload.php" lat="25.0764" lon="121.2239" name="Taoyuan" sponsor="Chief Telecom" id="4938" host="tyv3-1.speedtest.idv.tw:8080"/>
+  <server url="http://ty-speedtest.homeplus.net.tw:8080/speedtest/upload.php" lat="25.0764" lon="121.2239" name="Taoyuan" sponsor="Homeplus" id="24462" host="ty-speedtest.homeplus.net.tw:8080"/>
+  <server url="http://ty1.chtm.hinet.net:8080/speedtest/upload.php" lat="25.0764" lon="121.2239" name="Taoyuan" sponsor="Chunghwa Mobile" id="18452" host="ty1.chtm.hinet.net:8080"/>
+  <server url="http://sptty1.taiwanmobile.com:8080/speedtest/upload.php" lat="25.0764" lon="121.2239" name="Taoyuan" sponsor="Taiwan Mobile" id="11702" host="sptty1.taiwanmobile.com:8080"/>
+  <server url="http://hl-speed.twmbroadband.com:8080/speedtest/upload.php" lat="23.9872" lon="121.6016" name="&#x82B1;&#x84EE;&#x5E02;" sponsor="&#x82B1;&#x84EE;" id="34670" host="hl-speed.twmbroadband.com:8080"/>
+  <server url="http://spthl1.taiwanmobile.com:8080/speedtest/upload.php" lat="23.9722" lon="121.6064" name="Hualien" sponsor="Taiwan Mobile" id="11708" host="spthl1.taiwanmobile.com:8080"/>
+  <server url="http://hlv3-1.speedtest.idv.tw:8080/speedtest/upload.php" lat="23.9722" lon="121.6064" name="Hualien" sponsor="Chief Telecom" id="4948" host="hlv3-1.speedtest.idv.tw:8080"/>
+  <server url="http://seednet-ty1.seed.net.tw:8080/speedtest/upload.php" lat="24.9934" lon="121.2970" name="Taoyuan District" sponsor="SEEDNET" id="36634" host="seednet-ty1.seed.net.tw:8080"/>
+  <server url="http://nty-speed.kbro.com.tw:8080/speedtest/upload.php" lat="24.9936" lon="121.3010" name="&#x6843;&#x5712;" sponsor="&#x5317;&#x6843;&#x5712;" id="14653" host="nty-speed.kbro.com.tw:8080"/>
+  <server url="http://speedtest7.vtn.com.vn:8080/speedtest/upload.php" lat="20.8467" lon="106.6918" name="Hai Phong" sponsor="VNPT-NET" id="45493" host="speedtest7.vtn.com.vn:8080"/>
+  <server url="http://hpg-speedtest.viettelidc.com.vn:8080/speedtest/upload.php" lat="20.8467" lon="106.6918" name="Hai Phong" sponsor="Viettel IDC" id="59935" host="hpg-speedtest.viettelidc.com.vn:8080"/>
+  <server url="http://hp2.mobifone.vn:8080/speedtest/upload.php" lat="20.8467" lon="106.6918" name="Hai Phong" sponsor="MobiFone" id="55528" host="hp2.mobifone.vn:8080"/>
+  <server url="http://gh-speedtest.homeplus.net.tw:8080/speedtest/upload.php" lat="24.9816" lon="121.4199" name="Shulin District" sponsor="Homeplus" id="29283" host="gh-speedtest.homeplus.net.tw:8080"/>
+  <server url="http://ntpv3-1.speedtest.idv.tw:8080/speedtest/upload.php" lat="25.0111" lon="121.4458" name="New Taipei" sponsor="Chief Telecom" id="4505" host="ntpv3-1.speedtest.idv.tw:8080"/>
+  <server url="http://ntp-speedtest.homeplus.net.tw:8080/speedtest/upload.php" lat="25.0111" lon="121.4458" name="New Taipei" sponsor="Homeplus" id="24460" host="ntp-speedtest.homeplus.net.tw:8080"/>
+  <server url="http://spttp1_tc.taiwanmobile.com:8080/speedtest/upload.php" lat="25.0111" lon="121.4458" name="Taipei" sponsor="Taiwan Star Telecom Co., Ltd." id="5334" host="spttp1_tc.taiwanmobile.com:8080"/>
+  <server url="http://ntp1.chtm.hinet.net:8080/speedtest/upload.php" lat="25.0111" lon="121.4458" name="New Taipei" sponsor="Chunghwa Mobile" id="18447" host="ntp1.chtm.hinet.net:8080"/>
+  <server url="http://speedtest.host.com.tw:8080/speedtest/upload.php" lat="25.0111" lon="121.4458" name="New Taipei" sponsor="Yuan-Jhen Info" id="42192" host="speedtest.host.com.tw:8080"/>
+  <server url="http://sb-speedtest-1.twmbroadband.net:8080/speedtest/upload.php" lat="25.0111" lon="121.4458" name="New Taipei" sponsor="TFN Media" id="12583" host="sb-speedtest-1.twmbroadband.net:8080"/>
+  <server url="http://sky-speedtest.homeplus.net.tw:8080/speedtest/upload.php" lat="25.0114" lon="121.4618" name="Banqiao" sponsor="Homeplus" id="24461" host="sky-speedtest.homeplus.net.tw:8080"/>
+  <server url="http://seednet-ntp2.seed.net.tw:8080/speedtest/upload.php" lat="25.0114" lon="121.4618" name="Banqiao District" sponsor="SEEDNET" id="36632" host="seednet-ntp2.seed.net.tw:8080"/>
+  <server url="http://yjl-speed.twmbroadband.com:8080/speedtest/upload.php" lat="25.0170" lon="121.4628" name="&#x65B0;&#x5317;" sponsor="&#x6C38;&#x4F73;&#x6A02;" id="14691" host="yjl-speed.twmbroadband.com:8080"/>
+  <server url="http://mct-speed.twmbroadband.com:8080/speedtest/upload.php" lat="25.0170" lon="121.4628" name="&#x65B0;&#x5317;" sponsor="&#x7D05;&#x6A39;&#x6797;" id="14693" host="mct-speed.twmbroadband.com:8080"/>
+  <server url="http://fetsz1.seed.net.tw:8080/speedtest/upload.php" lat="24.9962" lon="121.4853" name="Zhonghe" sponsor="FarEasTone Telecom" id="17265" host="fetsz1.seed.net.tw:8080"/>
+  <server url="http://tpv3-1.speedtest.idv.tw:8080/speedtest/upload.php" lat="25.0333" lon="121.5333" name="Taipei" sponsor="Chief Telecom" id="3967" host="tpv3-1.speedtest.idv.tw:8080"/>
+  <server url="http://ntp-speed.kbro.com.tw:8080/speedtest/upload.php" lat="25.0333" lon="121.5333" name="&#x53F0;&#x5317;" sponsor="&#x65B0;&#x53F0;&#x5317;" id="14042" host="ntp-speed.kbro.com.tw:8080"/>
+ </servers>
+ <client ip="47.57.232.232" isp="Alibaba" ispId="111899" country="HK" ipint="792324328" lat="22.2842" lon="114.1759" usemiles="0" version="2.1.2" pp="0" msgdate="" msg="" latestver="1.0.0.4"/>
+</settings>

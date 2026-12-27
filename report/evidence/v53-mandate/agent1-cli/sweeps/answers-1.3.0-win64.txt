@@ -1,0 +1,243 @@
+==================================================================
+### SWEEP: 1.3.0-win64
+### binary : extracted/ookla-speedtest-1.3.0-win64/speedtest.exe
+### type   : PE32+ executable for MS Windows 6.00 (console), x86-64, 7 sections
+### size   : 2641920  sha256: dda7a5f1283b1cd535645412a1b2fe36abc7d95e6d671553e741dd370a06c939
+### strings: /home/z/my-project/investigation/v53-agent1-cli/sweeps/strings-1.3.0-win64.txt (strings -t x -n 4; offsets are hex file offsets)
+==================================================================
+--- (a) MULTI-SERVER ENGINE ---
+[2] connectionStrategies  (fixed: connectionStrategies)
+     1df938 connectionStrategies
+     1dfaa0 connectionStrategies: invalid scope '
+[6] RoundRobinConnectionStrategy  (fixed: RoundRobinConnectionStrategy)
+     24d8b0 .?AV?$sp_ms_deleter@URoundRobinConnectionStrategy@Config@Ookla@@@detail@boost@@
+     24d9a0 .?AV?$sp_counted_impl_pd@PEAURoundRobinConnectionStrategy@Config@Ookla@@V?$sp_ms_deleter@URoundRobinConnectionStrategy@Config@Ookla@@@detail@boost@@@detail@boost@@
+     24e680 .?AV?$sp_ms_deleter@VRoundRobinConnectionStrategy@Ookla@@@detail@boost@@
+     24e910 .?AURoundRobinConnectionStrategy@Config@Ookla@@
+     24e9a0 .?AV?$sp_counted_impl_pd@PEAVRoundRobinConnectionStrategy@Ookla@@V?$sp_ms_deleter@VRoundRobinConnectionStrategy@Ookla@@@detail@boost@@@detail@boost@@
+     250810 .?AVRoundRobinConnectionStrategy@Ookla@@
+[3] SingleServerConnectionStrategy  (fixed: SingleServerConnectionStrategy)
+     24d780 .?AV?$sp_ms_deleter@USingleServerConnectionStrategy@Config@Ookla@@@detail@boost@@
+     24d7f0 .?AV?$sp_counted_impl_pd@PEAUSingleServerConnectionStrategy@Config@Ookla@@V?$sp_ms_deleter@USingleServerConnectionStrategy@Config@Ookla@@@detail@boost@@@detail@boost@@
+     24f190 .?AUSingleServerConnectionStrategy@Config@Ookla@@
+[7] SameServerConnectionStrategy  (fixed: SameServerConnectionStrategy)
+     1e1d08 SameServerConnectionStrategy may only be used to reconnect
+     24d6c0 .?AV?$sp_counted_impl_pd@PEAUSameServerConnectionStrategy@Config@Ookla@@V?$sp_ms_deleter@USameServerConnectionStrategy@Config@Ookla@@@detail@boost@@@detail@boost@@
+     24d940 .?AV?$sp_ms_deleter@USameServerConnectionStrategy@Config@Ookla@@@detail@boost@@
+     24e4c0 .?AV?$sp_ms_deleter@VSameServerConnectionStrategy@Ookla@@@detail@boost@@
+     24e7d0 .?AV?$sp_counted_impl_pd@PEAVSameServerConnectionStrategy@Ookla@@V?$sp_ms_deleter@VSameServerConnectionStrategy@Ookla@@@detail@boost@@@detail@boost@@
+     24f150 .?AUSameServerConnectionStrategy@Config@Ookla@@
+[3] LookupConnectionStrategy  (fixed: LookupConnectionStrategy)
+     24d660 .?AV?$sp_ms_deleter@ULookupConnectionStrategy@Config@Ookla@@@detail@boost@@
+     24da60 .?AV?$sp_counted_impl_pd@PEAULookupConnectionStrategy@Config@Ookla@@V?$sp_ms_deleter@ULookupConnectionStrategy@Config@Ookla@@@detail@boost@@@detail@boost@@
+     24e640 .?AULookupConnectionStrategy@Config@Ookla@@
+[21] ConnectionStrategy (base RTTI)  (fixed: ConnectionStrategy)
+     1e1d08 SameServerConnectionStrategy may only be used to reconnect
+     24d660 .?AV?$sp_ms_deleter@ULookupConnectionStrategy@Config@Ookla@@@detail@boost@@
+     24d6c0 .?AV?$sp_counted_impl_pd@PEAUSameServerConnectionStrategy@Config@Ookla@@V?$sp_ms_deleter@USameServerConnectionStrategy@Config@Ookla@@@detail@boost@@@detail@boost@@
+     24d780 .?AV?$sp_ms_deleter@USingleServerConnectionStrategy@Config@Ookla@@@detail@boost@@
+     24d7f0 .?AV?$sp_counted_impl_pd@PEAUSingleServerConnectionStrategy@Config@Ookla@@V?$sp_ms_deleter@USingleServerConnectionStrategy@Config@Ookla@@@detail@boost@@@detail@boost@@
+     24d8b0 .?AV?$sp_ms_deleter@URoundRobinConnectionStrategy@Config@Ookla@@@detail@boost@@
+[1] numServers  (fixed: numServers)
+     1dfb58 numServers
+[1] firstServerIndex  (fixed: firstServerIndex)
+     1e1100 firstServerIndex
+[1] reconnectionStrategy  (fixed: reconnectionStrategy)
+     1e10d0 reconnectionStrategy
+[1] failed-exceeds-scaled  (fixed: failed-exceeds-scaled)
+     1dfa80 failed-exceeds-scaled
+[1] single-server  (fixed: single-server)
+     1dfa70 single-server
+[1] round-robin  (fixed: round-robin)
+     1dfb40 round-robin
+[2] same-server  (fixed: same-server)
+     1dfad0 Connection strategy 'same-server' is only valid for the reconnect scope
+     1dfb68 same-server
+[3] Connection strategy (human text)  (iregex: connection strateg)
+     1dfa40 Connection strategy '
+     1dfad0 Connection strategy 'same-server' is only valid for the reconnect scope
+     1e04a8 No connection strategy defined for scope 
+[0] experimental multi-server changelog text  (iregex: experimental support for multi.?server)
+[5] scope: initial  (regex: \binitial\b)
+     1df7b8 initial
+     1eb9d8 schannel: initial InitializeSecurityContext failed: %s
+     1eba50 schannel: failed to send initial handshake data: sent %zu of %lu bytes
+     1efce0 SOCKS5 initial reply is incomplete.
+     1efd08 Received invalid version in initial SOCKS5 response.
+[3] scope: scaled  (regex: \bscaled\b)
+     1dac39    Auto-scaled prefix: auto-binary-bits, auto-binary-bytes, auto-decimal-bits, auto-decimal-bytes
+     1df7c0 scaled
+     1dfa80 failed-exceeds-scaled
+[3] scope: reconnect  (regex: \breconnect(ed|ing)?\b)
+     1df7c8 reconnect
+     1dfad0 Connection strategy 'same-server' is only valid for the reconnect scope
+     1e1d08 SameServerConnectionStrategy may only be used to reconnect
+-- RTTI census: distinct Ookla mangled class names --
+-- end RTTI census (count: 0) --
+--- (b) ENDPOINT / ALTERNATE-ADDRESS CHANNELS ---
+[0] url2  (fixed: url2)
+[0] url3  (fixed: url3)
+[0] host2  (fixed: host2)
+[0] host3  (fixed: host3)
+[1] alternate  (iregex: alternate)
+     1f15b0 schannel: CryptDecodeObjectEx() returned no alternate name information.
+[0] addressLimit  (fixed: addressLimit)
+[0] dialCandidates  (fixed: dialCandidates)
+[0] maxAddresses  (fixed: maxAddresses)
+[0] candidateCount  (fixed: candidateCount)
+[0] endpoints  (fixed: endpoints)
+[0] getResponseHeader  (fixed: getResponseHeader)
+[3] Location (word)  (regex: \bLocation\b)
+     1ddb68 Location
+     1edbd0 Location:
+     1edbe0 Multiple Location headers
+--- (c) PROTOCOL STRINGS ---
+[52] HI (word)  (regex: \bHI\b)
+       3b41 D$HI
+      2003d T$HI
+      24ac5 \$HI
+      3541c D$HI
+      37999 \$HI
+      3fbea |$HI
+      42099 t$HI
+      489cd D$HI
+[1] HELLO (word)  (regex: \bHELLO\b)
+     1e43d0 Protocol error: Did not receive HELLO; input:%s result:%s key:%s
+[1] PING (word)  (regex: \bPING\b)
+     1e4130 PING 
+[0] PONG (word)  (regex: \bPONG\b)
+[1] DOWNLOAD (word)  (regex: \bDOWNLOAD\b)
+     1e3df8 DOWNLOAD 
+[1] UPLOAD (word)  (regex: \bUPLOAD\b)
+     1e45b0 UPLOAD 
+[1] GETIP (word)  (regex: \bGETIP\b)
+     1e0180 GETIP
+[1] YOURIP (word)  (regex: \bYOURIP\b)
+     1e0178 YOURIP
+[1] CAPABILITIES (word)  (regex: \bCAPABILITIES\b)
+     1e4308 CAPABILITIES
+[2] UPLOAD_STATS  (fixed: UPLOAD_STATS)
+     1e0ab8 UPLOAD_STATS
+     1e3d20 UPLOAD_STATS %1% %2% %3%
+[1] INITPLOSS  (fixed: INITPLOSS)
+     1e23f0 INITPLOSS
+[7] PLOSS (word)  (regex: \bPLOSS\b)
+     1e2518 Unexpected PLOSS response.
+     1e2534 PLOSS 
+     1e2540 Failed to read PLOSS response: 
+     1e2560 Failed to write PLOSS query
+     1e257c PLOSS
+     1e25c0 Invalid PLOSS response, invalid value.
+     1e25e8 Invalid PLOSS response, missing or extra values.
+[1] RECV (word)  (regex: \bRECV\b)
+     1e4d60 RECV %d %lld [%d %d %d]
+[1] ME (word)  (regex: \bME\b)
+     1e23e0 ME %d %d
+[2] LOSS (word)  (regex: \bLOSS\b)
+     1e23a0 LOSS %d %d %s
+     1e23b0 LOSS %d %d %s %lld
+[1] TRACEROUTE (word)  (regex: \bTRACEROUTE\b)
+     1e4a68 TRACEROUTE 
+[1] CONFIG (word)  (regex: \bCONFIG\b)
+     1e4a78  CONFIG 
+[0] QUIT (word)  (regex: \bQUIT\b)
+[0] BYE (word)  (regex: \bBYE\b)
+[0] extcredentials  (fixed: extcredentials)
+[0] jwt  (iregex: \bjwt\b)
+[1] clientAuthToken  (fixed: clientAuthToken)
+     1e0e80 clientAuthToken
+[0] SERVER_HOST_AUTH  (fixed: SERVER_HOST_AUTH)
+--- (d) CONFIG SOURCE / MESSAGES ---
+[1] cli.speedtest.net/api/cli/config  (fixed: cli.speedtest.net/api/cli/config)
+     1d4b38 https://cli.speedtest.net/api/cli/config
+[1] legacy embed api.php  (fixed: api/embed/api.php)
+     1d8a68 http://www.speedtest.net/api/embed/api.php
+[1] message.text  (fixed: message.text)
+     1d8e18 message.text
+[1] message.priority  (fixed: message.priority)
+     1d8e28 message.priority
+[1] licenseKey  (fixed: licenseKey)
+     1d8a58 app.licenseKey
+[2] fatal (word)  (regex: \bfatal\b)
+     1d8e48 fatal
+     1e6d10 SEC_E_ILLEGAL_MESSAGE (0x%08lx) - This error usually occurs when a fatal SSL/TLS alert is received (e.g. handshake failed). More detail may be available in the Windows System event log.
+[2] warning (word)  (regex: \bwarning\b)
+     1d8e40 warning
+     1efd98 warning: unsupported value passed to CURLOPT_SOCKS5_AUTH: %u
+--- (e) RESOLVER HINTS ---
+[1] getaddrinfo  (fixed: getaddrinfo)
+     244e12 getaddrinfo
+[5] addrinfo  (iregex: addrinfo)
+     1f1c80 [DoH] [%s] error creating addrinfo: %s
+     244e12 getaddrinfo
+     244e50 freeaddrinfo
+     24dc10 .?AV?$_Func_impl_no_alloc@V<lambda_4ff0c5586298680b7fb8813382138dee>@@HPEBDPEBDPEBUaddrinfo@@PEAPEAU2@@std@@
+     24e020 .?AV?$_Func_base@HPEBDPEBDPEBUaddrinfo@@PEAPEAU1@@std@@
+[12] DoH / dns-over-https  (iregex: (DoH|dns-over-https))
+     1e9220 Allowing sub-requests (like DoH) to override max connection limit
+     1f1c80 [DoH] [%s] error creating addrinfo: %s
+     1f1ca8 DoH request complete, %u to go
+     1f1cc8 [DoH] [%s] error: HTTP status %d
+     1f1cf0 [DoH] [%s] error decoding response: %s
+     1f1d18 Could not DoH-resolve: %s
+     1f1d38 [DoH] probe done
+     1f1d58 Failed to encode DoH packet [%d]
+[8] HAPPY-EYEBALLS  (iregex: happy.?eyeball)
+     1e9678 HAPPY_EYEBALLS
+     1ee688 adding happy eyeballs failed -> %d
+     1ee6b0 happy eyeballing to HTTP/3 proxy %s:%u
+     1ee778 happy eyeballing to %s %s:%u
+     1ef380 happy eyeballs timeout expired, start next attempt
+     1ef4c8 HAPPY_EYEBALLS timeout due, re-evaluate
+     1ef4f0 next HAPPY_EYEBALLS timeout in %lldms
+     1ef718 HAPPY-EYEBALLS
+[0] gethostbyname  (fixed: gethostbyname)
+[0] res_search/res_ninit (mac/BSD)  (fixed: res_ninit)
+[0] SystemConfiguration (macOS)  (iregex: systemconfiguration)
+[0] CFNetwork (macOS)  (iregex: cfnetwork)
+[0] Network.framework/nw_ (macOS Apple sockets)  (iregex: \bnw_|Network\.framework)
+[0] getaddrinfo_a (glibc async)  (fixed: getaddrinfo_a)
+--- (f) VERSION / BUILD ID ---
+[0] version 1.2.0.x  (regex: 1\.2\.0\.[0-9]+)
+[6] version 1.3.0.x  (regex: 1\.3\.0\.[0-9]+)
+     1d78c8 1.3.0.102
+     1d7cc0 C:\Users\Jenkins\Jenkins\workspace\_release-speedtest-cli-1.3.0.102\shared\suite\boost\boost/property_tree/ini_parser.hpp
+     1d7de0 C:\Users\Jenkins\Jenkins\workspace\_release-speedtest-cli-1.3.0.102\shared\suite\boost\boost/property_tree/json_parser/detail/write.hpp
+     1d7ee0 C:\Users\Jenkins\Jenkins\workspace\_release-speedtest-cli-1.3.0.102\shared\suite\boost\boost/property_tree/detail/ptree_implementation.hpp
+     1d80c0 C:\Users\Jenkins\Jenkins\workspace\_release-speedtest-cli-1.3.0.102\shared\suite\boost\boost/property_tree/json_parser/detail/parser.hpp
+     1e3050 C:\Users\Jenkins\Jenkins\workspace\_release-speedtest-cli-1.3.0.102\shared\suite\boost\boost/property_tree/detail/xml_parser_read_rapidxml.hpp
+[37] any 1.x.y version-ish  (regex: 1\.[0-9]+\.[0-9]+(\.[0-9]+)?)
+     1bd8c0  inflate 1.3.2 Copyright 1995-2026 Mark Adler 
+     1d78c8 1.3.0.102
+     1d7cc0 C:\Users\Jenkins\Jenkins\workspace\_release-speedtest-cli-1.3.0.102\shared\suite\boost\boost/property_tree/ini_parser.hpp
+     1d7de0 C:\Users\Jenkins\Jenkins\workspace\_release-speedtest-cli-1.3.0.102\shared\suite\boost\boost/property_tree/json_parser/detail/write.hpp
+     1d7ee0 C:\Users\Jenkins\Jenkins\workspace\_release-speedtest-cli-1.3.0.102\shared\suite\boost\boost/property_tree/detail/ptree_implementation.hpp
+     1d80c0 C:\Users\Jenkins\Jenkins\workspace\_release-speedtest-cli-1.3.0.102\shared\suite\boost\boost/property_tree/json_parser/detail/parser.hpp
+     1e3050 C:\Users\Jenkins\Jenkins\workspace\_release-speedtest-cli-1.3.0.102\shared\suite\boost\boost/property_tree/detail/xml_parser_read_rapidxml.hpp
+     1ea3a8 1.3.2
+[0] Speedtest CLI by Ookla  (fixed: Speedtest CLI by Ookla)
+[0] platform marker x86_64  (iregex: x86[_-]?64)
+[0] platform marker aarch64/arm64  (iregex: (aarch64|arm64))
+[0] platform marker armel/armhf  (iregex: (armel|armhf))
+[0] platform marker i386  (iregex: i386)
+[31] platform marker windows  (iregex: windows)
+     1dc788 Windows
+     1e6d10 SEC_E_ILLEGAL_MESSAGE (0x%08lx) - This error usually occurs when a fatal SSL/TLS alert is received (e.g. handshake failed). More detail may be available in the Windows System event log.
+     1eb1d0 schannel: TLS 1.3 not supported on Windows 10 or older
+     1eb910 schannel: this version of Windows is too old to support certificate verification via CA bundle file.
+     249648 .?AVThreadFactory@Windows@Ookla@@
+     249680 .?AV?$sp_ms_deleter@VThreadFactory@Windows@Ookla@@@detail@boost@@
+     249800 .?AV?$sp_counted_impl_pd@PEAVThreadFactory@Windows@Ookla@@V?$sp_ms_deleter@VThreadFactory@Windows@Ookla@@@detail@boost@@@detail@boost@@
+     24cc30 .?AV?$sp_ms_deleter@VSemaphore@Windows@Ookla@@@detail@boost@@
+[0] platform marker darwin/macos  (iregex: (darwin|macos|apple))
+[0] platform marker freebsd  (iregex: freebsd)
+[17] build-hash-ish (10-14 hex)  (regex: \b[0-9a-f]{10,14}\b)
+     1c1df0 0123456789-
+     1c1e08 0123456789-
+     1c1e18 0123456789-
+     1c1e28 0123456789-+Ee
+     1c1e58 0123456789-
+     1c1e68 0123456789-+Ee
+     1c2730 0123456789-
+     1c2740 0123456789-
+==================================================================

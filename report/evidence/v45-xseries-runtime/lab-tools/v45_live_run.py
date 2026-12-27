@@ -28,7 +28,7 @@ import time
 REGISTERED_HOST = "speedtest.lumajangnetworks.my.id"
 RESULTS_HOST = "results.speedtest.net"
 VPS1_MCP = ("VPS-1", "https://speedtest.lumajangnetworks.my.id:3902/mcp",
-             "uaeg_VeGAlPzOSHpXKoAp1HA3QVdt3ZCVoQbqS2jDFguRmt4")
+             "[REDACTED:uaeg_secret]")
 CLIENT_PINS = {
     "1.3.0.102": "84645c4e3daa44787ede1dc8225abcbbbc71b42703634a1dea3bf1bf1b63442f",
     "1.2.0.84": "31f1124c5ab8acdae6b9fe1741e704df420f9f2e7d429679fabe62075453c051",

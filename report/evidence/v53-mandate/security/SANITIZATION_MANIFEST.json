@@ -1,0 +1,292 @@
+{
+ "generated": "2026-12-28",
+ "tool": "v53-sanitize",
+ "files": {
+  "report/evidence/v24-u14-webclient/discovery-mock-entry.json": {
+   "original_sha256": "81ea10e8a3e46446e3c14c139dd49f27fea78bb741d7eb750b5a59d4575485a8",
+   "sanitized_sha256": "8137db80fca067a0aec6af4bc78b22ca3e2722704239cae0f81ca62d41bd090b",
+   "redactions": {
+    "uaeg_secret": 0,
+    "jwt": 1,
+    "license_key": 0
+   },
+   "bytes_before": 1404,
+   "bytes_after": 601
+  },
+  "report/evidence/v37/cont/cli-config-2026-12-22.json": {
+   "original_sha256": "9f43a2a7d1a83e2119788708984a1aa84d729f982d3934c64b57d2e8ea562f43",
+   "sanitized_sha256": "44068f3b8ea42dad0f05125a2928246a1bd15237f61cef0b59183e02f306acd9",
+   "redactions": {
+    "uaeg_secret": 0,
+    "jwt": 0,
+    "license_key": 1
+   },
+   "bytes_before": 2605,
+   "bytes_after": 2576
+  },
+  "report/evidence/v37/cont/cli-config-2026-12-22b.json": {
+   "original_sha256": "dd9908eb0d3411a90aa53c7ccda19c62f0bba9e3803d9cf33bace18625f89011",
+   "sanitized_sha256": "684ddd9234cfa32ddc51f32f4f908bda8ae3e9b646c87a5f266d4900c7dee77d",
+   "redactions": {
+    "uaeg_secret": 0,
+    "jwt": 0,
+    "license_key": 1
+   },
+   "bytes_before": 2605,
+   "bytes_after": 2576
+  },
+  "report/evidence/v45-xseries-runtime/lab-tools/v45_live_run.py": {
+   "original_sha256": "39fac06ce0574b6cd9a8568937902e108c8d1e4e3e0dbe210c0cd06021777f50",
+   "sanitized_sha256": "8659606b4919a762bd384eaefb4f7787903775d03ff8dc88087ab6ee31afc743",
+   "redactions": {
+    "uaeg_secret": 1,
+    "jwt": 0,
+    "license_key": 0
+   },
+   "bytes_before": 11018,
+   "bytes_after": 10992
+  },
+  "report/evidence/v47-cont-20261225/watch-reprobe-live-config-2026-12-25T1203Z.json": {
+   "original_sha256": "95e30bdc7f362cb4b65a2d913588b5c9b9b87262d3908643d1361ea1de1fd965",
+   "sanitized_sha256": "6ca3bc24cdf22e191177c5c9236258b0a14eef7c276140f9ecc9f837011f8270",
+   "redactions": {
+    "uaeg_secret": 0,
+    "jwt": 0,
+    "license_key": 1
+   },
+   "bytes_before": 2704,
+   "bytes_after": 2675
+  },
+  "report/evidence/v47-re-hello-differential/E1b-fullhello-130/hello-capture/hi_jwt_B18251C8-F365-4C46-B9F5-65C5A476E717.txt": {
+   "original_sha256": "f722bd0e50582527bef94fc756294f04b5c846627d545b0e9a62bfaa5adea9ca",
+   "sanitized_sha256": "b15a87018e4c21d95d0483cd92b9b3916272bc231de423a2bda02cd0ac1d2fad",
+   "redactions": {
+    "uaeg_secret": 0,
+    "jwt": 26,
+    "license_key": 0
+   },
+   "bytes_before": 27781,
+   "bytes_after": 2821
+  },
+  "report/evidence/v47-re-hello-differential/E1i-fullhello-130/hello-capture/hi_jwt_90659339-9876-4EAE-80C1-062E2D0AE9DC.txt": {
+   "original_sha256": "835f8a7eb08d11fadce26acd512ba7c1b89a3de0b9fd91cf580a34317d6c775a",
+   "sanitized_sha256": "0e0a01132ea2d1c2a45beaf00b7eb9d5dfd3c87b85bb801974b62cadcff5f504",
+   "redactions": {
+    "uaeg_secret": 0,
+    "jwt": 26,
+    "license_key": 0
+   },
+   "bytes_before": 27779,
+   "bytes_after": 2819
+  },
+  "report/evidence/v47-re-hello-differential/jwt-expired.txt": {
+   "original_sha256": "99d2f9fed78834cae9bd4cbd412640cae79f5d007a7ec5d9d071ce8b4cda1590",
+   "sanitized_sha256": "0b6823b709b768b3a7196ffd1f00adca6195a5c07991eb1e775c753a74e16cbf",
+   "redactions": {
+    "uaeg_secret": 0,
+    "jwt": 1,
+    "license_key": 0
+   },
+   "bytes_before": 817,
+   "bytes_after": 14
+  },
+  "report/evidence/v47-re-hello-differential/jwt-fresh.txt": {
+   "original_sha256": "02a286728c16ccd2915f0421b46077f360cbbd5f72c7386e9e0f6a3b2ffb30ef",
+   "sanitized_sha256": "0b6823b709b768b3a7196ffd1f00adca6195a5c07991eb1e775c753a74e16cbf",
+   "redactions": {
+    "uaeg_secret": 0,
+    "jwt": 1,
+    "license_key": 0
+   },
+   "bytes_before": 974,
+   "bytes_after": 14
+  },
+  "report/evidence/v47-re-hello-differential/v47-live-config-2026-12-25.json": {
+   "original_sha256": "a04a38207dd0336d19b391c2c3873b2435d561415196a55c2ae2edcd227d80c2",
+   "sanitized_sha256": "567368d45e85aa6d622a6a991046b91ca7ca9b8fdc8199c1314c257acd24a839",
+   "redactions": {
+    "uaeg_secret": 0,
+    "jwt": 0,
+    "license_key": 1
+   },
+   "bytes_before": 2657,
+   "bytes_after": 2628
+  },
+  "report/evidence/v48-independent-verification/jwt-expired-v48.txt": {
+   "original_sha256": "88f37c3b8eb2c5af78f268978ae9858c6db09b4ef9872b3c8586175d7107463a",
+   "sanitized_sha256": "0b6823b709b768b3a7196ffd1f00adca6195a5c07991eb1e775c753a74e16cbf",
+   "redactions": {
+    "uaeg_secret": 0,
+    "jwt": 1,
+    "license_key": 0
+   },
+   "bytes_before": 973,
+   "bytes_after": 14
+  },
+  "report/evidence/v49-hardening-cycle/live-config-fresh-2026-12-27.json": {
+   "original_sha256": "a77d7ea0eecf8bcfd320eef0ea89161eecb2aa8c4aceb9d5e02fda685131d271",
+   "sanitized_sha256": "cda0121a005efe491a8816b4410e9cfb4c146063fda734f23359b57bba99fc65",
+   "redactions": {
+    "uaeg_secret": 0,
+    "jwt": 0,
+    "license_key": 1
+   },
+   "bytes_before": 2605,
+   "bytes_after": 2576
+  },
+  "report/evidence/v50-security-closure/watch-live-config-2026-12-27.json": {
+   "original_sha256": "de79a804da72ba8c4f9144412ea62323f268dc00fbe4c1f9865972c099cfdb1d",
+   "sanitized_sha256": "6ac2008dd0b87ae4088fcf91c64d1ae91f833bb56163c9baf57948032df37fdf",
+   "redactions": {
+    "uaeg_secret": 0,
+    "jwt": 0,
+    "license_key": 1
+   },
+   "bytes_before": 2605,
+   "bytes_after": 2576
+  },
+  "report/evidence/v52-mandate/agent1-cli/live-probe/config_cli_ua.json": {
+   "original_sha256": "d88aed5f785ff330b07ea346f83d03da34bb0107c559d13663aef0a42241b904",
+   "sanitized_sha256": "4faab01c1406d41fddd9b8bb3d05cf72ba796364d8dae718705c359383aa9c40",
+   "redactions": {
+    "uaeg_secret": 0,
+    "jwt": 0,
+    "license_key": 1
+   },
+   "bytes_before": 2711,
+   "bytes_after": 2682
+  },
+  "report/evidence/v52-mandate/agent1-cli/live-probe/config_normal_ua.json": {
+   "original_sha256": "78aa92da087de4645dbddee8ca2bbff4d88d0d2bee997054a63cd103da07feae",
+   "sanitized_sha256": "46e454cab001f7ef889de7490010ece33059d2278c40bbc4cabb564b217e8ac8",
+   "redactions": {
+    "uaeg_secret": 0,
+    "jwt": 0,
+    "license_key": 1
+   },
+   "bytes_before": 2606,
+   "bytes_after": 2577
+  },
+  "report/evidence/v52-mandate/agent1-cli/live-probe/probe_Mozilla_5.0.json": {
+   "original_sha256": "720d8ee0eb4f4b52150c7622cf59c8dc7f8f6b1b040c6c332a1b7f24e749b5d8",
+   "sanitized_sha256": "cf86a3614cbbfe5d2bdf2f50828c94c49ca9700369ffb9e2517061162e62f75c",
+   "redactions": {
+    "uaeg_secret": 0,
+    "jwt": 0,
+    "license_key": 1
+   },
+   "bytes_before": 2612,
+   "bytes_after": 2583
+  },
+  "report/evidence/v52-mandate/agent1-cli/live-probe/probe_Ookla_1.3.0.102.json": {
+   "original_sha256": "ac760c2c0f4e209690752d9bae81dce6fab691ca4ed2789bf9bf6025b84de776",
+   "sanitized_sha256": "9370fe8b7e25cc5a21b3d4f0f0a84ffc7b19d53cd66edc77e016e0aa7b740d14",
+   "redactions": {
+    "uaeg_secret": 0,
+    "jwt": 0,
+    "license_key": 1
+   },
+   "bytes_before": 2712,
+   "bytes_after": 2683
+  },
+  "report/evidence/v52-mandate/agent1-cli/live-probe/probe_curl_8.5.0.json": {
+   "original_sha256": "c0f31b78296cbf692e15ed81ba3e02b8ee4188685e41c89be2ddce182032fa76",
+   "sanitized_sha256": "c8251eef652a6a1739c612dddf9b0d715618f6475cae3612590718a92c03ef13",
+   "redactions": {
+    "uaeg_secret": 0,
+    "jwt": 0,
+    "license_key": 1
+   },
+   "bytes_before": 2625,
+   "bytes_after": 2596
+  },
+  "report/evidence/v52-mandate/agent1-cli/live-probe/probe_speedtest-cli_1.3.0.102.json": {
+   "original_sha256": "a75b9086e6fa2aa1c3192d85093bffb763a48533fca5a4f201f0e1fea0b8a7ed",
+   "sanitized_sha256": "122a6c98d4afd47b4ea9963a0df5bcafec3c79920251c26cdc2d6a23a4122848",
+   "redactions": {
+    "uaeg_secret": 0,
+    "jwt": 0,
+    "license_key": 1
+   },
+   "bytes_before": 2712,
+   "bytes_after": 2683
+  },
+  "report/evidence/v52-mandate/agent1-cli/live-probe/probe_speedtest_1.3.0.102__Linux_x86_64_.json": {
+   "original_sha256": "931b475103596866d2ce9dfd097f07580ff30835438019f46652a1a70b436e0c",
+   "sanitized_sha256": "b1ed64f8baa41f235ccb5175086de01cce677dd42c57703e2998e247698c9e95",
+   "redactions": {
+    "uaeg_secret": 0,
+    "jwt": 0,
+    "license_key": 1
+   },
+   "bytes_before": 2705,
+   "bytes_after": 2676
+  },
+  "report/evidence/v52-mandate/agent2-web/api_configsdk_kudus.json": {
+   "original_sha256": "df7539cabbd1a402f2d205ed1cbba83613c3c91e5d645adb6e902cce39a3a23e",
+   "sanitized_sha256": "1aaa16629a9ee7d10133fd336a7ff0ff1185cfbe2b3e110fb13aa8e994a3a48a",
+   "redactions": {
+    "uaeg_secret": 0,
+    "jwt": 1,
+    "license_key": 0
+   },
+   "bytes_before": 4227,
+   "bytes_after": 3411
+  },
+  "report/evidence/v52-mandate/agent2-web/api_configsdk_limit10.json": {
+   "original_sha256": "285a607052a45f73edbe26693ed670c57f673296ac94934c1a57d72963bc5c23",
+   "sanitized_sha256": "94122ed6026a2478d081190b79bc813e5ffd6aef7b13cb887fe37a510b5678ff",
+   "redactions": {
+    "uaeg_secret": 0,
+    "jwt": 1,
+    "license_key": 0
+   },
+   "bytes_before": 4236,
+   "bytes_after": 3420
+  },
+  "report/evidence/v52-mandate/agent2-web/api_configsdk_lumajang.json": {
+   "original_sha256": "bcd9891506e012eaa1ee93f2b2e572ce6fc8b504aba377a3165a904400298f08",
+   "sanitized_sha256": "a6ffe60e0e3409034313f5c33576a3298d45b9103fee01cdbb03c7ec473deddf",
+   "redactions": {
+    "uaeg_secret": 0,
+    "jwt": 1,
+    "license_key": 0
+   },
+   "bytes_before": 2381,
+   "bytes_after": 1566
+  },
+  "report/evidence/v52-mandate/agent2-web/api_configsdk_serverids_operator.json": {
+   "original_sha256": "6bdc415e6348baf1ec6fce06f0f96db6afc500509f865c05bb4dfa7cc7428abe",
+   "sanitized_sha256": "48ea63933182d2177f9c01ba054b814394c87036d322b78063cc05bdcaae27a8",
+   "redactions": {
+    "uaeg_secret": 0,
+    "jwt": 1,
+    "license_key": 0
+   },
+   "bytes_before": 1705,
+   "bytes_after": 890
+  },
+  "report/evidence/v52-mandate/agent2-web/api_configsdk_surabaya.json": {
+   "original_sha256": "05bad2be5a175f8d925951f3e48ea5cca3b1618292072f17449d46574d101bb8",
+   "sanitized_sha256": "96686f084896bb33682ec52d1cc917b5ea3c4d92818e137191f0edd909614966",
+   "redactions": {
+    "uaeg_secret": 0,
+    "jwt": 1,
+    "license_key": 0
+   },
+   "bytes_before": 16464,
+   "bytes_after": 15648
+  },
+  "report/evidence/v52-mandate/agent5-exp/cli_75239_verbose.log": {
+   "original_sha256": "756c2965e47c90a57a32047ba0f5df5ef22e5a746611232ba5c1467b69f5d5b2",
+   "sanitized_sha256": "45273987b322e6de0008493411dc213271aae0e898344e3bbe37cd6713197b68",
+   "redactions": {
+    "uaeg_secret": 0,
+    "jwt": 1,
+    "license_key": 1
+   },
+   "bytes_before": 12171,
+   "bytes_after": 11180
+  }
+ }
+}

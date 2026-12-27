@@ -1,0 +1,239 @@
+### NEW-vs-BASELINE: 1.3.0-win64 vs 1.3.0-linux-x86_64
+total unique strings platform: 9643
+total unique strings baseline: 7398
+present in platform, ABSENT from baseline: 6910
+present in baseline, ABSENT from platform: 4665
+
+#### interesting strings added in 1.3.0-win64 (keyword-filtered) ####
+%s connection #%lld
+%s socket %zu connected: [%s:%d] -> [%s:%d]
+%sAuthorization: Negotiate %s
+.?AU?$token_finderF@U?$is_any_ofF@D@detail@algorithm@boost@@@detail@algorithm@boost@@
+.?AUConfigLoadData@Result@Ookla@@
+.?AUConnectionStrategy@Config@Ookla@@
+.?AUIExecutionContext@Concurrency@@
+.?AUIExecutionResource@Concurrency@@
+.?AUIResourceManager@Concurrency@@
+.?AUIScheduler@Concurrency@@
+.?AUISchedulerProxy@Concurrency@@
+.?AUIServerSelectionListener@Ookla@@
+.?AUIThreadProxy@Concurrency@@
+.?AUIThreadProxyFactory@details@Concurrency@@
+.?AUITopologyExecutionResource@Concurrency@@
+.?AUITopologyNode@Concurrency@@
+.?AUIVirtualProcessorRoot@Concurrency@@
+.?AULatency@Config@Ookla@@
+.?AULatencyProgressListener@ServerSelection@Ookla@@
+.?AULookupConnectionStrategy@Config@Ookla@@
+.?AUPacketLoss@Config@Ookla@@
+.?AUPingDetails@Ookla@@
+.?AURoundRobinConnectionStrategy@Config@Ookla@@
+.?AUSameServerConnectionStrategy@Config@Ookla@@
+.?AUServerSelectionResult@Ookla@@
+.?AUSingleServerConnectionStrategy@Config@Ookla@@
+.?AUStage@Config@Ookla@@
+.?AUSuite@Config@Ookla@@
+.?AUTopologyObject@GlobalCore@details@Concurrency@@
+.?AUTopologyObject@GlobalNode@details@Concurrency@@
+.?AUWinSockSession@Windows@Ookla@@
+.?AU_Chore@details@Concurrency@@
+.?AV?$ThreadProxyFactory@VFreeThreadProxy@details@Concurrency@@@details@Concurrency@@
+.?AV?$_MallocaArrayHolder@PEAVContext@Concurrency@@@details@Concurrency@@
+.?AV?$_MallocaArrayHolder@PEAVevent@Concurrency@@@details@Concurrency@@
+.?AV?$enable_shared_from_this@VAggregateConnectionStats@EngineStats@Ookla@@@boost@@
+.?AV?$enable_shared_from_this@VCurlHttpRequest@Http@Ookla@@@boost@@
+.?AV?$enable_shared_from_this@VStageDownloadHttp@Ookla@@@boost@@
+.?AV?$sp_counted_impl_pd@PEAULatencyProgressListener@ServerSelection@Ookla@@V?$sp_ms_deleter@ULatencyProgressListener@ServerSelection@Ookla@@@detail@boost@@@detail@boost@@
+.?AV?$sp_counted_impl_pd@PEAULookupConnectionStrategy@Config@Ookla@@V?$sp_ms_deleter@ULookupConnectionStrategy@Config@Ookla@@@detail@boost@@@detail@boost@@
+.?AV?$sp_counted_impl_pd@PEAURoundRobinConnectionStrategy@Config@Ookla@@V?$sp_ms_deleter@URoundRobinConnectionStrategy@Config@Ookla@@@detail@boost@@@detail@boost@@
+.?AV?$sp_counted_impl_pd@PEAUSameServerConnectionStrategy@Config@Ookla@@V?$sp_ms_deleter@USameServerConnectionStrategy@Config@Ookla@@@detail@boost@@@detail@boost@@
+.?AV?$sp_counted_impl_pd@PEAUSingleServerConnectionStrategy@Config@Ookla@@V?$sp_ms_deleter@USingleServerConnectionStrategy@Config@Ookla@@@detail@boost@@@detail@boost@@
+.?AV?$sp_counted_impl_pd@PEAVAggregateConnectionStats@EngineStats@Ookla@@V?$sp_ms_deleter@VAggregateConnectionStats@EngineStats@Ookla@@@detail@boost@@@detail@boost@@
+.?AV?$sp_counted_impl_pd@PEAVConnectionResolver@Ookla@@V?$sp_ms_deleter@VConnectionResolver@Ookla@@@detail@boost@@@detail@boost@@
+.?AV?$sp_counted_impl_pd@PEAVConnectionStats@EngineStats@Ookla@@V?$sp_ms_deleter@VConnectionStats@EngineStats@Ookla@@@detail@boost@@@detail@boost@@
+.?AV?$sp_counted_impl_pd@PEAVCurlHttpRequest@Http@Ookla@@V?$sp_ms_deleter@VCurlHttpRequest@Http@Ookla@@@detail@boost@@@detail@boost@@
+.?AV?$sp_counted_impl_pd@PEAVCurlHttpResponse@Http@Ookla@@V?$sp_ms_deleter@VCurlHttpResponse@Http@Ookla@@@detail@boost@@@detail@boost@@
+.?AV?$sp_counted_impl_pd@PEAVCurlRequestFactory@Http@Ookla@@V?$sp_ms_deleter@VCurlRequestFactory@Http@Ookla@@@detail@boost@@@detail@boost@@
+.?AV?$sp_counted_impl_pd@PEAVDnsQueryRecorder@Ookla@@V?$sp_ms_deleter@VDnsQueryRecorder@Ookla@@@detail@boost@@@detail@boost@@
+.?AV?$sp_counted_impl_pd@PEAVNameResolver@Windows@Ookla@@V?$sp_ms_deleter@VNameResolver@Windows@Ookla@@@detail@boost@@@detail@boost@@
+.?AV?$sp_counted_impl_pd@PEAVReportEntry@AddressResolutionReport@Ookla@@V?$sp_ms_deleter@VReportEntry@AddressResolutionReport@Ookla@@@detail@boost@@@detail@boost@@
+.?AV?$sp_counted_impl_pd@PEAVResolvedAddresses@Ookla@@V?$sp_ms_deleter@VResolvedAddresses@Ookla@@@detail@boost@@@detail@boost@@
+.?AV?$sp_counted_impl_pd@PEAVResolverCache@Ookla@@V?$sp_ms_deleter@VResolverCache@Ookla@@@detail@boost@@@detail@boost@@
+.?AV?$sp_counted_impl_pd@PEAVRoundRobinConnectionStrategy@Ookla@@V?$sp_ms_deleter@VRoundRobinConnectionStrategy@Ookla@@@detail@boost@@@detail@boost@@
+.?AV?$sp_counted_impl_pd@PEAVSameServerConnectionStrategy@Ookla@@V?$sp_ms_deleter@VSameServerConnectionStrategy@Ookla@@@detail@boost@@@detail@boost@@
+.?AV?$sp_counted_impl_pd@PEAVServerSelectionListener@Speedtest@Ookla@@V?$sp_ms_deleter@VServerSelectionListener@Speedtest@Ookla@@@detail@boost@@@detail@boost@@
+.?AV?$sp_counted_impl_pd@PEAVSocket@Windows@Ookla@@V?$sp_ms_deleter@VSocket@Windows@Ookla@@@detail@boost@@@detail@boost@@
+.?AV?$sp_counted_impl_pd@PEAVSocketApi@Windows@Ookla@@V?$sp_ms_deleter@VSocketApi@Windows@Ookla@@@detail@boost@@@detail@boost@@
+.?AV?$sp_counted_impl_pd@PEAVSocketFactory@Ookla@@V?$sp_ms_deleter@VSocketFactory@Ookla@@@detail@boost@@@detail@boost@@
+.?AV?$sp_counted_impl_pd@PEAVStageDownloadHttp@Ookla@@V?$sp_ms_deleter@VStageDownloadHttp@Ookla@@@detail@boost@@@detail@boost@@
+.?AV?$sp_counted_impl_pd@PEAVStageDownloadTCP@Ookla@@V?$sp_ms_deleter@VStageDownloadTCP@Ookla@@@detail@boost@@@detail@boost@@
+.?AV?$sp_counted_impl_pd@PEAVStageUploadTCP@Ookla@@V?$sp_ms_deleter@VStageUploadTCP@Ookla@@@detail@boost@@@detail@boost@@
+.?AV?$sp_counted_impl_pd@PEAVSuiteServer@Ookla@@V?$sp_ms_deleter@VSuiteServer@Ookla@@@detail@boost@@@detail@boost@@
+.?AV?$sp_counted_impl_pd@PEAVUDPSocket@Windows@Ookla@@V?$sp_ms_deleter@VUDPSocket@Windows@Ookla@@@detail@boost@@@detail@boost@@
+.?AV?$sp_ms_deleter@ULatencyProgressListener@ServerSelection@Ookla@@@detail@boost@@
+.?AV?$sp_ms_deleter@ULookupConnectionStrategy@Config@Ookla@@@detail@boost@@
+.?AV?$sp_ms_deleter@URoundRobinConnectionStrategy@Config@Ookla@@@detail@boost@@
+.?AV?$sp_ms_deleter@USameServerConnectionStrategy@Config@Ookla@@@detail@boost@@
+.?AV?$sp_ms_deleter@USingleServerConnectionStrategy@Config@Ookla@@@detail@boost@@
+.?AV?$sp_ms_deleter@VAggregateConnectionStats@EngineStats@Ookla@@@detail@boost@@
+.?AV?$sp_ms_deleter@VConnectionResolver@Ookla@@@detail@boost@@
+.?AV?$sp_ms_deleter@VConnectionStats@EngineStats@Ookla@@@detail@boost@@
+.?AV?$sp_ms_deleter@VCurlHttpRequest@Http@Ookla@@@detail@boost@@
+.?AV?$sp_ms_deleter@VCurlHttpResponse@Http@Ookla@@@detail@boost@@
+.?AV?$sp_ms_deleter@VCurlRequestFactory@Http@Ookla@@@detail@boost@@
+.?AV?$sp_ms_deleter@VDnsQueryRecorder@Ookla@@@detail@boost@@
+.?AV?$sp_ms_deleter@VNameResolver@Windows@Ookla@@@detail@boost@@
+.?AV?$sp_ms_deleter@VReportEntry@AddressResolutionReport@Ookla@@@detail@boost@@
+.?AV?$sp_ms_deleter@VResolvedAddresses@Ookla@@@detail@boost@@
+.?AV?$sp_ms_deleter@VResolverCache@Ookla@@@detail@boost@@
+.?AV?$sp_ms_deleter@VRoundRobinConnectionStrategy@Ookla@@@detail@boost@@
+.?AV?$sp_ms_deleter@VSameServerConnectionStrategy@Ookla@@@detail@boost@@
+.?AV?$sp_ms_deleter@VServerSelectionListener@Speedtest@Ookla@@@detail@boost@@
+.?AV?$sp_ms_deleter@VSocket@Windows@Ookla@@@detail@boost@@
+.?AV?$sp_ms_deleter@VSocketApi@Windows@Ookla@@@detail@boost@@
+.?AV?$sp_ms_deleter@VSocketFactory@Ookla@@@detail@boost@@
+.?AV?$sp_ms_deleter@VStageDownloadHttp@Ookla@@@detail@boost@@
+.?AV?$sp_ms_deleter@VStageDownloadTCP@Ookla@@@detail@boost@@
+.?AV?$sp_ms_deleter@VStageUploadTCP@Ookla@@@detail@boost@@
+.?AV?$sp_ms_deleter@VSuiteServer@Ookla@@@detail@boost@@
+.?AV?$sp_ms_deleter@VUDPSocket@Windows@Ookla@@@detail@boost@@
+.?AVAggregateConnectionStats@EngineStats@Ookla@@
+.?AVCacheLocalScheduleGroup@details@Concurrency@@
+.?AVCacheLocalScheduleGroupSegment@details@Concurrency@@
+.?AVCancellationTokenRegistration_TaskProc@details@Concurrency@@
+.?AVConnectionStats@EngineStats@Ookla@@
+.?AVConnectionStrategy@Ookla@@
+.?AVContext@Concurrency@@
+.?AVContextBase@details@Concurrency@@
+.?AVCurlHttpRequest@Http@Ookla@@
+.?AVCurlHttpResponse@Http@Ookla@@
+.?AVCurlRequestFactory@Http@Ookla@@
+.?AVDnsQueryRecorder@Ookla@@
+.?AVExecutionResource@details@Concurrency@@
+.?AVExternalContextBase@details@Concurrency@@
+.?AVFairScheduleGroup@details@Concurrency@@
+.?AVFairScheduleGroupSegment@details@Concurrency@@
+.?AVFreeThreadProxy@details@Concurrency@@
+.?AVFreeThreadProxyFactory@details@Concurrency@@
+.?AVFreeVirtualProcessorRoot@details@Concurrency@@
+.?AVINameResolver@Ookla@@
+.?AVISocket@Ookla@@
+.?AVISocketFactory@Ookla@@
+.?AVIUDPSocket@Ookla@@
+.?AVInternalContextBase@details@Concurrency@@
+.?AVMultiWaitBlock@details@Concurrency@@
+.?AVNameResolver@Windows@Ookla@@
+.?AVRealizedChore@details@Concurrency@@
+.?AVResolvedAddresses@Ookla@@
+.?AVResourceManager@details@Concurrency@@
+.?AVRoundRobinConnectionStrategy@Ookla@@
+.?AVSameServerConnectionStrategy@Ookla@@
+.?AVScheduleGroup@Concurrency@@
+.?AVScheduleGroupBase@details@Concurrency@@
+.?AVScheduleGroupSegmentBase@details@Concurrency@@
+.?AVScheduler@Concurrency@@
+.?AVSchedulerBase@details@Concurrency@@
+.?AVSchedulerProxy@details@Concurrency@@
+.?AVSerializer@Config@Ookla@@
+.?AVServerSelection@Ookla@@
+.?AVServerSelectionListener@Speedtest@Ookla@@
+.?AVSingleWaitBlock@details@Concurrency@@
+.?AVSocket@Windows@Ookla@@
+.?AVSocketApi@Windows@Ookla@@
+.?AVSocketFactory@Ookla@@
+.?AVStageDownloadHttp@Ookla@@
+.?AVStageDownloadTCP@Ookla@@
+.?AVStageUploadTCP@Ookla@@
+.?AVSuiteServer@Ookla@@
+.?AVThreadInternalContext@details@Concurrency@@
+.?AVThreadProxy@details@Concurrency@@
+.?AVThreadScheduler@details@Concurrency@@
+.?AVThreadVirtualProcessor@details@Concurrency@@
+.?AVTimedSingleWaitBlock@details@Concurrency@@
+.?AVUDPSocket@Windows@Ookla@@
+.?AVVirtualProcessor@details@Concurrency@@
+.?AVVirtualProcessorRoot@details@Concurrency@@
+.?AVWaitAllBlock@details@Concurrency@@
+.?AVWaitAnyBlock@details@Concurrency@@
+
+#### keyword strings present in baseline but MISSING from platform ####
+%s connection #%ld
+%s socket %d connected: [%s:%d] -> [%s:%d]
+%sSSL Server
+*NSt6thread11_State_implINS_8_InvokerISt5tupleIJZN5Ookla5Posix12_GLOBAL__N_1L11startLookupERKSt10shared_ptrINS5_11LookupStateEEMS7_NS7_4SlotESt8functionIFiPKcSF_PK8addrinfoPPSG_EERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEESG_EUlvE_EEEEEE
+*St23_Sp_counted_ptr_inplaceIN5Ookla5Posix12_GLOBAL__N_111LookupStateESaIvELN9__gnu_cxx12_Lock_policyE2EE
+.config
+/etc/hosts
+/var/run/nscd/socket
+Address family not supported by protocol
+Address in use
+Authority Key Identifier
+Authu
+Authu0
+Begin HTTP Download of http://%s%s%s
+Begin HTTP Upload of %s
+Cannot read from UDP socket without a destination address.
+Cannot retrieve upload document
+Cannot send after socket shutdown
+Connection #%ld is not open enough, cannot reuse
+Connection #%ld to host %s:%u left intact
+Connection %ld seems to be dead, terminating
+Connection aborted
+Connection closed while connecting (POLLHUP)
+Connection reset by network
+Connection reset by peer
+Connection timeout
+Connection timeout after %ld ms
+ConnectionRefusedException
+Couldn't read Content-Length (HTTP_DOWNLOAD_ERROR)
+Curl_multi_will_close fd=%d
+DNS lookup of %s didn't complete dual-stack in %d ms, using IPv4-only
+DNS lookup of %s failed but succeeded IPv4-only
+DNS resolve fail: %s
+Destination address required
+Disabling AAAA DNS records
+Discarding connection #%ld from %zu to reach destination limit of %zu
+Discarding connection #%ld from %zu to reach total limit of %zu
+E-mail address
+End HTTP Download stage on thread:%d
+End HTTP Upload stage on thread %d
+Error connecting
+Error in connection
+Error in getsockopt()
+Error m_socketApi->fcntl(..., F_GETFL) (%s)
+Error m_socketApi->fcntl(..., F_SETFL) (%s)
+Error opening UDP socket
+Error reading HTTP response (HTTP_DOWNLOAD_ERROR)
+Excess found writing body: excess = %zu, size = %ld, maxdownload = %ld, bytecount = %ld
+Failed to connect to %s:%u%s %s%s%safter %ld ms: %s
+Failed to resolve '%s' with timeout after %ld ms
+Failed to resolve host 
+HMAC_DRBG - Too many random requested in single call
+HTTP Download stage - Thread:%d, Bandwidth: %ld [bytes/sec]
+HTTP Latency resolve fail: %s
+HTTP Upload stage - Thread: %d, Bandwidth: %ld [bytes/sec]
+HTTPUpload
+HTTP_UPLOAD_ERROR
+Host is down
+Host is unreachable
+Host: %s
+Invalid enableQualcommSocketOffload override, ignoring
+Invalid qualcommSocketOffloadOptName override, ignoring
+Invalid qualcommSocketOffloadOptValue override, ignoring
+Missing socket file descriptor.
+More certificates than allowed (%d), skipping certinfo
+Multihop attempted
+N5Ookla10IUDPSocketE
+N5Ookla11EngineStats15ConnectionStatsE
+N5Ookla11EngineStats24AggregateConnectionStatsE
+N5Ookla11PingDetailsE
+N5Ookla11SuiteServerE
+N5Ookla13INameResolver15m_getAddrInfoFnMUlPKcS3_PK8addrinfoPPS4_E_E
+N5Ookla13INameResolverE
+N5Ookla13SocketFactoryE
+N5Ookla14ISocketFactoryE
+N5Ookla14StageUploadTCPE
+N5Ookla15ServerSelection23LatencyProgressListenerE
+N5Ookla15ServerSelectionE
+N5Ookla16DnsQueryRecorderE
+N5Ookla16StageDownloadTCPE

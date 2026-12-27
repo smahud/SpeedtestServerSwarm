@@ -1,0 +1,26 @@
+### NEW-vs-BASELINE: 1.2.0-linux-armel vs 1.2.0-linux-x86_64
+total unique strings platform: 3622
+total unique strings baseline: 7184
+present in platform, ABSENT from baseline: 137
+present in baseline, ABSENT from platform: 3699
+
+#### interesting strings added in 1.2.0-linux-armel (keyword-filtered) ####
+After %lldms connect time, move on!
+Connection timed out after %lld milliseconds
+Disabling AAAA DNS records
+Excess found in a read: excess = %zu, size = %lld, maxdownload = %lld, bytecount = %lld
+Failed to connect to %s port %u after %lld ms: %s
+N9__gnu_cxx24__concurrence_wait_errorE
+N9__gnu_cxx29__concurrence_broadcast_errorE
+__gnu_cxx::__concurrence_broadcast_error
+__gnu_cxx::__concurrence_wait_error
+upload completely sent off: %lld out of %lld bytes
+
+#### keyword strings present in baseline but MISSING from platform ####
+<Disabling AAAA DNS records
+After %ldms connect time, move on!
+Connection timed out after %ld milliseconds
+Excess found in a read: excess = %zu, size = %ld, maxdownload = %ld, bytecount = %ld
+Failed to connect to %s port %u after %ld ms: %s
+auth
+upload completely sent off: %ld out of %ld bytes

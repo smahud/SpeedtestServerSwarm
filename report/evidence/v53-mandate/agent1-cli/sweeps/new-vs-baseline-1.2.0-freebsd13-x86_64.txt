@@ -1,0 +1,105 @@
+### NEW-vs-BASELINE: 1.2.0-freebsd13-x86_64 vs 1.2.0-linux-x86_64
+total unique strings platform: 5242
+total unique strings baseline: 7184
+present in platform, ABSENT from baseline: 2171
+present in baseline, ABSENT from platform: 4113
+
+#### interesting strings added in 1.2.0-freebsd13-x86_64 (keyword-filtered) ####
+AUTHENTIH
+CONNECT
+Connect H
+Connection
+Connection:
+Disabling AAAA DNS records
+Download
+DownloadM
+Hello handshake failed with the server
+Host
+HostFailH
+ProtocolH
+Server
+Server iH
+Socket nH
+Upload
+accept-license
+authH
+config
+connect
+connect H
+download
+downloadH
+e serverH
+esultUrlH
+gethostname
+getsockname
+getsockopt
+host
+host;x-%s-date
+hostname
+hostnameH
+i/configH
+isUploadH
+nHostEndH
+nnUploadM
+p socketH
+ping
+pingCounH
+pingCount
+postalAddress
+reconnect
+server
+serverCoH
+serverIpH
+serverLiH
+serverSeH
+serverSelection
+serverhoH
+serveridH
+servers
+setsockopt
+shareUrlH
+socket
+socket.H
+socket: H
+upload
+uploadByH
+uploadDuH
+uploadMeH
+uploadSeH
+
+#### keyword strings present in baseline but MISSING from platform ####
+/etc/hosts
+/var/run/nscd/socket
+<Disabling AAAA DNS records
+Address family not supported by protocol
+Address in use
+Address not available
+Bad address
+Cannot send after socket shutdown
+Connection aborted
+Connection refused
+Connection reset by network
+Connection reset by peer
+Destination address required
+Host is down
+Host is unreachable
+Missing socket file descriptor.
+Multihop attempted
+N9__gnu_cxx24__concurrence_lock_errorE
+N9__gnu_cxx26__concurrence_unlock_errorE
+Name does not resolve
+No such device or address
+Not a socket
+Protocol family not supported
+Protocol not available
+Protocol not supported
+Protocol wrong type for socket
+Socket is connected
+Socket not connected
+Socket type not supported
+Unrecognized address family or invalid length
+Unrecognized socket type
+__gnu_cxx::__concurrence_lock_error
+__gnu_cxx::__concurrence_unlock_error
+nameserver
+serverIp

@@ -1,0 +1,4 @@
+# Fresh probe 2026-12-28: OoklaServer stable channel (linux-x86_64-static-musl)
+sha256 ce180aa3ed9b3c099713cf37ea2ded48c1f799f47c534ab732e21cea61598159
+MATCHES project pin (V52 watch reference): ce180aa3...
+=> reference server UNCHANGED; no new reference version published.

@@ -1,0 +1,59 @@
+### NEW-vs-BASELINE: 1.3.0-linux-i386 vs 1.3.0-linux-x86_64
+total unique strings platform: 6435
+total unique strings baseline: 7398
+present in platform, ABSENT from baseline: 2473
+present in baseline, ABSENT from platform: 3436
+
+#### interesting strings added in 1.3.0-linux-i386 (keyword-filtered) ####
+%s connection #%lld
+*St23_Sp_counted_ptr_inplaceIN5Ookla5Posix12_GLOBAL__N_111LookupStateESaIvELN9__gnu_cxx12_Lock_policyE1EE
+=Autht
+=Authu
+Connection #%lld is not open enough, cannot reuse
+Connection #%lld to host %s:%u left intact
+Connection %lld seems to be dead, terminating
+Connection timeout after %lld ms
+Discarding connection #%lld from %zu to reach destination limit of %zu
+Discarding connection #%lld from %zu to reach total limit of %zu
+Excess found writing body: excess = %zu, size = %lld, maxdownload = %lld, bytecount = %lld
+Failed to connect to %s:%u%s %s%s%safter %lld ms: %s
+Failed to resolve '%s' with timeout after %lld ms
+N9__gnu_cxx24__concurrence_wait_errorE
+N9__gnu_cxx29__concurrence_broadcast_errorE
+Too old connection (%lld ms idle, max idle is %lld ms), disconnect it
+Too old connection (created %lld ms ago, max lifetime is %lld ms), disconnect it
+[CPOOL] added connection %lld. The cache now contains %zu members
+[RLIMIT] next token update in %lldms
+[SHUTDOWN] %sclosing connection #%lld
+__gnu_cxx::__concurrence_broadcast_error
+__gnu_cxx::__concurrence_wait_error
+abort upload after having sent %lld bytes
+connect attempts inconclusive, retrying in %lldms
+multi_done, conn #%lld to %s:%u was shutdown by server, not reusing
+multi_done, terminating conn #%lld to %s:%u, forbid=%d, close=%d, premature=%d, conn_multiplex=%d
+upload completely sent off: %lld bytes
+
+#### keyword strings present in baseline but MISSING from platform ####
+%s connection #%ld
+*St23_Sp_counted_ptr_inplaceIN5Ookla5Posix12_GLOBAL__N_111LookupStateESaIvELN9__gnu_cxx12_Lock_policyE2EE
+Authu
+Authu0
+Connection #%ld is not open enough, cannot reuse
+Connection #%ld to host %s:%u left intact
+Connection %ld seems to be dead, terminating
+Connection timeout after %ld ms
+Discarding connection #%ld from %zu to reach destination limit of %zu
+Discarding connection #%ld from %zu to reach total limit of %zu
+Excess found writing body: excess = %zu, size = %ld, maxdownload = %ld, bytecount = %ld
+Failed to connect to %s:%u%s %s%s%safter %ld ms: %s
+Failed to resolve '%s' with timeout after %ld ms
+Too old connection (%ld ms idle, max idle is %ld ms), disconnect it
+Too old connection (created %ld ms ago, max lifetime is %ld ms), disconnect it
+[CPOOL] added connection %ld. The cache now contains %zu members
+[RLIMIT] next token update in %ldms
+[SHUTDOWN] %sclosing connection #%ld
+abort upload after having sent %ld bytes
+connect attempts inconclusive, retrying in %ldms
+multi_done, conn #%ld to %s:%u was shutdown by server, not reusing
+multi_done, terminating conn #%ld to %s:%u, forbid=%d, close=%d, premature=%d, conn_multiplex=%d
+upload completely sent off: %ld bytes

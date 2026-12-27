@@ -1,0 +1,297 @@
+==================================================================
+### SWEEP: 1.3.0-freebsd14-arm64
+### binary : extracted/ookla-speedtest-1.3.0-freebsd14-arm64/usr/local/bin/speedtest
+### type   : ELF 64-bit LSB pie executable, ARM aarch64, version 1 (FreeBSD), dynamically linked, interpreter /libexec/ld-elf.so.1, for FreeBSD 14.4, FreeBSD-style, stripped
+### size   : 1861064  sha256: fb30b649b0a5ee329e4f4a28506a2e34b7cadba45c6572abb936dc205b18f29b
+### strings: /home/z/my-project/investigation/v53-agent1-cli/sweeps/strings-1.3.0-freebsd14-arm64.txt (strings -t x -n 4; offsets are hex file offsets)
+==================================================================
+--- (a) MULTI-SERVER ENGINE ---
+[2] connectionStrategies  (fixed: connectionStrategies)
+      2c451 connectionStrategies
+      30c6c connectionStrategies: invalid scope '
+[6] RoundRobinConnectionStrategy  (fixed: RoundRobinConnectionStrategy)
+      3b6ea N5boost6detail18sp_counted_impl_pdIPN5Ookla6Config28RoundRobinConnectionStrategyENS0_13sp_ms_deleterIS4_EEEE
+      3b757 N5boost6detail13sp_ms_deleterIN5Ookla6Config28RoundRobinConnectionStrategyEEE
+      3b8de N5Ookla6Config28RoundRobinConnectionStrategyE
+      3c8b3 N5boost6detail18sp_counted_impl_pdIPN5Ookla28RoundRobinConnectionStrategyENS0_13sp_ms_deleterIS3_EEEE
+      3c919 N5boost6detail13sp_ms_deleterIN5Ookla28RoundRobinConnectionStrategyEEE
+      3e57d N5Ookla28RoundRobinConnectionStrategyE
+[3] SingleServerConnectionStrategy  (fixed: SingleServerConnectionStrategy)
+      3b62b N5boost6detail18sp_counted_impl_pdIPN5Ookla6Config30SingleServerConnectionStrategyENS0_13sp_ms_deleterIS4_EEEE
+      3b69a N5boost6detail13sp_ms_deleterIN5Ookla6Config30SingleServerConnectionStrategyEEE
+      3b8ae N5Ookla6Config30SingleServerConnectionStrategyE
+[7] SameServerConnectionStrategy  (fixed: SameServerConnectionStrategy)
+      27899 SameServerConnectionStrategy may only be used to reconnect
+      3b7a5 N5boost6detail18sp_counted_impl_pdIPN5Ookla6Config28SameServerConnectionStrategyENS0_13sp_ms_deleterIS4_EEEE
+      3b812 N5boost6detail13sp_ms_deleterIN5Ookla6Config28SameServerConnectionStrategyEEE
+      3b90c N5Ookla6Config28SameServerConnectionStrategyE
+      3ca88 N5boost6detail18sp_counted_impl_pdIPN5Ookla28SameServerConnectionStrategyENS0_13sp_ms_deleterIS3_EEEE
+      3caee N5boost6detail13sp_ms_deleterIN5Ookla28SameServerConnectionStrategyEEE
+[3] LookupConnectionStrategy  (fixed: LookupConnectionStrategy)
+      3b578 N5boost6detail18sp_counted_impl_pdIPN5Ookla6Config24LookupConnectionStrategyENS0_13sp_ms_deleterIS4_EEEE
+      3b5e1 N5boost6detail13sp_ms_deleterIN5Ookla6Config24LookupConnectionStrategyEEE
+      3b884 N5Ookla6Config24LookupConnectionStrategyE
+[21] ConnectionStrategy (base RTTI)  (fixed: ConnectionStrategy)
+      27899 SameServerConnectionStrategy may only be used to reconnect
+      3b578 N5boost6detail18sp_counted_impl_pdIPN5Ookla6Config24LookupConnectionStrategyENS0_13sp_ms_deleterIS4_EEEE
+      3b5e1 N5boost6detail13sp_ms_deleterIN5Ookla6Config24LookupConnectionStrategyEEE
+      3b62b N5boost6detail18sp_counted_impl_pdIPN5Ookla6Config30SingleServerConnectionStrategyENS0_13sp_ms_deleterIS4_EEEE
+      3b69a N5boost6detail13sp_ms_deleterIN5Ookla6Config30SingleServerConnectionStrategyEEE
+      3b6ea N5boost6detail18sp_counted_impl_pdIPN5Ookla6Config28RoundRobinConnectionStrategyENS0_13sp_ms_deleterIS4_EEEE
+[1] numServers  (fixed: numServers)
+      37ed2 numServers
+[1] firstServerIndex  (fixed: firstServerIndex)
+      2c466 firstServerIndex
+[1] reconnectionStrategy  (fixed: reconnectionStrategy)
+      300e8 reconnectionStrategy
+[1] failed-exceeds-scaled  (fixed: failed-exceeds-scaled)
+      3761b failed-exceeds-scaled
+[1] single-server  (fixed: single-server)
+      251a8 single-server
+[1] round-robin  (fixed: round-robin)
+      37ec6 round-robin
+[2] same-server  (fixed: same-server)
+      26569 Connection strategy 'same-server' is only valid for the reconnect scope
+      26e9a same-server
+[3] Connection strategy (human text)  (iregex: connection strateg)
+      240ec No connection strategy defined for scope 
+      26569 Connection strategy 'same-server' is only valid for the reconnect scope
+      36b5e Connection strategy '
+[0] experimental multi-server changelog text  (iregex: experimental support for multi.?server)
+[3] scope: initial  (regex: \binitial\b)
+      2b35a initial
+      2c8be Received invalid version in initial SOCKS5 response.
+      34e03 SOCKS5 initial reply is incomplete.
+[3] scope: scaled  (regex: \bscaled\b)
+      28a4d    Auto-scaled prefix: auto-binary-bits, auto-binary-bytes, auto-decimal-bits, auto-decimal-bytes
+      353f3 scaled
+      3761b failed-exceeds-scaled
+[5] scope: reconnect  (regex: \breconnect(ed|ing)?\b)
+      26569 Connection strategy 'same-server' is only valid for the reconnect scope
+      27738 Error reconnecting (HTTP_DOWNLOAD_ERROR)
+      27899 SameServerConnectionStrategy may only be used to reconnect
+      34996 reconnect
+      38616 SSL - The client initiated a reconnect from the same port
+-- RTTI census: distinct Ookla mangled class names --
+    N5Ookla10IEncryptorE
+    N5Ookla10ISemaphoreE
+    N5Ookla10IUDPSocketE
+    N5Ookla10StableStopEEE
+    N5Ookla10StableStopENS0_13sp_ms_deleterIS3_EEEE
+    N5Ookla10SuiteClockE
+    N5Ookla10SuiteClockEEE
+    N5Ookla10SuiteClockENS0_13sp_ms_deleterIS3_EEEE
+    N5Ookla11EngineStats10StageStatsE
+    N5Ookla11EngineStats10SuiteStatsE
+    N5Ookla11EngineStats10SuiteStatsEEE
+    N5Ookla11EngineStats10SuiteStatsENS0_13sp_ms_deleterIS4_EEEE
+    N5Ookla11EngineStats12LatencyStatsE
+    N5Ookla11EngineStats12LatencyStatsEEE
+    N5Ookla11EngineStats12LatencyStatsENS0_13sp_ms_deleterIS4_EEEE
+    N5Ookla11EngineStats12TcpInfoStatsE
+    N5Ookla11EngineStats12TcpInfoStatsEEE
+    N5Ookla11EngineStats12TcpInfoStatsENS0_13sp_ms_deleterIS4_EEEE
+    N5Ookla11EngineStats13CpuStageStatsE
+    N5Ookla11EngineStats13LoadedLatency11MeasurementE
+    N5Ookla11EngineStats13LoadedLatency21AggregatedMeasurementE
+    N5Ookla11EngineStats15ConnectionStatsE
+    N5Ookla11EngineStats15ConnectionStatsEEE
+    N5Ookla11EngineStats15ConnectionStatsENS0_13sp_ms_deleterIS4_EEEE
+    N5Ookla11EngineStats15ThroughputStatsE
+    N5Ookla11EngineStats15ThroughputStatsEEE
+    N5Ookla11EngineStats15ThroughputStatsENS0_13sp_ms_deleterIS4_EEEE
+    N5Ookla11EngineStats16TcpInfoConverterE
+    N5Ookla11EngineStats19LatencyDetailsStatsE
+    N5Ookla11EngineStats21TcpInfoConverterLinuxE
+    N5Ookla11EngineStats21TcpInfoConverterLinuxEEE
+    N5Ookla11EngineStats21TcpInfoConverterLinuxENS0_13sp_ms_deleterIS4_EEEE
+    N5Ookla11EngineStats24AggregateConnectionStatsE
+    N5Ookla11EngineStats24AggregateConnectionStatsEEE
+    N5Ookla11EngineStats24AggregateConnectionStatsENS0_13sp_ms_deleterIS4_EEEE
+    N5Ookla11PingDetailsE
+    N5Ookla11SuiteServerE
+    N5Ookla11SuiteServerEEE
+    N5Ookla11SuiteServerENS0_13sp_ms_deleterIS3_EEEE
+    N5Ookla11SystemClockE
+    N5Ookla11SystemClockEEE
+    N5Ookla11SystemClockENS0_13sp_ms_deleterIS3_EEEE
+    N5Ookla12AESEncryptorE
+    N5Ookla12AESEncryptorEEE
+    N5Ookla12AESEncryptorENS0_13sp_ms_deleterIS3_EEEE
+    N5Ookla12ISystemClockE
+    N5Ookla12StageLatency12EventHandlerE
+    N5Ookla12StageLatency12EventHandlerEEE
+    N5Ookla12StageLatency12EventHandlerENS0_13sp_ms_deleterIS4_EEEE
+    N5Ookla12StageLatencyE
+    N5Ookla12StageLatencyEEE
+    N5Ookla12StageLatencyENS0_13sp_ms_deleterIS3_EEEE
+    N5Ookla13DefaultLoggerE
+    N5Ookla13DefaultLoggerEEE
+    N5Ookla13DefaultLoggerENS0_13sp_ms_deleterIS3_EEEE
+    N5Ookla13INameResolver15m_getAddrInfoFnMUlPKcS3_PK8addrinfoPPS4_E_E
+    N5Ookla13INameResolver15m_getAddrInfoFnMUlPKcS6_PK8addrinfoPPS7_E_ENS_9allocatorISC_EEFiS6_S6_S9_SB_EEE
+    N5Ookla13INameResolverE
+    N5Ookla13ResolverCacheEEE
+    N5Ookla13ResolverCacheENS0_13sp_ms_deleterIS3_EEEE
+-- end RTTI census (count: 289) --
+--- (b) ENDPOINT / ALTERNATE-ADDRESS CHANNELS ---
+[0] url2  (fixed: url2)
+[0] url3  (fixed: url3)
+[0] host2  (fixed: host2)
+[0] host3  (fixed: host3)
+[0] alternate  (iregex: alternate)
+[0] addressLimit  (fixed: addressLimit)
+[0] dialCandidates  (fixed: dialCandidates)
+[0] maxAddresses  (fixed: maxAddresses)
+[0] candidateCount  (fixed: candidateCount)
+[0] endpoints  (fixed: endpoints)
+[0] getResponseHeader  (fixed: getResponseHeader)
+[3] Location (word)  (regex: \bLocation\b)
+      25ab5 Location
+      2f4b0 Location:
+      2f4ba Multiple Location headers
+--- (c) PROTOCOL STRINGS ---
+[0] HI (word)  (regex: \bHI\b)
+[1] HELLO (word)  (regex: \bHELLO\b)
+      24116 Protocol error: Did not receive HELLO; input:%s result:%s key:%s
+[1] PING (word)  (regex: \bPING\b)
+      25c54 PING 
+[0] PONG (word)  (regex: \bPONG\b)
+[1] DOWNLOAD (word)  (regex: \bDOWNLOAD\b)
+      2bcb9 DOWNLOAD 
+[1] UPLOAD (word)  (regex: \bUPLOAD\b)
+      25c69 UPLOAD 
+[1] GETIP (word)  (regex: \bGETIP\b)
+      30240 GETIP
+[1] YOURIP (word)  (regex: \bYOURIP\b)
+      31f49 YOURIP
+[1] CAPABILITIES (word)  (regex: \bCAPABILITIES\b)
+      335d6 CAPABILITIES
+[2] UPLOAD_STATS  (fixed: UPLOAD_STATS)
+      2a15e UPLOAD_STATS
+      3776a UPLOAD_STATS %1% %2% %3%
+[1] INITPLOSS  (fixed: INITPLOSS)
+      265d1 INITPLOSS
+[7] PLOSS (word)  (regex: \bPLOSS\b)
+      28c44 Unexpected PLOSS response.
+      2a9be Invalid PLOSS response, invalid value.
+      2b3b5 PLOSS 
+      301a1 Failed to write PLOSS query
+      31f1b PLOSS
+      33eb3 Failed to read PLOSS response: 
+      35425 Invalid PLOSS response, missing or extra values.
+[2] RECV (word)  (regex: \bRECV\b)
+      31f50 RECV %d %lld [%d %d %d]
+      344ac mbedtls_shutdown, need RECV
+[1] ME (word)  (regex: \bME\b)
+      249c4 ME %d %d
+[2] LOSS (word)  (regex: \bLOSS\b)
+      265dc LOSS %d %d %s %lld
+      2b3a6 LOSS %d %d %s
+[1] TRACEROUTE (word)  (regex: \bTRACEROUTE\b)
+      32afe TRACEROUTE 
+[1] CONFIG (word)  (regex: \bCONFIG\b)
+      36c85  CONFIG 
+[0] QUIT (word)  (regex: \bQUIT\b)
+[0] BYE (word)  (regex: \bBYE\b)
+[0] extcredentials  (fixed: extcredentials)
+[0] jwt  (iregex: \bjwt\b)
+[1] clientAuthToken  (fixed: clientAuthToken)
+      2ce7a clientAuthToken
+[0] SERVER_HOST_AUTH  (fixed: SERVER_HOST_AUTH)
+--- (d) CONFIG SOURCE / MESSAGES ---
+[1] cli.speedtest.net/api/cli/config  (fixed: cli.speedtest.net/api/cli/config)
+      31314 https://cli.speedtest.net/api/cli/config
+[1] legacy embed api.php  (fixed: api/embed/api.php)
+      33d4f http://www.speedtest.net/api/embed/api.php
+[1] message.text  (fixed: message.text)
+      29519 message.text
+[1] message.priority  (fixed: message.priority)
+      31e16 message.priority
+[1] licenseKey  (fixed: licenseKey)
+      37dae app.licenseKey
+[4] fatal (word)  (regex: \bfatal\b)
+      23f46 fatal
+      246cf SSL - The alert message received indicates a non-fatal error
+      2af67 X509 - A fatal error occurred, eg the chain is too long or the vrfy callback failed
+      2e09b SSL - A fatal alert message was received from our peer
+[2] warning (word)  (regex: \bwarning\b)
+      2a4bd warning: unsupported value passed to CURLOPT_SOCKS5_AUTH: %u
+      2b22e warning
+--- (e) RESOLVER HINTS ---
+[1] getaddrinfo  (fixed: getaddrinfo)
+       5c78 getaddrinfo
+[6] addrinfo  (iregex: addrinfo)
+       5c78 getaddrinfo
+       5c90 freeaddrinfo
+      2a588 [DoH] [%s] error creating addrinfo: %s
+      3c1f4 NSt3__110__function6__funcIN5Ookla13INameResolver15m_getAddrInfoFnMUlPKcS6_PK8addrinfoPPS7_E_ENS_9allocatorISC_EEFiS6_S6_S9_SB_EEE
+      3c277 NSt3__110__function6__baseIFiPKcS3_PK8addrinfoPPS4_EEE
+      3c2ae N5Ookla13INameResolver15m_getAddrInfoFnMUlPKcS3_PK8addrinfoPPS4_E_E
+[12] DoH / dns-over-https  (iregex: (DoH|dns-over-https))
+      24e34 DoH: unknown sub request done
+      28366 Could not DoH-resolve: %s
+      28380 [DoH] [%s] error: HTTP status %d
+      29c1e Failed to encode DoH packet [%d]
+      2a588 [DoH] [%s] error creating addrinfo: %s
+      2c0eb DoH request complete, %u to go
+      2e905 Allowing sub-requests (like DoH) to override max connection limit
+      2f771 [DoH] probe done
+[8] HAPPY-EYEBALLS  (iregex: happy.?eyeball)
+      2aad2 next HAPPY_EYEBALLS timeout in %ldms
+      2b4c2 HAPPY_EYEBALLS timeout due, re-evaluate
+      2bdab adding happy eyeballs failed -> %d
+      3038b happy eyeballs timeout expired, start next attempt
+      32bee HAPPY-EYEBALLS
+      336d5 happy eyeballing to %s %s:%u
+      33faf HAPPY_EYEBALLS
+      38086 happy eyeballing to HTTP/3 proxy %s:%u
+[0] gethostbyname  (fixed: gethostbyname)
+[0] res_search/res_ninit (mac/BSD)  (fixed: res_ninit)
+[0] SystemConfiguration (macOS)  (iregex: systemconfiguration)
+[0] CFNetwork (macOS)  (iregex: cfnetwork)
+[0] Network.framework/nw_ (macOS Apple sockets)  (iregex: \bnw_|Network\.framework)
+[0] getaddrinfo_a (glibc async)  (fixed: getaddrinfo_a)
+--- (f) VERSION / BUILD ID ---
+[0] version 1.2.0.x  (regex: 1\.2\.0\.[0-9]+)
+[6] version 1.3.0.x  (regex: 1\.3\.0\.[0-9]+)
+      23e70 /workspace/_release-speedtest-cli-1.3.0.102/shared/suite/boost/boost/property_tree/string_path.hpp
+      247ee /workspace/_release-speedtest-cli-1.3.0.102/shared/suite/boost/boost/property_tree/json_parser/detail/write.hpp
+      2a732 /workspace/_release-speedtest-cli-1.3.0.102/shared/suite/boost/boost/property_tree/detail/ptree_implementation.hpp
+      2d944 /workspace/_release-speedtest-cli-1.3.0.102/shared/suite/boost/boost/property_tree/detail/xml_parser_read_rapidxml.hpp
+      31cea 1.3.0.102
+      3697f /workspace/_release-speedtest-cli-1.3.0.102/shared/suite/boost/boost/property_tree/json_parser/detail/parser.hpp
+[36] any 1.x.y version-ish  (regex: 1\.[0-9]+\.[0-9]+(\.[0-9]+)?)
+       6290 ZLIB_1.2.4.0
+      23e70 /workspace/_release-speedtest-cli-1.3.0.102/shared/suite/boost/boost/property_tree/string_path.hpp
+      2466d 1.2.840.113549.1.1.4
+      247ee /workspace/_release-speedtest-cli-1.3.0.102/shared/suite/boost/boost/property_tree/json_parser/detail/write.hpp
+      24efd 1.2.840.113549.2.5
+      2572f 1.2.840.113549.1.1.12
+      25fad 1.2.840.113549.1.1.5
+      290e7 1.2.840.10045.4.3.2
+[0] Speedtest CLI by Ookla  (fixed: Speedtest CLI by Ookla)
+[0] platform marker x86_64  (iregex: x86[_-]?64)
+[3] platform marker aarch64/arm64  (iregex: (aarch64|arm64))
+      2d88f aarch64
+      2ee2e aarch64/
+      3477a speedtest-cli-freebsd14-arm64
+[0] platform marker armel/armhf  (iregex: (armel|armhf))
+[0] platform marker i386  (iregex: i386)
+[0] platform marker windows  (iregex: windows)
+[0] platform marker darwin/macos  (iregex: (darwin|macos|apple))
+[6] platform marker freebsd  (iregex: freebsd)
+        2cc FreeBSD
+        2e4 FreeBSD
+        2fc FreeBSD
+      3477a speedtest-cli-freebsd14-arm64
+     1c5bf1 Linker: LLD 19.1.7 (FreeBSD llvmorg-19.1.7-0-gcd708029e0b2-1400007) (https://github.com/llvm/llvm-project.git llvmorg-19.1.7-0-gcd708029e0b2)
+     1c5c7f FreeBSD clang version 19.1.7 (https://github.com/llvm/llvm-project.git llvmorg-19.1.7-0-gcd708029e0b2)
+[6] build-hash-ish (10-14 hex)  (regex: \b[0-9a-f]{10,14}\b)
+      23f11 0123456789
+      26de6 bcc05cbb15
+      30bf8 1.bcc05cbb15
+      3fbeb fffffffffffff
+      401c8  !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`ABCDEFGHIJKLMNOPQRSTUVWXYZ{|}~
+      402c8  !"#$%&'()*+,-./0123456789:;<=>?@abcdefghijklmnopqrstuvwxyz[\]^_`abcdefghijklmnopqrstuvwxyz{|}~
+==================================================================

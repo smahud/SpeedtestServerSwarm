@@ -1,0 +1,34 @@
+{
+  "engine": "js",
+  "remoteDebugging": false,
+  "maxDisplayServers": 20,
+  "requestWebLocation": true,
+  "automaticStageProgression": false,
+  "eventSkipInterval": 2,
+  "shortTests": false,
+  "preferredServer": 0,
+  "latency": {
+    "maxServers": 10
+  },
+  "loadedLatency": {
+    "enabled": true
+  },
+  "jsEngine": {
+    "saveType": "speedtestnet-react",
+    "saveContentType": "application/json"
+  },
+  "connections": {
+    "selectionMethod": "auto",
+    "mode": "multi"
+  },
+  "stagesList": [
+    "latency",
+    "download",
+    "upload",
+    "save"
+  ],
+  "swf": {
+    "engine": "/engine.swf",
+    "express": "/expressInstall.swf"
+  }
+}

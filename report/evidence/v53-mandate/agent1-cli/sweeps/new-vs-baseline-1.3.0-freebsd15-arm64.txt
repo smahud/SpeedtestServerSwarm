@@ -1,0 +1,114 @@
+### NEW-vs-BASELINE: 1.3.0-freebsd15-arm64 vs 1.3.0-linux-x86_64
+total unique strings platform: 5667
+total unique strings baseline: 7398
+present in platform, ABSENT from baseline: 2344
+present in baseline, ABSENT from platform: 4075
+
+#### interesting strings added in 1.3.0-freebsd15-arm64 (keyword-filtered) ####
+:Protocol
+Accept timeout occurred while waiting server connect
+CONNECT
+CONNECTING
+Connection
+Connection accepted from server
+Connection:
+Curl_conn_connect(block=1), Curl_poll() -> %d
+Curl_conn_connect(block=1), do poll
+Download
+Error accept()ing server connect: %s
+Error reconnecting (HTTP_DOWNLOAD_ERROR)
+Error while waiting for server connect
+Hello handshake failed with the server
+Host
+MAX_CONCURRENT_STREAMS reached, skip (%u)
+NSt3__110__function6__funcIN5Ookla13INameResolver15m_getAddrInfoFnMUlPKcS6_PK8addrinfoPPS7_E_ENS_9allocatorISC_EEFiS6_S6_S9_SB_EEE
+Ready to accept data connection from server
+SOCKS
+Server
+Upload
+accept-license
+accepted_set(sock=%d, remote=%s port=%d)
+auth
+clientAuth
+closing connection #%ld
+config
+connect
+connected
+connection
+connectionStrategy
+connections
+download
+gethostname
+getsockname
+getsockopt
+host
+hostname
+localhost
+localhost.
+nothing heard from the server yet
+ping
+pingCount
+postalAddress
+protocol
+reconnect
+server
+serverIp
+serverSelection
+serverSelectionHostEnd
+serverSelectionHostFail
+serverSelectionHostStart
+servers
+setsockopt
+setsockopt enable SO_NOSIGPIPE: %s
+socket
+socket_check -> %x
+socks
+token
+upload
+
+#### keyword strings present in baseline but MISSING from platform ####
+*NSt6thread11_State_implINS_8_InvokerISt5tupleIJZN5Ookla5Posix12_GLOBAL__N_1L11startLookupERKSt10shared_ptrINS5_11LookupStateEEMS7_NS7_4SlotESt8functionIFiPKcSF_PK8addrinfoPPSG_EERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEESG_EUlvE_EEEEEE
+*St23_Sp_counted_ptr_inplaceIN5Ookla5Posix12_GLOBAL__N_111LookupStateESaIvELN9__gnu_cxx12_Lock_policyE2EE
+/etc/hosts
+/var/run/nscd/socket
+Address family not supported by protocol
+Address in use
+Address not available
+Authu
+Authu0
+Bad address
+Cannot send after socket shutdown
+Connection aborted
+Connection refused
+Connection reset by network
+Connection reset by peer
+DNS lookup of %s didn't complete dual-stack in %d ms, using IPv4-only
+Destination address required
+Host is down
+Host is unreachable
+Invalid enableQualcommSocketOffload override, ignoring
+Invalid qualcommSocketOffloadOptName override, ignoring
+Invalid qualcommSocketOffloadOptValue override, ignoring
+Missing socket file descriptor.
+Multihop attempted
+N9__gnu_cxx24__concurrence_lock_errorE
+N9__gnu_cxx26__concurrence_unlock_errorE
+Name does not resolve
+Name has no usable address
+No such device or address
+Not a socket
+Protocol family not supported
+Protocol not available
+Protocol not supported
+Protocol wrong type for socket
+SO_OFFLOAD optName changed from %d to %d; exit cleanup will use %d for all sockets.
+Socket is connected
+Socket not connected
+Socket type not supported
+Unrecognized address family or invalid length
+Unrecognized socket type
+__gnu_cxx::__concurrence_lock_error
+__gnu_cxx::__concurrence_unlock_error
+nameserver
+random_device::random_device(const std::string&): unsupported token
+socket successfully bound to interface '%s'

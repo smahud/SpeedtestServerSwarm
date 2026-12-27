@@ -1,0 +1,16 @@
+HTTP/2 200 
+date: Sun, 27 Dec 2026 21:33:24 GMT
+content-type: text/xml;charset=UTF-8
+cf-ray: a70b717b5bd208c0-HKG
+cf-cache-status: BYPASS
+x-content-type-options: nosniff
+cache-control: no-cache, no-store
+set-cookie: [REDACTED:cookie]
+server: cloudflare
+x-frame-options: SAMEORIGIN
+strict-transport-security: max-age=31536000; includeSubDomains
+vary: Accept-Encoding
+access-control-allow-credentials: true
+content-security-policy: frame-ancestors 'none'; upgrade-insecure-requests
+referrer-policy: strict-origin-when-cross-origin
+

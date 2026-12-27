@@ -1,0 +1,18 @@
+HTTP/2 200 
+date: Sun, 27 Dec 2026 21:04:08 GMT
+content-type: application/javascript
+content-length: 4389702
+x-amz-request-id: 5M11MEAKGR0GTGCM
+x-amz-id-2: dTzG8Z/6jJ+bgKUTT/E9FL6PDxbEDkOoniOCUuZJqg4U4hBELpw8OAP3/jJshmGL7fddRGvSd69WfZ9nNLd9Hoer7sV8bcGM
+accept-ranges: bytes
+server: cloudflare
+last-modified: Tue, 15 Dec 2026 17:31:39 GMT
+etag: "3436448e2a417a0b93369ce93830b7f6"
+cache-control: public, max-age=31536000, immutable
+x-amz-server-side-encryption: AES256
+age: 1043832
+cf-cache-status: HIT
+strict-transport-security: max-age=31536000
+cf-ray: a70b46a37bfa03e9-HKG
+alt-svc: h3=":443"; ma=86400
+

@@ -1,0 +1,13 @@
+### NEW-vs-BASELINE: 1.3.0-linux-aarch64 vs 1.3.0-linux-x86_64
+total unique strings platform: 6097
+total unique strings baseline: 7398
+present in platform, ABSENT from baseline: 2010
+present in baseline, ABSENT from platform: 3311
+
+#### interesting strings added in 1.3.0-linux-aarch64 (keyword-filtered) ####
+0@finishedresumptiontraffic updexporterkeyivc hs trafficc ap trafficc e traffics hs traffics ap traffics e traffice exp masterres masterexp masterext binderres binderderivedTLS 1.3, client CertificateVerifyTLS 1.3, server CertificateVerify
+
+#### keyword strings present in baseline but MISSING from platform ####
+Authu
+Authu0
+finishedresumptiontraffic updexporterkeyivc hs trafficc ap trafficc e traffics hs traffics ap traffics e traffice exp masterres masterexp masterext binderres binderderivedTLS 1.3, client CertificateVerifyTLS 1.3, server CertificateVerify

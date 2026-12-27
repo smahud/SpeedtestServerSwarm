@@ -1,0 +1,9 @@
+HTTP/2 200 
+date: Sun, 27 Dec 2026 22:05:39 GMT
+content-type: application/json
+x-ookla-version: 1.1.1
+x-envoy-upstream-service-time: 13
+cf-cache-status: DYNAMIC
+server: cloudflare
+cf-ray: a70ba0bfdeb47a6b-HKG
+

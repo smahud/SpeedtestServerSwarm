@@ -1,0 +1,18 @@
+### NEW-vs-BASELINE: 1.2.0-linux-aarch64 vs 1.2.0-linux-x86_64
+total unique strings platform: 5533
+total unique strings baseline: 7184
+present in platform, ABSENT from baseline: 2010
+present in baseline, ABSENT from platform: 3661
+
+#### interesting strings added in 1.2.0-linux-aarch64 (keyword-filtered) ####
+?N5Ookla14StageUploadTCPE
+?N5Ookla16StageDownloadTCPE
+Disabling AAAA DNS records
+zDStart HTTP Download stage on thread %d
+
+#### keyword strings present in baseline but MISSING from platform ####
+<Disabling AAAA DNS records
+N5Ookla14StageUploadTCPE
+N5Ookla16StageDownloadTCPE
+Start HTTP Download stage on thread %d
+auth

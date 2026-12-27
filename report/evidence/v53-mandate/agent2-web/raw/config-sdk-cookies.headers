@@ -1,0 +1,18 @@
+HTTP/2 200 
+date: Sun, 27 Dec 2026 21:05:56 GMT
+content-type: application/json
+content-length: 4205
+cf-ray: a70b49469fae8b4b-HKG
+cf-cache-status: BYPASS
+access-control-allow-origin: https://www.speedtest.net
+cache-control: private, no-cache
+server: cloudflare
+x-frame-options: SAMEORIGIN
+strict-transport-security: max-age=31536000; includeSubDomains
+vary: Origin, Accept-Encoding
+access-control-allow-credentials: true
+content-security-policy: frame-ancestors 'none'; upgrade-insecure-requests
+referrer-policy: strict-origin-when-cross-origin
+x-content-type-options: nosniff
+set-cookie: [REDACTED:cookie]
+

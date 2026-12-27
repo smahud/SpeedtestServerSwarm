@@ -1,0 +1,5 @@
+dns up on 127.0.0.1:53 (rotate per query, TTL=2)
+Q 1798408440.58 qname=b'\x012\x010\x010\x021'
+Q 1798408440.58 qname=b'\x013\x010\x010\x021'
+Q 1798408441.93 qname=b'\x07labtest'
+Q 1798408505.02 qname=b'\x07labtest'
