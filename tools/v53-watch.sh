@@ -1,0 +1,179 @@
+#!/usr/bin/env bash
+# ============================================================================
+# tools/v53-watch.sh — V52 P0 watch-cycle automation (executed 2026-12-28)
+# ----------------------------------------------------------------------------
+# V52 IMPLEMENTATION_PLAN P0: the only remaining LEGITIMATE route to full
+# distribution for PINNED clients is a platform/client-side change. This
+# script turns "wait" into "detect on release day". It probes the five live
+# surfaces the V52 reverse engineering pinned, diffs them against the pins,
+# and raises an ALARM (exit 1 + ALARM lines) when ANY of them moves:
+#
+#   1. CLI config API     — keys that would open the CLI multi-server engine
+#                           (D5: connectionStrategies / serverCount / ...).
+#   2. CLI artifact chan. — a CLI version newer than the pinned newest
+#                           (1.3.0.102) is a release-day trigger.
+#   3. Web bundle         — engine commit != b6ba2b05, or upload
+#                           connectionStrategies / clientAuth consumption.
+#   4. Web config-sdk     — server-list field set beyond the verified 13
+#                           (url2/url3/host2/ipv6/alternate/endpoint = alarm).
+#   5. OoklaServer chan.  — stable-channel binary sha256 != pinned value.
+#
+# Optional parity re-probe of two operator nodes (STS_WATCH_NODE1/2 with
+# /hello guid probe) verifies byte-identical serving surfaces (V52 P0 item 2).
+#
+# Output: report/evidence/v53-watch/<UTC-date>/ (status.txt + raw probes);
+# runs offline-safe per probe (failures are recorded, never fatal for other
+# probes). Weekly schedule + release-day procedure: V52 plan P0 item 2.
+# Exit codes: 0 = all quiet (or only infra failures), 1 = ALARM (channel
+# moved — run the V47 hello-differential release-day procedure).
+# ============================================================================
+set -uo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/.." && pwd)"
+OUT_ROOT="$ROOT/report/evidence/v53-watch"
+STAMP="$(date -u +%Y-%m-%d)"
+OUT="$OUT_ROOT/$STAMP"
+mkdir -p "$OUT"
+
+alarm=0
+infra=0
+alarm_line() { printf 'ALARM: %s\n' "$1"; alarm=1; }
+note_line()  { printf 'note: %s\n'  "$1"; }
+infra_line() { printf 'infra-failure: %s\n' "$1"; infra=$((infra+1)); }
+
+fetch() { # $1=url $2=outfile $3=extra curl args...
+  local url="$1" out="$2"; shift 2
+  curl -fsSL --max-time 30 --retry 1 "$@" -o "$out" "$url" 2>/dev/null
+}
+
+echo "# v53-watch cycle $(date -u +%FT%TZ)" > "$OUT/status.txt"
+
+# --- 1. CLI config API -------------------------------------------------------
+CFG="$OUT/cli-config.json"
+if fetch "https://cli.speedtest.net/api/cli/config" "$CFG" -A "speedtest-cli/1.3.0.102"; then
+  cp "$CFG" "$OUT/cli-config.raw.json" 2>/dev/null || true
+  hits="$(python3 - "$CFG" <<'PY' 2>/dev/null || echo PROBE_FAIL
+import json, sys
+try:
+    raw = open(sys.argv[1], "rb").read().decode("utf-8", "replace")
+except Exception:
+    print("PROBE_FAIL"); raise SystemExit
+keys = ["connectionStrategies", "connectionStrategy", "serverCount",
+        "firstServerIndex", "reconnectionStrategy", "serverHTTPFallback",
+        "addressLimit", "dialCandidates", "maxAddresses", "suite.testStage.download"]
+hits = [k for k in keys if k in raw]
+if '"priority"' in raw and ('"fatal"' in raw):
+    hits.append("message.priority=fatal")
+print("\n".join(hits))
+PY
+)"
+  if [ "$hits" = "PROBE_FAIL" ]; then
+    infra_line "cli-config probe unparseable"
+  elif [ -n "$hits" ]; then
+    while IFS= read -r k; do alarm_line "CLI config API now contains key '$k' (D5 gate moved — run the release-day hello-differential procedure)"; done <<< "$hits"
+  else
+    note_line "cli-config: no multi-server keys (pin holds)"
+  fi
+else
+  infra_line "cli-config fetch failed"
+fi
+
+# --- 2. CLI artifact channel -------------------------------------------------
+NEWEST_CLI="${STS_WATCH_NEWEST_CLI:-1.3.0.102}"
+for v in 1.3.0.102 1.3.1 1.4.0 2.0.0 3.6.0; do
+  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -A 'speedtest-cli/1.3.0.102' \
+    "https://install.speedtest.net/app/cli/ookla-speedtest-${v}-linux-x86_64.tgz" 2>/dev/null)"
+  case "$code" in
+    200)
+      if [ "$v" != "$NEWEST_CLI" ]; then
+        alarm_line "CLI artifact channel serves NEW version $v (pinned newest was $NEWEST_CLI) — RELEASE-DAY TRIGGER"
+      else
+        note_line "cli-artifact: $v still newest (200)"
+      fi
+      ;;
+    000) infra_line "cli-artifact probe for $v failed (network)" ;;
+    *)   note_line "cli-artifact: $v -> HTTP $code (unchanged)" ;;
+  esac
+done
+
+# --- 3. Web bundle -----------------------------------------------------------
+BUNDLE="$OUT/www-speedtest.html"
+BUNDLE_PIN="${STS_WATCH_BUNDLE_COMMIT:-b6ba2b05}"
+if fetch "https://www.speedtest.net/" "$BUNDLE"; then
+  commit="$(grep -oE 'speedtestJsEngine[^"]*"[^"]*|engine/v[0-9.]+-([0-9a-f]{8})' "$BUNDLE" 2>/dev/null | grep -oE '[0-9a-f]{8}' | head -1)"
+  if [ -n "$commit" ] && [ "$commit" != "$BUNDLE_PIN" ]; then
+    alarm_line "web engine bundle commit moved: $commit != pin $BUNDLE_PIN — RELEASE-DAY TRIGGER"
+  else
+    note_line "web-bundle: commit pin holds (${commit:-not visible on landing page — inspect manually})"
+  fi
+  for k in upload.connectionStrategies connectionStrategies clientAuth getResponseHeader; do
+    if grep -q "$k" "$BUNDLE" 2>/dev/null; then
+      note_line "web-bundle: '$k' present on landing page (grep-level only — confirm in the real bundle before alarming)"
+    fi
+  done
+else
+  infra_line "web-bundle fetch failed"
+fi
+
+# --- 4. Web config-sdk field set --------------------------------------------
+SDK="$OUT/config-sdk.json"
+if fetch "https://www.speedtest.net/api/js/config-sdk?engine=js&limit=10" "$SDK" -A "Mozilla/5.0 (v53-watch)"; then
+  bad="$(grep -oE '"(url2|url3|host2|ipv6|alternate|endpoint)[A-Za-z0-9]*"' "$SDK" 2>/dev/null | sort -u | tr '\n' ' ')"
+  if [ -n "$bad" ]; then
+    alarm_line "config-sdk server list carries NEW endpoint-bearing fields: $bad"
+  else
+    note_line "config-sdk: no referral-bearing fields (13-field pin holds)"
+  fi
+else
+  infra_line "config-sdk fetch failed"
+fi
+
+# --- 5. OoklaServer stable channel ------------------------------------------
+OOK="${STS_WATCH_OOKLA_SHA256:-}"
+OOK_URL="https://install.speedtest.net/ooklaserver/stable/OoklaServer-linux-x86_64-static-musl.tgz"
+OOK_OUT="$OUT/ooklaserver.tgz"
+if [ -z "$OOK" ]; then
+  note_line "ooklaserver: STS_WATCH_OOKLA_SHA256 unset — recording sha256 only (set the pin to enable the alarm)"
+  if fetch "$OOK_URL" "$OOK_OUT"; then
+    note_line "ooklaserver: sha256=$(sha256sum "$OOK_OUT" | awk '{print $1}')"
+  else
+    infra_line "ooklaserver fetch failed"
+  fi
+else
+  if fetch "$OOK_URL" "$OOK_OUT"; then
+    s="$(sha256sum "$OOK_OUT" | awk '{print $1}')"
+    if [ "$s" != "$OOK" ]; then
+      alarm_line "OoklaServer stable channel binary changed: $s != pin $OOK"
+    else
+      note_line "ooklaserver: sha256 pin holds"
+    fi
+  else
+    infra_line "ooklaserver fetch failed"
+  fi
+fi
+
+# --- 6. Optional operator-node parity re-probe -------------------------------
+for node_var in STS_WATCH_NODE1 STS_WATCH_NODE2; do
+  node="${!node_var:-}"
+  [ -n "$node" ] || continue
+  guid="$(cat /proc/sys/kernel/random/uuid 2>/dev/null || python3 -c 'import uuid;print(uuid.uuid4())')"
+  if reply="$(curl -fsS --max-time 15 "http://$node/hello?guid=$guid" 2>/dev/null)"; then
+    note_line "node-parity $node: HTTP hello OK ($(printf '%s' "$reply" | head -c 60))"
+  else
+    infra_line "node-parity $node: hello probe failed"
+  fi
+done
+
+echo "# end of cycle — alarms=$alarm infra=$infra" >> "$OUT/status.txt"
+{
+  echo "alarms=$alarm infra_failures=$infra"
+  echo "evidence: $OUT"
+} >> "$OUT/status.txt"
+
+if [ "$alarm" = "1" ]; then
+  echo "V53 WATCH: ALARM — a pinned channel moved. Run the release-day differential (V47 instruments) BEFORE any other change." >&2
+  exit 1
+fi
+echo "V53 WATCH: quiet (alarms=0, infra_failures=$infra; evidence in $OUT)" >&2
+exit 0

@@ -1,0 +1,709 @@
+#!/usr/bin/env bash
+# ============================================================================
+# tests/v53/dsr-lab.sh — V53 C-3' node-controlled steering lab (tunnel + DSR)
+# ----------------------------------------------------------------------------
+# CONTRACT §0.7 (V9 owner decision) + operator V53 mandate (2026-12-28):
+# ONE unmodified official client session's payload distributed across multiple
+# physical nodes, with the TARGET node (VPS-1 role, the pinned identity
+# endpoint) free to let OTHER swarm nodes act on its behalf. This lab
+# validates candidate C-3' (docs/architecture/distributed-data-plane-research.md):
+# NODE-CONTROLLED kernel steering on the ingress node itself — NOT provider
+# fabric (V30 §2 leaves node-local firewall/NAT/socket/kernel steering IN
+# scope; only provider-pass-through L4 was closed).
+#
+# Topology (Linux netns; official Ookla CLI 1.2.0.84, sha256-pinned,
+# non-publishing; results.speedtest.net refused at loopback):
+#
+#                 tunnel paths (IPIP, MTU 1600)
+#   client ---- ingress (VPS-1 role) --------- worker1 (VPS-0 role)
+#     |            |  \----------------------- worker2 (VPS-2 role)
+#     |            +-- NAT veth --> host (config/server-list fetch only)
+#     +-- DIRECT DSR egress links worker1/worker2 --> client
+#
+#   - The client pins ONE endpoint (VIP:8080) — verified real-client
+#     behavior; every TCP/UDP 5-tuple to the VIP is steered PER CONNECTION by
+#     IPVS ON THE INGRESS NODE (rr) into IPIP tunnels, or delivered to the
+#     ingress daemon itself (IPVS localnode) when the combination includes
+#     role 1. Each worker TERMINATES and serves its connections DIRECTLY:
+#     DL payload egresses the SERVING node's own NIC straight to the client
+#     with the VIP source address (direct server return). There is NO relay
+#     daemon anywhere: the ingress carries, at most, the client->VIP inbound
+#     direction (UL payload + control/loss) — the documented C-3 asymmetry —
+#     and ZERO client-bound DL payload when role 1 does not serve.
+#   - Roles mirror the evaluator's fleet mapping: worker1=role 0 (VPS-0),
+#     ingress=role 1 (VPS-1, the official identity host), worker2=role 2
+#     (VPS-2). The attempt matrix walks the G3 combinations 01/12/02/012.
+#
+# Acceptance checks (evaluator floors; LAB labels only — the REAL-VPS pilot
+# stays operator-gated because provider uRPF/egress filtering of the
+# VIP-sourced worker egress MUST be verified per provider):
+#   V53-A0   baseline session through pure tunnel+DSR (single worker) EXIT=0
+#   V53-C01  combination 01: roles 0 AND 1 each >= 1MB DL AND >= 1MB UL
+#   V53-C12  combination 12: roles 1 AND 2, same floors
+#   V53-C02  combination 02: roles 0 AND 2, same floors, AND the coordinator
+#            (role 1, ingress daemon) carries ZERO measurement payload —
+#            evaluator gate.go row-02 semantics, server-side proven
+#   V53-C012 combination 012: roles 0, 1 AND 2, same floors
+#   V53-A4   loss coherence: distributed loss within the honest band of the
+#            in-lab single-node baseline
+#   V53-DLT  DL zero-transit proof: with role 1 absent from the combination,
+#            the ingress's client-facing egress carries no DL payload
+#   V53-NIC  per-node NIC counters recorded independently (workers bounded by
+#            their own serving share + control/loss surface)
+#   V53-UL   the documented asymmetry is RECORDED as evidence: the ingress
+#            inbound carries the client->VIP direction (UL + control)
+#   V53-RB   rollback: steering flushed -> single-node path serves again
+#
+# Modes (v9 lab discipline):
+#   default             full lab (root + CAP_NET_ADMIN)
+#   V53_LAB_SELFTEST=1  no-root: loopback daemon + official-CLI invocation +
+#                       metrics/analysis plumbing only
+#   V53_LAB_REQUIRE=1   privilege absence FAILS instead of skipping (CI)
+#
+# Known real-world blockers (documented, never hidden):
+#   - worker egress with the VIP source address requires the worker's
+#     provider NOT to uRPF-filter spoofed sources — per-provider test,
+#     operator-authorized (the C-3 "must be tested per provider" item);
+#   - IPVS/ipip kernel modules on each VPS (operator-authorized host config);
+#   - production loss-channel coherence across workers rides the EXISTING
+#     swarm coordination (lossmeta gossip/peerloss, V27+) — this lab's
+#     standalone daemons rely on per-connection session registration (V47
+#     semantics) instead; the A4 band check is the lab-level guard.
+# ============================================================================
+set -uo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
+LAB="${V53_LAB_DIR:-/tmp/v53-dsr-lab}"
+
+VIP="198.51.100.100"                     # TEST-NET-2: never publicly routable
+SERVER_ID="${V53_SERVER_ID:-66281}"      # speedtest.tuxsnet.id (Surabaya)
+SERVER_HOST="${V53_SERVER_HOST:-speedtest.tuxsnet.id}"
+CLI_SHA256="31f1124c5ab8acdae6b9fe1741e704df420f9f2e7d429679fabe62075453c051"
+CLI_URL="https://raw.githubusercontent.com/smahud/SpeedtestServer/master/speedtest-cli_official/ookla-speedtest-1.2.0-linux-x86_64.tgz"
+NS_C="v53c"; NS_I="v53i"; NS_N1="v53n1"; NS_N2="v53n2"
+
+# addressing plan (all TEST-NET / rfc1918 lab space)
+C_ADDR="10.99.0.2/30";      C_GW="10.99.0.1"        # client <-> ingress
+I_W1="10.99.11.1/30";       W1_TUN="10.99.11.2/30"  # ingress -> worker1 tunnel
+I_W2="10.99.21.1/30";       W2_TUN="10.99.21.2/30"  # ingress -> worker2 tunnel
+C_D1="10.99.10.1/30";       W1_DSR="10.99.10.2/30"  # client <-> worker1 DIRECT
+C_D2="10.99.20.1/30";       W2_DSR="10.99.20.2/30"  # client <-> worker2 DIRECT
+HOST_NAT="10.99.254.1/30";  I_NAT="10.99.254.2/30"  # ingress -> host NAT
+
+fail=0
+ok()   { printf '  \033[32mPASS\033[0m %s\n' "$1"; }
+bad()  { printf '  \033[31mFAIL\033[0m %s\n' "$1"; fail=1; }
+note() { printf '  -- %s\n' "$1"; }
+log()  { printf '[v53-dsr-lab] %s\n' "$*" >&2; }
+
+ANNOT_COUNT=0
+annot() { # $1=title-word $2=message (single line; truncated) — public check-run
+  [ "${FULL_MODE:-0}" = "1" ] || return 0
+  ANNOT_COUNT=$((ANNOT_COUNT + 1))
+  [ "$ANNOT_COUNT" -gt 10 ] && return 0
+  local t="$1" m="${2:0:400}"
+  t="${t//%/%25}"; t="${t//,/}"; t="${t//:/}"
+  m="${m//%/%25}"; m="${m//$'\r'/}"; m="${m//$'\n'/ | }"
+  printf '::error title=v53lab %s::%s\n' "$t" "$m"
+}
+
+have_privileges() {
+  [ "$(id -u)" = "0" ] && ip netns add v53probe 2>/dev/null && ip netns del v53probe 2>/dev/null
+}
+if ! have_privileges; then
+  if [ "${V53_LAB_REQUIRE:-}" = "1" ]; then
+    echo "v53-dsr-lab: root/CAP_NET_ADMIN required (V53_LAB_REQUIRE=1) — FAILING"
+    exit 1
+  fi
+  if [ "${V53_LAB_SELFTEST:-}" != "1" ]; then
+    echo "v53-dsr-lab: no privileges — run with sudo for the full lab, or V53_LAB_SELFTEST=1"
+    exit 0
+  fi
+fi
+
+acquire_cli() {
+  local tgz="$LAB/speedtest-cli.tgz" s
+  if [ -x "$LAB/speedtest" ]; then
+    s="$(sha256sum "$LAB/speedtest" | awk '{print $1}')"
+    [ "$s" = "$CLI_SHA256" ] && return 0
+    rm -f "$LAB/speedtest"
+  fi
+  curl -fsSL --retry 2 -o "$tgz" "$CLI_URL" || { log "CLI download failed: $CLI_URL"; return 1; }
+  tar xzf "$tgz" -C "$LAB" speedtest || return 1
+  s="$(sha256sum "$LAB/speedtest" | awk '{print $1}')"
+  [ "$s" = "$CLI_SHA256" ] || { log "CLI sha256 mismatch: $s"; return 1; }
+  chmod +x "$LAB/speedtest"
+  return 0
+}
+
+wait_hello() { # $1="ip netns exec NS" ("" = host)  $2=addr
+  local nsexec="${1:-}" addr="$2"
+  for _ in $(seq 1 40); do
+    if $nsexec bash -c "(exec 3<>/dev/tcp/$addr/8080 && printf 'HI\n' >&3 && head -c 20 <&3)" 2>/dev/null | grep -q HELLO; then
+      return 0
+    fi
+    sleep 0.5
+  done
+  return 1
+}
+
+# node_bytes <metrics> <start-offset> -> "conns dl_bytes ul_bytes"
+node_bytes() {
+  python3 - "$1" "$2" <<'PY'
+import json, sys
+path, start = sys.argv[1], int(sys.argv[2])
+conns = dl = ul = 0
+try:
+    with open(path, "rb") as f:
+        f.seek(start)
+        for line in f:
+            try:
+                e = json.loads(line)
+            except Exception:
+                continue
+            ev = e.get("event")
+            if ev == "dl_done":
+                conns += 1; dl += e.get("bytes", 0)
+            elif ev == "ul_done":
+                conns += 1; ul += e.get("bytes", 0)
+except FileNotFoundError:
+    pass
+print(conns, dl, ul)
+PY
+}
+
+nic_bytes() { # $1=netns $2=iface -> "rx tx"
+  echo "$(ip netns exec "$1" cat "/sys/class/net/$2/statistics/rx_bytes" 2>/dev/null || echo 0) $(ip netns exec "$1" cat "/sys/class/net/$2/statistics/tx_bytes" 2>/dev/null || echo 0)"
+}
+
+cli_field() { # $1=json $2=python expr over d
+  python3 - "$1" "$2" <<'PY'
+import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+except Exception:
+    print("ERR"); sys.exit(0)
+print(eval(sys.argv[2], {"d": d}))
+PY
+}
+
+prep_node() { # $1=dir — properties only (daemon started in its netns)
+  mkdir -p "$1"
+  printf 'OoklaServer.tcpPorts = 8080\nOoklaServer.udpPorts = 8080\nOoklaServer.httpPorts = 8080\n' > "$1/props"
+}
+
+launch_node_daemon() { # $1=ns $2=dir
+  ip netns exec "$1" env PATH="$PATH" bash -c \
+    "cd '$2'; STS_ROLE=node SPEEDTESTSERVER_METRICS='$2/metrics.jsonl' '$LAB/speedtestserver' -config '$2/props' -state '$2' > '$2/daemon.log' 2>&1 & echo \$! > '$2/pid'"
+}
+
+# ---------------------------------------------------------------------------
+# client hosts/DNS override (v9-lab procedure, verbatim lessons)
+# ---------------------------------------------------------------------------
+DNS_SERVERS=""
+WANT_RESOLV=""
+OVERRIDE_APPLIED=0
+apply_client_overrides() {
+  [ "$FULL_MODE" = "1" ] || return 0
+  if [ "$OVERRIDE_APPLIED" != "1" ]; then
+    cp -a /etc/hosts "$LAB/hosts.orig" 2>/dev/null || true
+    if [ -L /etc/resolv.conf ]; then
+      : > "$LAB/resolv.was-symlink"
+      readlink /etc/resolv.conf > "$LAB/resolv.link" 2>/dev/null || true
+    else
+      cp /etc/resolv.conf "$LAB/resolv.orig" 2>/dev/null || true
+    fi
+    printf '\n# --- v53-dsr-lab override (restored on exit) ---\n%s %s\n127.0.0.1 results.speedtest.net\n' \
+      "$VIP" "$SERVER_HOST" >> /etc/hosts
+    DNS_SERVERS="$(awk '/^nameserver[ \t]/ && $2 != "127.0.0.53" {print $2}' /run/systemd/resolve/resolv.conf 2>/dev/null | head -2 | tr '\n' ' ')"
+    [ -n "${DNS_SERVERS// /}" ] || DNS_SERVERS="1.1.1.1 8.8.8.8"
+    local ns
+    WANT_RESOLV=""
+    for ns in $DNS_SERVERS; do WANT_RESOLV="${WANT_RESOLV}nameserver ${ns}\n"; done
+    WANT_RESOLV="${WANT_RESOLV}options timeout:2 attempts:2\n"
+    OVERRIDE_APPLIED=1
+  fi
+  if [ -L /etc/resolv.conf ] || [ ! -f /etc/resolv.conf ] \
+     || [ "$(cat /etc/resolv.conf 2>/dev/null)" != "$(printf "$WANT_RESOLV")" ]; then
+    rm -f /etc/resolv.conf
+    printf "$WANT_RESOLV" > /etc/resolv.conf
+  fi
+  grep -q "^${VIP} ${SERVER_HOST}\$" /etc/hosts 2>/dev/null \
+    || printf '%s %s\n127.0.0.1 results.speedtest.net\n' "$VIP" "$SERVER_HOST" >> /etc/hosts
+}
+restore_client_overrides() {
+  [ "$OVERRIDE_APPLIED" = "1" ] || return 0
+  [ -f "$LAB/hosts.orig" ] && cp -a "$LAB/hosts.orig" /etc/hosts 2>/dev/null
+  if [ -f "$LAB/resolv.was-symlink" ]; then
+    rm -f /etc/resolv.conf
+    local target
+    target="$(cat "$LAB/resolv.link" 2>/dev/null || echo /run/systemd/resolve/stub-resolv.conf)"
+    ln -s "$target" /etc/resolv.conf 2>/dev/null || cp "$target" /etc/resolv.conf 2>/dev/null || true
+  elif [ -f "$LAB/resolv.orig" ]; then
+    cp -a "$LAB/resolv.orig" /etc/resolv.conf 2>/dev/null
+  fi
+  OVERRIDE_APPLIED=0
+}
+
+run_official_cli() { # $1="ip netns exec NS" ("" = host); sets OUT_PATH + RUN_EXIT
+  local nsexec="${1:-}" hosts="$LAB/hosts"
+  OUT_PATH="$LAB/session-$(date +%s%N).json"
+  if [ "$FULL_MODE" = "1" ]; then
+    apply_client_overrides
+    if ! ip netns exec "$NS_C" getent hosts www.speedtest.net >/dev/null 2>&1; then
+      bad "client ns DNS dead before the session (www.speedtest.net unresolvable)"
+      annot "dns dead" "getent www.speedtest.net failed in the client ns after the resolv.conf re-pin — INFRA, not distribution"
+    fi
+    $nsexec timeout 240 "$LAB/speedtest" --accept-license --accept-gdpr -s "$SERVER_ID" -f json \
+      > "$OUT_PATH" 2> "$OUT_PATH.err"
+  else
+    printf '127.0.0.1 localhost\n%s %s\n127.0.0.1 results.speedtest.net\n' "$VIP_OR_LOCAL" "$SERVER_HOST" > "$hosts"
+    $nsexec unshare -rm sh -c "mount --bind $hosts /etc/hosts && exec timeout 240 $LAB/speedtest --accept-license --accept-gdpr -s $SERVER_ID -f json" \
+      > "$OUT_PATH" 2> "$OUT_PATH.err"
+  fi
+  RUN_EXIT=$?
+  if [ "$RUN_EXIT" != "0" ]; then
+    {
+      echo "=== session $(basename "$OUT_PATH") EXIT=$RUN_EXIT ($(date -u +%FT%TZ)) ==="
+      tail -6 "$OUT_PATH.err" 2>/dev/null
+      echo "--- stdout(json) tail ---"
+      tail -2 "$OUT_PATH" 2>/dev/null
+      echo
+    } >> "$LAB/diag-sessions.txt" 2>&1 || true
+    echo "---- official CLI failed (exit $RUN_EXIT); stderr: ----" >&2
+    tail -6 "$OUT_PATH.err" >&2 || true
+    echo "--------------------------------------------------------" >&2
+  fi
+}
+
+mb() { python3 -c "print(f'{$1/1e6:.1f}')"; }
+
+# ============================================================================
+# SELFTEST (no root): loopback daemon + official CLI + analysis plumbing
+# ============================================================================
+if [ "${V53_LAB_SELFTEST:-}" = "1" ]; then
+  echo "== V53 DSR lab SELFTEST (no netns; CLI + analysis plumbing) =="
+  VIP_OR_LOCAL="127.0.0.1"
+  rm -rf "$LAB"; mkdir -p "$LAB"
+  GO_BIN="$(command -v go || true)"
+  [ -n "$GO_BIN" ] || { echo "go toolchain required"; exit 1; }
+  (cd "$ROOT" && "$GO_BIN" build -o "$LAB/speedtestserver" ./cmd/speedtestserver) || exit 1
+  acquire_cli || { echo "selftest: cannot acquire the official CLI"; exit 1; }
+  prep_node "$LAB/node-selftest"
+  bash -c "cd '$LAB/node-selftest'; STS_ROLE=node SPEEDTESTSERVER_METRICS='$LAB/node-selftest/metrics.jsonl' \
+    '$LAB/speedtestserver' -config '$LAB/node-selftest/props' -state '$LAB/node-selftest' \
+    > '$LAB/node-selftest/daemon.log' 2>&1 & echo \$! > '$LAB/node-selftest/pid'"
+  wait_hello "" "127.0.0.1" && ok "selftest daemon serves HI->HELLO (loopback)" || { bad "selftest daemon not ready"; exit 1; }
+  run_official_cli ""
+  out="$OUT_PATH"
+  [ "$RUN_EXIT" = "0" ] && ok "official CLI EXIT=0 (loopback single node)" || { bad "official CLI exit $RUN_EXIT: $(tail -2 "$out.err" 2>/dev/null)"; exit 1; }
+  [ "$(cli_field "$out" "d.get('result',{}).get('persisted')")" = "False" ] && ok "non-publishing (persisted=false)" || bad "persisted != false"
+  read -r conns dl ul <<< "$(node_bytes "$LAB/node-selftest/metrics.jsonl" 0)"
+  note "selftest node: $conns measure events, dl=$(mb "$dl") MB, ul=$(mb "$ul") MB"
+  [ "$dl" -gt 1000000 ] && [ "$ul" -gt 1000000 ] && ok "single node served real DL+UL payload" || bad "insufficient payload in selftest"
+  kill "$(cat "$LAB/node-selftest/pid")" 2>/dev/null
+  if [ "$fail" = "0" ]; then echo "V53 DSR LAB SELFTEST: ALL PASS"; exit 0; fi
+  echo "V53 DSR LAB SELFTEST: FAILURES PRESENT"; exit 1
+fi
+
+# ============================================================================
+# FULL LAB (root): netns DSR topology + official-client acceptance protocol
+# ============================================================================
+echo "== V53 C-3' DSR lab (netns; node-controlled steering; official client; LAB) =="
+rm -rf "$LAB"; mkdir -p "$LAB"
+FULL_MODE=1
+GO_BIN="$(command -v go || true)"
+[ -n "$GO_BIN" ] || { bad "go toolchain required"; annot "no go" "go toolchain not found in PATH under sudo"; exit 1; }
+(cd "$ROOT" && "$GO_BIN" build -o "$LAB/speedtestserver" ./cmd/speedtestserver) || { bad "daemon build failed"; annot "build" "go build ./cmd/speedtestserver failed"; exit 1; }
+acquire_cli || { bad "cannot acquire the official CLI"; annot "cli download" "acquire_cli failed (curl $CLI_URL or sha256 mismatch)"; exit 1; }
+note "official CLI: $($LAB/speedtest --version 2>/dev/null | head -1)"
+note "daemon under test: $(cat "$ROOT/VERSION" 2>/dev/null | tr -d '[:space:]') (built from source at this SHA)"
+
+# --- kernel module preflight (IPVS + IPIP): fail LOUDLY, never silently ------
+{
+  echo "=== kernel preflight ($(date -u +%FT%TZ)) ==="
+  echo "kernel: $(uname -r)"
+  echo "ip_vs before: $(lsmod | grep -c '^ip_vs ')"
+} > "$LAB/diag-setup.txt" 2>&1
+if ! modprobe ip_vs 2>>"$LAB/diag-setup.txt"; then
+  note "ip_vs module missing — installing runner kernel modules (ubuntu image split)"
+  apt-get install -y "linux-modules-extra-$(uname -r)" >>"$LAB/diag-setup.txt" 2>&1 \
+    || apt-get install -y "linux-modules-$(uname -r)" >>"$LAB/diag-setup.txt" 2>&1 || true
+  depmod -a 2>>"$LAB/diag-setup.txt" || true
+  modprobe ip_vs 2>>"$LAB/diag-setup.txt" || { bad "kernel module ip_vs unavailable"; annot "ip_vs" "modprobe ip_vs failed even after linux-modules install — see diag-setup.txt"; exit 1; }
+fi
+modprobe ip_vs_rr 2>>"$LAB/diag-setup.txt" || true
+modprobe ipip 2>>"$LAB/diag-setup.txt" || { bad "kernel module ipip unavailable"; annot "ipip" "modprobe ipip failed — see diag-setup.txt"; exit 1; }
+command -v ipvsadm >/dev/null 2>&1 || { apt-get install -y ipvsadm >>"$LAB/diag-setup.txt" 2>&1 || { bad "ipvsadm unavailable"; annot "ipvsadm" "apt-get install ipvsadm failed"; exit 1; }; }
+{
+  echo "ip_vs after: $(lsmod | grep -c '^ip_vs ')"
+  echo "ip_vs_rr after: $(lsmod | grep -c '^ip_vs_rr ')"
+  echo "ipip after: $(lsmod | grep -c '^ipip ')"
+  echo "ipvsadm: $(ipvsadm --version 2>&1)"
+} >> "$LAB/diag-setup.txt" 2>&1
+note "kernel modules ready (ip_vs/ip_vs_rr/ipip) + ipvsadm present"
+
+HOST_IFACE="$(ip route get 8.8.8.8 2>/dev/null | head -1 | sed -n 's/.* dev \([^ ]*\).*/\1/p')"
+[ -n "$HOST_IFACE" ] || { bad "cannot determine the default interface"; annot "no default iface" "ip route get 8.8.8.8 did not yield a device"; exit 1; }
+IPFWD_RESTORE="$(sysctl -n net.ipv4.ip_forward)"
+
+cleanup() {
+  set +e
+  for s in "$LAB"/node-*/pid; do [ -f "$s" ] && kill "$(cat "$s")" 2>/dev/null; done
+  for ns in $NS_C $NS_I $NS_N1 $NS_N2; do ip netns del "$ns" 2>/dev/null; done
+  iptables -t nat -D POSTROUTING -s 10.99.0.0/16 -o "$HOST_IFACE" -j MASQUERADE 2>/dev/null
+  iptables -D FORWARD -s 10.99.0.0/16 -j ACCEPT 2>/dev/null
+  iptables -D FORWARD -d 10.99.0.0/16 -j ACCEPT 2>/dev/null
+  sysctl -qw net.ipv4.ip_forward="$IPFWD_RESTORE" 2>/dev/null
+  restore_client_overrides
+  chmod -R a+rX "$LAB" 2>/dev/null
+}
+on_exit() {
+  cleanup
+  if [ "${fail:-0}" = "1" ]; then
+    if [ -s "$LAB/diag-sessions.txt" ]; then
+      first_err="$(grep -A2 -m1 'EXIT=' "$LAB/diag-sessions.txt" 2>/dev/null | tail -2 | tr '\n' ' ' | head -c 300)"
+      annot "cli failure" "first session: $first_err"
+    fi
+    annot "verdict" "V53 C-3' DSR LAB FAILURES PRESENT — full evidence in the v53-dsr-lab-evidence artifact (diag-*.txt, session-*.json/.err, daemon.log, v53-attempts.jsonl)"
+  fi
+}
+trap on_exit EXIT
+
+log "building netns topology (client / ingress=VPS-1 role / worker1=VPS-0 role / worker2=VPS-2 role)"
+ip netns add $NS_C; ip netns add $NS_I; ip netns add $NS_N1; ip netns add $NS_N2
+
+# client <-> ingress (the pinned path; the ONLY route to the VIP)
+ip link add vc type veth peer name vic
+ip link set vc netns $NS_C; ip link set vic netns $NS_I
+ip -n $NS_C addr add $C_ADDR dev vc
+ip -n $NS_I addr add $C_GW/30 dev vic
+# ingress <-> worker tunnel paths (IPIP needs +20B headroom: MTU 1600)
+ip link add vi1 type veth peer name vn1i
+ip link set vi1 netns $NS_I; ip link set vn1i netns $NS_N1
+ip link set vi1 mtu 1600; ip link set vn1i mtu 1600
+ip -n $NS_I addr add $I_W1 dev vi1
+ip -n $NS_N1 addr add $W1_TUN dev vn1i
+ip link add vi2 type veth peer name vn2i
+ip link set vi2 netns $NS_I; ip link set vn2i netns $NS_N2
+ip link set vi2 mtu 1600; ip link set vn2i mtu 1600
+ip -n $NS_I addr add $I_W2 dev vi2
+ip -n $NS_N2 addr add $W2_TUN dev vn2i
+# worker <-> client DIRECT egress (the DSR return path — the "internet +
+# worker provider" path of the real topology, LAB-INFRA role, labeled)
+ip link add vd1 type veth peer name vn1d
+ip link set vd1 netns $NS_C; ip link set vn1d netns $NS_N1
+ip -n $NS_C addr add $C_D1 dev vd1
+ip -n $NS_N1 addr add $W1_DSR dev vn1d
+ip link add vd2 type veth peer name vn2d
+ip link set vd2 netns $NS_C; ip link set vn2d netns $NS_N2
+ip -n $NS_C addr add $C_D2 dev vd2
+ip -n $NS_N2 addr add $W2_DSR dev vn2d
+# ingress <-> host NAT (config/server-list fetch only — LAB INFRA)
+ip link add vh type veth peer name vhr
+ip link set vhr netns $NS_I
+ip addr add $HOST_NAT dev vh
+ip -n $NS_I addr add $I_NAT dev vhr
+
+for ns in $NS_C $NS_I $NS_N1 $NS_N2; do ip -n $ns link set lo up; done
+for l in vc vd1 vd2 vh; do ip link set $l up; done
+for l in vic vi1 vi2 vhr; do ip -n $NS_I link set $l up; done
+for l in vn1i vn1d; do ip -n $NS_N1 link set $l up; done
+for l in vn2i vn2d; do ip -n $NS_N2 link set $l up; done
+
+# asymmetric return paths require rp_filter OFF everywhere (v9 lesson)
+for ns in $NS_C $NS_I $NS_N1 $NS_N2; do
+  ip netns exec $ns sysctl -qw net.ipv4.conf.all.rp_filter=0
+  ip netns exec $ns sysctl -qw net.ipv4.conf.default.rp_filter=0
+done
+
+ip -n $NS_C route add default via $C_GW
+# worker DSR egress: default route DIRECT to the client (the real-world path:
+# worker -> internet -> client, never through VPS-1)
+ip -n $NS_N1 route add default via $C_D1
+ip -n $NS_N2 route add default via $C_D2
+# ingress: forward (IPVS + NAT)
+ip netns exec $NS_I sysctl -qw net.ipv4.ip_forward=1
+ip -n $NS_I route add default via 10.99.254.1
+ip netns exec $NS_C sysctl -qw net.ipv6.conf.all.disable_ipv6=1 2>/dev/null || true
+IPFWD_RESTORE="$(sysctl -n net.ipv4.ip_forward)"
+sysctl -qw net.ipv4.ip_forward=1
+ip route add 10.99.0.0/16 via 10.99.254.2 dev vh
+iptables -t nat -A POSTROUTING -s 10.99.0.0/16 -o "$HOST_IFACE" -j MASQUERADE
+iptables -I FORWARD 1 -s 10.99.0.0/16 -j ACCEPT
+iptables -I FORWARD 1 -d 10.99.0.0/16 -j ACCEPT
+
+# the VIP: the pinned identity endpoint lives on the INGRESS NODE (VPS-1 role)
+ip -n $NS_I addr add $VIP/32 dev lo
+# workers own the VIP address locally ONLY for serving (DSR: they REPLY with
+# the VIP source; they never announce or route it)
+ip -n $NS_N1 addr add $VIP/32 dev lo
+ip -n $NS_N2 addr add $VIP/32 dev lo
+# worker IPIP decap (tunl0 up in each worker netns)
+ip netns exec $NS_N1 ip link add tunl0 type ipip 2>/dev/null || ip netns exec $NS_N1 ip link set tunl0 up
+ip netns exec $NS_N1 ip link set tunl0 up 2>/dev/null || true
+ip netns exec $NS_N2 ip link add tunl0 type ipip 2>/dev/null || true
+ip netns exec $NS_N2 ip link set tunl0 up 2>/dev/null || true
+# source-address preservation for the UDP loss channel (TCP accepted sockets
+# already reply from the connection's destination = VIP): worker-side SNAT is
+# the node-controlled stand-in for "provider permits VIP-sourced egress"
+ip netns exec $NS_N1 iptables -t nat -A POSTROUTING -o vn1d -p udp --sport 8080 -j SNAT --to-source "$VIP" 2>/dev/null || true
+ip netns exec $NS_N2 iptables -t nat -A POSTROUTING -o vn2d -p udp --sport 8080 -j SNAT --to-source "$VIP" 2>/dev/null || true
+# ingress localnode UDP replies (same source-address preservation, belt+braces)
+ip netns exec $NS_I iptables -t nat -A POSTROUTING -o vic -p udp --sport 8080 -j SNAT --to-source "$VIP" 2>/dev/null || true
+
+{
+  echo "=== topology verification ($(date -u +%FT%TZ)) ==="
+  echo "ingress: ip_forward=$(ip netns exec $NS_I sysctl -n net.ipv4.ip_forward 2>/dev/null) (want 1)"
+  echo "ingress VIP: $(ip -n $NS_I addr show lo | grep $VIP || echo MISSING)"
+  echo "worker1 VIP: $(ip -n $NS_N1 addr show lo | grep $VIP || echo MISSING)"
+  echo "worker2 VIP: $(ip -n $NS_N2 addr show lo | grep $VIP || echo MISSING)"
+  echo "worker1 tunl0: $(ip -n $NS_N1 link show tunl0 2>/dev/null | head -1 || echo MISSING)"
+  echo "worker2 tunl0: $(ip -n $NS_N2 link show tunl0 2>/dev/null | head -1 || echo MISSING)"
+  echo "worker1 route: $(ip -n $NS_N1 route show default)"
+  echo "worker2 route: $(ip -n $NS_N2 route show default)"
+  echo "tunnel mtu: vi1=$(ip link show vi1 | grep -o 'mtu [0-9]*') vn1i=$(ip -n $NS_N1 link show vn1i | grep -o 'mtu [0-9]*')"
+  echo "client routes: $(ip -n $NS_C route show | tr '\n' ' | ')"
+  echo "nat MASQUERADE: $(iptables -t nat -C POSTROUTING -s 10.99.0.0/16 -o "$HOST_IFACE" -j MASQUERADE 2>/dev/null && echo PRESENT || echo MISSING)"
+} >> "$LAB/diag-setup.txt" 2>&1
+MISSING_COUNT="$(grep -c "MISSING" "$LAB/diag-setup.txt" 2>/dev/null)"
+MISSING_COUNT="${MISSING_COUNT:-0}"
+note "topology verification recorded ($MISSING_COUNT MISSING items)"
+
+log "starting daemons inside the node namespaces"
+prep_node "$LAB/node-ingress"; prep_node "$LAB/node-1"; prep_node "$LAB/node-2"
+launch_node_daemon $NS_I "$LAB/node-ingress"
+launch_node_daemon $NS_N1 "$LAB/node-1"
+launch_node_daemon $NS_N2 "$LAB/node-2"
+wait_hello "ip netns exec $NS_I" "$C_GW" && ok "ingress daemon (role 1) serves HI->HELLO" || { bad "ingress daemon not ready"; annot "ingress down" "daemon did not answer HI: $(head -5 "$LAB/node-ingress/daemon.log" 2>/dev/null | tr '\n' ' ' | head -c 250)"; exit 1; }
+wait_hello "ip netns exec $NS_N1" "$W1_DSR" && ok "worker1 daemon (role 0) serves HI->HELLO" || { bad "worker1 daemon not ready"; annot "worker1 down" "daemon did not answer HI: $(head -5 "$LAB/node-1/daemon.log" 2>/dev/null | tr '\n' ' ' | head -c 250)"; exit 1; }
+wait_hello "ip netns exec $NS_N2" "$W2_DSR" && ok "worker2 daemon (role 2) serves HI->HELLO" || { bad "worker2 daemon not ready"; annot "worker2 down" "daemon did not answer HI: $(head -5 "$LAB/node-2/daemon.log" 2>/dev/null | tr '\n' ' ' | head -c 250)"; exit 1; }
+
+# --- steering control (node-controlled: IPVS lives ON the ingress node) ------
+ipvs_reset() { # $@ = realserver specs ("L", "W1", "W2")
+  ip netns exec $NS_I ipvsadm -C 2>/dev/null
+  ip netns exec $NS_I ipvsadm -A -t "$VIP:8080" -s rr 2>/dev/null || { bad "ipvsadm service add failed"; annot "ipvsadm" "virtual service add failed — see diag-setup.txt"; exit 1; }
+  local spec
+  for spec in "$@"; do
+    case "$spec" in
+      L)  ip netns exec $NS_I ipvsadm -a -t "$VIP:8080" -r "$VIP" -g -w 1 ;;   # localnode = role 1 serves
+      W1) ip netns exec $NS_I ipvsadm -a -t "$VIP:8080" -r "${W1_TUN%%/*}" -i -w 1 ;;
+      W2) ip netns exec $NS_I ipvsadm -a -t "$VIP:8080" -r "${W2_TUN%%/*}" -i -w 1 ;;
+    esac
+  done
+  ip netns exec $NS_I ipvsadm -Ln >> "$LAB/diag-ipvsadm.txt" 2>&1
+}
+
+apply_client_overrides
+log "client connectivity probes (CLI -L + DNS + config endpoint through the NAT)"
+{
+  echo "=== client-ns probes ($(date -u +%FT%TZ)) ==="
+  echo "--- resolv.conf (first 2 lines) ---"; head -2 /etc/resolv.conf
+  echo "--- getent $SERVER_HOST (expect $VIP via the hosts override) ---"
+  ip netns exec $NS_C getent hosts "$SERVER_HOST" | head -1
+  echo "--- CLI -L through the NAT ---"
+  timeout 45 ip netns exec $NS_C "$LAB/speedtest" -L -f json 2>&1 | head -c 1200
+  echo
+  echo "--- config endpoint ---"
+  ip netns exec $NS_C curl -fsS -m 10 -o /dev/null -w 'config-endpoint: HTTP %{http_code} in %{time_total}s\n' https://www.speedtest.net/ 2>&1 || echo "config-endpoint: FAILED"
+} > "$LAB/diag-client.txt" 2>&1 || true
+if grep -q "config-endpoint: HTTP" "$LAB/diag-client.txt" 2>/dev/null; then
+  ok "client ns reaches the config endpoint through the NAT"
+else
+  bad "client ns CANNOT reach the config endpoint (NAT/FORWARD/DNS path broken — see diag-client.txt)"
+  annot "client path broken" "client ns cannot fetch https://www.speedtest.net — check diag-setup.txt and diag-client.txt in the artifact"
+fi
+
+# ---------------------------------------------------------------------------
+# attempt driver: one official session per G3 combination, floors applied
+# per REQUIRED role (evaluator gate floors: >= 2 hosts, >= 1MB, both
+# directions). Every attempt is recorded in v53-attempts.jsonl.
+# ---------------------------------------------------------------------------
+EVID="$LAB/v53-attempts.jsonl"
+: > "$EVID"
+BASE_LOSS=""
+
+attempt() { # $1=label  $2...=realserver specs  — uses global LAST_* + returns via globals
+  local label="$1"; shift
+  local mI_off m1_off m2_off i_rx0 i_tx0 w1_rx0 w1_tx0 w2_rx0 w2_tx0
+  log "attempt $label: realservers=[$*]"
+  ipvs_reset "$@"
+  read -r i_rx0 i_tx0 <<< "$(nic_bytes $NS_I vic)"
+  read -r w1_rx0 w1_tx0 <<< "$(nic_bytes $NS_N1 vn1d)"
+  read -r w2_rx0 w2_tx0 <<< "$(nic_bytes $NS_N2 vn2d)"
+  mI_off="$(stat -c %s "$LAB/node-ingress/metrics.jsonl" 2>/dev/null || echo 0)"
+  m1_off="$(stat -c %s "$LAB/node-1/metrics.jsonl" 2>/dev/null || echo 0)"
+  m2_off="$(stat -c %s "$LAB/node-2/metrics.jsonl" 2>/dev/null || echo 0)"
+  run_official_cli "ip netns exec $NS_C"
+  local out="$OUT_PATH" exit_code=$RUN_EXIT
+  read -r i_conns i_dl i_ul <<< "$(node_bytes "$LAB/node-ingress/metrics.jsonl" "$mI_off")"
+  read -r w1_conns w1_dl w1_ul <<< "$(node_bytes "$LAB/node-1/metrics.jsonl" "$m1_off")"
+  read -r w2_conns w2_dl w2_ul <<< "$(node_bytes "$LAB/node-2/metrics.jsonl" "$m2_off")"
+  local i_rx1 i_tx1 w1_rx1 w1_tx1 w2_rx1 w2_tx1
+  read -r i_rx1 i_tx1 <<< "$(nic_bytes $NS_I vic)"
+  read -r w1_rx1 w1_tx1 <<< "$(nic_bytes $NS_N1 vn1d)"
+  read -r w2_rx1 w2_tx1 <<< "$(nic_bytes $NS_N2 vn2d)"
+  local loss persisted dlmbps ulmbps
+  loss="$(cli_field "$out" "d.get('packetloss')")"
+  persisted="$(cli_field "$out" "d.get('result',{}).get('persisted')")"
+  dlmbps="$(cli_field "$out" "round(d.get('download',{}).get('bandwidth',0)/125000,1)")"
+  ulmbps="$(cli_field "$out" "round(d.get('upload',{}).get('bandwidth',0)/125000,1)")"
+  # ingress client-facing NIC deltas (vc): TX carries the ingress's OWN
+  # serving share only (+ control); RX carries the client->VIP direction
+  # (UL payload + control) — the documented C-3 asymmetry.
+  local i_txd=$((i_tx1 - i_tx0)) i_rxd=$((i_rx1 - i_rx0))
+  local w1_txd=$((w1_tx1 - w1_tx0)) w1_rxd=$((w1_rx1 - w1_rx0))
+  local w2_txd=$((w2_tx1 - w2_tx0)) w2_rxd=$((w2_rx1 - w2_rx0))
+  note "attempt $label: EXIT=$exit_code dl=${dlmbps}Mbps ul=${ulmbps}Mbps loss=$loss persisted=$persisted"
+  note "  role1/ingress: conns=$i_conns dl=$(mb "$i_dl")MB ul=$(mb "$i_ul")MB vc_tx=$(mb "$i_txd")MB vc_rx=$(mb "$i_rxd")MB"
+  note "  role0/worker1: conns=$w1_conns dl=$(mb "$w1_dl")MB ul=$(mb "$w1_ul")MB dsr_tx=$(mb "$w1_txd")MB dsr_rx=$(mb "$w1_rxd")MB"
+  note "  role2/worker2: conns=$w2_conns dl=$(mb "$w2_dl")MB ul=$(mb "$w2_ul")MB dsr_tx=$(mb "$w2_txd")MB dsr_rx=$(mb "$w2_rxd")MB"
+  python3 - "$label" "$exit_code" "$persisted" "$loss" "$dlmbps" "$ulmbps" \
+    "$i_conns" "$i_dl" "$i_ul" "$i_txd" "$i_rxd" \
+    "$w1_conns" "$w1_dl" "$w1_ul" "$w1_txd" "$w1_rxd" \
+    "$w2_conns" "$w2_dl" "$w2_ul" "$w2_txd" "$w2_rxd" "$*" >> "$EVID" <<'PY'
+import json, sys
+label, exit_code, persisted, loss, dlmb, ulmb = sys.argv[1:7]
+i = list(map(int, sys.argv[7:17]))
+w1 = list(map(int, sys.argv[17:22]))
+w2 = list(map(int, sys.argv[22:27]))
+specs = sys.argv[27]
+print(json.dumps({
+  "attempt": label, "exit": int(exit_code), "persisted": persisted,
+  "loss": loss, "download_mbps": dlmb, "upload_mbps": ulmb,
+  "realservers": specs,
+  "role1_ingress": {"conns": i[0], "dl": i[1], "ul": i[2], "vc_tx": i[3], "vc_rx": i[4]},
+  "role0_worker1": {"conns": w1[0], "dl": w1[1], "ul": w1[2], "dsr_tx": w1[3], "dsr_rx": w1[4]},
+  "role2_worker2": {"conns": w2[0], "dl": w2[1], "ul": w2[2], "dsr_tx": w2[3], "dsr_rx": w2[4]},
+}))
+PY
+  LAST_LABEL="$label"; LAST_OUT="$out"; LAST_EXIT="$exit_code"; LAST_PERSISTED="$persisted"; LAST_LOSS="$loss"
+  LAST_i_dl="$i_dl"; LAST_i_ul="$i_ul"; LAST_i_txd="$i_txd"; LAST_i_rxd="$i_rxd"
+  LAST_w1_dl="$w1_dl"; LAST_w1_ul="$w1_ul"; LAST_w2_dl="$w2_dl"; LAST_w2_ul="$w2_ul"
+  LAST_w1_txd="$w1_txd"; LAST_w2_txd="$w2_txd"
+}
+
+floor_check() { # $1=name; remaining args = pairs "ROLE:dl:ul" for required roles
+  local name="$1"; shift
+  local pair ok_all=1
+  for pair in "$@"; do
+    local role="${pair%%:*}" bytes="${pair#*:}"
+    local dl="${bytes%%:*}" ul="${bytes##*:}"
+    if [ "$dl" -ge 1000000 ] && [ "$ul" -ge 1000000 ]; then
+      note "$name: role $role floor OK (dl=$(mb "$dl")MB ul=$(mb "$ul")MB)"
+    else
+      bad "$name: role $role below the evaluator floor (dl=$(mb "$dl")MB ul=$(mb "$ul")MB — need >=1MB BOTH directions)"
+      ok_all=0
+    fi
+  done
+  [ "$ok_all" = "1" ] && ok "$name: every required role qualifies as a direct host in BOTH directions"
+  return 0
+}
+
+loss_band_check() { # $1=baseline_loss $2=distributed_loss
+  python3 - "$1" "$2" <<'PY'
+import sys
+def f(x):
+    try: return float(x)
+    except Exception: return None
+b, d = f(sys.argv[1]), f(sys.argv[2])
+if d is None and b is None:
+    print("  PASS loss: no packet-loss figure reported in either run"); sys.exit(0)
+if d is None:
+    print("  FAIL loss: distributed figure missing (baseline=%s)" % b); sys.exit(1)
+band = max((b or 0.0) * 2, (b or 0.0) + 2.0)
+ok = d <= band and d <= 5.0
+print("  %s loss coherence: baseline=%s distributed=%s (honest band <= %.2f%%)" % ("PASS" if ok else "FAIL", b, d, band))
+sys.exit(0 if ok else 1)
+PY
+}
+
+# --- V53-A0 baseline: single worker via pure tunnel+DSR ----------------------
+log "BASELINE: single worker (role 0) via tunnel+DSR — loss/throughput reference + DSR path proof"
+ipvs_reset W1
+wait_hello "ip netns exec $NS_C" "$VIP" && ok "baseline: VIP reachable via the ingress steering (tunnel+DSR)" || { bad "baseline: VIP unreachable through the steering"; annot "vip unreachable" "client ns cannot HI-probe $VIP 8080 — topology or ipvsadm issue"; exit 1; }
+attempt "A0-baseline" W1
+BASE_LOSS="$LAST_LOSS"
+[ "$LAST_EXIT" = "0" ] && ok "V53-A0 baseline official session EXIT=0 through pure tunnel+DSR" || { bad "V53-A0 baseline session failed (exit $LAST_EXIT)"; annot "baseline failed" "exit=$LAST_EXIT err='$(tail -1 "$LAST_OUT.err" 2>/dev/null | head -c 150)'"; }
+[ "$LAST_PERSISTED" = "False" ] && ok "baseline non-publishing (persisted=false)" || bad "baseline persisted=$LAST_PERSISTED"
+
+# --- combination attempts (evaluator matrix) ---------------------------------
+log "COMBINATION attempts (evaluator G3 matrix semantics; every attempt recorded)"
+
+attempt "C01" L W1
+[ "$LAST_EXIT" = "0" ] || bad "C01: client exit $LAST_EXIT"
+floor_check "V53-C01" "0:$LAST_w1_dl:$LAST_w1_ul" "1:$LAST_i_dl:$LAST_i_ul"
+
+attempt "C12" L W2
+[ "$LAST_EXIT" = "0" ] || bad "C12: client exit $LAST_EXIT"
+floor_check "V53-C12" "2:$LAST_w2_dl:$LAST_w2_ul" "1:$LAST_i_dl:$LAST_i_ul"
+
+attempt "C02" W1 W2
+[ "$LAST_EXIT" = "0" ] || bad "C02: client exit $LAST_EXIT"
+floor_check "V53-C02" "0:$LAST_w1_dl:$LAST_w1_ul" "2:$LAST_w2_dl:$LAST_w2_ul"
+# coordinator payload-free (evaluator row-02 semantics, server-side proof)
+if [ "${LAST_i_dl:-1}" -eq 0 ] && [ "${LAST_i_ul:-1}" -eq 0 ]; then
+  ok "V53-C02-coordinator: the identity host (role 1) carried ZERO measurement payload while roles 0+2 served the session"
+else
+  bad "V53-C02-coordinator: role 1 carried payload (dl=$LAST_i_dl ul=$LAST_i_ul) — row-02 semantics violated"
+fi
+# DL zero-transit: with role 1 absent, the ingress client-facing egress must
+# carry no DL payload (workers egress DL directly to the client)
+python3 - "$LAST_i_txd" "$LAST_w1_dl" "$LAST_w2_dl" <<'PY' && dlt_ok=1 || dlt_ok=0
+import sys
+vc_tx, w1_dl, w2_dl = map(int, sys.argv[1:4])
+dl_total = w1_dl + w2_dl
+limit = 5_000_000 + int(0.1 * dl_total)
+ok = vc_tx <= limit
+print("  %s DL zero-transit: ingress vc_tx=%.1fMB while workers served %.1fMB DL directly (limit %.1fMB)" % ("PASS" if ok else "FAIL", vc_tx/1e6, dl_total/1e6, limit/1e6))
+sys.exit(0 if ok else 1)
+PY
+if [ "$dlt_ok" = "1" ]; then ok "V53-DLT: DL payload egresses ONLY the serving workers (no client-bound DL transit on VPS-1)"; else bad "V53-DLT: ingress client-facing egress carried DL payload"; fi
+note "V53-UL asymmetry (recorded, by design): ingress vc_rx=$((LAST_i_rxd/1000000))MB inbound (client->VIP direction: UL payload + control/loss); C-3 is the documented HALF-DUPLEX intermediate, never presented as the §0.7 final form"
+
+attempt "C012" L W1 W2
+[ "$LAST_EXIT" = "0" ] || bad "C012: client exit $LAST_EXIT"
+floor_check "V53-C012" "0:$LAST_w1_dl:$LAST_w1_ul" "2:$LAST_w2_dl:$LAST_w2_ul" "1:$LAST_i_dl:$LAST_i_ul"
+
+# --- loss coherence across the distributed attempts --------------------------
+log "loss coherence (baseline vs distributed attempts)"
+for a in C01 C02 C012; do
+  l="$(python3 - "$EVID" "$a" <<'PY'
+import json, sys
+for line in open(sys.argv[1]):
+    try: e = json.loads(line)
+    except Exception: continue
+    if e.get("attempt") == sys.argv[2]:
+        print(e.get("loss", "")); break
+PY
+)"
+  loss_band_check "$BASE_LOSS" "$l" || fail=1
+done
+
+# --- no inflation: client totals vs the sum of per-node contributions --------
+python3 - "$EVID" <<'PY' || fail=1
+import json, sys
+rows = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+a = [e for e in rows if e["attempt"] == "C012"]
+if not a:
+    print("  -- no-inflation: C012 row missing (skipped)"); sys.exit(0)
+e = a[0]
+served = sum(e[k]["dl"] + e[k]["ul"] for k in ("role1_ingress", "role0_worker1", "role2_worker2"))
+print("  -- no-inflation note (C012): per-node payload sum = %.1fMB; client-reported dl=%sMbps ul=%sMbps; node contributions are independently measured (no inflation was ever possible: the client computes its own totals)" % (served/1e6, e["download_mbps"], e["upload_mbps"]))
+PY
+
+# --- V53-RB rollback ----------------------------------------------------------
+log "ROLLBACK: flush steering -> classic single-node path must still serve"
+ipvs_reset W1
+if wait_hello "ip netns exec $NS_C" "$VIP"; then ok "V53-RB rollback: single-node path serves HI->HELLO after re-config"; else bad "V53-RB rollback path failed"; fi
+
+echo
+echo "== V53 acceptance evidence (LAB; C-3' node-controlled steering; real-VPS pilot operator-gated) =="
+[ -s "$EVID" ] && ok "every attempt recorded in v53-attempts.jsonl ($(grep -c . "$EVID") rows)" || bad "attempt evidence missing"
+if [ "$fail" = "0" ]; then
+  echo "V53 C-3' DSR LAB: ALL CHECKS PASS (LAB labels; provider uRPF verification + real-VPS pilot remain operator-gated)"
+  exit 0
+fi
+echo "V53 C-3' DSR LAB: FAILURES PRESENT"
+exit 1
