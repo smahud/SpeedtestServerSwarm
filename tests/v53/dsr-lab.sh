@@ -692,13 +692,11 @@ PY
 }
 
 # --- V53-PF path preflight: isolate every hop BEFORE judging the lab ---------
-# P1 ingress->worker1 daemon via the tunnel path (no IPVS involved)
-# P2 dedicated IPIP tunnel pair: kernel encap/decap proof (no IPVS involved)
-# P4 client->ingress routed delivery (no IPVS involved)
-# P5 does the OUTER IPIP packet reach worker1 while a VIP probe is in flight?
-# P6 one VIP probe through the full IPVS chain + the IPVS connection table
-# (run #911 lesson: the client->VIP probe failed with zero visibility — this
-# block makes the next failure diagnosable from the public run page alone)
+# (run #913 digest: P1 tunnel-daemon=PASS, P2 ipip=PASS, but the client->
+# ingress hop itself FAILED with IPVS conns=0 — so the v2 preflight captures
+# daemon liveness, L3 ARP/ICMP, the EXACT TCP error text, and packet counters
+# on BOTH ends of the client link, stdout only so the tcpdump banner cannot
+# fake a capture)
 log "PREFLIGHT: isolating the client->VIP steering chain hop by hop"
 ipvs_reset W1
 : > "$LAB/diag-preflight.txt"
@@ -706,20 +704,20 @@ ipvs_reset W1
   echo "=== v53-PF preflight ($(date -u +%FT%TZ)) ==="
   echo "--- ipvsadm -Ln (ingress, after ipvs_reset W1) ---"
   ip netns exec $NS_I ipvsadm -Ln 2>&1
-  echo "--- ss -ltn ingress (:8080 listeners) ---"
-  ip netns exec $NS_I ss -ltn 2>/dev/null | grep -E '8080|State' | head -6
+  echo "--- ss -ltn ingress ---"
+  ip netns exec $NS_I ss -ltn 2>/dev/null | head -8
   echo "--- ss -ltn worker1 ---"
-  ip netns exec $NS_N1 ss -ltn 2>/dev/null | grep -E '8080|State' | head -6
-  echo "--- client route get VIP ---"
-  ip -n $NS_C route get "$VIP" 2>&1 | head -2
-  echo "--- ingress route get W1_TUN ---"
-  ip -n $NS_I route get "${W1_TUN%%/*}" 2>&1 | head -2
-  echo "--- worker1 tunl0 sysctls ---"
-  ip netns exec $NS_N1 sysctl net.ipv4.conf.tunl0.rp_filter net.ipv4.conf.tunl0.disable_policy 2>&1
+  ip netns exec $NS_N1 ss -ltn 2>/dev/null | head -8
+  echo "--- client vc addr/route ---"
+  ip -n $NS_C addr show vc 2>&1 | grep -E 'inet|state' 
+  ip -n $NS_C route 2>&1
+  ip -n $NS_C route get "$VIP" 2>&1
+  echo "--- ingress vic addr ---"
+  ip -n $NS_I addr show vic 2>&1 | grep -E 'inet|state'
 } >> "$LAB/diag-preflight.txt" 2>&1
+# P1: ingress->worker1 over the tunnel path (regression canary)
 PF_P1="$(vip_one "ip netns exec $NS_I" "${W1_TUN%%/*}")"
-PF_P4="$(vip_one "ip netns exec $NS_C" "$C_GW")"
-# P2: dedicated ipip tunnel pair (proof of kernel encap/decap inside netns)
+# P2: dedicated IPIP tunnel pair (kernel encap/decap proof, no IPVS)
 ip netns exec $NS_I ip tunnel add pfip mode ipip local "${I_W1%%/*}" remote "${W1_TUN%%/*}" 2>>"$LAB/diag-preflight.txt" || true
 ip netns exec $NS_N1 ip tunnel add pfip mode ipip local "${W1_TUN%%/*}" remote "${I_W1%%/*}" 2>>"$LAB/diag-preflight.txt" || true
 ip -n $NS_I addr add 10.199.0.1/30 dev pfip 2>/dev/null || true
@@ -729,36 +727,48 @@ ip -n $NS_N1 link set pfip up 2>/dev/null || true
 PF_P2="$(ip netns exec $NS_I ping -c1 -W2 10.199.0.2 2>&1 | tail -1 | tr '\n' ' ' | head -c 90)"
 ip netns exec $NS_I ip tunnel del pfip 2>/dev/null || true
 ip netns exec $NS_N1 ip tunnel del pfip 2>/dev/null || true
-# P5: tcpdump the worker tunnel NIC during one VIP probe
-if command -v tcpdump >/dev/null 2>&1; then
-  ip netns exec $NS_N1 timeout 8 tcpdump -i vn1i -c 2 -nn 'proto 4' > "$LAB/diag-pf-tcpdump.txt" 2>&1 &
-  TCPPID=$!
-  sleep 1
-  PF_P6="$(vip_one "ip netns exec $NS_C" "$VIP")"
-  sleep 5
-  wait "$TCPPID" 2>/dev/null || true
-  [ -s "$LAB/diag-pf-tcpdump.txt" ] && PF_P5="outer-ipip-ARRIVED" || PF_P5="outer-ipip-NEVER-ARRIVED"
-else
-  PF_P6="$(vip_one "ip netns exec $NS_C" "$VIP")"
-  PF_P5="tcpdump-unavailable"
-fi
-PF_CONNS="$(ip netns exec $NS_I ipvsadm -Lnc 2>/dev/null | grep -c '^TCP' || true)"
+# P0: ingress daemon liveness + listeners
+IP_PID="$(cat "$LAB/node-ingress/pid" 2>/dev/null)"
+if [ -n "$IP_PID" ] && kill -0 "$IP_PID" 2>/dev/null; then PF_ALIVE=alive; else PF_ALIVE=DEAD; fi
+PF_SS="$(ip netns exec $NS_I ss -ltn 2>/dev/null | grep 8080 | head -2 | awk '{print $4}' | tr '\n' ';' | head -c 100)"
+PF_SELFLO="$(vip_one "ip netns exec $NS_I" "127.0.0.1")"
+PF_SELFVIC="$(vip_one "ip netns exec $NS_I" "${C_GW}")"
+PF_DLOG="$(tail -3 "$LAB/node-ingress/daemon.log" 2>/dev/null | tr '\n' '|' | head -c 140)"
+# P3: client L3 (ARP + ICMP) toward the ingress
+PF_PING="$(ip netns exec $NS_C ping -c2 -W2 "$C_GW" 2>&1 | tail -2 | tr '\n' ' ' | head -c 120)"
+# P4: client TCP connect + the EXACT error text (refused vs no-route vs timeout)
+PF_TCPERR="$(timeout 8 ip netns exec $NS_C bash -c "exec 3<>/dev/tcp/$C_GW/8080" 2>&1 | head -1 | tr '\n' ' ' | head -c 90)"
+# P5: packet counters on BOTH ends of the client link during the probe
+ip netns exec $NS_C timeout 7 tcpdump -i vc -c 4 -nn 'arp or tcp port 8080' 2>/dev/null > "$LAB/diag-pf-vc.txt" &
+VC_PID=$!
+ip netns exec $NS_I timeout 7 tcpdump -i vic -c 4 -nn 'arp or tcp port 8080' 2>/dev/null > "$LAB/diag-pf-vic.txt" &
+VIC_PID=$!
+sleep 1
+PF_TCPERR2="$(timeout 8 ip netns exec $NS_C bash -c "exec 3<>/dev/tcp/$C_GW/8080" 2>&1 | head -1 | tr '\n' ' ' | head -c 90)"
+sleep 4
+wait "$VC_PID" 2>/dev/null || true
+wait "$VIC_PID" 2>/dev/null || true
+PF_VC_PKTS="$(grep -cE '^[0-9]{2}:' "$LAB/diag-pf-vc.txt" 2>/dev/null)"
+PF_VIC_PKTS="$(grep -cE '^[0-9]{2}:' "$LAB/diag-pf-vic.txt" 2>/dev/null)"
+PF_VC_PKTS="${PF_VC_PKTS:-0}"; PF_VIC_PKTS="${PF_VIC_PKTS:-0}"
 {
   echo "=== v53-PF digests ==="
+  echo "P0 daemon: $PF_ALIVE ss=[$PF_SS] self-lo=${PF_SELFLO:-FAIL} self-vic=${PF_SELFVIC:-FAIL}"
+  echo "P0 daemon.log tail: ${PF_DLOG:-<empty>}"
   echo "P1 tunnel-daemon: ${PF_P1:-FAIL}"
   echo "P2 ipip-dataplane: ${PF_P2:-FAIL}"
-  echo "P4 client->ingress: ${PF_P4:-FAIL}"
-  echo "P5 worker saw outer: $PF_P5"
-  echo "P6 vip-probe: ${PF_P6:-FAIL} (ipvs conns total: $PF_CONNS)"
+  echo "P3 cli-ping: ${PF_PING:-FAIL}"
+  echo "P4 cli-tcperr: '${PF_TCPERR}' / '${PF_TCPERR2}'"
+  echo "P5 pkts during probe: vc=$PF_VC_PKTS vic=$PF_VIC_PKTS"
 } >> "$LAB/diag-preflight.txt"
-if [ -n "$PF_P6" ]; then
-  printf '::notice title=v53lab preflight::P1=%s | P2=%s | P4=%s | P5=%s | P6=PASS conns=%s\n' \
-    "${PF_P1:-FAIL}" "${PF_P2:-FAIL}" "${PF_P4:-FAIL}" "$PF_P5" "$PF_CONNS"
+if [ -n "$PF_SELFVIC" ] && [ -n "$PF_P1" ] && [ -n "$PF_P2" ] && [ -n "$PF_TCPERR2" ]; then
+  printf '::notice title=v53lab preflight::daemon=%s self-lo=%s self-vic=%s P1=%s P2=%s ping=%s tcperr=%s pkts vc=%s vic=%s\n' \
+    "$PF_ALIVE" "$PF_SELFLO" "$PF_SELFVIC" "$PF_P1" "$PF_P2" "${PF_PING:-FAIL}" "${PF_TCPERR2:-empty}" "$PF_VC_PKTS" "$PF_VIC_PKTS"
 else
-  annot "preflight" "P1 tun-daemon=${PF_P1:-FAIL} | P2 ipip=${PF_P2:-FAIL} | P4 cli->ing=${PF_P4:-FAIL} | P5 $PF_P5 | P6 vip=FAIL conns=$PF_CONNS"
+  annot "preflight" "daemon=$PF_ALIVE self-lo=${PF_SELFLO:-FAIL} self-vic=${PF_SELFVIC:-FAIL} | P1=${PF_P1:-FAIL} | P2=${PF_P2:-FAIL} | ping=${PF_PING:-FAIL} | tcperr='${PF_TCPERR}' | pkts vc=$PF_VC_PKTS vic=$PF_VIC_PKTS | dlog: $PF_DLOG"
 fi
 if [ -n "$SUM" ]; then
-  { sum ""; sum "### V53-PF preflight digest"; sum '```'; tail -6 "$LAB/diag-preflight.txt"; sum '```'; } 2>/dev/null || true
+  { sum ""; sum "### V53-PF preflight digest"; sum '```'; tail -7 "$LAB/diag-preflight.txt"; sum '```'; } 2>/dev/null || true
 fi
 
 # --- V53-A0 baseline: single worker via pure tunnel+DSR ----------------------
