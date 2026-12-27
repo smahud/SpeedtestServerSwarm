@@ -17,6 +17,10 @@
 | **G5** Reproduksi & audit independen | **PASS (proses)** | Auditor independen menjalankan verifikasi silang atas deliverable V53 (temuan + koreksi dicatat di V53_INDEPENDENT_AUDIT.md); seluruh instrumen + data mentah di evidence/ | tetap dipertahankan tiap sesi |
 | **G6** Keamanan/higiene/operasional | **AUDIT PASS; sign-off OPERATOR menunggu ROTASI UAEG** | §16 dieksekusi penuh: scan kategori-lengkap, 26 file sanitasi + manifest, rotasi direkomendasikan dengan prosedur; nol hit residual (selain fixture uji yang dijelaskan) | operator mengeksekusi rotasi secret UAEG VPS-1 (P0) → sign-off |
 
+## Konteks addendum operator 2026-12-28 (V53 DELEGATED DISTRIBUTION)
+
+Per [addendum yang mengikat](../docs/context/OPERATOR_DECISION_ADDENDUM_2026-12-28_V53_DELEGATED_DISTRIBUTION.md), evaluator matrix G3 kini BOLEH dipenuhi via delegasi node-controlled (C-3'; lab `tests/v53/dsr-lab.sh`; CI run #918 hijau; PASS_LAB). Dokumen ini TIDAK menandai gate dari bukti lab tersebut — pemilik evaluator tetap memutuskan dari attempt-evidence nyata; sesi paralel juga eksplisit TIDAK mengklaim PASS (PASS_LAB/PASS_REAL dijaga). Baris attempt jujur sesi ini (E-D/E-E/E-F, client-level) dan lab C-3' (node-level) akan digabung oleh evaluator ketika attempt real tersedia.
+
 ## Disiplin anti-klaim-palsu (§20 daftar terlarang — dipatuhi)
 
 Tidak ada gate yang ditandai berdasarkan: handshake sukses, PONG, metadata server/DNS, jumlah koneksi ke satu node, sesi tunggal di 75239, arsitektur dokumen, atau klien uji buatan. Satu-satunya klaim mekanisme hidup (E-D round-robin) didukung byte per-endpoint nyata + GUID lintas host — dan tetap TIDAK digunakan untuk menandai G3-A karena pesertanya belum node operator dan identitasnya multi-server.

@@ -40,6 +40,8 @@
 
 ## C. Keputusan (§21 mandat)
 
+**REKONSILIASI SESI PARALEL (dibaca lebih dulu):** addendum operator MENGIKAT 2026-12-28 ([V53 DELEGATED DISTRIBUTION](../docs/context/OPERATOR_DECISION_ADDENDUM_2026-12-28_V53_DELEGATED_DISTRIBUTION.md)) telah membuang kebuntuan jalur solusi dan mengotorisasi kandidat **C-3' node-controlled steering** (lab CI #918 PASS_LAB; kombinasi G3 01/12/02/012; tanpa klaim gate PASS). Seluruh vonis sesi ini tentang KELAKUAN KLIEN RESMI tetap berdiri dan justru menjadi dasar keputusan tersebut: tidak ada mekanisme client-native multi-node (matriks 20 biner + 3 keluarga engine + tiga control plane + multi-A dibantah runtime), maka satu-satunya jalur eksekusi di bawah kendali operator adalah steering sisi-server di bawah endpoint ter-pin (C-3'), yang kini tervalidasi di LAB.
+
 **CONDITIONAL GO.** Mekanisme "download multi-node dalam satu sesi resmi" terbukti hidup (E-D, mekanisme client-side, pool resmi), dan ada dua rute operator-side konkret untuk mengarahkannya ke node operator sendiri (H52-10; Speedtest Custom), plus satu rute platform (aktivasi multi-server, termasuk mobile yang kini terbukti punya vocabulary + kanal config remote). Ketiadaan jalur upload dan ketiadaan delegasi identitas tunggal tetap terbukti dan TIDAK di-jump-start dengan pelanggaran. Syarat lanjutan eksplisit: rotasi kredensial UAEG (P0, keamanan), keputusan operator atas tiga antrean di atas, dan disiplin watch hari-rilis. NO-GO hanya akan jujur bila Ookla menutup ketiga rute conditional — bukti hari ini tidak menunjukkan itu.
 
 ## D. Batas vonis (eksplisit)

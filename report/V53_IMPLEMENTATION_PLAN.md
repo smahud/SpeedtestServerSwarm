@@ -12,7 +12,10 @@
 
 ## P1 — Watch-cycle otomatis (instrumentasi; nilai tertinggi-biaya terkecil)
 
-`tools/v53-watch.sh` (jadwalkan mingguan + manual hari-rilis; output `report/evidence/v53-watch/<date>/`; jalankan juga `tools/v53-secret-scan.py` atas output):
+**Status: `tools/v53-watch.sh` SUDAH ADA (dibangun sesi paralel V53; 5 kanal + ALARM-on-move; sengaja tidak di-wire ke CI agar probe jaringan tidak memerahkan CI).** Item P1 di bawah adalah PERLUASAN di atasnya:
+- Tambahkan kanal-kanal baru dari temuan RE sesi ini: `api/windows/config.php` (diff kunci strategi + daftar server), hash katalog APK Android (Aptoide "appupdater") + versi listing iOS, kontrak-oracle `sdk/v1/*` (perubahan kontrak/endpoint = ALARM), dan `grep upload.connectionStrategies` pada bundle.
+- Jalankan `tools/v53-secret-scan.py` atas output watch setiap siklus (gerbang higiene §16).
+- `tools/v53-watch.sh` (jadwalkan mingguan + manual hari-rilis; output `report/evidence/v53-watch/<date>/`; jalankan juga `tools/v53-secret-scan.py` atas output): (jadwalkan mingguan + manual hari-rilis; output `report/evidence/v53-watch/<date>/`; jalankan juga `tools/v53-secret-scan.py` atas output):
 1. `https://www.speedtest.net/` → hash bundle; jika berubah: unduh + grep `speedtestJsEngine` version/commit, `upload.connectionStrategies`, `clientAuth`, `getResponseHeader`; ALARM jika commit ≠ `b6ba2b05` ATAU strategi upload muncul.
 2. `cli.speedtest.net/api/cli/config` (UA klien) → ALARM jika: kunci D5-class muncul, `message.priority=fatal`.
 3. `www.speedtest.net/api/windows/config.php` → diff kunci; ALARM jika connectionStrategies/numServers/host2 muncul.

@@ -38,6 +38,13 @@
 | H53-11 | Routeplane VIP/ECMP saat ini non-fungsional di bawah V30 §2 dan harus dinonaktifkan default | arsitektur | **VERIFIED-dari-kode** (`routeplan.go`) — satu-satunya aksi scheduler bergantung fabric terlarang | audit kapasitas | keputusan operator + P2 |
 | H53-12 | Atribusi per-sesi per-node siap menopang bukti G3 di hari aktivasi | server | **CONFIRMED (E-F)** — GUID match + 353 event + rekonsiliasi 1,066×/1,013× | lead E-F | model siap; tinggu endpoint-control klien |
 
+### B-tambahan (dari sesi paralel V53 — delegated distribution)
+
+| ID | Hipotesis | Kelas | Status | Bukti/asal |
+|---|---|---|---|---|
+| H53-13 | C-3' node-controlled steering (IPVS-on-ingress + IPIP + DSR) memenuhi kombinasi G3 dengan klien resmi tanpa modifikasi, koordinator payload-free, DL no-transit | server/node | **OPERATOR-AUTHORIZED + PASS_LAB (CI #918)**; PASS_REAL menunggu pilot real-VPS (uRPF per provider) + gate operator | addendum 2026-12-28 + `tests/v53/dsr-lab.sh` + `report/2026-12-28-v53-delegated-distribution-executed.md` (sesi paralel) |
+| H53-14 | Asimetri C-3 (UL transit inbound ingress; DL direct return) dapat dijelaskan jujur tanpa mengklaim §0.7 final | kejujuran-bukti | CONFIRMED (addendum §2.3 "half-duplex intermediate"; §0.7 tetap OPEN) | addendum + lab V53-UL note |
+
 ## C. Disiplin status
 
 Tidak ada status dinaikkan melewati bukti; tidak ada mekanisme server-side baru yang diklaim; DISPROVEN hanya untuk kondisi teruji (platform/browser eksplisit dicatat). Enam hipotesis warisan naik kelas (H52-01 CONFIRMED-runtime, H52-06 RUNTIME-VERIFIED, H52-02 REJECTED-runtime, H52-08 terjawab-sebagian); dua asumsi operator-side terakhir (multi-A per-sesi web) DIBANTAH dengan eksperimen; sisanya WATCH.
