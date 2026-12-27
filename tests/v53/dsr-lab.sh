@@ -152,6 +152,10 @@ wait_hello() { # $1="ip netns exec NS" ("" = host)  $2=addr
   return 1
 }
 
+vip_one() { # $1="ip netns exec NS" ("" = host) $2=addr — single HI/HELLO shot
+  $1 bash -c "(exec 3<>/dev/tcp/$2/8080 && printf 'HI\n' >&3 && head -c 20 <&3)" 2>/dev/null | grep -o HELLO | head -1
+}
+
 # node_bytes <metrics> <start-offset> -> "conns dl_bytes ul_bytes"
 node_bytes() {
   python3 - "$1" "$2" <<'PY'
@@ -402,6 +406,22 @@ PY
       tail -30 "$LAB/diag-setup.txt" 2>/dev/null
       echo '```'
       echo "</details>"
+      if [ -s "$LAB/diag-preflight.txt" ]; then
+        echo "<details><summary>diag-preflight.txt</summary>"
+        echo ""
+        echo '```'
+        cat "$LAB/diag-preflight.txt" 2>/dev/null
+        echo '```'
+        echo "</details>"
+      fi
+      if [ -s "$LAB/diag-ipvsadm.txt" ]; then
+        echo "<details><summary>diag-ipvsadm.txt (tail)</summary>"
+        echo ""
+        echo '```'
+        tail -12 "$LAB/diag-ipvsadm.txt" 2>/dev/null
+        echo '```'
+        echo "</details>"
+      fi
       if [ -s "$LAB/diag-sessions.txt" ]; then
         echo "<details><summary>diag-sessions.txt (tail)</summary>"
         echo ""
@@ -489,6 +509,11 @@ ip netns exec $NS_N1 ip link add tunl0 type ipip 2>/dev/null || ip netns exec $N
 ip netns exec $NS_N1 ip link set tunl0 up 2>/dev/null || true
 ip netns exec $NS_N2 ip link add tunl0 type ipip 2>/dev/null || true
 ip netns exec $NS_N2 ip link set tunl0 up 2>/dev/null || true
+# decap hardening: tunl0 is (re)created AFTER the rp_filter loop, so it did not
+# inherit those sysctls — set them explicitly or the first decapped inner
+# packet can be dropped by strict rp_filter on tunl0 itself
+ip netns exec $NS_N1 sysctl -qw net.ipv4.conf.tunl0.rp_filter=0 net.ipv4.conf.tunl0.disable_policy=1 2>/dev/null || true
+ip netns exec $NS_N2 sysctl -qw net.ipv4.conf.tunl0.rp_filter=0 net.ipv4.conf.tunl0.disable_policy=1 2>/dev/null || true
 # source-address preservation for the UDP loss channel (TCP accepted sockets
 # already reply from the connection's destination = VIP): worker-side SNAT is
 # the node-controlled stand-in for "provider permits VIP-sourced egress"
@@ -531,9 +556,12 @@ ipvs_reset() { # $@ = realserver specs ("L", "W1", "W2")
   local spec
   for spec in "$@"; do
     case "$spec" in
-      L)  ip netns exec $NS_I ipvsadm -a -t "$VIP:8080" -r "$VIP" -g -w 1 ;;   # localnode = role 1 serves
-      W1) ip netns exec $NS_I ipvsadm -a -t "$VIP:8080" -r "${W1_TUN%%/*}" -i -w 1 ;;
-      W2) ip netns exec $NS_I ipvsadm -a -t "$VIP:8080" -r "${W2_TUN%%/*}" -i -w 1 ;;
+      L)  ip netns exec $NS_I ipvsadm -a -t "$VIP:8080" -r "$VIP" -g -w 1 2>>"$LAB/diag-ipvsadm.txt" \
+            || { bad "ipvsadm -a localnode failed"; annot "ipvsadm-a-L" "localnode realserver add failed — see diag-ipvsadm.txt"; exit 1; } ;;   # localnode = role 1 serves
+      W1) ip netns exec $NS_I ipvsadm -a -t "$VIP:8080" -r "${W1_TUN%%/*}" -i -w 1 2>>"$LAB/diag-ipvsadm.txt" \
+            || { bad "ipvsadm -a W1 failed"; annot "ipvsadm-a-W1" "W1 IPIP realserver add failed — see diag-ipvsadm.txt"; exit 1; } ;;
+      W2) ip netns exec $NS_I ipvsadm -a -t "$VIP:8080" -r "${W2_TUN%%/*}" -i -w 1 2>>"$LAB/diag-ipvsadm.txt" \
+            || { bad "ipvsadm -a W2 failed"; annot "ipvsadm-a-W2" "W2 IPIP realserver add failed — see diag-ipvsadm.txt"; exit 1; } ;;
     esac
   done
   ip netns exec $NS_I ipvsadm -Ln >> "$LAB/diag-ipvsadm.txt" 2>&1
@@ -663,10 +691,79 @@ sys.exit(0 if ok else 1)
 PY
 }
 
+# --- V53-PF path preflight: isolate every hop BEFORE judging the lab ---------
+# P1 ingress->worker1 daemon via the tunnel path (no IPVS involved)
+# P2 dedicated IPIP tunnel pair: kernel encap/decap proof (no IPVS involved)
+# P4 client->ingress routed delivery (no IPVS involved)
+# P5 does the OUTER IPIP packet reach worker1 while a VIP probe is in flight?
+# P6 one VIP probe through the full IPVS chain + the IPVS connection table
+# (run #911 lesson: the client->VIP probe failed with zero visibility — this
+# block makes the next failure diagnosable from the public run page alone)
+log "PREFLIGHT: isolating the client->VIP steering chain hop by hop"
+ipvs_reset W1
+: > "$LAB/diag-preflight.txt"
+{
+  echo "=== v53-PF preflight ($(date -u +%FT%TZ)) ==="
+  echo "--- ipvsadm -Ln (ingress, after ipvs_reset W1) ---"
+  ip netns exec $NS_I ipvsadm -Ln 2>&1
+  echo "--- ss -ltn ingress (:8080 listeners) ---"
+  ip netns exec $NS_I ss -ltn 2>/dev/null | grep -E '8080|State' | head -6
+  echo "--- ss -ltn worker1 ---"
+  ip netns exec $NS_N1 ss -ltn 2>/dev/null | grep -E '8080|State' | head -6
+  echo "--- client route get VIP ---"
+  ip -n $NS_C route get "$VIP" 2>&1 | head -2
+  echo "--- ingress route get W1_TUN ---"
+  ip -n $NS_I route get "${W1_TUN%%/*}" 2>&1 | head -2
+  echo "--- worker1 tunl0 sysctls ---"
+  ip netns exec $NS_N1 sysctl net.ipv4.conf.tunl0.rp_filter net.ipv4.conf.tunl0.disable_policy 2>&1
+} >> "$LAB/diag-preflight.txt" 2>&1
+PF_P1="$(vip_one "ip netns exec $NS_I" "${W1_TUN%%/*}")"
+PF_P4="$(vip_one "ip netns exec $NS_C" "$C_GW")"
+# P2: dedicated ipip tunnel pair (proof of kernel encap/decap inside netns)
+ip netns exec $NS_I ip tunnel add pfip mode ipip local "${I_W1%%/*}" remote "${W1_TUN%%/*}" 2>>"$LAB/diag-preflight.txt" || true
+ip netns exec $NS_N1 ip tunnel add pfip mode ipip local "${W1_TUN%%/*}" remote "${I_W1%%/*}" 2>>"$LAB/diag-preflight.txt" || true
+ip -n $NS_I addr add 10.199.0.1/30 dev pfip 2>/dev/null || true
+ip -n $NS_N1 addr add 10.199.0.2/30 dev pfip 2>/dev/null || true
+ip -n $NS_I link set pfip up 2>/dev/null || true
+ip -n $NS_N1 link set pfip up 2>/dev/null || true
+PF_P2="$(ip netns exec $NS_I ping -c1 -W2 10.199.0.2 2>&1 | tail -1 | tr '\n' ' ' | head -c 90)"
+ip netns exec $NS_I ip tunnel del pfip 2>/dev/null || true
+ip netns exec $NS_N1 ip tunnel del pfip 2>/dev/null || true
+# P5: tcpdump the worker tunnel NIC during one VIP probe
+if command -v tcpdump >/dev/null 2>&1; then
+  ip netns exec $NS_N1 timeout 8 tcpdump -i vn1i -c 2 -nn 'proto 4' > "$LAB/diag-pf-tcpdump.txt" 2>&1 &
+  TCPPID=$!
+  sleep 1
+  PF_P6="$(vip_one "ip netns exec $NS_C" "$VIP")"
+  sleep 5
+  wait "$TCPPID" 2>/dev/null || true
+  [ -s "$LAB/diag-pf-tcpdump.txt" ] && PF_P5="outer-ipip-ARRIVED" || PF_P5="outer-ipip-NEVER-ARRIVED"
+else
+  PF_P6="$(vip_one "ip netns exec $NS_C" "$VIP")"
+  PF_P5="tcpdump-unavailable"
+fi
+PF_CONNS="$(ip netns exec $NS_I ipvsadm -Lnc 2>/dev/null | grep -c '^TCP' || true)"
+{
+  echo "=== v53-PF digests ==="
+  echo "P1 tunnel-daemon: ${PF_P1:-FAIL}"
+  echo "P2 ipip-dataplane: ${PF_P2:-FAIL}"
+  echo "P4 client->ingress: ${PF_P4:-FAIL}"
+  echo "P5 worker saw outer: $PF_P5"
+  echo "P6 vip-probe: ${PF_P6:-FAIL} (ipvs conns total: $PF_CONNS)"
+} >> "$LAB/diag-preflight.txt"
+if [ -n "$PF_P6" ]; then
+  printf '::notice title=v53lab preflight::P1=%s | P2=%s | P4=%s | P5=%s | P6=PASS conns=%s\n' \
+    "${PF_P1:-FAIL}" "${PF_P2:-FAIL}" "${PF_P4:-FAIL}" "$PF_P5" "$PF_CONNS"
+else
+  annot "preflight" "P1 tun-daemon=${PF_P1:-FAIL} | P2 ipip=${PF_P2:-FAIL} | P4 cli->ing=${PF_P4:-FAIL} | P5 $PF_P5 | P6 vip=FAIL conns=$PF_CONNS"
+fi
+if [ -n "$SUM" ]; then
+  { sum ""; sum "### V53-PF preflight digest"; sum '```'; tail -6 "$LAB/diag-preflight.txt"; sum '```'; } 2>/dev/null || true
+fi
+
 # --- V53-A0 baseline: single worker via pure tunnel+DSR ----------------------
 log "BASELINE: single worker (role 0) via tunnel+DSR — loss/throughput reference + DSR path proof"
-ipvs_reset W1
-wait_hello "ip netns exec $NS_C" "$VIP" && ok "baseline: VIP reachable via the ingress steering (tunnel+DSR)" || { bad "baseline: VIP unreachable through the steering"; annot "vip unreachable" "client ns cannot HI-probe $VIP 8080 — topology or ipvsadm issue"; exit 1; }
+wait_hello "ip netns exec $NS_C" "$VIP" && ok "baseline: VIP reachable via the ingress steering (tunnel+DSR)" || { bad "baseline: VIP unreachable through the steering"; annot "vip unreachable" "client ns cannot HI-probe $VIP 8080 — see the V53-PF preflight digest above"; exit 1; }
 attempt "A0-baseline" W1
 BASE_LOSS="$LAST_LOSS"
 [ "$LAST_EXIT" = "0" ] && ok "V53-A0 baseline official session EXIT=0 through pure tunnel+DSR" || { bad "V53-A0 baseline session failed (exit $LAST_EXIT)"; annot "baseline failed" "exit=$LAST_EXIT err='$(tail -1 "$LAST_OUT.err" 2>/dev/null | head -c 150)'"; }
