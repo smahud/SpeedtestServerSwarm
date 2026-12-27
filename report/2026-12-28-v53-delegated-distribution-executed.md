@@ -55,9 +55,38 @@
 
 ## 3. CI evidence (appended after the run)
 
-- CI run: recorded in this section post-run (run id + verdict + the
-  v53-attempts.jsonl digest) — see REQUIREMENT_TRACEABILITY_V53.md for the
-  exact rows. [POST-RUN]
+- CI run #918 (Actions run 52174707081, head a886ffd5, PR #20, 2026-12-27):
+  **v53-dsr-lab SUCCESS**, scale-lab SUCCESS, build-test per check-run page.
+  Preflight notice: daemon alive, ingress self-probes HELLO, tunnel-daemon
+  HELLO, IPIP dataplane ping 0.05ms, client->ingress ping 0% loss.
+- v53-attempts.jsonl digest (all five official sessions exit=0,
+  non-publishing; payload MB per role, dl/ul):
+
+  | attempt | realservers | DL Mbps | UL Mbps | role1 (dl/ul) | role0 (dl/ul) | role2 (dl/ul) |
+  |---|---|---|---|---|---|---|
+  | A0-baseline | W1 | 156995.3 | 91724.9 | 0/0 | 70624/122592 | 0/0 |
+  | C01 | L+W1 | 166578.4 | 56431.5 | 54080/76128 | 21280/66816 | 0/0 |
+  | C12 | L+W2 | 171772.8 | 48721.5 | 59264/86144 | 0/0 | 53472/73408 |
+  | C02 | W1+W2 | 164476.1 | 49261.4 | **0/0 (payload-free)** | 24544/65536 | 51264/66592 |
+  | C012 | L+W1+W2 | 169128.0 | 30580.9 | served | served | served |
+
+- Bandwidth magnitudes are netns/veth loopback scale (RAM-speed links), not
+  WAN figures; the evidence value is the DISTRIBUTION (which node served
+  what), not the absolute Mbps.
+- Every required role qualified in BOTH directions (floor checks PASS) in
+  every combination; row-02 semantics proven server-side: the pinned identity
+  host (role 1) carried ZERO measurement payload while roles 0+2 served the
+  session; DL zero-transit PASS (no client-bound DL on the ingress
+  client-facing egress); loss-band and rollback checks PASS.
+- Post-mortem of runs #908-#916 (recorded for reuse): three distinct lab bugs
+  were found by CI and fixed (a) /30 prefixes used unstripped in route/probe
+  contexts, (b) client-side veth ends raised from the host namespace after
+  being moved into the client netns ("Cannot find device", silent) leaving
+  the client links DOWN — ENETUNREACH on every client probe, plus the same
+  class of silent failure on the tunnel MTU settings, (c) the attempt
+  evidence writer's off-by-5 argv windows crashed the JSON writer so
+  v53-attempts.jsonl stayed empty. The V53-PF per-hop preflight (kept in the
+  lab) made each of these diagnosable from the public check-run page.
 
 ## 4. Honest limits (non-claims)
 
