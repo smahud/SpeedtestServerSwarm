@@ -672,10 +672,10 @@ attempt() { # $1=label  $2...=realserver specs  — uses global LAST_* + returns
     "$w2_conns" "$w2_dl" "$w2_ul" "$w2_txd" "$w2_rxd" "$*" >> "$EVID" <<'PY'
 import json, sys
 label, exit_code, persisted, loss, dlmb, ulmb = sys.argv[1:7]
-i = list(map(int, sys.argv[7:17]))
-w1 = list(map(int, sys.argv[17:22]))
-w2 = list(map(int, sys.argv[22:27]))
-specs = sys.argv[27]
+i = list(map(int, sys.argv[7:12]))
+w1 = list(map(int, sys.argv[12:17]))
+w2 = list(map(int, sys.argv[17:22]))
+specs = sys.argv[22]
 print(json.dumps({
   "attempt": label, "exit": int(exit_code), "persisted": persisted,
   "loss": loss, "download_mbps": dlmb, "upload_mbps": ulmb,
