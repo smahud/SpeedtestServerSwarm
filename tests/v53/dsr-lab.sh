@@ -446,12 +446,12 @@ ip -n $NS_I addr add $C_GW/30 dev vic
 # ingress <-> worker tunnel paths (IPIP needs +20B headroom: MTU 1600)
 ip link add vi1 type veth peer name vn1i
 ip link set vi1 netns $NS_I; ip link set vn1i netns $NS_N1
-ip link set vi1 mtu 1600; ip link set vn1i mtu 1600
+ip -n $NS_I link set vi1 mtu 1600; ip -n $NS_N1 link set vn1i mtu 1600
 ip -n $NS_I addr add $I_W1 dev vi1
 ip -n $NS_N1 addr add $W1_TUN dev vn1i
 ip link add vi2 type veth peer name vn2i
 ip link set vi2 netns $NS_I; ip link set vn2i netns $NS_N2
-ip link set vi2 mtu 1600; ip link set vn2i mtu 1600
+ip -n $NS_I link set vi2 mtu 1600; ip -n $NS_N2 link set vn2i mtu 1600
 ip -n $NS_I addr add $I_W2 dev vi2
 ip -n $NS_N2 addr add $W2_TUN dev vn2i
 # worker <-> client DIRECT egress (the DSR return path — the "internet +
@@ -471,7 +471,11 @@ ip addr add $HOST_NAT dev vh
 ip -n $NS_I addr add $I_NAT dev vhr
 
 for ns in $NS_C $NS_I $NS_N1 $NS_N2; do ip -n $ns link set lo up; done
-for l in vc vd1 vd2 vh; do ip link set $l up; done
+# client-side veth ends (vc/vd1/vd2) live in NS_C: raising them from the host
+# ns silently failed ("Cannot find device") in every previous run, leaving the
+# client links DOWN -> connected routes linkdown-skipped -> ENETUNREACH
+for l in vc vd1 vd2; do ip -n $NS_C link set $l up; done
+ip link set vh up
 for l in vic vi1 vi2 vhr; do ip -n $NS_I link set $l up; done
 for l in vn1i vn1d; do ip -n $NS_N1 link set $l up; done
 for l in vn2i vn2d; do ip -n $NS_N2 link set $l up; done
@@ -532,7 +536,7 @@ ip netns exec $NS_I iptables -t nat -A POSTROUTING -o vic -p udp --sport 8080 -j
   echo "worker2 tunl0: $(ip -n $NS_N2 link show tunl0 2>/dev/null | head -1 || echo MISSING)"
   echo "worker1 route: $(ip -n $NS_N1 route show default)"
   echo "worker2 route: $(ip -n $NS_N2 route show default)"
-  echo "tunnel mtu: vi1=$(ip link show vi1 | grep -o 'mtu [0-9]*') vn1i=$(ip -n $NS_N1 link show vn1i | grep -o 'mtu [0-9]*')"
+  echo "tunnel mtu: vi1=$(ip -n $NS_I link show vi1 | grep -o 'mtu [0-9]*') vn1i=$(ip -n $NS_N1 link show vn1i | grep -o 'mtu [0-9]*') vi2=$(ip -n $NS_I link show vi2 | grep -o 'mtu [0-9]*')"
   echo "client routes: $(ip -n $NS_C route show | tr '\n' ' | ')"
   echo "nat MASQUERADE: $(iptables -t nat -C POSTROUTING -s 10.99.0.0/16 -o "$HOST_IFACE" -j MASQUERADE 2>/dev/null && echo PRESENT || echo MISSING)"
 } >> "$LAB/diag-setup.txt" 2>&1
