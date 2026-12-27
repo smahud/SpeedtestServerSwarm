@@ -93,7 +93,7 @@ HOST_NAT="10.99.254.1/30";  I_NAT="10.99.254.2/30"  # ingress -> host NAT
 
 fail=0
 ok()   { printf '  \033[32mPASS\033[0m %s\n' "$1"; }
-bad()  { printf '  \033[31mFAIL\033[0m %s\n' "$1"; fail=1; }
+bad()  { printf '  \033[31mFAIL\033[0m %s\n' "$1"; fail=1; printf '%s\n' "$1" >> "$LAB/faillog.txt" 2>/dev/null || true; }
 note() { printf '  -- %s\n' "$1"; }
 log()  { printf '[v53-dsr-lab] %s\n' "$*" >&2; }
 SUM="${GITHUB_STEP_SUMMARY:-}"
@@ -375,6 +375,37 @@ on_exit() {
       annot "cli failure" "first session: $first_err"
     fi
     annot "verdict" "V53 C-3' DSR LAB FAILURES PRESENT — full evidence in the v53-dsr-lab-evidence artifact (diag-*.txt, session-*.json/.err, daemon.log, v53-attempts.jsonl)"
+    # publish EVERY failed check as a public annotation (run-page readable)
+    if [ -f "$LAB/faillog.txt" ]; then
+      local _n=0 _line
+      while IFS= read -r _line; do
+        [ -n "$_line" ] || continue
+        _n=$((_n + 1)); [ "$_n" -gt 12 ] && break
+        annot "check" "$_line"
+      done < "$LAB/faillog.txt"
+    fi
+  fi
+  # attempts digest (public): one compact line per official client session
+  if [ -n "${EVID:-}" ] && [ -s "$EVID" ]; then
+    local _dig
+    _dig="$(python3 - "$EVID" <<'PY'
+import json, sys
+try:
+    rows = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+except Exception:
+    rows = []
+out = []
+for e in rows:
+    r1, r0, r2 = e["role1_ingress"], e["role0_worker1"], e["role2_worker2"]
+    out.append('%s exit=%s dl=%s ul=%s r1=%s/%s r0=%s/%s r2=%s/%s' % (
+        e["attempt"], e["exit"], e["download_mbps"], e["upload_mbps"],
+        round(r1["dl"]/1e6, 1), round(r1["ul"]/1e6, 1),
+        round(r0["dl"]/1e6, 1), round(r0["ul"]/1e6, 1),
+        round(r2["dl"]/1e6, 1), round(r2["ul"]/1e6, 1)))
+print(' || '.join(out)[:390])
+PY
+)"
+    [ -n "$_dig" ] && annot "attempts" "$_dig"
   fi
   # step summary (public, no-login): verdict + attempts + diag tails
   if [ -n "$SUM" ]; then
@@ -765,7 +796,8 @@ PF_VC_PKTS="${PF_VC_PKTS:-0}"; PF_VIC_PKTS="${PF_VIC_PKTS:-0}"
   echo "P4 cli-tcperr: '${PF_TCPERR}' / '${PF_TCPERR2}'"
   echo "P5 pkts during probe: vc=$PF_VC_PKTS vic=$PF_VIC_PKTS"
 } >> "$LAB/diag-preflight.txt"
-if [ -n "$PF_SELFVIC" ] && [ -n "$PF_P1" ] && [ -n "$PF_P2" ] && [ -n "$PF_TCPERR2" ]; then
+if [ -n "$PF_SELFVIC" ] && [ -n "$PF_P1" ] && [ -n "$PF_P2" ] \
+   && [ "${PF_VC_PKTS:-0}" -gt 0 ] 2>/dev/null; then
   printf '::notice title=v53lab preflight::daemon=%s self-lo=%s self-vic=%s P1=%s P2=%s ping=%s tcperr=%s pkts vc=%s vic=%s\n' \
     "$PF_ALIVE" "$PF_SELFLO" "$PF_SELFVIC" "$PF_P1" "$PF_P2" "${PF_PING:-FAIL}" "${PF_TCPERR2:-empty}" "$PF_VC_PKTS" "$PF_VIC_PKTS"
 else
