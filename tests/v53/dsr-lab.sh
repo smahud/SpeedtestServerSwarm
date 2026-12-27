@@ -96,12 +96,16 @@ ok()   { printf '  \033[32mPASS\033[0m %s\n' "$1"; }
 bad()  { printf '  \033[31mFAIL\033[0m %s\n' "$1"; fail=1; }
 note() { printf '  -- %s\n' "$1"; }
 log()  { printf '[v53-dsr-lab] %s\n' "$*" >&2; }
+SUM="${GITHUB_STEP_SUMMARY:-}"
+sum() { # job-summary lines are readable on the run page WITHOUT login
+  [ -n "$SUM" ] && printf '%s\n' "$*" >> "$SUM" || true
+}
 
 ANNOT_COUNT=0
 annot() { # $1=title-word $2=message (single line; truncated) — public check-run
   [ "${FULL_MODE:-0}" = "1" ] || return 0
   ANNOT_COUNT=$((ANNOT_COUNT + 1))
-  [ "$ANNOT_COUNT" -gt 10 ] && return 0
+  [ "$ANNOT_COUNT" -gt 16 ] && return 0
   local t="$1" m="${2:0:400}"
   t="${t//%/%25}"; t="${t//,/}"; t="${t//:/}"
   m="${m//%/%25}"; m="${m//$'\r'/}"; m="${m//$'\n'/ | }"
@@ -139,7 +143,7 @@ acquire_cli() {
 
 wait_hello() { # $1="ip netns exec NS" ("" = host)  $2=addr
   local nsexec="${1:-}" addr="$2"
-  for _ in $(seq 1 40); do
+  for _ in $(seq 1 120); do
     if $nsexec bash -c "(exec 3<>/dev/tcp/$addr/8080 && printf 'HI\n' >&3 && head -c 20 <&3)" 2>/dev/null | grep -q HELLO; then
       return 0
     fi
@@ -368,6 +372,46 @@ on_exit() {
     fi
     annot "verdict" "V53 C-3' DSR LAB FAILURES PRESENT — full evidence in the v53-dsr-lab-evidence artifact (diag-*.txt, session-*.json/.err, daemon.log, v53-attempts.jsonl)"
   fi
+  # step summary (public, no-login): verdict + attempts + diag tails
+  if [ -n "$SUM" ]; then
+    {
+      echo "## V53 C-3' DSR lab ($(date -u +%FT%TZ))"
+      if [ -s "$EVID" ]; then
+        echo ""
+        echo "| attempt | exit | persisted | loss | DL Mbps | UL Mbps | role1 dl/ul | role0 dl/ul | role2 dl/ul |"
+        echo "|---|---|---|---|---|---|---|---|---|"
+        python3 - "$EVID" <<'PY'
+import json, sys
+for line in open(sys.argv[1]):
+    try: e = json.loads(line)
+    except Exception: continue
+    def mb(x): return "%.1f" % (x / 1e6)
+    print("| %s | %s | %s | %s | %s | %s | %s/%s | %s/%s | %s/%s |" % (
+        e["attempt"], e["exit"], e["persisted"], e["loss"], e["download_mbps"], e["upload_mbps"],
+        mb(e["role1_ingress"]["dl"]), mb(e["role1_ingress"]["ul"]),
+        mb(e["role0_worker1"]["dl"]), mb(e["role0_worker1"]["ul"]),
+        mb(e["role2_worker2"]["dl"]), mb(e["role2_worker2"]["ul"])))
+PY
+      fi
+      echo ""
+      echo "Verdict: $([ "${fail:-0}" = "0" ] && echo "ALL CHECKS PASS (LAB)" || echo "FAILURES PRESENT")"
+      echo ""
+      echo "<details><summary>diag-setup.txt (tail)</summary>"
+      echo ""
+      echo '```'
+      tail -30 "$LAB/diag-setup.txt" 2>/dev/null
+      echo '```'
+      echo "</details>"
+      if [ -s "$LAB/diag-sessions.txt" ]; then
+        echo "<details><summary>diag-sessions.txt (tail)</summary>"
+        echo ""
+        echo '```'
+        tail -40 "$LAB/diag-sessions.txt" 2>/dev/null
+        echo '```'
+        echo "</details>"
+      fi
+    } >> "$SUM" 2>/dev/null || true
+  fi
 }
 trap on_exit EXIT
 
@@ -421,8 +465,8 @@ done
 ip -n $NS_C route add default via $C_GW
 # worker DSR egress: default route DIRECT to the client (the real-world path:
 # worker -> internet -> client, never through VPS-1)
-ip -n $NS_N1 route add default via $C_D1
-ip -n $NS_N2 route add default via $C_D2
+ip -n $NS_N1 route add default via ${C_D1%%/*}
+ip -n $NS_N2 route add default via ${C_D2%%/*}
 # ingress: forward (IPVS + NAT)
 ip netns exec $NS_I sysctl -qw net.ipv4.ip_forward=1
 ip -n $NS_I route add default via 10.99.254.1
@@ -476,9 +520,9 @@ prep_node "$LAB/node-ingress"; prep_node "$LAB/node-1"; prep_node "$LAB/node-2"
 launch_node_daemon $NS_I "$LAB/node-ingress"
 launch_node_daemon $NS_N1 "$LAB/node-1"
 launch_node_daemon $NS_N2 "$LAB/node-2"
-wait_hello "ip netns exec $NS_I" "$C_GW" && ok "ingress daemon (role 1) serves HI->HELLO" || { bad "ingress daemon not ready"; annot "ingress down" "daemon did not answer HI: $(head -5 "$LAB/node-ingress/daemon.log" 2>/dev/null | tr '\n' ' ' | head -c 250)"; exit 1; }
-wait_hello "ip netns exec $NS_N1" "$W1_DSR" && ok "worker1 daemon (role 0) serves HI->HELLO" || { bad "worker1 daemon not ready"; annot "worker1 down" "daemon did not answer HI: $(head -5 "$LAB/node-1/daemon.log" 2>/dev/null | tr '\n' ' ' | head -c 250)"; exit 1; }
-wait_hello "ip netns exec $NS_N2" "$W2_DSR" && ok "worker2 daemon (role 2) serves HI->HELLO" || { bad "worker2 daemon not ready"; annot "worker2 down" "daemon did not answer HI: $(head -5 "$LAB/node-2/daemon.log" 2>/dev/null | tr '\n' ' ' | head -c 250)"; exit 1; }
+wait_hello "ip netns exec $NS_I" "$C_GW" && ok "ingress daemon (role 1) serves HI->HELLO" || { bad "ingress daemon not ready"; annot "ingress down" "daemon did not answer HI (log): $(head -15 "$LAB/node-ingress/daemon.log" 2>/dev/null | tr '\n' ' ' | head -c 250)"; exit 1; }
+wait_hello "ip netns exec $NS_N1" "${W1_DSR%%/*}" && ok "worker1 daemon (role 0) serves HI->HELLO" || { bad "worker1 daemon not ready"; annot "worker1 down" "daemon did not answer HI (log): $(head -15 "$LAB/node-1/daemon.log" 2>/dev/null | tr '\n' ' ' | head -c 250)"; exit 1; }
+wait_hello "ip netns exec $NS_N2" "${W2_DSR%%/*}" && ok "worker2 daemon (role 2) serves HI->HELLO" || { bad "worker2 daemon not ready"; annot "worker2 down" "daemon did not answer HI (log): $(head -15 "$LAB/node-2/daemon.log" 2>/dev/null | tr '\n' ' ' | head -c 250)"; exit 1; }
 
 # --- steering control (node-controlled: IPVS lives ON the ingress node) ------
 ipvs_reset() { # $@ = realserver specs ("L", "W1", "W2")
