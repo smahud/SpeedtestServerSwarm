@@ -1,3 +1,4 @@
+
 name: ci
 
 on:
@@ -101,6 +102,33 @@ jobs:
           name: scale-lab-report
           path: |
             scale-report.json
+          if-no-files-found: ignore
+
+  v53-dsr-lab:
+    # V53 (2026-12-28, operator mandate): node-controlled steering (C-3')
+    # validation — the first data-plane candidate validated under the V30
+    # network-entropy constraints (the steering lives ON the ingress node;
+    # provider pass-through L4 stays out of scope). Official client, LAB
+    # labels only: the real-VPS pilot remains operator-gated (provider uRPF
+    # of VIP-sourced worker egress must be verified per provider).
+    # Evidence artifact: v53-dsr-lab-evidence.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: '1.23'
+      - name: V53 C-3' DSR lab (node-controlled steering; official client; LAB)
+        run: |
+          sudo -E env PATH="$PATH" V53_LAB_REQUIRE=1 bash tests/v53/dsr-lab.sh
+      - name: Archive V53 lab evidence
+        if: always()
+        uses: actions/upload-artifact@694cdabd8bdb0f10b2cea11669e1bf5453eed0a6 # v4.2.0
+        with:
+          name: v53-dsr-lab-evidence
+          path: |
+            /tmp/v53-dsr-lab/
           if-no-files-found: ignore
 
   # V33 master prompt Phase 1 (2026-12-19): the v15-lab and v9-lab jobs are
