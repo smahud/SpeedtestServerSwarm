@@ -140,3 +140,19 @@ Speedtest Custom / platform D5 activation — watch). The agent-executable front
 this session: keep the watch (now with real web verification), and on any ALARM run the
 V47 release-day differential + the E6h/E6i upload re-test + (for a new CLI artifact) the
 X-series re-run including the dual-stack variant.
+
+## 8. CI record (honest flake disclosure, mandate Part 18)
+
+The first CI attempt on `6e27997` (run 52406583594, attempt 1) had build-test and
+scale-lab `success` but **v53-dsr-lab FAILED on the C012 combination with a degenerate
+rr-split** (role 0 = DL-only 81.3 GB / ul=0; role 1 = UL-only 59.2 GB / dl=0 — the
+evaluator floor requires ≥1 MB BOTH directions per required node; role 2 qualified).
+Nothing in this commit touches the dsr-lab path (identical lab script + identical daemon
+source as the `95a10b6` run that PASSED earlier the same day), and the job's own design
+records probabilistic per-connection outcomes (the rr wheel alignment over {localnode,
+W1, W2} versus the client's connection-replacement sequence). **Attempt 2 of the same
+run (same SHA, no changes): ALL THREE JOBS `success`.** Recorded here deliberately
+instead of hidden: the C012 floor failure is a known-probabilistic lab outcome; if it
+recurs, the candidate hardening is an rr-wheel pre-alignment or a recorded re-attempt
+class in the lab — an engineering decision for a future session, never a threshold
+change.
