@@ -1,0 +1,23 @@
+V54-02 — HEALTH, IDENTITY AND CONTROLLER STATE (read-only, 2026-12-28)
+=======================================================================
+
+Controller (VPS-0) — signed discovery, live:
+  curl http://127.0.0.1:8080/swarm/v1/discovery ->
+  {"key_id":"controller","payload":{"network_id":"net-cab5e1b2","master_api":"https://speedtest.yapsidarussalam.or.id:8080",
+   "node_count":3,"regions":["Indonesia"],"guest_locators":["https://speedtestserver-guest.lumajangnetworks.workers.dev"],
+   "admin_pub":"f2ff12f3...","locator_rev":7,"expires_at":1798756449,"updated_at":1798451164}, ...}
+  controller /hello: 200 ; service active.
+
+Fleet versions: 3/3 nodes on 1.6.0-beta.8 (installed_version), daemon digests identical (aa6128a3e6939b64... on VPS-1 and VPS-2).
+
+VPS-2 CPU investigation (hygiene finding):
+  ps aux --sort=-%cpu | head -> ZERO high-CPU processes (max 0.4%; top consumers zerotier-one 0.4%, journald 0.1%).
+  Load 8.30/7.02/6.72 = Proxmox HOST kernel load visible from inside the shared-kernel LXC (other tenants),
+  not VPS-2's own workload. Capacity caveat recorded for any future worker role on VPS-2.
+
+VPS-2 daemon journal: no error entries in the last hour (both nodes: "-- No entries --").
+
+External health from the execution sandbox (post-cleanup, end of session):
+  https://speedtest.lumajangnetworks.my.id:8080/hello -> 200
+  https://kudus.an-group.my.id:8080/hello          -> 200
+  https://speedtest.yapsidarussalam.or.id:8080/hello -> 200

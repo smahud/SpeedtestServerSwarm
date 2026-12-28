@@ -1,0 +1,54 @@
+V54-04 — IPIP INBOUND STEERING TESTS — the BLOCKER (negative finding)
+======================================================================
+Question: can the ingress (VPS-1) deliver IPIP-encapsulated client packets to a worker?
+(IPVS `-i` method; outer packets are IP protocol 4 to the worker's public IP.)
+
+Test T1 — can VPS-2 (LXC) even create an ipip tunnel device?
+  # ip tunnel add t54 mode ipip local 192.168.50.253 remote 45.126.249.250
+  -> "add tunnel \"tunl0\" failed: No such device"  (rc=1)
+  The container cannot create ipip devices: the ipip kernel module is not available to it
+  (module files not exposed in the container; the host kernel does not have it loaded;
+  the container cannot modprobe). DOUBLE blocker for VPS-2: (a) no decap device,
+  (b) the Proxmox host's NAT is port-based (TCP/UDP DNAT only) so inbound proto-4 to
+  157.20.207.213 would terminate at the host, never reach the container.
+  OBSERVED, deterministic.
+
+Test T2 — IPIP end-to-end VPS-1 -> VPS-0 (tunnels created both sides):
+  VPS-0 (module available there): `ip tunnel add t54 mode ipip local 172.16.103.103
+    remote 45.126.249.250` -> rc=0, t54 up with 10.199.0.2/30.
+  VPS-1: `ip tunnel add t54b mode ipip local 45.126.249.250 remote 125.163.142.97`
+    -> rc=0, 10.199.0.1/30.
+  VPS-1 inner ping 10.199.0.2 (concurrent tcpdump on VPS-1 eth0):
+    - Encapsulated packets DID leave VPS-1 (captured):
+      16:53:59.443173 IP 45.126.249.250 > 125.163.142.97: IP 10.199.0.1 > 10.199.0.2: ICMP echo request, id 3, seq 1
+      (+seq 2,3 — 3 packets captured, "3 packets received by filter")
+    - Inner ping result: 3 transmitted, 0 received, +3 errors ("Destination Host Unreachable").
+    - VPS-0-side observer (python raw-socket IPPROTO-4 listener, live during the ping
+      window): "listener-up" then ZERO proto-4 packets received.
+  => The encapped packets left VPS-1's interface but NEVER ARRIVED at VPS-0: the
+     proto-4 path dies between VPS-1's eth0 and VPS-0's stack (VPS-1's provider L4 edge
+     .249 and/or VPS-0's home router forwarding only TCP/UDP/ICMP). Either way the
+     end-to-end IPIP steering leg to VPS-0 is BLOCKED. OBSERVED, 0/6 inner echoes over
+     two runs.
+
+Test T3 — emission sanity (VPS-1 -> VPS-2 direction, earlier run):
+  Encapsulated packets captured leaving VPS-1 toward 157.20.207.213 (same emission
+  proof); the inner destination was dead (VPS-2 cannot decap — T1).
+  Note: this run initially reused the same inner subnet for both tunnels and routed via
+  the first tunnel; corrected by deleting t54 and re-running — T2 above is the corrected run.
+
+NET RESULT (the pilot blocker):
+  The C-3' INBOUND steering leg (IPIP from the ingress to a worker) is BLOCKED for BOTH
+  current non-ingress members:
+    VPS-2: cannot decap (no ipip device) AND port-based NAT blocks inbound proto-4.
+    VPS-0: tunnels fine both sides, but proto-4 does not traverse the NAT path
+           (emitted but never delivered).
+  The ONLY member with a directly-attached public IP is the ingress itself (VPS-1).
+  Therefore the C-3' PASS_REAL pilot cannot be executed on the current fleet
+  composition, regardless of scheduling. The exact unlock is ONE additional member
+  with a directly-attached public IP (+ ip_vs/ipip kernel access).
+
+Gre/broadcast variants are equivalent (GRE proto-47 dies at the same NAT hops);
+userspace UDP encapsulation would put payload through the coordinator's userspace and
+is rejected (row-02 "coordinator payload-free" semantics — the steering must stay
+kernel-only, as the addendum's C-3' specifies).

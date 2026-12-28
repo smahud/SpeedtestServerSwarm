@@ -1,0 +1,65 @@
+V54-01 — FLEET READ-ONLY RECON (UAEG MCP, all three nodes, 2026-12-28 ~16:44 WIB / 09:44 UTC)
+=================================================================================================
+MCP auth: agent keys provided by the operator (VPS-0 k-aa0a5f5043e8, VPS-1 k-9906c5d6c249, VPS-2 k-5ab60bb76b08).
+All three authenticated as root (uaeg 1.1.3 on VPS-0; 1.1.6 on VPS-1/VPS-2).
+
+VPS-0 (speedtest.yapsidarussalam.or.id — master controller + node)
+-------------------------------------------------------------------
+  ip -br addr          : lo 127.0.0.1/8 ; eth0 172.16.103.103/23   <-- RFC1918, NAT-fronted (dynamic ISP)
+  default route        : via 172.16.103.254 dev eth0 proto dhcp
+  services             : speedtestserver.service (controller) ACTIVE; speedtestserver-executor.service ACTIVE; uaeg ACTIVE
+  listeners            : :3902 (uaeg), *:8080 (speedtestserver)
+  installed_version    : 1.6.0-beta.8
+  kernel modules       : ip_vs AVAILABLE, ip_vs_rr AVAILABLE, ipip AVAILABLE (not loaded)
+  ipvsadm              : not installed
+  sysctls              : net.ipv4.ip_forward=0 ; net.ipv4.conf.all.rp_filter=0
+  go toolchain         : /usr/bin/go (present)
+  tcpdump              : NOT present
+  metrics              : /var/lib/speedtestserver/metrics.jsonl (alive; tail = self conn_close 127.0.0.1)
+
+VPS-1 (speedtest.lumajangnetworks.my.id — official F-Node, Ookla Server ID 75239, ingress/coordinator)
+--------------------------------------------------------------------------------------------------------
+  ip -br addr          : lo 127.0.0.1/8 ; eth0 45.126.249.250/29  <-- PUBLIC IP directly attached
+                          ztrogau65k 10.218.100.101/23 (ZeroTier, management infra)
+  default route        : via 45.126.249.249 dev eth0 onlink       <-- the /29 gateway = provider L4 edge
+  services             : speedtestserver-node.service ACTIVE; speedtestserver-executor-node.service ACTIVE; uaeg ACTIVE
+  listeners            : *:5060 and *:8080 (daemon), :3902 (uaeg)
+  daemon binary        : /opt/speedtestserver-node/bin/speedtestserver ; sha256 aa6128a3e6939b64...
+  official CLI present : /usr/bin/speedtest = "Speedtest by Ookla 1.2.0.84 (ea6b6773cf) Linux/x86_64-linux-musl"
+                          sha256 31f1124c5ab8acdae6b9fe1741e704df420f9f2e7d429679fabe62075453c051 == THE PINNED DIGEST
+  kernel modules       : ip_vs AVAILABLE, ip_vs_rr AVAILABLE, ipip AVAILABLE (not loaded at recon)
+  ipvsadm              : not installed (installed later this session — see 01b)
+  sysctls              : net.ipv4.ip_forward=1 (already enabled); net.ipv4.conf.all.rp_filter=0
+  journal              : no error-priority entries in the last hour
+  metrics              : /var/lib/speedtestserver-node/metrics.jsonl alive (tail: conn_close ip=45.126.249.249 = provider edge IP)
+
+VPS-2 (kudus.an-group.my.id — swarm member)
+-------------------------------------------
+  platform             : Linux-6.17.2-1-pve-x86_64 (Proxmox LXC; shared kernel with the host)
+  ip -br addr          : lo 127.0.0.1/8 ; eth0@if73 192.168.50.253/24   <-- RFC1918, NAT-fronted by the Proxmox host
+  default route        : via 192.168.50.1 dev eth0 onlink
+  uaeg detected endpoint: https://192.168.50.253:3902/mcp (private address published by detection)
+  services             : speedtestserver-node.service ACTIVE; speedtestserver-executor-node.service ACTIVE; uaeg ACTIVE
+  listeners            : *:8080 (daemon), :3902 (uaeg)
+  installed_version    : 1.6.0-beta.8 ; daemon digest aa6128a3e6939b64... (same as VPS-1 — fleet parity)
+  kernel modules       : ip_vs MISSING, ip_vs_rr MISSING, ipip MISSING (container /lib/modules does not expose them;
+                          modprobe impossible inside the LXC)
+  sysctls              : net.ipv4.ip_forward=1 ; net.ipv4.conf.all.rp_filter=2 (loose)
+  load                 : load average 8.30/7.02/6.72 with ZERO CPU-consuming processes inside the container
+                          (ps: max 0.4%) = the HOST's (shared) kernel load — capacity caveat for any worker role.
+  metrics tail         : conn_open/conn_close events with ip=192.168.50.1 = the Proxmox host gateway IP
+                          (the daemon behind the NAT sees ONLY the NAT gateway address for public clients — known V46-era edge behavior).
+
+TOPOLOGY CONCLUSION (OBSERVED, runtime, all three hosts):
+  Exactly ONE member has a directly-attached public IPv4 (VPS-1, the ingress itself).
+  VPS-0 and VPS-2 are NAT-fronted (RFC1918 on their only egress interface; default route via a NAT gateway).
+
+01b — VPS-1 INGRESS READINESS (executed 2026-12-28, reversible, production port never touched)
+----------------------------------------------------------------------------------------------
+  apt-get update && apt-get install -y ipvsadm      -> ipvsadm v1.31 2019/12/24 installed
+  modprobe ip_vs && modprobe ip_vs_rr && modprobe ipip -> loaded-ok (ip_vs 229376 / ip_vs_rr 12288 / ipip 16384)
+  ipvsadm -Ln                                       -> table EMPTY (read-only check; no service ever created)
+  modules removed at session end (rmmod ipip, ip_vs_rr, ip_vs -> "modules clean"); ipvsadm.service disabled
+  (binary kept installed — pilot readiness; documented production change).
+  The IPVS table was NEVER populated; the live official endpoint 75239 served normally throughout
+  (verified /hello 200 local + external before and after every step — see 05).

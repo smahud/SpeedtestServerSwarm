@@ -1,0 +1,67 @@
+V54-03 — DSR EGRESS (SOURCE-PRESERVATION) TESTS — the POSITIVE finding
+======================================================================
+Question: can a NAT-fronted worker emit packets with source = the pinned endpoint VIP
+(45.126.249.250) that traverse its OWN NAT and the public internet? This is the exact
+egress leg C-3' DSR needs (worker replies directly to the client with the VIP source).
+
+R1/R2 (first attempt — INVALID, kept for the record):
+  VIP/32 added to lo on VPS-2 / VPS-0, then `ping -I <VIP> <VIP>` — the replies came back
+  at 0.033 ms rtt = LOOPBACK (dst=VIP is local once VIP is on lo; the packet never left
+  the host). Instrument artifact, identified and discarded. VIP removed immediately
+  (verified "VIP-removed: 0" on both hosts).
+
+R1b/R2b (corrected instrument — raw sockets, IP_HDRINCL, no VIP-on-lo needed):
+  Python raw-socket sender on each worker, crafting full IP+ICMP headers:
+    SPOOF  : src=45.126.249.250 (VIP)  dst=45.126.249.250  type 8, marker ids/payloads
+    CONTROL: src=<worker's own private IP>                 (normal NAT path)
+  Observer: tcpdump on VPS-1 eth0 (the pinned endpoint host), filter matching worker sources.
+
+Observer capture (VPS-1, /tmp/v54-observer2.txt — full copy in _vps1-captures.txt):
+  16:50:00.9-16:50:02.4  id 21588 (0x5454)  len 19  seq 0,1,2  cadence 0.3s  == VPS-2 SPOOF markers
+  16:50:01.8-16:50:02.4  id 53157          len 21  seq 0,1,2  cadence 0.3s  == VPS-2 CONTROL (id REMAPPED by NAT conntrack)
+  16:50:07.6-16:50:09.1  id 6288           len 19  seq 0,1,2  cadence 0.3s  == VPS-0 SPOOF markers (id remapped by its home router)
+  16:50:08.5-16:50:09.1  id 43167          len 21  seq 0,1,2  cadence 0.3s  == VPS-0 CONTROL
+  16:50:02.7-16:50:04.7  id 10805          len 64  seq 1,2,3  cadence 1.0s  == VPS-2 normal ping (24 ms real WAN rtt)
+  => ALL spoofed AND control packets from BOTH workers crossed their NATs and the internet
+     and were delivered at VPS-1's segment. The provider L4 edge (.249) rewrote the
+     delivered packets' SOURCE to 45.126.249.249 (its own address — the same full-NAT
+     behavior that hides client IPs from the daemon), so the payload/id markers are the proof.
+
+PAYLOAD-VERIFIED CONFIRMATION (the airtight run — /tmp/v54-confirm.txt, copy in _vps1-captures.txt):
+  VPS-2 sent 3x raw ICMP echo with id 0xABCD(=43981) and payload "v54-confirm-spoof-vps2-N".
+  VPS-0 sent 3x with payload "v54-confirm-spoof-vps0-N".
+  VPS-1's capture (with -A, payload visible):
+    16:56:14.970535 IP 45.126.249.249 > 45.126.249.250: ICMP echo request, id 43981, seq 0, length 32
+      ...v54-confirm-spoof-vps2-0
+    16:56:14.970558 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 43981, seq 0, length 32
+      ...v54-confirm-spoof-vps2-0      (VPS-1's kernel replied to the edge)
+    ... seq 1, 2 identical; then id 6288 (VPS-0's copy), seq 0,1,2 with payload
+    "v54-confirm-spoof-vps0-N" — identical structure.
+
+INTERPRETATION (per-packet, evidence-labeled):
+  * VPS-2 (Proxmox LXC): the spoofed packet's ICMP id arrived INTACT (0xABCD=43981, not
+    remapped) while its CONTROL packet's id WAS remapped (53157) => the masquerade rule
+    (source-subnet matched) did NOT process the spoofed packet at all: the source passed
+    the Proxmox NAT UNREWRITTEN. VERIFIED-STRONG: VPS-2 can emit VIP-source-preserved
+    packets to the internet.
+  * VPS-0 (home/ISP router): payload arrived (traversal proven) but the ICMP id was
+    remapped (6288) => its router's conntrack processed the packet; whether the source
+    was simultaneously rewritten is masked by VPS-1's edge rewrite. VERIFIED-WEAK
+    (traversal proven; source preservation unproven for VPS-0).
+
+Cross-observer follow-ups (observer inside VPS-2 / VPS-0):
+  * VPS-0 -> VPS-2 direction: VPS-0's spoofed+control marked packets did NOT arrive at
+    VPS-2's container (only unrelated ICMP unreachables from 125.163.142.97 — RELATED-to-outbound
+    flows — got through): NEW inbound ICMP to the LXC is NOT DNAT-forwarded (port-based
+    NAT; only RELATED ICMP traverses). Consistent with the IPIP inbound blocker.
+  * VPS-2 -> VPS-0 direction: VPS-0's kernel DID answer VPS-2's CONTROL echo requests
+    (replies "obsB-control-0..2" captured arriving back at VPS-2 with src=125.163.142.97
+    after the home-router SNAT — see _vps2-captures.txt lines 12-14) => NEW inbound ICMP
+    to VPS-0 DOES traverse its home router. No spoof-payload replies were observed at
+    VPS-2 (indistinguishable: router drop vs VPS-0 replying toward the VIP — both
+    consistent with the spoof packets' claimed source; recorded as such).
+
+NET RESULT (positive finding for the project):
+  The DSR/egress leg of C-3' is FEASIBLE from NAT-fronted workers (at minimum VPS-2's
+  path, id-intact; VPS-0 traversal-proven). The historical assumption "NAT makes DSR
+  impossible" is DISPROVEN for source-subnet-matched masquerade NATs.
