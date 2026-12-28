@@ -120,7 +120,7 @@ daemon (`cmd/speedtestserver/main.go`, `internal/configfile`,
 
 | Key (reference value) | Classification | Notes |
 |---|---|---|
-| `OoklaServer.tcpPorts = 5060,8080` | IMPLEMENTED | All ports bound with full protocol parity. 8080 mandatory (fail-closed). |
+| `OoklaServer.tcpPorts = 5060,8080` | IMPLEMENTED | All ports bound with full protocol parity. 8080 mandatory (fail-closed). **V55 (2026-12-29): the reference value `5060,8080` is the official sample; the Swarm's deployment template and the MISSING-FILE code default are 8080-ONLY** (binding operator decision V55-03 — 5060 is never a silent fallback; adding it is an explicit per-host operator configuration for the external registered-host compliance case, see the addendum §6). |
 | `OoklaServer.udpPorts = 5060,8080` | IMPLEMENTED (V20) | Parsed + validated + INDEPENDENTLY BOUND: UDP listeners bind the udpPorts list, TCP listeners bind tcpPorts (official semantics). Same-set configurations behave identically to before. |
 | `OoklaServer.httpPorts` | PROJECT EXTENSION | Not an official key. Parsed, validated (8080 mandatory), logged; the daemon multiplexes HTTP compatibility on every configured port, so no separate HTTP listener exists. Kept for configfile parity of the V18 profile. |
 | `OoklaServer.useIPv4` / `OoklaServer.useIPv6` | IMPLEMENTED (V20) | Family gating: both true (default) → dual-stack wildcard; IPv4-only → `0.0.0.0`; IPv6-only → `::`. `STS_BIND_HOST` still wins when set. |

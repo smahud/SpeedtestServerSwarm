@@ -11,6 +11,20 @@ Master Discovery is an API/service inside the Master Controller. A Guest Discove
 
 ## 2. Canonical vocabulary
 
+> **[V55 addendum 2026-12-29 — node CLASSIFICATION overlay (does not change the runtime
+> role model above):](../context/OPERATOR_DECISION_ADDENDUM_2026-12-29_V55_FINAL_ARCHITECTURE_LOCK.md)**
+> alongside the runtime roles, hosts carry a separate CLASSIFICATION dimension:
+> **F-Node** = an officially registered Ookla Speedtest host (own registration + verified
+> Server ID + registered endpoint; VPS-1 = Server ID 75239, VPS-2 = Server ID 16143 —
+> both verified read-only 2026-12-29; future F-Nodes supported generically; official
+> registration grants NO automatic controller authority), **STC-Node** = the project's
+> test-candidate classification, **H-Node** = helper-only member (needs no official
+> registration to help when legitimately eligible), **E-Node** = historical edge
+> classification (Cloudflare Workers stay metadata-only; never measurement payload
+> relays). Classification, administrative role (`controller+node` / `node`), membership,
+> official registration, reachability and measurement eligibility are SEPARATE dimensions
+> and must not be conflated. No new administrative roles are created for F/STC/H/E.
+
 | Term | What it is | Where it runs | What it is not |
 |---|---|---|---|
 | **Master Controller** | The single authority for this NetworkID: controller signer, registry, policy, membership, operator administration and locator announcements | Initially VPS-0 | Not a Guest Worker; not a second controller cluster |

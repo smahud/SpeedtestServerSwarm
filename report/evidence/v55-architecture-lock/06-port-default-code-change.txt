@@ -1,0 +1,88 @@
+# 06 — V55-03 port-default code change (internal/configfile)
+
+Change: the MISSING-FILE and empty-key port default drops the official-binary "5060,8080" in favor of 8080-only.
+Rationale: operator decision V55-03 / master prompt Part 7.1 ("do not silently maintain port 5060 as a project fallback").
+The repo-root OoklaServer.properties official reference baseline is UNTOUCHED (sha-pinned by tests/config/parity.sh); the deployment template was already 8080-only; port 5060 remains available ONLY by explicit operator configuration (external registered-host compliance case, addendum §6).
+
+## Diff
+diff --git a/internal/configfile/configfile.go b/internal/configfile/configfile.go
+index 478f2d2..d617b6c 100755
+--- a/internal/configfile/configfile.go
++++ b/internal/configfile/configfile.go
+@@ -1,8 +1,9 @@
+ // Package configfile loads OoklaServer.properties — the ONLY port source for
+ // this project (binding operator decision, mirroring the old repository
+-// rule): tcpPorts/udpPorts/httpPorts comma lists, default "5060,8080".
+-// Port 8080 is MANDATORY for every service need of the project; validation
+-// fails closed without it.
++// rule): tcpPorts/udpPorts/httpPorts comma lists. Since 2026-12-29 (V55-03)
++// the missing-file default is 8080-only (previously "5060,8080", the
++// official-binary default). Port 8080 is MANDATORY for every service need
++// of the project; validation fails closed without it.
+ package configfile
+ 
+ import (
+@@ -24,9 +25,15 @@ type Properties struct {
+ // MandatoryPort is required on TCP, UDP and HTTP port lists.
+ const MandatoryPort = 8080
+ 
+-// DefaultPorts is the official default ("The server listens to TCP port
+-// 5060 and 8080 by default" — OoklaServer.properties).
+-var DefaultPorts = []int{5060, 8080}
++// DefaultPorts is the MISSING-FILE fallback. Dated deviation 2026-12-29
++// (V55-03 single-port architecture lock): the official OoklaServer binary
++// defaults to "5060,8080", but the Swarm product is 8080-ONLY by binding
++// operator decision (V18 Part 9; V55 Part 7.1 "do not silently maintain
++// port 5060 as a project fallback"). Port 5060 remains available ONLY by
++// explicit operator configuration in OoklaServer.properties — the external
++// registered-host compliance case (Ookla hosting docs require 8080 AND
++// 5060 on public speedtest.net hosts) — never as a silent default.
++var DefaultPorts = []int{8080}
+ 
+ // Load reads path and validates. Rules (fail-closed):
+ //  1. missing file -> defaults (5060,8080);
+diff --git a/internal/configfile/configfile_test.go b/internal/configfile/configfile_test.go
+index 5a06164..70e24db 100755
+--- a/internal/configfile/configfile_test.go
++++ b/internal/configfile/configfile_test.go
+@@ -20,13 +20,17 @@ func TestDefaultFileMissing(t *testing.T) {
+ 	if err != nil {
+ 		t.Fatal(err)
+ 	}
+-	want := []int{5060, 8080}
+-	if len(p.TCPPorts) != 2 || p.TCPPorts[0] != want[0] || p.TCPPorts[1] != want[1] {
++	// V55-03 (2026-12-29): missing-file default is 8080-only — 5060 is
++	// never a silent fallback (explicit configuration only).
++	if len(p.TCPPorts) != 1 || p.TCPPorts[0] != 8080 {
+ 		t.Fatalf("tcp = %v", p.TCPPorts)
+ 	}
+-	if len(p.UDPPorts) != 2 {
++	if len(p.UDPPorts) != 1 || p.UDPPorts[0] != 8080 {
+ 		t.Fatalf("udp = %v", p.UDPPorts)
+ 	}
++	if len(p.HTTPPorts) != 1 || p.HTTPPorts[0] != 8080 {
++		t.Fatalf("http = %v", p.HTTPPorts)
++	}
+ }
+ 
+ func TestOfficialTemplate(t *testing.T) {
+@@ -67,7 +71,8 @@ func TestEmptyKeyFallsBackToDefault(t *testing.T) {
+ 	if err != nil {
+ 		t.Fatal(err)
+ 	}
+-	if len(p.TCPPorts) != 2 || p.TCPPorts[1] != 8080 {
++	// V55-03 (2026-12-29): the empty-key fallback is 8080-only.
++	if len(p.TCPPorts) != 1 || p.TCPPorts[0] != 8080 {
+ 		t.Fatalf("tcp = %v", p.TCPPorts)
+ 	}
+ }
+## Verification (go1.23.12 linux/amd64, sandbox)
+$ gofmt -l internal/configfile/  → (no output — clean)
+$ go vet ./internal/configfile/   → ok
+$ go test ./internal/configfile/
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/configfile	(cached)
+$ go build ./... → BUILD OK
+$ go test ./... (full suite)
+ok  	github.com/smahud/SpeedtestServerSwarm/internal/swarm	33.457s
+ok  	github.com/smahud/SpeedtestServerSwarm/tests/e2e	8.059s
+done rc=0

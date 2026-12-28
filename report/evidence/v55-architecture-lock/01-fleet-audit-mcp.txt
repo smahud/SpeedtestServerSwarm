@@ -1,0 +1,88 @@
+# 01 — Live fleet audit (read-only MCP probes, 2026-12-29)
+
+Method: UAEG streamable-MCP shell_exec over the operator-supplied bearer keys (VPS-0,
+VPS-2). Commands were strictly read-only (`ss`, `cat`, `grep`, `find`, `systemctl is-active`,
+loopback `/hello`). Timestamps are the probe outputs as returned.
+
+## VPS-0 (speedtest.yapsidarussalam.or.id — Master Controller + native node)
+
+$ hostname
+speedtest
+
+$ ss -tlnp (LISTEN lines)
+LISTEN 0  2048  127.0.0.1:3903   0.0.0.0:*   users:(("uaeg",pid=4883,fd=10))          # owner mgmt dashboard (loopback)
+LISTEN 0  128   0.0.0.0:22      0.0.0.0:*   users:(("sshd",pid=697,fd=6))            # owner mgmt
+LISTEN 0  2048  0.0.0.0:3902    0.0.0.0:*   users:(("uaeg",pid=4883,fd=11))           # owner mgmt (UAEG MCP)
+LISTEN 0  128   [::]:22          [::]:*     users:(("sshd",pid=697,fd=7))             # owner mgmt
+LISTEN 0  4096  *:8080            *:*       users:(("speedtestserver",pid=671,fd=6)) # SWARM DAEMON (TCP)
+
+$ ss -ulnp (UNCONN lines)
+UNCONN 0 0  172.16.103.103:68    0.0.0.0:*  users:(("dhcpcd",...))                    # host DHCP (private egress IP)
+UNCONN 0 0  *:8080               *:*       users:(("speedtestserver",pid=671,fd=7))   # SWARM DAEMON (UDP)
+UNCONN 0 0  [fe80::…]:546        [::]:     users:(("dhcpcd",...))                     # host DHCPv6
+
+=> Daemon port surface: TCP *:8080 + UDP *:8080 ONLY. No 5060 listener of any kind.
+
+$ grep -E '^(OoklaServer\.(tcpPorts|udpPorts|httpPorts))' <deployed OoklaServer.properties>
+OoklaServer.tcpPorts = 8080
+OoklaServer.udpPorts = 8080
+OoklaServer.httpPorts = 8080
+
+$ grep -E 'STS_ROLE|STS_MASTER_API|STS_ADVERTISE' <deployed .env>
+STS_ROLE=controller
+STS_ADVERTISE_ENDPOINT=https://speedtest.yapsidarussalam.or.id:8080
+(canonical V44 locator — correct)
+
+## VPS-2 (kudus.an-group.my.id — native node; official F-Node Server ID 16143)
+
+$ hostname
+SpeedtestServer
+
+$ ss -tlnp (LISTEN lines)
+LISTEN 0 2048 127.0.0.1:3903  0.0.0.0:*  users:(("uaeg",...))        # owner mgmt dashboard (loopback)
+LISTEN 0 100  127.0.0.1:25     0.0.0.0:*  users:(("master",...))     # local MTA (postfix, loopback)
+LISTEN 0 5   0.0.0.0:9993     0.0.0.0:*  users:(("zerotier-one",...))# owner mgmt (pre-existing infra)
+LISTEN 0 2048 0.0.0.0:3902    0.0.0.0:*  users:(("uaeg",...))        # owner mgmt (UAEG MCP)
+LISTEN 0 100 [::1]:25         [::]:*     users:(("master",...))      # local MTA (loopback)
+LISTEN 0 5   *:9993           *:*       users:(("zerotier-one",...))# owner mgmt
+LISTEN 0 4096 *:8080          *:*       users:(("speedtestserver",pid=623833,fd=6)) # SWARM DAEMON (TCP)
+LISTEN 0 4096 *:22            *:*       users:(("sshd",...),("systemd",...))          # owner mgmt
+
+$ ss -ulnp (UNCONN lines)
+UNCONN 0 0  192.168.50.253%eth0:26716 … zerotier-one    # owner mgmt
+UNCONN 0 0  192.168.50.253%eth0:40818 … zerotier-one   # owner mgmt
+UNCONN 0 0  192.168.50.253%eth0:9993  … zerotier-one   # owner mgmt
+UNCONN 0 0  *:8080             *:*   users:(("speedtestserver",pid=623833,fd=7))      # SWARM DAEMON (UDP)
+
+$ grep -E '^(OoklaServer\.(tcpPorts|udpPorts|httpPorts))' <deployed OoklaServer.properties>
+OoklaServer.tcpPorts = 8080
+OoklaServer.udpPorts = 8080
+(httpPorts key absent → http rides the TCP mux on 8080)
+
+$ grep -E 'STS_ROLE|STS_MASTER_API|STS_ADVERTISE' <deployed .env>
+STS_ROLE=node
+STS_MASTER_API=https://controller.lumajangnetworks.my.id:8080
+STS_ADVERTISE_ENDPOINT=https://kudus.an-group.my.id:8080
+
+=> FINDING (Q-V55-2): the bootstrap locator is the SUPERSEDED domain
+   `controller.lumajangnetworks.my.id` (V44 §1.3 — a controller-identity concept error;
+   its DNS record today resolves to the STALE 36.90.174.87). The node is healthy/enrolled
+   regardless (fleet 3/3 healthy per V54; verified via the trusted-discovery machinery,
+   Guest/P2P). Correction to the canonical domain queued for the next authorized
+   deployment window; NOT mutated by this read-only session.
+
+$ systemctl is-active speedtestserver / speedtestserver-node
+inactive / active
+
+$ curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/hello
+200
+
+=> Daemon port surface: TCP *:8080 + UDP *:8080 ONLY. No 5060 listener of any kind.
+
+## Summary (V55-03 single-port audit — live state)
+
+| Host | Swarm daemon listeners | 5060 listener | Other inbound (owner mgmt, not Swarm runtime) |
+|---|---|---|---|
+| VPS-0 | TCP *:8080 + UDP *:8080 | NONE | sshd 22, uaeg 3902/3903(loopback) |
+| VPS-2 | TCP *:8080 + UDP *:8080 | NONE | sshd 22, uaeg 3902/3903(loopback), zerotier 9993, postfix 25(loopback) |
+| VPS-1 | (not re-observed — credential dead; V54 evidence + external /hello 200 carry it) | n/a | n/a |

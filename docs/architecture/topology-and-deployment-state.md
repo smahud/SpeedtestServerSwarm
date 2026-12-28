@@ -8,6 +8,25 @@
 
 # Canonical topology, membership and deployment truth
 
+> **Addendum (V55 final architecture lock, 2026-12-29 — supersedes the stale
+> per-host sentences below):** the current deployment truth is: **VPS-0** =
+> sole Master Controller + native measurement node (canonical Controller
+> domain `speedtest.yapsidarussalam.or.id`); **VPS-1** = official Ookla
+> F-Node, Server ID **75239** (`speedtest.lumajangnetworks.my.id:8080`),
+> enrolled Swarm member and the initial official measurement target;
+> **VPS-2** = official Ookla F-Node, Server ID **16143**
+> (`kudus.an-group.my.id:8080`), deployed + enrolled native member (verified
+> 3/3-healthy fleet, V36–V54; live 8080-only listeners re-observed read-only
+> 2026-12-29) — its historical "not deployed / not enrolled / STC" wording
+> below and elsewhere in this file is retained as history only. **Future
+> members:** ~100 heterogeneous candidate nodes are prepared to join
+> (operator premise V55-01: guaranteed public TCP/UDP 8080; NAT-fronted
+> allowed; no hardcoded backend lists), plus further official F-Nodes
+> (V55-07) and STC/H nodes whose serving eligibility follows actual
+> capability and authorization. Guest Discovery remains signed-metadata
+> infrastructure only. Binding source:
+> [OPERATOR_DECISION_ADDENDUM_2026-12-29_V55_FINAL_ARCHITECTURE_LOCK.md](../context/OPERATOR_DECISION_ADDENDUM_2026-12-29_V55_FINAL_ARCHITECTURE_LOCK.md).
+
 Status: binding clarification, 7 December 2026. This document explains the topology already required by CONTRACT §0 and resolves the VPS-0/VPS-1/VPS-2 naming ambiguity. It does not change cryptographic authority, ToS, ports, or the V9 data-plane acceptance target.
 
 ## 1. The topology — do not misread the VPS labels

@@ -1,8 +1,9 @@
 // Package configfile loads OoklaServer.properties — the ONLY port source for
 // this project (binding operator decision, mirroring the old repository
-// rule): tcpPorts/udpPorts/httpPorts comma lists, default "5060,8080".
-// Port 8080 is MANDATORY for every service need of the project; validation
-// fails closed without it.
+// rule): tcpPorts/udpPorts/httpPorts comma lists. Since 2026-12-29 (V55-03)
+// the missing-file default is 8080-only (previously "5060,8080", the
+// official-binary default). Port 8080 is MANDATORY for every service need
+// of the project; validation fails closed without it.
 package configfile
 
 import (
@@ -24,9 +25,15 @@ type Properties struct {
 // MandatoryPort is required on TCP, UDP and HTTP port lists.
 const MandatoryPort = 8080
 
-// DefaultPorts is the official default ("The server listens to TCP port
-// 5060 and 8080 by default" — OoklaServer.properties).
-var DefaultPorts = []int{5060, 8080}
+// DefaultPorts is the MISSING-FILE fallback. Dated deviation 2026-12-29
+// (V55-03 single-port architecture lock): the official OoklaServer binary
+// defaults to "5060,8080", but the Swarm product is 8080-ONLY by binding
+// operator decision (V18 Part 9; V55 Part 7.1 "do not silently maintain
+// port 5060 as a project fallback"). Port 5060 remains available ONLY by
+// explicit operator configuration in OoklaServer.properties — the external
+// registered-host compliance case (Ookla hosting docs require 8080 AND
+// 5060 on public speedtest.net hosts) — never as a silent default.
+var DefaultPorts = []int{8080}
 
 // Load reads path and validates. Rules (fail-closed):
 //  1. missing file -> defaults (5060,8080);

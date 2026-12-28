@@ -93,7 +93,8 @@ for v in 1.3.0.102 1.3.1 1.4.0 2.0.0 3.6.0; do
       fi
       ;;
     000) infra_line "cli-artifact probe for $v failed (network)" ;;
-    *)   note_line "cli-artifact: $v -> HTTP $code (unchanged)" ;;
+    403) note_line "cli-artifact: $v -> HTTP 403 UNREACHABLE from this vantage (H-V49-08: vantage-block indistinguishable — NOT verified-unchanged; record as UNVERIFIED)" ;;
+    *)   note_line "cli-artifact: $v -> HTTP $code UNVERIFIED (only a 200 + digest comparison can establish CHANGED_VERIFIED/UNCHANGED_VERIFIED)" ;;
   esac
 done
 
@@ -104,8 +105,10 @@ if fetch "https://www.speedtest.net/" "$BUNDLE"; then
   commit="$(grep -oE 'speedtestJsEngine[^"]*"[^"]*|engine/v[0-9.]+-([0-9a-f]{8})' "$BUNDLE" 2>/dev/null | grep -oE '[0-9a-f]{8}' | head -1)"
   if [ -n "$commit" ] && [ "$commit" != "$BUNDLE_PIN" ]; then
     alarm_line "web engine bundle commit moved: $commit != pin $BUNDLE_PIN — RELEASE-DAY TRIGGER"
+  elif [ -z "$commit" ]; then
+    note_line "web-bundle: engine commit NOT VISIBLE on the landing page — UNVERIFIED (grep-level only; fetch and inspect the real bundle before any verdict)"
   else
-    note_line "web-bundle: commit pin holds (${commit:-not visible on landing page — inspect manually})"
+    note_line "web-bundle: commit pin holds (UNCHANGED_VERIFIED at grep level: $commit)"
   fi
   for k in upload.connectionStrategies connectionStrategies clientAuth getResponseHeader; do
     if grep -q "$k" "$BUNDLE" 2>/dev/null; then

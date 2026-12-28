@@ -1,0 +1,11 @@
+# 05 — Fleet DNS resolutions (2026-12-29, read-only resolver query)
+
+speedtest.yapsidarussalam.or.id -> 125.163.142.97
+controller.lumajangnetworks.my.id -> 36.90.174.87
+speedtest.lumajangnetworks.my.id -> 45.126.249.250
+kudus.an-group.my.id -> 157.20.207.213
+
+Interpretation:
+- Canonical Controller domain (speedtest.yapsidarussalam.or.id) resolves to the CURRENT VPS-0 public address — correct per V44.
+- The SUPERSEDED controller.lumajangnetworks.my.id still resolves to the STALE 36.90.174.87 — the record V44-05 explicitly left to the operator (unused by the Swarm control plane; nodes reach the controller via trusted discovery).
+- Both registered F-Node hostnames resolve to their live public addresses.

@@ -122,3 +122,37 @@ multi-A pada 1.3.0 — run X1 pasca-ratifikasi akan jauh lebih presisi
 (11 observables + pivot eksplisit); lihat
 [report/evidence/v43-dialpath-cursor/static-x1-cursor-deepening-2026-12-25.md](../../report/evidence/v43-dialpath-cursor/static-x1-cursor-deepening-2026-12-25.md).
 Tidak ada ambang diturunkan; tidak ada gerbang diubah.*
+
+---
+
+## Antrean V55 (final architecture lock, 2026-12-29) — Q-V55-1..4
+
+**Pembaruan V55 (2026-12-29):** mandat rekonsiliasi final tereksekusi; addendum mengikat
+[OPERATOR_DECISION_ADDENDUM_2026-12-29_V55_FINAL_ARCHITECTURE_LOCK.md](../context/OPERATOR_DECISION_ADDENDUM_2026-12-29_V55_FINAL_ARCHITECTURE_LOCK.md)
+(V55-01..09; lihat laporan eksekusi [report/2026-12-29-v55-final-architecture-lock-executed.md](../../report/2026-12-29-v55-final-architecture-lock-executed.md)).
+Item baru yang menunggu keputusan/tindakan operator:
+
+- **Q-V55-1 (P0, akses): ambil/minta-ulang secret UAEG VPS-1.** Kredensial VPS-1 yang
+  diberikan pada sesi V55 terverifikasi MATI (HTTP 401, 2026-12-29 — itu secret pra-rotasi
+  V54). Secret hidup (`k-6d9078dddd1a`) hanya tersimpan di `/root/v54-rotation.txt` (600) di
+  VPS-1. Jalur: SSH/console VPS-1 → `sudo cat /root/v54-rotation.txt` (lalu hapus file), atau
+  `sudo uaeg keys rotate k-6d9078dddd1a`, lalu berikan secret baru pada sesi berikutnya.
+  Tanpa ini, tidak ada pekerjaan agen sah di VPS-1.
+- **Q-V55-2 (higienis konfigurasi): koreksi `.env` VPS-2.** Bootstrap locator masih
+  `STS_MASTER_API=https://controller.lumajangnetworks.my.id:8080` (record basi → 36.90.174.87;
+  domain SUPERSEDED menurut V44 §1.3 — bukan identitas Controller). Node tetap sehat hari ini
+  via mekanisme discovery terpercaya V44 (Guest/P2P). Koreksi ke domain kanonik
+  `speedtest.yapsidarussalam.or.id:8080` pada jendela deployment ter-autorisasi berikutnya
+  (disarankan bersamaan dengan pengecekan `.env` VPS-1 setelah Q-V55-1).
+- **Q-V55-3 (kebijakan port host terdaftar):** dokumentasi hosting resmi Ookla (diverifikasi
+  2026-12-29: Network Acceptance Policy + "How can I host a server on Speedtest.net")
+  mensyaratkan host speedtest.net publik merespons di 8080 DAN 5060; kedua registrasi
+  proyek tercatat `host:8080` di API platform. Produk tetap 8080-only (default kode kini
+  8080-only; template deployment 8080-only). Keputusan operator: apakah menambah port 5060
+  eksplisit pada host terdaftar tertentu (kepatuhan eksternal, konfigurasi eksplisit per-host)
+  atau mempertahankan status quo (terdaftar di :8080, berfungsi normal). Layanan terdaftar
+  dipertahankan apa adanya sampai keputusan.
+- **Q-V55-4 (terbawa, tidak berubah):** rute kondisional V53/V54 — H52-10 multi-registrasi
+  satu-metro, evaluasi Speedtest Custom, aktivasi platform D5/mobile (watch), spesifikasi
+  procurement worker ber-IP-publik untuk pilot C-3' (Q-V54-2), disposisi formal G3 (klausul
+  V30), sign-off G6 — semuanya tetap menunggu operator.

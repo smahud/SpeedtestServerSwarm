@@ -1,0 +1,21 @@
+# 04 — Fresh watch cycle (executed 2026-12-29 from the V55 session vantage)
+
+Tool: tools/v53-watch.sh (V52-P0 watch automation) with STS_WATCH_OOKLA_SHA256=ce180aa3ed9b3c099713cf37ea2ded48c1f799f47c534ab732e21cea61598159.
+Note: the script date-stamps by sandbox UTC (2026-12-28T18:3xZ) — the same UTC evening; raw evidence lives at report/evidence/v53-watch/2026-12-28/ (status.txt + sanitized cli-config.json [licenseKey redacted] + config-sdk.json [clientAuth JWT redacted] committed; the 4.9 MB OoklaServer tarball and the landing HTML were downloaded for the sha check and then removed; secret-scan over all committed files: zero hits).
+
+## Probe results (with the V55-corrected classification semantics)
+
+# v53-watch cycle 2026-12-28T18:36:44Z
+# end of cycle — alarms=0 infra=0
+alarms=0 infra_failures=0
+evidence: /home/z/my-project/repos/SpeedtestServerSwarm/report/evidence/v53-watch/2026-12-28
+
+## Classification of each channel (V55 §14.3 discipline)
+- CLI config API: no multi-server keys (D5 gate unmoved) — VERIFIED (probe 200, parsed)
+- CLI artifact channel: 1.3.0.102 / 1.3.1 / 1.4.0 / 2.0.0 / 3.6.0 all HTTP 403 — UNREACHABLE from this vantage (H-V49-08; NOT verified-unchanged). A 200 from any other vantage on a newer artifact would be a release-day trigger.
+- Web bundle: engine commit not visible on the landing page — UNVERIFIED (grep-level only).
+- config-sdk: no referral-bearing fields — 13-field pin holds (VERIFIED, probe 200).
+- OoklaServer stable channel: downloaded + sha256 == pin ce180aa3…159 — UNCHANGED_VERIFIED.
+- message channel: still `priority=warning` ("Upgrade required: minimum version supported is 3.6.0") — unchanged vs the V54 capture (diff-checked), so the H52-03 deprecation watch condition remains unmet.
+
+Cycle verdict: ALL QUIET (alarms=0, infra failures=0).

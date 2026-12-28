@@ -2,6 +2,38 @@
 
 Native, cooperative speedtest server infrastructure in Go. One project fleet and one NetworkID cover VPS-0, VPS-1, VPS-2 and every future project VPS. Each project host is dedicated; the Master Controller has full root-level administration authority over every project VPS, including itself. 8080 is the only mandatory inbound Swarm port.
 
+**V55 (2026-12-29, executed):** the final-architecture-lock reconciliation
+session (operator master prompt V55: 100+ heterogeneous node target,
+single-port 8080, native multi-connection research mandate). Binding
+[operator addendum](docs/context/OPERATOR_DECISION_ADDENDUM_2026-12-29_V55_FINAL_ARCHITECTURE_LOCK.md)
+records V55-01..09: ~100 candidate nodes as a real deployment premise
+(public TCP/UDP 8080 guaranteed; NAT-fronting allowed), 8080-only product
+ports (5060 is never a silent fallback — the external Ookla hosting
+requirement of 8080+5060 for registered hosts is verified against current
+sources and documented as an operator decision), WireGuard-inspired
+coordination tunnels permitted while measurement-payload transit stays
+forbidden, **VPS-2 confirmed official F-Node (Server ID 16143, verified
+read-only; VPS-1 = 75239)**, generic future F-Nodes, uneven distribution
+accepted, G3 floors unchanged. Delivered: repository-wide reconciliation
+(the V54 context-doc backfill completed byte-exactly), live read-only
+fleet audit (daemon binds TCP+UDP `*:8080` only on VPS-0/VPS-2; the
+session-supplied VPS-1 credential verified DEAD — operator must collect
+the rotated secret; VPS-2 `.env` carries a superseded bootstrap locator
+— queued), the code port-default changed to 8080-only (full build + test
+suite green), the watch tool's 403-classification corrected
+(UNREACHABLE ≠ verified-unchanged), a fresh all-quiet watch cycle
+(OoklaServer stable channel byte-identical to the pin), the V54 DSR
+egress evidence re-classified PARTIAL per the mandate's §6.2, and the
+consolidated research register with the honest boundary restated
+(per-session two-direction multi-node serving for pinned official
+clients has no available mechanism today — platform-gated D5 watch
+remains the legitimate detection path). Acceptance unchanged:
+**G1/G2/G4/G5 PASS, G3 FAIL (honest), G6 NOT_VERIFIED → BETA_READY =
+NO, VPSxxx LOCKED.** Execution record:
+[report/2026-12-29-v55-final-architecture-lock-executed.md](report/2026-12-29-v55-final-architecture-lock-executed.md)
+· register: [V55_RESEARCH_REGISTER.md](report/V55_RESEARCH_REGISTER.md)
+· traceability: [REQUIREMENT_TRACEABILITY_V55.md](report/REQUIREMENT_TRACEABILITY_V55.md).
+
 **V50 (2026-12-27, executed):** the closure session under the operator's
 full-completion mandate — the V49-Q1/Q2/Q3 operator queues are EXECUTED.
 **v1.6.0-beta.7 is LIVE fleet-wide** (the N1 CRITICAL remote-crash fix:

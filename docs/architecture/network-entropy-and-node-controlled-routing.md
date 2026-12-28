@@ -1,6 +1,15 @@
 # Network Entropy and Node-Controlled Routing — Canonical Architecture
 
-**Status:** CANONICAL (operator decision V30, 2026-12-18) · supersedes the provider-fabric path
+**Status:** CANONICAL (operator decision V30, 2026-12-18) · **[V55 update 2026-12-29:**
+the operator addendum
+[OPERATOR_DECISION_ADDENDUM_2026-12-29_V55_FINAL_ARCHITECTURE_LOCK.md](../context/OPERATOR_DECISION_ADDENDUM_2026-12-29_V55_FINAL_ARCHITECTURE_LOCK.md)
+permits WireGuard-inspired and equivalent COORDINATION channels (control-plane only) on
+top of this field condition — it does NOT reopen the prohibited provider-fabric family
+(BGP / shared public VIP / Anycast / provider packet steering / DNS payload manipulation /
+MITM stay out of scope as production paths), and no coordination channel may carry another
+member's measurement payload (V55-05 functional relay definition). The ~100-node
+heterogeneous fleet premise (V55-01/02: guaranteed public TCP/UDP 8080, NAT-fronting
+allowed) extends exactly this field condition to real scale.** · supersedes the provider-fabric path
 as a solution route (see [OPERATOR_DECISION_ADDENDUM_2026-12-18_NETWORK_ENTROPY.md](../context/OPERATOR_DECISION_ADDENDUM_2026-12-18_NETWORK_ENTROPY.md))
 **Language note:** repository architecture docs are kept in English; the binding operator text is the
 Indonesian addendum above.

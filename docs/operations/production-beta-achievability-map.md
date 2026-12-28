@@ -1,5 +1,16 @@
 # Production-Beta Achievability Map — decision-by-decision path from the V39 baseline to BETA_READY
 
+**[V55 status note 2026-12-29:](../context/OPERATOR_DECISION_ADDENDUM_2026-12-29_V55_FINAL_ARCHITECTURE_LOCK.md)** the map's decision
+structure is unchanged and remains the authoritative operator path; the V55 reconciliation
+(a) recorded the binding final-architecture-lock decisions (100+ node fleet premise,
+8080-only, coordination tunnels permitted, VPS-2 = official F-Node ID 16143, VPS-1 = 75239
+— both verified read-only), (b) confirmed the honest boundary unchanged (no per-session
+two-direction multi-node mechanism for pinned official clients today; D5 platform watch
+open; operator conditional routes H52-10 / Speedtest Custom / C-3'-DL-only carried), and
+(c) extended the operator queue with Q-V55-1..4 (VPS-1 credential collection, VPS-2
+bootstrap-locator correction, registered-host 5060 disposition, carried routes). See
+[report/REQUIREMENT_TRACEABILITY_V55.md](../../report/REQUIREMENT_TRACEABILITY_V55.md).
+
 **Status:** OPERATIONS DECISION MAP (session V40, 2026-12-25; operator mandate
 2026-12-25: "pastikan semua batasan wajib ditaati … dan target project ini apa
 hingga dinyatakan production beta ready. Anda wajib memastikan target masuk ke

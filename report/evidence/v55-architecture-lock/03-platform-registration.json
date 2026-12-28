@@ -1,0 +1,22 @@
+# 03 — Official Ookla platform registration lookups (read-only, 2026-12-29)
+
+Method: public platform config API (the same endpoint family the official CLI uses), queried with `serverhost=<registered-fqdn>` — returns the registered server entry for that hostname, or an empty list. This is platform-sourced evidence (not agent-asserted).
+
+## speedtest.lumajangnetworks.my.id
+{
+ "id": "75239",
+ "host": "speedtest.lumajangnetworks.my.id:8080",
+ "sponsor": "LUMAJANG NETWORKS",
+ "country": "Indonesia",
+ "city": null
+}
+
+## kudus.an-group.my.id
+{
+ "id": "16143",
+ "host": "kudus.an-group.my.id:8080",
+ "sponsor": "AN . NET",
+ "country": "Indonesia",
+ "city": null
+}
+

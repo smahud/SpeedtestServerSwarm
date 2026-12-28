@@ -20,12 +20,16 @@ func TestDefaultFileMissing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []int{5060, 8080}
-	if len(p.TCPPorts) != 2 || p.TCPPorts[0] != want[0] || p.TCPPorts[1] != want[1] {
+	// V55-03 (2026-12-29): missing-file default is 8080-only — 5060 is
+	// never a silent fallback (explicit configuration only).
+	if len(p.TCPPorts) != 1 || p.TCPPorts[0] != 8080 {
 		t.Fatalf("tcp = %v", p.TCPPorts)
 	}
-	if len(p.UDPPorts) != 2 {
+	if len(p.UDPPorts) != 1 || p.UDPPorts[0] != 8080 {
 		t.Fatalf("udp = %v", p.UDPPorts)
+	}
+	if len(p.HTTPPorts) != 1 || p.HTTPPorts[0] != 8080 {
+		t.Fatalf("http = %v", p.HTTPPorts)
 	}
 }
 
@@ -67,7 +71,8 @@ func TestEmptyKeyFallsBackToDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(p.TCPPorts) != 2 || p.TCPPorts[1] != 8080 {
+	// V55-03 (2026-12-29): the empty-key fallback is 8080-only.
+	if len(p.TCPPorts) != 1 || p.TCPPorts[0] != 8080 {
 		t.Fatalf("tcp = %v", p.TCPPorts)
 	}
 }
