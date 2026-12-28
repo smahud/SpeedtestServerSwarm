@@ -1,0 +1,154 @@
+##### FILE: /tmp/v54-observer.txt #####
+tcpdump: verbose output suppressed, use -v[v[v]]... for full protocol decode
+listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+16:47:49.504679 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 4, seq 38294, length 20
+16:48:08.818167 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 79, seq 89, length 79
+16:48:16.766888 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 3, seq 27935, length 20
+16:48:16.851736 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 1, seq 56585, length 20
+16:48:21.936811 IP 125.163.142.97 > 45.126.249.250: ICMP 125.163.142.97 udp port 64009 unreachable, length 64
+16:48:21.940795 IP 125.163.142.97 > 45.126.249.250: ICMP 125.163.142.97 udp port 64009 unreachable, length 64
+16:48:21.941539 IP 125.163.142.97 > 45.126.249.250: ICMP 125.163.142.97 udp port 44233 unreachable, length 64
+16:48:21.942737 IP 125.163.142.97 > 45.126.249.250: ICMP 125.163.142.97 udp port 44356 unreachable, length 64
+16:48:21.953803 IP 125.163.142.97 > 45.126.249.250: ICMP 125.163.142.97 udp port 7071 unreachable, length 64
+16:48:21.953803 IP 125.163.142.97 > 45.126.249.250: ICMP 125.163.142.97 udp port 44356 unreachable, length 64
+16:48:21.963753 IP 125.163.142.97 > 45.126.249.250: ICMP 125.163.142.97 udp port 44233 unreachable, length 64
+16:48:21.970156 IP 125.163.142.97 > 45.126.249.250: ICMP 125.163.142.97 udp port 44233 unreachable, length 64
+16:48:21.987373 IP 125.163.142.97 > 45.126.249.250: ICMP 125.163.142.97 udp port 7071 unreachable, length 64
+16:48:21.998050 IP 125.163.142.97 > 45.126.249.250: ICMP 125.163.142.97 udp port 44356 unreachable, length 64
+16:48:34.349124 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 79, seq 89, length 79
+16:49:02.180978 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 16221, seq 4654, length 12
+16:49:08.928619 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 79, seq 89, length 79
+16:49:35.368282 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 79, seq 89, length 79
+
+18 packets captured
+18 packets received by filter
+0 packets dropped by kernel
+OBSERVER-DONE
+##### FILE: /tmp/v54-observer2.txt #####
+tcpdump: verbose output suppressed, use -v[v[v]]... for full protocol decode
+listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+16:50:00.905991 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 21588, seq 0, length 19
+16:50:01.205410 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 21588, seq 1, length 19
+16:50:01.506513 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 21588, seq 2, length 19
+16:50:01.806580 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 53157, seq 0, length 21
+16:50:02.107677 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 53157, seq 1, length 21
+16:50:02.407239 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 53157, seq 2, length 21
+16:50:02.723623 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 10805, seq 1, length 64
+16:50:03.725715 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 10805, seq 2, length 64
+16:50:04.727724 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 10805, seq 3, length 64
+16:50:07.615130 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 6288, seq 0, length 19
+16:50:07.902858 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 6288, seq 1, length 19
+16:50:08.211318 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 6288, seq 2, length 19
+16:50:08.510557 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 43167, seq 0, length 21
+16:50:08.798352 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 43167, seq 1, length 21
+16:50:09.101666 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 43167, seq 2, length 21
+16:50:09.129029 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 79, seq 89, length 79
+16:50:09.423973 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 3, seq 1, length 64
+16:50:10.410807 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 3, seq 2, length 64
+16:50:11.427057 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 3, seq 3, length 64
+16:50:16.165390 IP 45.126.249.250 > 45.126.249.249: ICMP 45.126.249.250 udp port 4000 unreachable, length 68
+16:50:22.064195 IP 125.163.142.97 > 45.126.249.250: ICMP 125.163.142.97 udp port 44233 unreachable, length 64
+16:50:22.067462 IP 125.163.142.97 > 45.126.249.250: ICMP 125.163.142.97 udp port 44233 unreachable, length 64
+16:50:22.068031 IP 125.163.142.97 > 45.126.249.250: ICMP 125.163.142.97 udp port 44233 unreachable, length 64
+16:50:22.068031 IP 125.163.142.97 > 45.126.249.250: ICMP 125.163.142.97 udp port 64009 unreachable, length 64
+16:50:22.071503 IP 125.163.142.97 > 45.126.249.250: ICMP 125.163.142.97 udp port 44356 unreachable, length 64
+16:50:22.072254 IP 125.163.142.97 > 45.126.249.250: ICMP 125.163.142.97 udp port 7071 unreachable, length 64
+16:50:22.076080 IP 125.163.142.97 > 45.126.249.250: ICMP 125.163.142.97 udp port 7071 unreachable, length 64
+16:50:22.085357 IP 125.163.142.97 > 45.126.249.250: ICMP 125.163.142.97 udp port 44356 unreachable, length 64
+16:50:25.715749 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 4, seq 29752, length 20
+16:50:26.881355 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 3, seq 34810, length 20
+16:50:27.854581 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 3, seq 55706, length 20
+16:50:28.906145 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 3, seq 57380, length 20
+16:50:29.924756 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 4, seq 535, length 20
+16:50:30.893494 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 3, seq 35923, length 20
+16:50:35.702100 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 79, seq 89, length 79
+16:50:43.625420 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 4, seq 0, length 64
+16:50:44.624311 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 4, seq 1, length 64
+16:50:45.624576 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 4, seq 2, length 64
+16:50:46.626598 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 4, seq 3, length 64
+16:50:47.625867 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 4, seq 4, length 64
+16:50:48.625644 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 4, seq 5, length 64
+16:50:49.626443 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 4, seq 6, length 64
+16:50:50.626259 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 4, seq 7, length 64
+16:50:51.625673 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 4, seq 8, length 64
+16:50:52.627077 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 4, seq 9, length 64
+16:51:08.594762 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 79, seq 89, length 79
+16:51:10.205224 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 1, seq 43728, length 20
+16:51:11.150620 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 1, seq 2057, length 20
+16:51:12.142936 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 3, seq 21152, length 20
+16:51:31.053658 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 35586, seq 16947, length 20
+16:51:34.947265 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 79, seq 89, length 79
+
+51 packets captured
+51 packets received by filter
+0 packets dropped by kernel
+OBSERVER2-DONE
+##### FILE: /tmp/v54-confirm.txt #####
+tcpdump: verbose output suppressed, use -v[v[v]]... for full protocol decode
+listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+16:56:14.970535 IP 45.126.249.249 > 45.126.249.250: ICMP echo request, id 43981, seq 0, length 32
+E..4....9...-~..-~.....y....v54-confirm-spoof-vps2-0
+16:56:14.970558 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 43981, seq 0, length 32
+E..4.,..@...-~..-~.....y....v54-confirm-spoof-vps2-0
+16:56:15.270704 IP 45.126.249.249 > 45.126.249.250: ICMP echo request, id 43981, seq 1, length 32
+E..4....9...-~..-~.....w....v54-confirm-spoof-vps2-1
+16:56:15.270728 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 43981, seq 1, length 32
+E..4.v..@..b-~..-~.....w....v54-confirm-spoof-vps2-1
+16:56:15.571301 IP 45.126.249.249 > 45.126.249.250: ICMP echo request, id 43981, seq 2, length 32
+E..4....9...-~..-~.....u....v54-confirm-spoof-vps2-2
+16:56:15.571318 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 43981, seq 2, length 32
+E..4....@..P-~..-~.....u....v54-confirm-spoof-vps2-2
+16:56:16.678780 IP 45.126.249.249 > 45.126.249.250: ICMP echo request, id 6288, seq 0, length 32
+E..4....8...-~..-~....,.....v54-confirm-spoof-vps0-0
+16:56:16.678796 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 6288, seq 0, length 32
+E..4....@...-~..-~....4.....v54-confirm-spoof-vps0-0
+16:56:16.985110 IP 45.126.249.249 > 45.126.249.250: ICMP echo request, id 6288, seq 1, length 32
+E..4....8...-~..-~....,.....v54-confirm-spoof-vps0-1
+16:56:16.985126 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 6288, seq 1, length 32
+E..4.%..@...-~..-~....4.....v54-confirm-spoof-vps0-1
+16:56:17.278121 IP 45.126.249.249 > 45.126.249.250: ICMP echo request, id 6288, seq 2, length 32
+E..4....8...-~..-~....,.....v54-confirm-spoof-vps0-2
+16:56:17.278160 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 6288, seq 2, length 32
+E..4.@..@...-~..-~....4.....v54-confirm-spoof-vps0-2
+16:56:29.569924 IP 45.126.249.249 > 45.126.249.250: ICMP 45.126.249.249 udp port 5351 unreachable, length 38
+E..:.1..@.X.-~..-~....L ....E.....@.@.#7-~..-~...;...
+....
+16:56:35.596625 IP 45.126.249.249 > 45.126.249.250: ICMP echo request, id 79, seq 89, length 79
+E..c....3.8.-~..-~....WG.O.Y...:...?.................+.(u............+..;........c..i....>.........
+16:56:35.596645 IP 45.126.249.250 > 45.126.249.249: ICMP echo reply, id 79, seq 89, length 79
+E..c....@..     -~..-~...._G.O.Y...:...?.................+.(u............+..;........c..i....>.........
+
+15 packets captured
+15 packets received by filter
+0 packets dropped by kernel
+CONFIRM-DONE
+##### FILE: /tmp/v54-p4.txt #####
+tcpdump: verbose output suppressed, use -v[v[v]]... for full protocol decode
+listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+16:53:47.330906 IP 45.126.249.250 > 157.20.207.213: IP 10.199.0.1 > 10.199.0.2: ICMP echo request, id 2, seq 1, length 64
+16:53:48.342298 IP 45.126.249.250 > 157.20.207.213: IP 10.199.0.1 > 10.199.0.2: ICMP echo request, id 2, seq 2, length 64
+16:53:49.366307 IP 45.126.249.250 > 157.20.207.213: IP 10.199.0.1 > 10.199.0.2: ICMP echo request, id 2, seq 3, length 64
+
+3 packets captured
+3 packets received by filter
+0 packets dropped by kernel
+##### FILE: /tmp/v54-p4b.txt #####
+tcpdump: verbose output suppressed, use -v[v[v]]... for full protocol decode
+listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+16:53:59.443173 IP 45.126.249.250 > 157.20.207.213: IP 10.199.0.1 > 10.199.0.2: ICMP echo request, id 3, seq 1, length 64
+16:54:00.470240 IP 45.126.249.250 > 157.20.207.213: IP 10.199.0.1 > 10.199.0.2: ICMP echo request, id 3, seq 2, length 64
+16:54:01.494308 IP 45.126.249.250 > 157.20.207.213: IP 10.199.0.1 > 10.199.0.2: ICMP echo request, id 3, seq 3, length 64
+
+3 packets captured
+3 packets received by filter
+0 packets dropped by kernel
+##### FILE: /tmp/v54-p4c.txt #####
+tcpdump: verbose output suppressed, use -v[v[v]]... for full protocol decode
+listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+16:54:31.864314 IP 45.126.249.250 > 125.163.142.97: IP 10.199.0.1 > 10.199.0.2: ICMP echo request, id 4, seq 1, length 64
+16:54:32.886293 IP 45.126.249.250 > 125.163.142.97: IP 10.199.0.1 > 10.199.0.2: ICMP echo request, id 4, seq 2, length 64
+16:54:33.910222 IP 45.126.249.250 > 125.163.142.97: IP 10.199.0.1 > 10.199.0.2: ICMP echo request, id 4, seq 3, length 64
+
+3 packets captured
+3 packets received by filter
+0 packets dropped by kernel
