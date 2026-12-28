@@ -44,7 +44,8 @@ fleet of ~100 heterogeneous 8080-reachable nodes?
 | R1–R5 (in-protocol endpoint referral; MPTCP; DNS RR per-session; HTTP redirect; metadata delegation) | REJECTED | holds; CLI config API re-probed 2026-12-29: no D5/D6 keys; OoklaServer stable channel byte-identical pin `ce180aa3…159` (download+sha) — RE-VERIFIED |
 | X1 (mid-session multi-A failover as a per-dial steering primitive) | DISPROVEN (V45 mock; V46 real-fleet) | holds |
 | B4/D3 (multi-A splits a session) | DISPROVEN | holds (availability-only property unchanged) |
-| H52-02 (web UL multi-server) | REJECTED (code + runtime 146/146) | holds |
+| **X7 (dual-stack family split — the AAAA variant owed since V39 §3)** | **DISPROVEN (RUNTIME 2026-12-29, V55b)** | **NEW closure: [report/evidence/v55b-x7-dualstack/](evidence/v55b-x7-dualstack/) — 7/7 runs EXIT=0 persisted=false; with A + AAAA records both pinned clients (1.3.0.102 AND 1.2.0.84) deterministically pin ONE family (IPv6 in every dual run, order-independent) and the other endpoint receives ZERO connections and ZERO payload; whole-session-over-v6 CONFIRMED on both clients (new runtime fact); the cross-family corner of the multi-record corridor is now closed by evidence, not inference** |
+| H52-02 (web UL multi-server) | REJECTED (code + runtime 146/146) | holds; `upload.connectionStrategies` re-checked absent in today's app bundle (0 hits; the reopen condition stays UNMET — watch tool now verifies the ENGINE COMMIT inside the app bundle, upgraded this session) |
 | V8 relay (any form) | REMOVED/superseded (V25); V55 S-6 | never resurrectable |
 | Provider fabric family (BGP/anycast/shared VIP/ECMP steering/DNS payload manipulation/MITM) | OUT OF SCOPE (V30 §2) | reaffirmed by V55 Part 8.4 |
 
@@ -95,9 +96,16 @@ UNCHANGED_VERIFIED (byte-identical).
 1. Mobile live-config payloads (H55-03) and iOS runtime — unchanged from V53 §D.
 2. Any CLI version > 1.3.0.102 — artifact channel 403 from every recent vantage
    (H-V49-08); a 200 from a different vantage would be a RELEASE-DAY trigger.
+   (Noted 2026-12-29: BOTH pinned CLI tarballs downloaded 200 from the V55b sandbox
+   vantage — the block is vantage-dependent, not global; the discipline for any future
+   artifact is unchanged: sha256-pin before launch, AUD-36/44 lane.)
 3. The provider uRPF question for VIP-sourced TCP egress on any FUTURE public-IP worker
    (the V54 instrument tested ICMP from NAT-fronted workers only — different question).
 4. Desktop engine runtime (strings-level only).
+5. X7 scope limits (honest): the dual-stack runs executed on a host with loopback +
+   link-local IPv6 only (no global v6 — recorded in every analysis.json); a
+   cross-family SYN-ACK DELAY race was not run (needs root netns netem; the v4
+   delay-race class is closed to 2 s by X5). Neither affects the split-vs-pin verdict.
 
 ## F. Next high-value experiments (ordered)
 

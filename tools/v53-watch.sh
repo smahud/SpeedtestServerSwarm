@@ -98,21 +98,49 @@ for v in 1.3.0.102 1.3.1 1.4.0 2.0.0 3.6.0; do
   esac
 done
 
-# --- 3. Web bundle -----------------------------------------------------------
+# --- 3. Web bundle (app bundle on r.cdnst.net carries the inlined engine) ---
+# V55b upgrade: the landing page no longer references the engine directly —
+# speedtestJsEngine is INLINED in the content-addressed app bundle
+# (r.cdnst.net/assets/index-<hash>.js). The verifiable procedure: extract the
+# app-bundle URL from the landing page, download it, then check the ENGINE
+# COMMIT (pin b6ba2b05) inside. A filename change alone (app rebuild with the
+# same engine) is a recorded NOTE; an engine-commit change is the ALARM.
 BUNDLE="$OUT/www-speedtest.html"
 BUNDLE_PIN="${STS_WATCH_BUNDLE_COMMIT:-b6ba2b05}"
 if fetch "https://www.speedtest.net/" "$BUNDLE"; then
-  commit="$(grep -oE 'speedtestJsEngine[^"]*"[^"]*|engine/v[0-9.]+-([0-9a-f]{8})' "$BUNDLE" 2>/dev/null | grep -oE '[0-9a-f]{8}' | head -1)"
-  if [ -n "$commit" ] && [ "$commit" != "$BUNDLE_PIN" ]; then
-    alarm_line "web engine bundle commit moved: $commit != pin $BUNDLE_PIN — RELEASE-DAY TRIGGER"
-  elif [ -z "$commit" ]; then
-    note_line "web-bundle: engine commit NOT VISIBLE on the landing page — UNVERIFIED (grep-level only; fetch and inspect the real bundle before any verdict)"
+  appjs="$(grep -oE 'https://r\.cdnst\.net/assets/index-[A-Za-z0-9_-]+\.js' "$BUNDLE" 2>/dev/null | head -1)"
+  if [ -z "$appjs" ]; then
+    note_line "web-bundle: app-bundle URL not found on the landing page — LAYOUT CHANGE, inspect manually (UNVERIFIED)"
   else
-    note_line "web-bundle: commit pin holds (UNCHANGED_VERIFIED at grep level: $commit)"
+    APPJS="$OUT/app-bundle.js"
+    if fetch "$appjs" "$APPJS"; then
+      note_line "web-bundle: app bundle $appjs (sha256 $(sha256sum "$APPJS" | awk '{print $1}'))"
+      if grep -q "$BUNDLE_PIN" "$APPJS" 2>/dev/null; then
+        note_line "web-bundle: engine commit $BUNDLE_PIN present in the app bundle — UNCHANGED_VERIFIED"
+      elif grep -qE 'speedtestJsEngine' "$APPJS" 2>/dev/null; then
+        alarm_line "web engine commit moved inside the app bundle: $BUNDLE_PIN no longer present — RELEASE-DAY TRIGGER (run the V47 differential)"
+      else
+        note_line "web-bundle: speedtestJsEngine not found in the app bundle — LAYOUT CHANGE, inspect manually (UNVERIFIED)"
+      fi
+      # Reopen keys per the V52/V53 registers. NOTE: bare `connectionStrategies`
+      # (+serverCount etc.) is the KNOWN-PRESENT engine machinery in 3.1.3
+      # (V52 code-level analysis; upload path ignores it) — presence alone is
+      # the standing state, NOT an alarm. The exact upload-scoped key
+      # `upload.connectionStrategies` is the register's reopen condition.
+      if grep -q "upload.connectionStrategies" "$APPJS" 2>/dev/null; then
+        alarm_line "web-bundle now contains 'upload.connectionStrategies' (H52-02 reopen key) — RELEASE-DAY TRIGGER (run the V47 differential + the E6h/E6i upload re-test)"
+      fi
+      for k in connectionStrategies serverCount firstServerIndex reconnectionStrategy; do
+        n="$(grep -c "$k" "$APPJS" 2>/dev/null || true)"
+        [ "${n:-0}" -gt 0 ] && note_line "web-bundle: '$k' machinery present ($n hits — known standing state since V52; not an activation signal by itself)"
+      done
+    else
+      infra_line "web-bundle: app bundle fetch failed ($appjs)"
+    fi
   fi
-  for k in upload.connectionStrategies connectionStrategies clientAuth getResponseHeader; do
+  for k in clientAuth getResponseHeader; do
     if grep -q "$k" "$BUNDLE" 2>/dev/null; then
-      note_line "web-bundle: '$k' present on landing page (grep-level only — confirm in the real bundle before alarming)"
+      note_line "web-bundle landing: '$k' present (grep-level only — confirm in the app bundle before alarming)"
     fi
   done
 else

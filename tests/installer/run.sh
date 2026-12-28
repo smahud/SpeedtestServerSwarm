@@ -835,6 +835,83 @@ grep -q 'TOFU over unencrypted transport is REFUSED' <<< "$out" \
 grep -q 'operator-provided STS_TRUST_PUB' <<< "$out" \
   && ok "U17b operator-pinned anchor validated" || bad "U17b anchor validation line missing"
 
+# U18 (V55b Part 14.1) — rolledback-journal recovery: a crashed explicit
+# --rollback (journal phase "rolledback", binary already the LKG) must be
+# COMPLETED by the rerun: probe -> commit the LKG version -> clear the
+# journal -> proceed with the signed channel normally (previously the
+# unknown phase was silently discarded and the service stayed stopped).
+sign_manifest 9.9.18 "$LAB/sts-v9" "$LAB/manifest-v918.json"
+out="$(run_updater "$WORKNODE" "file://$LAB/manifest-v918.json" 2>&1)"; rc=$?
+[ "$rc" = "0" ] && [ "$(cat "$STATEN/installed_version" 2>/dev/null)" = "9.9.18" ] && ok "U18 baseline converged to 9.9.18" || bad "U18 baseline rc=$rc version=$(cat "$STATEN/installed_version" 2>/dev/null)"
+bash "$STS_SYSTEMCTL" stop speedtestserver-node.service >/dev/null 2>&1
+printf '{"phase":"rolledback","version":"9.9.15"}\n' > "$STATEN/update.txn"
+out="$(run_updater "$WORKNODE" "file://$LAB/manifest-v918.json" 2>&1)"; rc=$?
+echo "$out" | grep -q "recovered from journal (rolledback)" && ok "U18 rolledback phase recovered (completed, not discarded)" || bad "U18 rolledback recovery message missing: $(echo "$out" | tail -1)"
+echo "$out" | grep -q "committed 9.9.15" && ok "U18 recovery committed the LKG version 9.9.15" || bad "U18 recovery commit missing"
+[ "$(cat "$STATEN/installed_version" 2>/dev/null)" = "9.9.18" ] && ok "U18 re-converged to 9.9.18 after recovery" || bad "U18 final version: $(cat "$STATEN/installed_version" 2>/dev/null)"
+[ ! -f "$STATEN/update.txn" ] && ok "U18 rolledback journal cleared" || bad "U18 journal remains"
+curl -fsS -m 2 http://127.0.0.1:8080/swarm/v1/health >/dev/null 2>&1 && ok "U18 service healthy after rolledback recovery" || bad "U18 service unhealthy after rolledback recovery"
+
+# U19 (V55b Part 14.1) — unknown journal phase: a VALID JSON journal with
+# an unrecognized phase is discarded with a LOUD warning (previously the
+# `*)` fallback deleted it silently) and the run continues from a clean
+# state through the signed channel.
+printf '{"phase":"weirdphase","version":"1.0"}\n' > "$STATEN/update.txn"
+sign_manifest 9.9.19 "$LAB/sts-v9" "$LAB/manifest-v919.json"
+out="$(run_updater "$WORKNODE" "file://$LAB/manifest-v919.json" 2>&1)"; rc=$?
+echo "$out" | grep -q "UNKNOWN phase 'weirdphase'" && ok "U19 unknown phase warned loudly" || bad "U19 loud warning missing: $(echo "$out" | tail -1)"
+[ "$rc" = "0" ] && ok "U19 run completes after unknown-phase discard" || bad "U19 rc=$rc: $(echo "$out" | tail -1)"
+[ "$(cat "$STATEN/installed_version" 2>/dev/null)" = "9.9.19" ] && ok "U19 converged to 9.9.19" || bad "U19 version: $(cat "$STATEN/installed_version" 2>/dev/null)"
+[ ! -f "$STATEN/update.txn" ] && ok "U19 journal cleared" || bad "U19 journal remains"
+
+# U20 (V55b Part 14.1) — LKG digest validation on the AUTOMATIC rollback
+# path: a corrupted rollback point (sidecar no longer matches its bytes)
+# must be REFUSED when the journal-driven recovery tries to restore it.
+# The corruption is staged through the swapped-journal path (which performs
+# NO lkg_save of its own), so the sidecar honestly no longer describes the
+# bytes when rollback_to_lkg runs.
+bash "$STS_SYSTEMCTL" stop speedtestserver-node.service >/dev/null 2>&1
+cp "$LAB/sts-broken" "$WORKNODE/bin/speedtestserver"; chmod 0755 "$WORKNODE/bin/speedtestserver"
+printf '\n# corrupted rollback point\n' >> "$WORKNODE/bin/speedtestserver.lkg"
+printf '{"phase":"swapped","version":"9.9.20"}\n' > "$STATEN/update.txn"
+sign_manifest 9.9.21 "$LAB/sts-v9" "$LAB/manifest-v921.json"
+corrupt_lkg_sha="$(sha256sum "$WORKNODE/bin/speedtestserver.lkg" | awk '{print $1}')"
+out="$(run_updater "$WORKNODE" "file://$LAB/manifest-v921.json" 2>&1)"; rc=$?
+echo "$out" | grep -q "LKG digest MISMATCH" && ok "U20 automatic rollback REFUSED on LKG digest mismatch" || bad "U20 digest-mismatch refusal missing: $(echo "$out" | tail -1)"
+final_bin="$(sha256sum "$WORKNODE/bin/speedtestserver" | awk '{print $1}')"
+[ "$final_bin" != "$corrupt_lkg_sha" ] && ok "U20 corrupt rollback point was never installed (final binary is not the corrupted LKG bytes)" || bad "U20 corrupt LKG installed"
+[ "$final_bin" = "$(sha256sum "$LAB/sts-v9" | awk '{print $1}')" ] && ok "U20 final binary is the signed manifest build (the channel converged after the refusal)" || bad "U20 final binary is not the manifest build"
+[ "$rc" = "0" ] && [ "$(cat "$STATEN/installed_version" 2>/dev/null)" = "9.9.21" ] && ok "U20 refused the corrupt rollback point and converged via the signed channel (9.9.21, exit 0)" || bad "U20 convergence rc=$rc version=$(cat "$STATEN/installed_version" 2>/dev/null)"
+[ ! -f "$STATEN/update.txn" ] && ok "U20 journal cleared after the refused rollback" || bad "U20 journal remains"
+curl -fsS -m 2 http://127.0.0.1:8080/swarm/v1/health >/dev/null 2>&1 && ok "U20 service healthy after convergence" || bad "U20 service unhealthy after convergence"
+# repair the rollback point for the later cases (the corrupt LKG was
+# overwritten in-run by lkg_save with the broken swap binary)
+cp -f "$LAB/sts-v9" "$WORKNODE/bin/speedtestserver.lkg"; chmod 0755 "$WORKNODE/bin/speedtestserver.lkg"
+
+# U21 (V55b Part 14.1) — failed post-rollback probes are reported
+# honestly: a VALID (digest-matching) but broken LKG is installed by the
+# explicit --rollback, fails its probe, leaves the rolledback journal for
+# the next run — and that run reports the unhealthy LKG LOUDLY instead of
+# silently discarding the journal.
+cp -f "$LAB/sts-broken" "$WORKNODE/bin/speedtestserver.lkg"; chmod 0755 "$WORKNODE/bin/speedtestserver.lkg"
+sha256sum "$WORKNODE/bin/speedtestserver.lkg" | awk '{print $1}' > "$WORKNODE/bin/speedtestserver.lkg.sha256"
+printf '9.9.21\n' > "$WORKNODE/bin/speedtestserver.lkg.ver"
+out="$( cd "$WORKNODE" && STS_INSTALLER_PREFIX="$PREFIX" STS_SYSTEMCTL="$HERE/systemctl-shim.sh" \
+  STS_MANIFEST_URL="file://$LAB/manifest-v921.json" bash "$WORKNODE/auto-update.sh" --rollback 2>&1)"; rc=$?
+[ "$rc" != "0" ] && ok "U21 broken-LKG --rollback failed" || bad "U21 broken-LKG --rollback claimed success"
+echo "$out" | grep -q "failed its post-swap probe" && ok "U21 post-swap probe failure reported" || bad "U21 probe-failure message missing: $(echo "$out" | tail -1)"
+[ -f "$STATEN/update.txn" ] && grep -q rolledback "$STATEN/update.txn" && ok "U21 rolledback journal kept for the next run" || bad "U21 journal missing"
+out="$(run_updater "$WORKNODE" "file://$LAB/manifest-v921.json" 2>&1)"; rc=$?
+echo "$out" | grep -q "last-known-good probe FAILED" && ok "U21 recovery reported the unhealthy LKG loudly" || bad "U21 recovery loudness missing: $(echo "$out" | tail -1)"
+[ ! -f "$STATEN/update.txn" ] && ok "U21 journal cleared after the honest recovery" || bad "U21 journal remains after recovery"
+# repair: pristine LKG + healthy binary + fresh converge
+cp -f "$LAB/sts-v9" "$WORKNODE/bin/speedtestserver.lkg"; chmod 0755 "$WORKNODE/bin/speedtestserver.lkg"
+cp -f "$LAB/sts-v9" "$WORKNODE/bin/speedtestserver"; chmod 0755 "$WORKNODE/bin/speedtestserver"
+sign_manifest 9.9.22 "$LAB/sts-v9" "$LAB/manifest-v922.json"
+out="$(run_updater "$WORKNODE" "file://$LAB/manifest-v922.json" 2>&1)"; rc=$?
+[ "$rc" = "0" ] && [ "$(cat "$STATEN/installed_version" 2>/dev/null)" = "9.9.22" ] && ok "U21 repaired and converged to 9.9.22" || bad "U21 repair rc=$rc version=$(cat "$STATEN/installed_version" 2>/dev/null)"
+curl -fsS -m 2 http://127.0.0.1:8080/swarm/v1/health >/dev/null 2>&1 && ok "U21 service healthy after repair" || bad "U21 service unhealthy after repair"
+
 # U7 — controller-only role: no native plane exists, so the updater probes
 # the control-plane health route ONLY (no native HI probe).
 run_node_installer --uninstall >/dev/null 2>&1 || true

@@ -2,6 +2,30 @@
 
 Native, cooperative speedtest server infrastructure in Go. One project fleet and one NetworkID cover VPS-0, VPS-1, VPS-2 and every future project VPS. Each project host is dedicated; the Master Controller has full root-level administration authority over every project VPS, including itself. 8080 is the only mandatory inbound Swarm port.
 
+**V55b continuation (2026-12-29, executed):** the same-session
+"continue until finished" mandate pushed the agent-executable frontier to
+its evidence limit: **X7 — the dual-stack (A+AAAA) family-split variant,
+owed since V39 and never runtime-tested — closed by runtime evidence**
+([evidence](report/evidence/v55b-x7-dualstack/); 7/7 official-client runs,
+persisted=false, both pinned clients): with an A record on one mock node
+and an AAAA record on another, the official client pins ONE family for the
+whole session (IPv6 every time, order-independent) and the other endpoint
+receives **zero connections and zero payload** — no cross-family session
+split exists; the multi-record corridor is now closed by evidence in
+every recorded variant. New runtime facts: whole official sessions
+complete over pure IPv6 (DL + UL + UDP loss channel) on both clients; a
+published AAAA is a per-CLIENT placement lever, never distribution. Also
+executed: the VPS-2 stale bootstrap locator fixed live and verified
+(Q-V55-2); the updater's Part-14.1 defect classes fixed (rolledback
+journal recovery, LKG digest validation on automatic rollback, honest
+post-rollback probes, checked commits, pre-swap journaling, fail-fast
+LKG save, dir-fsync durability) with regression tests U18–U21; the watch's
+web channel upgraded to REAL verification (the engine commit is verified
+inside the content-addressed app bundle — was "not visible"). Acceptance
+unchanged: **G3 FAIL (honest), BETA_READY NO, VPSxxx LOCKED.** Execution
+record:
+[report/2026-12-29-v55b-continuation-executed.md](report/2026-12-29-v55b-continuation-executed.md).
+
 **V55 (2026-12-29, executed):** the final-architecture-lock reconciliation
 session (operator master prompt V55: 100+ heterogeneous node target,
 single-port 8080, native multi-connection research mandate). Binding

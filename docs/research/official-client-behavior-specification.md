@@ -1,5 +1,17 @@
 # Official-Client Behavior Specification — the server-side design foundation
 
+> **[Dated addition 2026-12-29 (V55b): B3-v6 / B4-v6 — the dual-stack extension of the
+> pinning behaviors, runtime-verified (X7,
+> [report/evidence/v55b-x7-dualstack/](../../report/evidence/v55b-x7-dualstack/)):**
+> with a hostname carrying BOTH an A and an AAAA record, the client pins ONE family for
+> the whole session (IPv6 observed in every dual run, on both 1.2.0.84 and 1.3.0.102,
+> order-independent) and never contacts the other endpoint — multi-family is NOT a
+> per-session distribution mechanism (extending B3/B4 to the family dimension). Whole
+> sessions DO complete over pure IPv6 (engine + TCP + UDP loss channel) on both clients
+> — a new runtime fact. Consequence for the swarm: a published AAAA on a registered
+> hostname is a per-CLIENT placement lever (the same availability family as multi-A
+> B5/S3); it must never be presented as distribution.]**
+
 **Status:** EXECUTED (evidence-backed, replicated) · Date: 2026-12-19
 **Scope of validity:** official Ookla Speedtest CLI `1.2.0.84` (build `ea6b6773cf`), Linux/x86_64, statically linked musl, sha256 `31f1124c5ab8acdae6b9fe1741e704df420f9f2e7d429679fabe62075453c051`, fetching its LIVE production configuration from `cli.speedtest.net` over the public internet (stock client, zero modification). Protocol counterpart: OoklaServer `2.11.5.2` NetGauge profile.
 **Purpose:** per the operator directive of 2026-12-19 ("analyze what the official client actually does; the swarm must handle that behavior from the server side, as a drop-in replacement of the official OoklaServer binary"), this document is the consolidated, evidence-backed register of every verified client behavior and the server-side consequence of each. It supersedes informal notes; it does NOT create new permissions.

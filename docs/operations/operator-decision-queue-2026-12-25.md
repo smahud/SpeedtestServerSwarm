@@ -138,12 +138,14 @@ Item baru yang menunggu keputusan/tindakan operator:
   VPS-1. Jalur: SSH/console VPS-1 → `sudo cat /root/v54-rotation.txt` (lalu hapus file), atau
   `sudo uaeg keys rotate k-6d9078dddd1a`, lalu berikan secret baru pada sesi berikutnya.
   Tanpa ini, tidak ada pekerjaan agen sah di VPS-1.
-- **Q-V55-2 (higienis konfigurasi): koreksi `.env` VPS-2.** Bootstrap locator masih
-  `STS_MASTER_API=https://controller.lumajangnetworks.my.id:8080` (record basi → 36.90.174.87;
-  domain SUPERSEDED menurut V44 §1.3 — bukan identitas Controller). Node tetap sehat hari ini
-  via mekanisme discovery terpercaya V44 (Guest/P2P). Koreksi ke domain kanonik
-  `speedtest.yapsidarussalam.or.id:8080` pada jendela deployment ter-autorisasi berikutnya
-  (disarankan bersamaan dengan pengecekan `.env` VPS-1 setelah Q-V55-1).
+- **Q-V55-2 (higienis konfigurasi): koreksi `.env` VPS-2 — DIEKSEKUSI 2026-12-29 (V55b).**
+  Bootstrap locator basi `controller.lumajangnetworks.my.id` telah dikoreksi ke domain kanonik
+  `speedtest.yapsidarussalam.or.id:8080` melalui kanal UAEG ter-autorisasi dengan backup
+  byte-exact (`.env.bak-v55b-20261229`, sha256 `acdf3f74…`) + restart bersih terverifikasi
+  (enrolled, locator kanonik rev 7, probe controller 200, /hello 200; rollback = restore
+  `.bak` + restart). Bukti:
+  [report/evidence/v55-architecture-lock/07-q-v55-2-vps2-locator-fix.txt](../../report/evidence/v55-architecture-lock/07-q-v55-2-vps2-locator-fix.txt).
+  Item ini SELESAI; disarankan mengecek `.env` VPS-1 pada waktu pengambilan secret (Q-V55-1).
 - **Q-V55-3 (kebijakan port host terdaftar):** dokumentasi hosting resmi Ookla (diverifikasi
   2026-12-29: Network Acceptance Policy + "How can I host a server on Speedtest.net")
   mensyaratkan host speedtest.net publik merespons di 8080 DAN 5060; kedua registrasi

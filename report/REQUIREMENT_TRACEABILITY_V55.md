@@ -26,9 +26,19 @@
 | V55-S4 | Tests on the exact final state | gofmt clean; `go vet ./internal/configfile` ok; `go test ./internal/configfile` ok; `go build ./...` ok; FULL `go test ./...` rc=0 zero FAIL (go1.23.12); secret-scan over new files zero hits | evidence 06 | VERIFIED |
 | V55-S5 | Frozen constraints held | No evaluator/gate/threshold/locked-doc change; no DNS/Cloudflare/registration/Ookla-channel mutation; no official-client launch; zero relay; no secrets committed | session report §5 | HELD |
 
+## V55b continuation items (2026-12-29, "lanjutan sampai selesai")
+
+| ID | Requirement / question | Result | Evidence | Label |
+|---|---|---|---|---|
+| V55b-01 | Q-V55-2: correct the VPS-2 stale bootstrap locator (authorized fleet change) | EXECUTED + VERIFIED live: byte-exact backup (`.env.bak-v55b-20261229`, sha256 `acdf3f74…`), single-line edit to the canonical V44 domain, verified clean restart; post-state enrolled, canonical locator rev 7, controller probe 200, /hello 200, listeners 8080-only; rollback = restore `.bak` + restart | evidence 07 | EXECUTED |
+| V55b-02 | The dual-stack (A+AAAA) family-split variant — the last recorded-but-never-run multi-record experiment (V39 §3) | **DISPROVEN at runtime on BOTH pinned clients** (7/7 EXIT=0, persisted=false): dual runs pin ONE family (v6 every time, order-independent) and the other endpoint receives ZERO connections/payload; whole sessions over pure v6 CONFIRMED (new runtime fact); AAAA = per-CLIENT placement lever, never distribution | evidence v55b-x7-dualstack | RUNTIME |
+| V55b-03 | Mandate Part 14.1 updater defect classes | FIXED in auto-update.sh: rolledback-journal recovery (was silently discarded, possible stopped service); LKG digest validation on the AUTOMATIC rollback; honest post-rollback probes; checked --rollback commits; pre-swap journaling; fail-fast lkg_save; fsync_dir durability. Regression tests U18–U21 added; full installer lab green locally | auto-update.sh + tests/installer/run.sh | EXECUTED |
+| V55b-04 | Watch web channel "engine commit not visible" gap | CLOSED: the engine is inlined in the content-addressed app bundle; the watch downloads it, verifies commit `b6ba2b05` INSIDE (UNCHANGED_VERIFIED), alarms only on the H52-02 reopen key `upload.connectionStrategies` (0 hits); corrected cycle all-quiet | tools/v53-watch.sh | EXECUTED |
+| V55b-05 | Frozen constraints held during the continuation | All official-client launches in the ratified P1(a) nonpublishing lane (persisted=false 7/7, client binaries sha-pinned before launch, no client modification); the only fleet mutation was the authorized Q-V55-2 fix (backed up, verified, reversible); no evaluator/gate/locked-doc/DNS/Ookla-channel change; secret-scan clean | session report §1–§4 | HELD |
+
 ## Consolidated research register status
 
-See [V55_RESEARCH_REGISTER.md](V55_RESEARCH_REGISTER.md): closures B (R/X/B4/H52-02/V8/fabric) re-verified or carried; corrections C (V54 PARTIAL reclassification; C-3' scope-limited; watch fix); active hypotheses H55-01..06; next experiments ordered (watch → operator routes → public-IP-worker DL pilot → mobile capture → X-series re-runs).
+See [V55_RESEARCH_REGISTER.md](V55_RESEARCH_REGISTER.md): closures B (R/X/B4/**X7-new**/H52-02/V8/fabric) re-verified or closed; corrections C (V54 PARTIAL reclassification; C-3' scope-limited; watch fix); active hypotheses H55-01..06; next experiments ordered (watch → operator routes → public-IP-worker DL pilot → mobile capture → X-series re-runs).
 
 ## Acceptance after V55
 

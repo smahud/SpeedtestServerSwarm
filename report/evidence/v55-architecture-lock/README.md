@@ -21,6 +21,7 @@ NOT-TESTED · BLOCKED.
 | `04-watch-cycle-2026-12-29.txt` | Fresh five-channel watch cycle from this vantage (new sandbox; output dir `report/evidence/v53-watch/2026-12-28/` — sandbox UTC stamp; sanitized `cli-config.json` committed there, raw probes preserved in the session sandbox): ALL QUIET — no D5/D6 keys; CLI artifacts 403 = UNREACHABLE (H-V49-08; recorded as such — not "verified unchanged"); OoklaServer stable channel downloaded and byte-identical to pin `ce180aa3…159` (UNCHANGED_VERIFIED); config-sdk 13-field pin holds; message channel still `priority=warning` (unchanged vs V54 capture) | RUNTIME |
 | `05-dns-and-locator.txt` | Fleet DNS resolutions (2026-12-29): canonical Controller domain → current VPS-0 IP; the superseded `controller.lumajangnetworks.my.id` → stale 36.90.174.87; both registered F-Node hostnames → their live public IPs | OBSERVED |
 | `06-port-default-code-change.txt` | The V55-03 code change: `internal/configfile` missing-file/empty-key default `5060,8080` → `8080`; gofmt/vet/`go test ./internal/configfile`/`go build ./...` outputs; full-suite `go test ./...` result (all packages green) | RUNTIME |
+| `07-q-v55-2-vps2-locator-fix.txt` | The V55b continuation's authorized fleet fix: the VPS-2 `.env` bootstrap locator corrected from the superseded `controller.lumajangnetworks.my.id` to the canonical V44 domain — byte-exact backup (sha256 recorded), verified clean restart, post-state (enrolled, canonical locator rev 7, controller probe 200, /hello 200, 8080-only), rollback procedure | OBSERVED |
 
 ## Cross-references
 

@@ -85,24 +85,6 @@
    "host_functional": "1"
   },
   {
-   "id": "60178",
-   "host": "sunmobile.hkspeedtest.com:8080",
-   "name": "Hong Kong",
-   "country": "Hong Kong",
-   "sponsor": "Sun Mobile",
-   "sponsored": false,
-   "host_functional": "1"
-  },
-  {
-   "id": "48446",
-   "host": "hk1.speedtest.gslnetworks.com:8080",
-   "name": "Hong Kong",
-   "country": "Hong Kong",
-   "sponsor": "GSL Networks",
-   "sponsored": false,
-   "host_functional": "1"
-  },
-  {
    "id": "60177",
    "host": "hkt.hkspeedtest.com:8080",
    "name": "Hong Kong",
@@ -112,11 +94,29 @@
    "host_functional": "1"
   },
   {
+   "id": "60178",
+   "host": "sunmobile.hkspeedtest.com:8080",
+   "name": "Hong Kong",
+   "country": "Hong Kong",
+   "sponsor": "Sun Mobile",
+   "sponsored": false,
+   "host_functional": "1"
+  },
+  {
    "id": "28912",
    "host": "speedtest.hkg.fdcservers.net:8080",
    "name": "Hong Kong",
    "country": "Hong Kong",
    "sponsor": "fdcservers.net",
+   "sponsored": false,
+   "host_functional": "1"
+  },
+  {
+   "id": "65463",
+   "host": "speedtest21.hkbn.net:8080",
+   "name": "Hong Kong",
+   "country": "Hong Kong",
+   "sponsor": "HKBN",
    "sponsored": false,
    "host_functional": "1"
   },

@@ -1,5 +1,18 @@
 # Official-Client 1.3.0 Dial-Cursor Research (V43)
 
+> **[Addendum 2026-12-29 — V55b: the owed AAAA/dual-stack variant is now RUNTIME-CLOSED.]**
+> The dual-stack corner this register left open (§2, the family-slotted cursor) was
+> runtime-tested for the first time (X7, [report/evidence/v55b-x7-dualstack/](../../report/evidence/v55b-x7-dualstack/)):
+> with A + AAAA records both resolvable, BOTH pinned clients (1.3.0.102 and 1.2.0.84)
+> deterministically pin ONE family for the whole session (IPv6 in every dual run,
+> hosts-order-independent) and the other family's endpoint receives ZERO connections —
+> **no cross-family split exists; the cursor's family slots never produce a
+> two-endpoint session.** NEW runtime facts: whole official sessions (DL + UL + the UDP
+> loss channel) complete over pure IPv6 on both clients; a published AAAA becomes the
+> PINNED endpoint for dual-stack clients (a per-CLIENT placement property, the same
+> family as multi-A B5/S3 — never a per-session split). Scope: loopback/link-local v6
+> execution host (recorded per-run); no cross-family delay race (X5 closed the v4 class).
+
 **Status:** RESEARCH REGISTER (session V43, 2026-12-25; operator mandate
 2026-12-25: "VPS0 sudah bisa di akses. lanjutkan … jangan berhenti
 validasi dan verifikasi reverse engineering sampai menemukan metode yang

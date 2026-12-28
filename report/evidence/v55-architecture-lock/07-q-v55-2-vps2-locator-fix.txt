@@ -1,0 +1,21 @@
+# 07 — Q-V55-2 executed: VPS-2 bootstrap-locator correction (2026-12-29, authorized fleet change)
+
+Change: /opt/speedtestserver-node/.env — STS_MASTER_API
+  -  controller.lumajangnetworks.my.id:8080  (SUPERSEDED per V44 §1.3; DNS record stale → 36.90.174.87)
+  +  speedtest.yapsidarussalam.or.id:8080  (canonical VPS-0 locator, CONTRACT §0.2.1)
+
+Procedure (over the authorized UAEG MCP channel, with audit trail):
+1. PRE: service active, /hello 200, listeners TCP+UDP *:8080.
+2. Backup: cp -a .env .env.bak-v55b-20261229 (mode 600; sha256 acdf3f7440d98f4ab01d4fea13719e1e53b6865072317e5692f80e179fc7a987 — byte-identical to the pre-change file).
+3. sed single-line replacement; mode 600 preserved (795 bytes).
+4. systemctl restart speedtestserver-node (verified clean restart: 3.3 s, no error journal).
+
+POST verification (all OBSERVED live):
+- daemon up: pid 681465, ports tcp=[8080] udp=[8080] http=[8080] from the deployed properties.
+- startup log: swarm agent node=n-d9da0edc1df3399a8c4737151f94a82e master=https://speedtest.yapsidarussalam.or.id:8080 anchor=true (canonical seed ACTIVE).
+- agent_state.json: {"state":"enrolled"} (post-restart re-enrollment OK).
+- master_locator.json: master_api=https://speedtest.yapsidarussalam.or.id:8080, locator_rev 7, guest_locators=[speedtestserver-guest.lumajangnetworks.workers.dev] (trusted locator chain intact).
+- direct controller probe from VPS-2: https://speedtest.yapsidarussalam.or.id:8080/swarm/v1/discovery → HTTP 200.
+- /hello → 200; TLS chain loads (letsencrypt an-group.my.id, 3 intermediates).
+
+Rollback: restore the .bak file + restart (single command).

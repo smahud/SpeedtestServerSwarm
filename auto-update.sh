@@ -314,6 +314,10 @@ svc() { "$SYSTEMCTL" "$@" 2>/dev/null; }
 # fsync_path (V50-S5): power-loss durability for one file/dir. Best-effort
 # on filesystems that reject file syncs.
 fsync_path() { sync "$1" 2>/dev/null || sync -d "$1" 2>/dev/null || true; }
+# fsync_dir (V55b Part 14.1 "transaction durability"): the RENAME that
+# installs a state file is durable only after its containing directory is
+# synced — a file-level fsync alone can lose the rename on power loss.
+fsync_dir() { local d; d="$(dirname "$1" 2>/dev/null)"; [ -n "$d" ] && sync "$d" 2>/dev/null || true; }
 journal_write() { # $1=phase $2=version
   # V50-S5: fsync before rename (power-loss durability) + root ownership of
   # the update-critical journal. Write/rename failures REMAIN failures
@@ -322,6 +326,7 @@ journal_write() { # $1=phase $2=version
   fsync_path "$JOURNAL.tmp"
   mv -f "$JOURNAL.tmp" "$JOURNAL" 2>/dev/null || return 1
   fsync_path "$JOURNAL"
+  fsync_dir "$JOURNAL"
   chown root:root "$JOURNAL" 2>/dev/null || true
   return 0
 }
@@ -338,6 +343,7 @@ commit_version() { # $1=version — the single authority after a proven update.
   fsync_path "${VERSION_FILE}.tmp"
   mv -f "${VERSION_FILE}.tmp" "$VERSION_FILE" 2>/dev/null || return 1
   fsync_path "$VERSION_FILE"
+  fsync_dir "$VERSION_FILE"
   chown root:root "$VERSION_FILE" 2>/dev/null || true
   chmod 0644 "$VERSION_FILE" 2>/dev/null || true
   return 0
@@ -353,6 +359,7 @@ commit_state_digest() { # $1=sha256 of the committed binary
   fsync_path "${VERSION_FILE}.sha256.tmp"
   mv -f "${VERSION_FILE}.sha256.tmp" "$VERSION_FILE.sha256" 2>/dev/null || return 1
   fsync_path "$VERSION_FILE.sha256"
+  fsync_dir "$VERSION_FILE.sha256"
   chown root:root "$VERSION_FILE.sha256" 2>/dev/null || true
   chmod 0644 "$VERSION_FILE.sha256" 2>/dev/null || true
   return 0
@@ -369,28 +376,68 @@ lkg_digest()  { cat "$LKG.sha256" 2>/dev/null; }
 # lkg_save: record the LKG binary together with its version + digest
 # sidecars. Callers pass the version the CURRENT (pre-swap) committed binary
 # is known to be — that is what the LKG becomes when it is saved.
+# V55b (Part 14.1 "LKG save failures"): every step is now CHECKED — a
+# partial/failed save returns non-zero and the caller aborts the update
+# BEFORE the swap (a later rollback must never restore a half-recorded or
+# stale rollback point). Sidecars are fsynced, dir-synced and root-owned
+# (the same anti-rollback authority discipline as the journal).
 lkg_save() { # $1=version of the binary being recorded as LKG
-  cp -f "$BIN" "$LKG" 2>/dev/null || cat "$BIN" > "$LKG" 2>/dev/null
+  cp -f "$BIN" "$LKG" 2>/dev/null || cat "$BIN" > "$LKG" 2>/dev/null || return 1
   fsync_path "$LKG" # V50-S5: power-loss durability of the rollback point
   chmod 0755 "$LKG" 2>/dev/null
-  sha256sum "$LKG" 2>/dev/null | awk '{print $1}' > "${LKG}.sha256.tmp" 2>/dev/null && mv -f "${LKG}.sha256.tmp" "$LKG.sha256" 2>/dev/null
-  printf '%s\n' "$1" > "${LKG}.ver.tmp" 2>/dev/null && mv -f "${LKG}.ver.tmp" "$LKG.ver" 2>/dev/null
+  local d
+  d="$(sha256sum "$LKG" 2>/dev/null | awk '{print $1}')"
+  [ -n "$d" ] || return 1
+  printf '%s\n' "$d" > "${LKG}.sha256.tmp" 2>/dev/null || return 1
+  fsync_path "${LKG}.sha256.tmp"
+  mv -f "${LKG}.sha256.tmp" "$LKG.sha256" 2>/dev/null || return 1
+  fsync_path "$LKG.sha256"
+  printf '%s\n' "$1" > "${LKG}.ver.tmp" 2>/dev/null || return 1
+  fsync_path "${LKG}.ver.tmp"
+  mv -f "${LKG}.ver.tmp" "$LKG.ver" 2>/dev/null || return 1
+  fsync_path "$LKG.ver"
+  fsync_dir "$LKG"
+  chown root:root "$LKG" "$LKG.sha256" "$LKG.ver" 2>/dev/null || true
+  return 0
 }
 
-# rollback_to_lkg: restore the last-known-good binary and restart it
+# rollback_to_lkg: restore the last-known-good binary and restart it.
+# V55b (Part 14.1 "LKG digest validation on automatic rollback" + "failed
+# post-rollback probes"): the AUTOMATIC path now validates the LKG against
+# its recorded digest sidecar BEFORE overwriting the current binary (the
+# explicit --rollback subcommand always did) — a corrupt LKG is refused,
+# never installed. A missing sidecar (a pre-V46 LKG) restores with a loud
+# "unverified" label (legacy behavior preserved, now visible). After the
+# restart the restored binary is PROBED and the outcome is reported
+# honestly — "rolled back" is claimed only after the probe passes.
 rollback_to_lkg() { # restore the last-known-good binary and restart it
   if [ -f "$LKG" ]; then
+    local lv ld actual_lkg
+    lv="$(lkg_version)"; ld="$(lkg_digest)"
+    actual_lkg="$(sha256sum "$LKG" 2>/dev/null | awk '{print $1}')"
+    if [ -n "$ld" ] && [ "$actual_lkg" != "$ld" ]; then
+      echo "auto-update: LKG digest MISMATCH on the automatic rollback path (recorded $ld, on-disk $actual_lkg) — refusing to install it; keeping the current binary and restarting it (reinstall to repair)" >&2
+      svc start "$UNIT" 2>/dev/null || true
+      rm -f "$JOURNAL" 2>/dev/null
+      return 1
+    fi
+    if [ -z "$ld" ]; then
+      echo "auto-update: LKG has no digest sidecar (pre-V46 rollback point) — restoring UNVERIFIED" >&2
+    fi
     svc stop "$UNIT"
     cp -f "$LKG" "$BIN" 2>/dev/null || cat "$LKG" > "$BIN" 2>/dev/null
     chmod 0755 "$BIN" 2>/dev/null
+    fsync_path "$BIN"
     svc start "$UNIT"
-    echo "auto-update: rolled back to last-known-good binary ($LKG)" >&2
+    if probe_role; then
+      echo "auto-update: rolled back to last-known-good binary ($LKG) — post-rollback probe PASSED" >&2
+    else
+      echo "auto-update: rolled back to last-known-good binary ($LKG) — WARNING: post-rollback probe FAILED (the LKG itself may be bad — reinstall to repair)" >&2
+    fi
     # V46 §10.1: keep the RECORDED state consistent with the restored
     # binary. In the failure path the recorded version was never committed
     # (it already names the LKG) so this is a no-op; in any other path it
     # heals the "restored binary ≠ recorded version" split atomically.
-    local lv
-    lv="$(lkg_version)"
     if [ -n "$lv" ] && semver_split "$lv" _rj _rn _rp _rpre >/dev/null 2>&1; then
       if [ "$(cat "$VERSION_FILE" 2>/dev/null)" != "$lv" ]; then
         commit_version "$lv"
@@ -441,7 +488,28 @@ recover_journal() {
         rollback_to_lkg
       fi
       ;;
+    rolledback)
+      # V55b (Part 14.1 "recovery of the rolledback journal phase"): an
+      # explicit --rollback (which journals its intent BEFORE the swap)
+      # crashed before completing. The on-disk binary should already be the
+      # LKG — complete by evidence: probe; healthy -> commit the LKG
+      # version; unhealthy -> restart the service, report loudly, and let
+      # the next run's stale-state detection/manifest flow converge. The
+      # journal is never silently discarded and the service is never left
+      # stopped by a deleted journal.
+      svc restart "$UNIT"
+      if probe_role; then
+        [ -n "$jver" ] && commit_version "$jver"
+        commit_state_digest "$(sha256sum "$BIN" 2>/dev/null | awk '{print $1}')"
+        rm -f "$JOURNAL" 2>/dev/null
+        echo "auto-update: recovered from journal (rolledback) — last-known-good probed healthy, committed $jver"
+      else
+        rm -f "$JOURNAL" 2>/dev/null
+        echo "auto-update: journal recovery (rolledback) — last-known-good probe FAILED; service restarted but may be unhealthy (reinstall to repair)" >&2
+      fi
+      ;;
     *)
+      echo "auto-update: journal recovery — UNKNOWN phase '$phase' (journal discarded; the on-disk state is authoritative and the stale-state detection below re-runs)" >&2
       rm -f "$JOURNAL" 2>/dev/null
       ;;
   esac
@@ -526,22 +594,40 @@ if [ "${1:-}" = "--rollback" ]; then
     fi
     echo "auto-update: --rollback: operator-approved forced rollback $cur_rb -> $lv (STS_ALLOW_ROLLBACK=1)" >&2
   fi
+  # V55b (Part 14.1 "explicit rollback pre-swap journaling"): journal the
+  # intent BEFORE the swap, so a crash mid-swap is recovered by the
+  # rolledback journal phase (probe -> commit) instead of depending solely
+  # on the next run's stale-state detection.
+  journal_write rolledback "$lv" || {
+    echo "auto-update: --rollback: journal write failed — refusing (fail closed)" >&2
+    exit 1
+  }
   svc stop "$UNIT"
   install -m 0755 "$LKG" "$BIN" || {
     echo "auto-update: --rollback: install failed — attempting to keep service" >&2
     svc start "$UNIT"
     exit 1
   }
+  fsync_path "$BIN"
   svc start "$UNIT"
   if ! probe_role; then
-    echo "auto-update: --rollback: LKG failed its post-swap probe — journaling for the next run and stopping" >&2
-    journal_write rolledback "$lv"
+    echo "auto-update: --rollback: LKG failed its post-swap probe — the rolledback journal stays for the next run to recover" >&2
     exit 1
   fi
-  commit_version "$lv"
-  commit_state_digest "$ld"
+  # V55b (Part 14.1 "unchecked explicit rollback state commits"): the
+  # commits are now CHECKED — a failed commit exits 1 with an honest
+  # message instead of printing success (the journal is kept so the next
+  # run re-commits idempotently).
+  commit_version "$lv" || {
+    echo "auto-update: --rollback: version commit FAILED — recorded state may be stale; journal kept for the next run" >&2
+    exit 1
+  }
+  commit_state_digest "$ld" || {
+    echo "auto-update: --rollback: digest commit FAILED — recorded state may be stale; journal kept for the next run" >&2
+    exit 1
+  }
   rm -f "$JOURNAL" 2>/dev/null
-  echo "auto-update: --rollback: committed $lv (LKG digest verified, probe passed)"
+  echo "auto-update: --rollback: committed $lv (LKG digest verified, probe passed, commits verified)"
   exit 0
 fi
 
@@ -655,7 +741,17 @@ if ! svc stop "$UNIT"; then
   svc start "$UNIT" 2>/dev/null || true
   exit 1
 fi
-lkg_save "$cur"
+# V55b (Part 14.1 "LKG save failures"): a failed LKG save previously went
+# UNDETECTED — the swap proceeded and any later rollback would have
+# restored a half-recorded or stale rollback point. Fail closed instead:
+# abort BEFORE the swap (nothing changed on disk yet; the service keeps
+# serving the current binary).
+if ! lkg_save "$cur"; then
+  echo "auto-update: last-known-good save FAILED — aborting BEFORE the swap (binary unchanged; rollback point kept as-is)" >&2
+  rm -f "$JOURNAL" 2>/dev/null
+  svc start "$UNIT" 2>/dev/null || true
+  exit 1
+fi
 install -m 0755 "$TMP/sts.new" "$BIN" || {
   echo "auto-update: binary install failed — restoring last-known-good" >&2
   rollback_to_lkg

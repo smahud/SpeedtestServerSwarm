@@ -1,0 +1,163 @@
+{
+ "label": "X7-dual",
+ "hosts_entries": [
+  {
+   "family": "A",
+   "addr": "127.0.0.2"
+  },
+  {
+   "family": "AAAA",
+   "addr": "::1"
+  }
+ ],
+ "per_node": {
+  "V6MOCK": {
+   "family": "IPv6",
+   "addr": "::1",
+   "dl_bytes": 14176000000,
+   "ul_bytes": 1824000000,
+   "connections": 14,
+   "udp_loss_events": 588,
+   "conn_open_times": [
+    {
+     "t_rel": 0.258
+    },
+    {
+     "t_rel": 0.258
+    },
+    {
+     "t_rel": 0.259
+    },
+    {
+     "t_rel": 0.259
+    },
+    {
+     "t_rel": 0.259
+    },
+    {
+     "t_rel": 0.259
+    },
+    {
+     "t_rel": 0.26
+    },
+    {
+     "t_rel": 0.26
+    },
+    {
+     "t_rel": 9.539
+    },
+    {
+     "t_rel": 9.547
+    },
+    {
+     "t_rel": 9.581
+    },
+    {
+     "t_rel": 9.583
+    },
+    {
+     "t_rel": 9.584
+    },
+    {
+     "t_rel": 9.54
+    }
+   ],
+   "bound": {
+    "listening": "::1:8080",
+    "udp_listening": "::1:8080"
+   }
+  }
+ },
+ "total_dl_bytes": 14176000000,
+ "total_ul_bytes": 1824000000,
+ "timeline": [
+  {
+   "t_rel": 0.258,
+   "node": "V6MOCK",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.258,
+   "node": "V6MOCK",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.259,
+   "node": "V6MOCK",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.259,
+   "node": "V6MOCK",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.259,
+   "node": "V6MOCK",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.259,
+   "node": "V6MOCK",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.26,
+   "node": "V6MOCK",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 0.26,
+   "node": "V6MOCK",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 9.539,
+   "node": "V6MOCK",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 9.54,
+   "node": "V6MOCK",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 9.547,
+   "node": "V6MOCK",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 9.581,
+   "node": "V6MOCK",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 9.583,
+   "node": "V6MOCK",
+   "ev": "conn_open"
+  },
+  {
+   "t_rel": 9.584,
+   "node": "V6MOCK",
+   "ev": "conn_open"
+  }
+ ],
+ "client": {
+  "exit_code": 0,
+  "persisted": "False",
+  "server_ip": "::1",
+  "dl_bytes": 14175995904,
+  "ul_bytes": 1774470346,
+  "result_id": "28630afe-b03e-47a4-811e-ac6256372ace",
+  "server_id": 75239,
+  "uuid": "28630afe-b03e-47a4-811e-ac6256372ace",
+  "packet_loss": 0,
+  "latency_ms": 0.019,
+  "client_version": "1.2.0.84",
+  "client_sha256": "31f1124c5ab8acdae6b9fe1741e704df420f9f2e7d429679fabe62075453c051",
+  "elapsed_s": 20.5
+ },
+ "hosts_override": "/tmp/x7lab/run-dual-120/hosts.override",
+ "nonpublishing_lane": "namespace-hosts (P1 option a, ratified 2026-12-25)",
+ "environment_v6": "loopback+link-local only, no global v6 (recorded)"
+}
