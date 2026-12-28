@@ -1,0 +1,23 @@
+V54-05 — CLEANUP AND POST-TEST FLEET HEALTH (all reversible changes reverted)
+=============================================================================
+VPS-1 cleanup (verified output):
+  ip tunnel del t54b            -> t54b-deleted (tunnel list back to tunl0 default only)
+  rmmod ipip / ip_vs_rr / ip_vs -> all removed ("modules clean")
+  systemctl disable ipvsadm.service (auto-load disabled; binary left installed = pilot readiness, documented)
+  ipvsadm -Ln                   -> table EMPTY (never populated this session)
+  systemctl is-active speedtestserver-node -> active; listeners *:5060 + *:8080 present
+  local /hello -> 200
+VPS-0 cleanup:
+  ip tunnel del t54 -> t54-deleted ; rmmod ipip -> "modules clean"
+  service active; local /hello 200; lo back to 127.0.0.1/8 + ::1 only
+VPS-2 cleanup:
+  no VIP leftover on lo ("grep -c 45.126.249.250 -> 0"); service active; local /hello 200
+All /tmp/v54-* scratch files removed on all three hosts after evidence collection.
+
+Post-cleanup EXTERNAL health (from the execution sandbox):
+  https://speedtest.lumajangnetworks.my.id:8080/hello -> 200
+  https://kudus.an-group.my.id:8080/hello           -> 200
+  https://speedtest.yapsidarussalam.or.id:8080/hello -> 200
+
+The official registered endpoint (75239) served normally throughout the session:
+no IPVS service was ever created on :8080, no daemon restart, no config change.

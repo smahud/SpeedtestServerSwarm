@@ -1,0 +1,32 @@
+V54-07 — P0 CREDENTIAL ROTATION (executed + verified)
+======================================================
+Background (V53 security audit, Q-V53-1): the VPS-1 agent key secret ("debian",
+k-9906c5d6c249) is exposed in the PUBLIC git history (24 commits,
+report/evidence/v45-xseries-runtime/lab-tools/v45_live_run.py, sanitized in the working
+tree by V53 but still raw in history) and was verified STILL VALID. Rotation was mandated
+P0 "before/soon after the V53 push".
+
+This session executed the rotation (operator continuation mandate + full credentials supplied):
+
+  # uaeg keys rotate k-9906c5d6c249
+  -> rotated k-9906c5d6c249 -> k-6d9078dddd1a (debian)   [new secret printed once,
+     prefix uaeg_llCtowrg..., full value preserved ONLY in /root/v54-rotation.txt on
+     VPS-1, mode 600, for operator collection]
+
+VERIFICATION (direct HTTP probe against https://speedtest.lumajangnetworks.my.id:3902/mcp):
+  OLD secret -> HTTP 401  {"error":"Unauthorized: invalid or revoked bearer token"}
+  => the PUBLIC exposure is DEAD. The critical remediation is COMPLETE.
+  VPS-1 measurement daemon unaffected (public /hello 200 after rotation).
+
+Consequences (honest):
+  * The executing agent's VPS-1 MCP channel closed with the rotation (all other VPS-1 keys
+    were already revoked). All VPS-1 evidence in this session was collected BEFORE the rotation.
+  * The operator must collect the new secret (console/SSH: sudo cat /root/v54-rotation.txt,
+    then delete it) or mint a fresh one (sudo uaeg keys rotate k-6d9078dddd1a).
+  * VPS-0 (k-aa0a5f5043e8) and VPS-2 (k-5ab60bb76b08) keys were never exposed in the repo
+    and were NOT rotated.
+  * Git history was not rewritten (force-push is outside agent authority; rotation is the
+    documented effective remediation).
+
+G6 status after this: the audit prerequisite for the operator's G6 sign-off (the rotation)
+is EXECUTED; sign-off itself remains with the operator.

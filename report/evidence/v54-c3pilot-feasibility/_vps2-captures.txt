@@ -1,0 +1,14 @@
+##### FILE: /tmp/v54-obsA.txt #####
+obsA-up
+obsA: src=125.163.142.97 icmp_id=0 seq=0 payload=b'E\x00\x0082x\x00\x00\xf7\x11\x91\x92\xc0\xa82\xfd}\xa3\x8ea'
+obsA: src=125.163.142.97 icmp_id=0 seq=0 payload=b'E\x00\x0082t\x00\x00\xf7\x11\x91\x96\xc0\xa82\xfd}\xa3\x8ea'
+obsA: src=125.163.142.97 icmp_id=0 seq=0 payload=b'E\x00\x0082}\x00\x00\xf7\x11\x91\x8d\xc0\xa82\xfd}\xa3\x8ea'
+obsA: src=125.163.142.97 icmp_id=0 seq=0 payload=b'E\x00\x0082{\x00\x00\xf7\x11\x91\x8f\xc0\xa82\xfd}\xa3\x8ea'
+obsA: src=125.163.142.97 icmp_id=0 seq=0 payload=b'E\x00\x0082z\x00\x00\xf7\x11\x91\x90\xc0\xa82\xfd}\xa3\x8ea'
+obsA: src=125.163.142.97 icmp_id=0 seq=0 payload=b'E\x00\x0082u\x00\x00\xf7\x11\x91\x95\xc0\xa82\xfd}\xa3\x8ea'
+obsA: src=125.163.142.97 icmp_id=0 seq=0 payload=b'E\x00\x0082w\x00\x00\xf7\x11\x91\x93\xc0\xa82\xfd}\xa3\x8ea'
+obsA: src=125.163.142.97 icmp_id=0 seq=0 payload=b'E\x00\x0082|\x00\x00\xf7\x11\x91\x8e\xc0\xa82\xfd}\xa3\x8ea'
+obsA: src=125.163.142.97 icmp_id=0 seq=0 payload=b'E\x00\x0082s\x00\x00\xf7\x11\x91\x97\xc0\xa82\xfd}\xa3\x8ea'
+obsA: src=125.163.142.97 icmp_id=48879 seq=0 payload=b'obsB-control-0'
+obsA: src=125.163.142.97 icmp_id=48879 seq=1 payload=b'obsB-control-1'
+obsA: src=125.163.142.97 icmp_id=48879 seq=2 payload=b'obsB-control-2'

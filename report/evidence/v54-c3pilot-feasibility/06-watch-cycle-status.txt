@@ -1,0 +1,7 @@
+# v54 watch cycle (manual execution of tools/v53-watch.sh probes) — 2026-12-28T10:04:44Z
+1. cli-config: HITS NONE (D5/D6/W4 pin holds) sha256-prefix b653b9f286f4be37 (raw preserved cli-config.json)
+2. cli-artifacts: 1.3.0.102/1.3.1/1.4.0/2.0.0/3.6.0 -> HTTP 403 all (H-V49-08 unchanged — cannot distinguish vantage block vs removal)
+3. web-bundle: engine commit not visible on landing page (no grep-level alarm; pin b6ba2b05 unverifiable from landing)
+4. config-sdk: no url2/url3/host2/ipv6/alternate/endpoint fields (13-field pin holds; raw preserved config-sdk.json)
+5. ooklaserver stable: tarball sha256 ce180aa3ed9b3c099713cf37ea2ded48c1f799f47c534ab732e21cea61598159 == pin prefix ce180aa3 (BYTE-IDENTICAL — channel UNCHANGED, downloadable from this vantage)
+VERDICT: ALL REOPEN CONDITIONS UNMET (quiet)

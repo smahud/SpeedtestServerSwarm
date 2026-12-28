@@ -1,0 +1,8 @@
+##### FILE: /tmp/v54-obsB.txt #####
+obsB-up
+##### FILE: /tmp/v54-p4-observer.txt #####
+timeout: gagal menjalankan perintah ‘tcpdump’: Tidak ada berkas atau direktori seperti itu
+DONE
+##### FILE: /tmp/v54-p4py.txt #####
+listener-up
+EXITED
