@@ -139,3 +139,20 @@ ordered by the operator's own §3.13 audit requirement.
   any agent vantage (Q-V56-2 stays with the operator).
 - No candidate-fleet (~100 nodes) classification work was done — inventory discovery
   awaits operator-provided authorized access (per §3.10's own rule, no counts invented).
+
+## 8. CI flake on this session's push — recorded, and closed by the parallel V58 session
+
+The C012 degenerate-rr-split flake (disclosed in the V55b report §8) **recurred on this
+session's docs-only commit `403245b`** (CI run 52592224257 attempt 1: role 1 DL-only
+13.2 GB / ul=0 — the identical class, on a SHA that touches nothing in the lab path).
+This session prepared a determinism fix for the lab (`attempt_until` retry with full
+recording, locally unit-tested), but before pushing it, the parallel V58 session had
+already delivered an equivalent-and-broader closure on `84f4776`:
+[report/2026-12-30-v58-ci-hardening-executed.md](2026-12-30-v58-ci-hardening-executed.md)
+— `attempt_floors()` bounded rr-alignment re-attempts under suffixed labels with EVERY
+run recorded and floors never relaxed, last-matching-row evidence readers, AND the
+second flake class (the `TestUDPPortsIndependentBinding` runner-starvation branch) fixed
+in the Go test as well. To avoid shipping two competing retry mechanisms in the same
+file, this session's local variant was NOT pushed (archived in the session workspace
+only); the V58 implementation is the closure of record for both flake classes. No
+duplication, no conflict, no floor change anywhere.
