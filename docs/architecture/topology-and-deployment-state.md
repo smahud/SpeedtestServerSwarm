@@ -8,6 +8,19 @@
 
 # Canonical topology, membership and deployment truth
 
+> **Addendum (V55c node model addition, 2026-12-29):** the canonical node CLASSIFICATION
+> matrices are now binding verbatim —
+> [OPERATOR_DECISION_ADDENDUM_2026-12-29_NODE_MODEL_ADDITION.md](../context/OPERATOR_DECISION_ADDENDUM_2026-12-29_NODE_MODEL_ADDITION.md)
+> (F/STC/H/E classification, assistance targets, inventory + registration-verification
+> discipline, state/eligibility; administrative authority never derives from
+> classification; no per-classification product forks). Fresh read-only evidence for the
+> current inventory (2026-12-29): both F-Node registrations re-verified platform-sourced
+> (VPS-1 = 75239, VPS-2 = 16143); controller-signed membership 3/3 healthy + reachable
+> (`net-cab5e1b2`, locator rev 7) with Swarm NodeIDs; VPS-1 daemon observed live binding
+> TCP+UDP 5060+8080 per its deployed properties (the explicit operator
+> external-compliance extra of V55 §6 — Q-V55-3 unchanged; VPS-0/VPS-2 remain 8080-only).
+> Evidence: [report/evidence/v55c-node-model-addition/](../../report/evidence/v55c-node-model-addition/).
+
 > **Addendum (V55 final architecture lock, 2026-12-29 — supersedes the stale
 > per-host sentences below):** the current deployment truth is: **VPS-0** =
 > sole Master Controller + native measurement node (canonical Controller

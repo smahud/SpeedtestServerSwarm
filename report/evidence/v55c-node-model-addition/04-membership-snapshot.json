@@ -1,0 +1,67 @@
+{
+ "method": "READ-ONLY loopback GET /swarm/v1/members on the Master Controller (VPS-0), admin bearer read from the controller .env on the host itself (the token never left the host). The response is controller-SIGNED (key_id: controller). Captured 2026-12-29.",
+ "captured_payload": {
+  "payload": {
+   "network_id": "net-cab5e1b2",
+   "revision": 481,
+   "issued_at": 1798514094,
+   "master_api": "https://speedtest.yapsidarussalam.or.id:8080",
+   "members": [
+    {
+     "id": "n-d9da0edc1df3399a8c4737151f94a82e",
+     "name": "AN-GROUP",
+     "endpoint": "https://kudus.an-group.my.id:8080",
+     "role": "node",
+     "city": "Kudus",
+     "province": "Jawa Tengah",
+     "country": "Indonesia",
+     "version": "1.6.0-beta.8",
+     "pub_key": "lD9cqGRQitLwesX0PJikAdCssLYmzGpj4TMGwMlIeVs=",
+     "epoch": 373,
+     "last_seen": "2026-12-29T10:14:46.142436909+07:00",
+     "health": "healthy",
+     "reachable": true,
+     "capacity_dl": 0.3021572119368232,
+     "enc_pub": "7e1cee16c0bf37debc5dd1e9f0e55767ed1feda29fb772ecd775a570beeae40f"
+    },
+    {
+     "id": "n-878cd6ff2a32e6a8b76c0e269f057335",
+     "endpoint": "https://speedtest.yapsidarussalam.or.id:8080",
+     "role": "controller+node",
+     "version": "1.6.0-beta.8",
+     "epoch": 1,
+     "last_seen": "2026-12-29T10:14:53.222094574+07:00",
+     "health": "healthy",
+     "reachable": true,
+     "enc_pub": "e455ce42e3da1627db5d0986b5c426441c8c45c64852871face99547258f554a"
+    },
+    {
+     "id": "n-41c463c2d06460e7cff251881742b4fa",
+     "name": "LUMAJANG NETWORKS",
+     "endpoint": "https://speedtest.lumajangnetworks.my.id:8080",
+     "role": "node",
+     "city": "Lumajang",
+     "province": "Jawa Timur",
+     "country": "Indonesia",
+     "version": "1.6.0-beta.8",
+     "pub_key": "biXRy6L54iNkNlr7+QMruH2mVDrrucZgJ7gFYFXtctQ=",
+     "epoch": 63,
+     "last_seen": "2026-12-29T10:14:32.894117247+07:00",
+     "health": "healthy",
+     "reachable": true,
+     "capacity_dl": 0.3910167866256331,
+     "capacity_ul": 0.35293417823765266,
+     "enc_pub": "74bde93076b159a8eab5ed04d04dda78b6376b144a73d1ecde821cc152d7af18"
+    }
+   ],
+   "locator_rev": 7,
+   "guest_locators": [
+    "https://speedtestserver-guest.lumajangnetworks.workers.dev"
+   ],
+   "locator_expires_at": 1798756449,
+   "admin_pub": "f2ff12f3ed09770932cb9f355f20d55211d2e67fc9b47225fd92adad89624d61"
+  },
+  "key_id": "controller",
+  "signature": "mk5p6+2BjxzNB+zlEyO2kvhZEudYrKD0YM78ymIUj1dPnDj9vFTEH1fv1ioqBn+D1xsVxfJLLYYRvVQwnmQSBg=="
+ }
+}

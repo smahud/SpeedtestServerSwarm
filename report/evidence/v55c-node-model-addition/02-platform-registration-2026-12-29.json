@@ -1,0 +1,32 @@
+# 02 — Official Ookla platform registration lookups (read-only, 2026-12-29, fresh re-verification)
+
+Method: public platform config API (the same endpoint family the official CLI uses),
+queried with `serverhost=<registered-fqdn>` — returns the registered server entry for
+that hostname, or an empty list. This is platform-sourced evidence (not agent-asserted).
+Passive GET only; no official-client session was launched.
+
+## speedtest.lumajangnetworks.my.id (VPS-1)
+{
+ "id": "75239",
+ "host": "speedtest.lumajangnetworks.my.id:8080",
+ "name": "Lumajang",
+ "country": "Indonesia",
+ "sponsor": "LUMAJANG NETWORKS",
+ "sponsored": false,
+ "host_functional": "1"
+}
+
+## kudus.an-group.my.id (VPS-2)
+{
+ "id": "16143",
+ "host": "kudus.an-group.my.id:8080",
+ "name": "Kudus",
+ "country": "Indonesia",
+ "sponsor": "AN . NET",
+ "sponsored": false,
+ "host_functional": "1"
+}
+
+Consistency: both entries match the V55-06 verification (same Server IDs and sponsors,
+2026-12-29). This fresh lookup closes the node-model-addition 3.10 inventory instruction
+"verify exact Server ID" for VPS-2 with independently verified runtime evidence: 16143.

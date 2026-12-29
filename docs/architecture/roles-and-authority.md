@@ -24,6 +24,21 @@ Master Discovery is an API/service inside the Master Controller. A Guest Discove
 > relays). Classification, administrative role (`controller+node` / `node`), membership,
 > official registration, reachability and measurement eligibility are SEPARATE dimensions
 > and must not be conflated. No new administrative roles are created for F/STC/H/E.
+>
+> **[V55c addendum 2026-12-29 — the canonical node model MATRICES are now binding
+> verbatim:](../context/OPERATOR_DECISION_ADDENDUM_2026-12-29_NODE_MODEL_ADDITION.md)**
+> §3.7 classification matrix (F-Node = official registration + verified Server ID +
+> registered endpoint; STC/H nodes need none to HELP when legitimately eligible;
+> E-Node = historical, no measurement-payload role) · §3.8 classification vs
+> administrative role (administrative authority NEVER derives from classification;
+> one Master Controller: VPS-0; Guest Discovery never a controller/trust
+> authority/measurement worker) · §3.9 assistance matrix (any eligible member may
+> assist any official F-Node target; measurement-payload relay FORBIDDEN for
+> everyone) · §3.10 inventory + per-field registration-verification discipline ·
+> §3.11 state/eligibility (ONLINE/REACHABLE/heartbeat/tunnel success never imply
+> SERVING_ELIGIBLE; eligibility per-direction) · §3.12 promotion (genuine external
+> Ookla approval only) and generalized ADDITIVE acceptance scenarios. No
+> per-classification product/protocol/installer/Swarm forks (§3.12-E).
 
 | Term | What it is | Where it runs | What it is not |
 |---|---|---|---|
@@ -174,6 +189,7 @@ UAEG may remain as protected management infrastructure, but it is not a runtime 
 
 - [CONTRACT.md](../../CONTRACT.md)
 - [README.md](../../README.md)
+- [Operator Decision Addendum 2026-12-29 — canonical node model addition (classification/role/assistance/inventory/eligibility matrices)](../context/OPERATOR_DECISION_ADDENDUM_2026-12-29_NODE_MODEL_ADDITION.md)
 - [Controller identity and discovery](controller-discovery.md)
 - [Security policy](../../SECURITY.md)
 - [Agent entry point](../context/START_HERE.md)

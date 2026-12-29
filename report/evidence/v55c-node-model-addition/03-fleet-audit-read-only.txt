@@ -1,0 +1,127 @@
+# 03 — Live fleet audit (READ-ONLY MCP probes, 2026-12-29)
+
+Method: UAEG streamable-MCP shell_exec over the operator-supplied bearer keys (all three
+nodes — the first live VPS-1 observation since V54; V55 could not observe VPS-1 because
+its supplied credential was dead). Commands were strictly read-only (`hostname`,
+`systemctl is-active/show`, `ss`, `grep`, `cat`-equivalent property reads, loopback
+`/hello`). Timestamps are the probe outputs as returned. No host, DNS, Cloudflare,
+registration, or Ookla-channel mutation of any kind. No official-client launch.
+
+## VPS-0 (speedtest.yapsidarussalam.or.id — Master Controller + native node)
+
+$ hostname
+speedtest
+
+$ systemctl is-active speedtestserver
+active
+
+$ systemctl show speedtestserver -p ExecMainStartTimestamp --value
+Sun 2026-12-27 05:48:50 WIB
+
+$ ss -tlnp (LISTEN lines)
+LISTEN 0  2048  127.0.0.1:3903   0.0.0.0:*   uaeg          # owner mgmt dashboard (loopback)
+LISTEN 0  128   0.0.0.0:22      0.0.0.0:*   sshd          # owner mgmt
+LISTEN 0  2048  0.0.0.0:3902    0.0.0.0:*   uaeg          # owner mgmt (UAEG MCP)
+LISTEN 0  4096  *:8080            *:*        speedtestserver   # SWARM DAEMON (TCP)
+
+$ ss -ulnp (UNCONN lines)
+UNCONN 0 0  172.16.103.103:68   0.0.0.0:*   dhcpcd              # host DHCP (private egress IP)
+UNCONN 0 0  *:8080               *:*         speedtestserver     # SWARM DAEMON (UDP)
+UNCONN 0 0  [fe80::…]:546        [::]:       dhcpcd              # host DHCPv6
+
+=> Daemon port surface: TCP *:8080 + UDP *:8080 ONLY (no 5060 listener).
+
+$ grep -E '^(OoklaServer\.(tcpPorts|udpPorts|httpPorts))' /opt/speedtestserver/OoklaServer.properties
+OoklaServer.tcpPorts = 8080
+OoklaServer.udpPorts = 8080
+OoklaServer.httpPorts = 8080
+
+$ curl -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/hello
+200
+
+## VPS-1 (speedtest.lumajangnetworks.my.id — official F-Node, Server ID 75239)
+
+$ hostname
+debian
+
+$ ps -o pid,unit,user,lstart,cmd -p <daemon pid>
+  PID UNIT                          USER     STARTED                     CMD
+25361 speedtestserver-node.service speedte+ Min Des 27 05:27:02 2026 /opt/speedtestserver-node/bin/speedtestserver -config /opt/speedtestserver-node/OoklaServer.properties -state /var/lib/speedtestserver-node
+
+$ systemctl is-active speedtestserver-node speedtestserver-executor-node
+active
+active
+
+NOTE: the plain unit name `speedtestserver.service` is INACTIVE on VPS-1 — the deployed
+native install runs under `speedtestserver-node.service` (+ its executor). This is the
+node-install unit set; not a daemon outage.
+
+$ ss -tlnp (LISTEN lines, Swarm-relevant)
+LISTEN 0  2048  0.0.0.0:3902   uaeg                # owner mgmt (UAEG MCP)
+LISTEN 0  2048  127.0.0.1:3903 uaeg                # owner mgmt dashboard (loopback)
+LISTEN 0  128   0.0.0.0:22     sshd                # owner mgmt
+LISTEN 0  5     0.0.0.0:9993   zerotier-one        # owner mgmt (not a Swarm runtime dependency)
+LISTEN 0  4096  *:5060          speedtestserver    # SWARM DAEMON (TCP) — external-compliance extra
+LISTEN 0  4096  *:8080          speedtestserver    # SWARM DAEMON (TCP)
+
+$ ss -ulnp (UNCONN lines, Swarm-relevant)
+UNCONN 0 0  *:8080   speedtestserver    # SWARM DAEMON (UDP)
+UNCONN 0 0  *:5060   speedtestserver    # SWARM DAEMON (UDP) — external-compliance extra
+
+=> Daemon port surface: TCP+UDP 8080 AND 5060.
+
+$ grep -E '^(OoklaServer\.(tcpPorts|udpPorts))' /opt/speedtestserver-node/OoklaServer.properties
+OoklaServer.tcpPorts = 5060,8080
+OoklaServer.udpPorts = 5060,8080
+
+=> The 5060 listener follows the DEPLOYED PROPERTIES (the explicit operator
+   external-compliance extra documented in V55 addendum §6: Ookla's public-host
+   Network Acceptance Policy expects 8080 AND 5060; port 5060 is NOT a project
+   fallback — Q-V55-3 remains the operator disposition). 8080 is fully served.
+
+$ curl -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/hello
+200
+
+$ grep -E '^STS_MASTER_API=' /opt/speedtestserver-node/.env
+STS_MASTER_API=https://speedtest.yapsidarussalam.or.id:8080      # canonical V44 locator — OK
+
+## VPS-2 (kudus.an-group.my.id — official F-Node, Server ID 16143)
+
+$ hostname
+SpeedtestServer
+
+$ systemctl is-active speedtestserver-node speedtestserver-executor-node
+active
+active
+
+$ systemctl show speedtestserver-node -p ExecMainStartTimestamp --value
+Mon 2026-12-28 22:34:45 UTC        # the V55b Q-V55-2 locator-fix restart — consistent
+
+$ ss -tlnp (LISTEN lines, Swarm-relevant)
+LISTEN 0  2048  127.0.0.1:3903   uaeg                # owner mgmt dashboard (loopback)
+LISTEN 0  100   127.0.0.1:25     master             # host mail (loopback only)
+LISTEN 0  2048  0.0.0.0:3902     uaeg                # owner mgmt (UAEG MCP)
+LISTEN 0  5     0.0.0.0:9993     zerotier-one        # owner mgmt (not a Swarm runtime dependency)
+LISTEN 0  4096  *:8080            speedtestserver    # SWARM DAEMON (TCP)
+LISTEN 0  128   *:22              sshd
+
+$ ss -ulnp (UNCONN lines, Swarm-relevant)
+UNCONN 0 0  *:8080   speedtestserver    # SWARM DAEMON (UDP)
+
+=> Daemon port surface: TCP *:8080 + UDP *:8080 ONLY (no 5060 listener).
+
+$ grep -E '^(OoklaServer\.(tcpPorts|udpPorts))' /opt/speedtestserver-node/OoklaServer.properties
+OoklaServer.tcpPorts = 8080
+OoklaServer.udpPorts = 8080
+
+$ curl -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/hello
+200
+
+$ grep -E '^STS_MASTER_API=' /opt/speedtestserver-node/.env
+STS_MASTER_API=https://speedtest.yapsidarussalam.or.id:8080      # canonical V44 locator — the V55b fix holds
+
+## DNS (sandbox vantage, 2026-12-29)
+
+    speedtest.yapsidarussalam.or.id    -> 125.163.142.97    (VPS-0, canonical Controller domain)
+    speedtest.lumajangnetworks.my.id    -> 45.126.249.250    (VPS-1)
+    kudus.an-group.my.id               -> 157.20.207.213    (VPS-2)
