@@ -200,7 +200,10 @@ func TestUDPPortsIndependentBinding(t *testing.T) {
 	// full 30 s deadline. Start with FRESH ports and a bounded retry: a
 	// genuine bind error fails the test FAST with the real reason; a slow
 	// bind under -race load still gets the widened deadline (V21, run
-	// 49380210839).
+	// 49380210839); a NO-error starvation timeout retries with fresh ports
+	// too before failing (V58, the V55b run 52410736374 class —
+	// environmental runner starvation, disclosed in the test log, never
+	// silently swallowed).
 	var (
 		srv          *Server
 		a, b, shared int
@@ -239,7 +242,19 @@ func TestUDPPortsIndependentBinding(t *testing.T) {
 				}
 				// bind failed after retries of its own: try fresh ports
 			default:
-				t.Fatal("server not ready (no bind error — starvation beyond 30 s)")
+				// V58: a full 30 s wait with NO error from ListenAndServe is
+				// the environmental starvation class (V55b flake, run
+				// 52410736374: a loaded shared runner starved the readiness
+				// poll — no bind error anywhere), not a code defect. Retry
+				// with a fresh port set under the same disclosed-retry
+				// discipline as the bind-error path; only after the budget
+				// is exhausted do we fail, with the honest reason.
+				if try < 2 {
+					t.Logf("readiness starvation without a bind error on try %d — retrying with fresh ports (V58)", try+1)
+					cancel()
+					continue
+				}
+				t.Fatal("server not ready (no bind error — starvation beyond 30 s on every fresh-port try)")
 			}
 			cancel()
 		}

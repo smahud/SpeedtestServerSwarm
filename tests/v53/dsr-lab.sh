@@ -59,6 +59,12 @@
 #   V53_LAB_SELFTEST=1  no-root: loopback daemon + official-CLI invocation +
 #                       metrics/analysis plumbing only
 #   V53_LAB_REQUIRE=1   privilege absence FAILS instead of skipping (CI)
+#   V53_LAB_MAX_RR_RETRIES=N  rr-alignment re-attempt budget for the G3
+#                       combination attempts (default 2; 0 disables). A floor
+#                       miss with EXIT=0 is re-run under a SUFFIXED label
+#                       (-r2, -r3); every run stays recorded in
+#                       v53-attempts.jsonl (V58 — the V55b-disclosed C012
+#                       degenerate rr-split class; never a threshold change).
 #
 # Known real-world blockers (documented, never hidden):
 #   - worker egress with the VIP source address requires the worker's
@@ -708,6 +714,62 @@ floor_check() { # $1=name; remaining args = pairs "ROLE:dl:ul" for required role
   return 0
 }
 
+# --- V58 rr-alignment re-attempt class (disclosed, bounded) -------------------
+# The IPVS rr wheel is rebuilt per attempt (deterministic from slot 0), but the
+# official client's per-connection traffic pattern is not (connection
+# replacement timing): a rare alignment can leave a REQUIRED role with only-DL
+# or only-UL payload in one session — the V55b-disclosed C012 degenerate
+# rr-split CI flake (run 52406583594 attempt 1; green attempt 2, identical
+# code). Hardening = the V55b-recorded candidate: when a session exits 0 but a
+# required role misses the evaluator floor, re-run the SAME combination up to
+# V53_LAB_MAX_RR_RETRIES times under a SUFFIXED label. Every run (failed and
+# successful) stays recorded in v53-attempts.jsonl; usage is printed in the
+# summary and annotated on the check run. Floors/thresholds are NEVER changed:
+# after the budget is exhausted the miss is reported exactly as before.
+MAX_RR_RETRIES="${V53_LAB_MAX_RR_RETRIES:-2}"
+RR_RETRIES_USED=0
+RR_RETRY_TRAIL=""
+
+floor_roles() { # quiet probe; args = triples ROLE DL_VAR UL_VAR; rc 0 iff all qualify
+  local role dlvar ulvar dl ul
+  while [ "$#" -ge 3 ]; do
+    role="$1" dlvar="$2" ulvar="$3"; shift 3
+    dl="${!dlvar:-0}"; ul="${!ulvar:-0}"
+    if [ "$dl" -ge 1000000 ] && [ "$ul" -ge 1000000 ]; then
+      note "role $role floor OK (dl=$(mb "$dl")MB ul=$(mb "$ul")MB)"
+    else
+      note "role $role BELOW evaluator floor (dl=$(mb "$dl")MB ul=$(mb "$ul")MB — need >=1MB BOTH directions)"
+      return 1
+    fi
+  done
+  return 0
+}
+
+attempt_floors() { # $1=base label; rest = floor triples ROLE DL_VAR UL_VAR (LAST_* globals)
+  local base="$1"; shift
+  local label="$base" try=0
+  attempt "$label"
+  while ! floor_roles "$@"; do
+    if [ "${V53_LAB_MAX_RR_RETRIES:-2}" -le "$try" ]; then
+      bad "V53-$base: required role below the evaluator floor after $try rr-alignment re-attempt(s) (client exit=$LAST_EXIT; per-role detail above)"
+      return 0
+    fi
+    try=$((try + 1))
+    RR_RETRIES_USED=$((RR_RETRIES_USED + 1))
+    RR_RETRY_TRAIL="$RR_RETRY_TRAIL ${base}-r$((try + 1))"
+    annot "rr-alignment re-attempt" "$base floor miss with EXIT=$LAST_EXIT — V55b rr-split class; disclosed re-attempt ${base}-r$((try + 1)) (every run recorded; no threshold change)"
+    log "RE-ATTEMPT $base -> ${base}-r$((try + 1)) (rr-alignment class, disclosed per Part 18)"
+    label="${base}-r$((try + 1))"
+    attempt "$label"
+  done
+  if [ "$try" -gt 0 ]; then
+    ok "V53-$base: every required role qualifies in BOTH directions (after $try disclosed rr-alignment re-attempt(s):${RR_RETRY_TRAIL})"
+  else
+    ok "V53-$base: every required role qualifies as a direct host in BOTH directions"
+  fi
+  return 0
+}
+
 loss_band_check() { # $1=baseline_loss $2=distributed_loss
   python3 - "$1" "$2" <<'PY'
 import sys
@@ -818,17 +880,14 @@ BASE_LOSS="$LAST_LOSS"
 # --- combination attempts (evaluator matrix) ---------------------------------
 log "COMBINATION attempts (evaluator G3 matrix semantics; every attempt recorded)"
 
-attempt "C01" L W1
+attempt_floors "C01" 0 LAST_w1_dl LAST_w1_ul 1 LAST_i_dl LAST_i_ul
 [ "$LAST_EXIT" = "0" ] || bad "C01: client exit $LAST_EXIT"
-floor_check "V53-C01" "0:$LAST_w1_dl:$LAST_w1_ul" "1:$LAST_i_dl:$LAST_i_ul"
 
-attempt "C12" L W2
+attempt_floors "C12" 2 LAST_w2_dl LAST_w2_ul 1 LAST_i_dl LAST_i_ul
 [ "$LAST_EXIT" = "0" ] || bad "C12: client exit $LAST_EXIT"
-floor_check "V53-C12" "2:$LAST_w2_dl:$LAST_w2_ul" "1:$LAST_i_dl:$LAST_i_ul"
 
-attempt "C02" W1 W2
+attempt_floors "C02" 0 LAST_w1_dl LAST_w1_ul 2 LAST_w2_dl LAST_w2_ul
 [ "$LAST_EXIT" = "0" ] || bad "C02: client exit $LAST_EXIT"
-floor_check "V53-C02" "0:$LAST_w1_dl:$LAST_w1_ul" "2:$LAST_w2_dl:$LAST_w2_ul"
 # coordinator payload-free (evaluator row-02 semantics, server-side proof)
 if [ "${LAST_i_dl:-1}" -eq 0 ] && [ "${LAST_i_ul:-1}" -eq 0 ]; then
   ok "V53-C02-coordinator: the identity host (role 1) carried ZERO measurement payload while roles 0+2 served the session"
@@ -849,20 +908,23 @@ PY
 if [ "$dlt_ok" = "1" ]; then ok "V53-DLT: DL payload egresses ONLY the serving workers (no client-bound DL transit on VPS-1)"; else bad "V53-DLT: ingress client-facing egress carried DL payload"; fi
 note "V53-UL asymmetry (recorded, by design): ingress vc_rx=$((LAST_i_rxd/1000000))MB inbound (client->VIP direction: UL payload + control/loss); C-3 is the documented HALF-DUPLEX intermediate, never presented as the §0.7 final form"
 
-attempt "C012" L W1 W2
+attempt_floors "C012" 0 LAST_w1_dl LAST_w1_ul 2 LAST_w2_dl LAST_w2_ul 1 LAST_i_dl LAST_i_ul
 [ "$LAST_EXIT" = "0" ] || bad "C012: client exit $LAST_EXIT"
-floor_check "V53-C012" "0:$LAST_w1_dl:$LAST_w1_ul" "2:$LAST_w2_dl:$LAST_w2_ul" "1:$LAST_i_dl:$LAST_i_ul"
 
 # --- loss coherence across the distributed attempts --------------------------
 log "loss coherence (baseline vs distributed attempts)"
 for a in C01 C02 C012; do
   l="$(python3 - "$EVID" "$a" <<'PY'
-import json, sys
+import json, re, sys
+pat = re.compile(r"^" + re.escape(sys.argv[2]) + r"(-r[0-9]+)?$")
+last = None
 for line in open(sys.argv[1]):
     try: e = json.loads(line)
     except Exception: continue
-    if e.get("attempt") == sys.argv[2]:
-        print(e.get("loss", "")); break
+    if pat.match(e.get("attempt", "")):
+        last = e
+if last is not None:
+    print(last.get("loss", ""))
 PY
 )"
   loss_band_check "$BASE_LOSS" "$l" || fail=1
@@ -871,8 +933,14 @@ done
 # --- no inflation: client totals vs the sum of per-node contributions --------
 python3 - "$EVID" <<'PY' || fail=1
 import json, sys
-rows = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
-a = [e for e in rows if e["attempt"] == "C012"]
+import re as _re
+_pat = _re.compile(r"^C012(-r[0-9]+)?$")
+rows = []
+for _l in open(sys.argv[1]):
+    if not _l.strip(): continue
+    try: rows.append(json.loads(_l))
+    except Exception: continue
+a = [e for e in rows if _pat.match(e.get("attempt", ""))]
 if not a:
     print("  -- no-inflation: C012 row missing (skipped)"); sys.exit(0)
 e = a[0]
@@ -888,6 +956,12 @@ if wait_hello "ip netns exec $NS_C" "$VIP"; then ok "V53-RB rollback: single-nod
 echo
 echo "== V53 acceptance evidence (LAB; C-3' node-controlled steering; real-VPS pilot operator-gated) =="
 [ -s "$EVID" ] && ok "every attempt recorded in v53-attempts.jsonl ($(grep -c . "$EVID") rows)" || bad "attempt evidence missing"
+if [ "$RR_RETRIES_USED" -gt 0 ]; then
+  sum "v53-dsr-lab: rr-alignment re-attempt class used $RR_RETRIES_USED time(s):$RR_RETRY_TRAIL (disclosed per Part 18; every run recorded; no threshold change)"
+  note "V58 rr re-attempts used:$RR_RETRY_TRAIL"
+else
+  sum "v53-dsr-lab: rr-alignment re-attempt class not needed this run"
+fi
 if [ "$fail" = "0" ]; then
   echo "V53 C-3' DSR LAB: ALL CHECKS PASS (LAB labels; provider uRPF verification + real-VPS pilot remain operator-gated)"
   exit 0

@@ -207,3 +207,20 @@ checklist 12/12 terpenuhi. Arahan operasional yang kini mengikat setiap sesi:
   skenario F2; matriks terkunci 01/12/02/012 TIDAK berubah.
 - Tidak berubah: Q-V55-3 (5060), Q-V54-2 (worker IP-publik), rute kondisional
   (H52-10 / Speedtest Custom / D5-watch), VPSxxx LOCKED.
+
+---
+
+## Antrean V58 (CI-flake hardening, 2026-12-30) — tanpa item operator baru
+
+**Pembaruan V58:** dua kelas flake CI yang di-disclose V55b mendapat solusi kandidat yang terekam
+([laporan](../../../report/2026-12-30-v58-ci-hardening-executed.md)): kelas re-attempt rr-alignment
+di lab DSR V53 (disclosed, berbatas, tiap run terekam, lantai tidak berubah) dan retry port-segar
+pada starvation tanpa error di test binding UDP. Tidak ada keputusan operator baru.
+
+- Tetap mengikat: probe /hello VPS-1 pertama tiap sesi (V58: dieksekusi dari vantage baru —
+  UNREACHABLE identik dengan kontrol sehat VPS-2 => vantage-blocked, bukan status host).
+- Tetap di operator: Q-V56-1 (pemulihan host VPS-1 via provider console), Q-V56-2 (portal host
+  Ookla untuk 75239 setelah host pulih), Q-V55-3 (5060), Q-V54-2 (worker IP-publik), rute
+  kondisional (H52-10 / Speedtest Custom / D5-watch), VPSxxx LOCKED.
+- Opsional operator: `V53_LAB_MAX_RR_RETRIES` (default 2; 0 = matikan kelas re-attempt) jika
+  ingin mengubah budget kelas re-attempt di CI — keputusan engineering, bukan threshold.
