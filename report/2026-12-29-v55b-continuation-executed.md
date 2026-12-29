@@ -143,16 +143,27 @@ X-series re-run including the dual-stack variant.
 
 ## 8. CI record (honest flake disclosure, mandate Part 18)
 
-The first CI attempt on `6e27997` (run 52406583594, attempt 1) had build-test and
-scale-lab `success` but **v53-dsr-lab FAILED on the C012 combination with a degenerate
-rr-split** (role 0 = DL-only 81.3 GB / ul=0; role 1 = UL-only 59.2 GB / dl=0 — the
-evaluator floor requires ≥1 MB BOTH directions per required node; role 2 qualified).
-Nothing in this commit touches the dsr-lab path (identical lab script + identical daemon
-source as the `95a10b6` run that PASSED earlier the same day), and the job's own design
-records probabilistic per-connection outcomes (the rr wheel alignment over {localnode,
-W1, W2} versus the client's connection-replacement sequence). **Attempt 2 of the same
-run (same SHA, no changes): ALL THREE JOBS `success`.** Recorded here deliberately
-instead of hidden: the C012 floor failure is a known-probabilistic lab outcome; if it
-recurs, the candidate hardening is an rr-wheel pre-alignment or a recorded re-attempt
-class in the lab — an engineering decision for a future session, never a threshold
-change.
+TWO environmental flakes occurred on today's pushes, both disclosed and both resolved
+green on re-run with IDENTICAL code — recorded here deliberately instead of hidden:
+
+1. **`6e27997` (run 52406583594, attempt 1): v53-dsr-lab FAILED on the C012
+   combination with a degenerate rr-split** (role 0 = DL-only 81.3 GB / ul=0; role 1 =
+   UL-only 59.2 GB / dl=0 — the evaluator floor requires ≥1 MB BOTH directions per
+   required node; role 2 qualified). Nothing in this commit touches the dsr-lab path
+   (identical lab script + identical daemon source as the `95a10b6` run that PASSED
+   earlier the same day); the lab's own design records probabilistic per-connection
+   outcomes (the rr wheel alignment over {localnode, W1, W2} versus the client's
+   connection-replacement sequence). **Attempt 2 of the same run: ALL THREE JOBS
+   `success`.** If it recurs, the candidate hardening is an rr-wheel pre-alignment or a
+   recorded re-attempt class in the lab — an engineering decision for a future session,
+   never a threshold change.
+2. **`a6fbe26` (run 52410736374, attempt 1 — a DOCS-ONLY commit): build-test FAILED in
+   `TestUDPPortsIndependentBinding` with "server not ready (no bind error — starvation
+   beyond 30 s)"** — a runner-resource starvation timeout on a loaded shared runner
+   (the same environmental class the V37-era scale-lab flake documented). The Go code on
+   this SHA is byte-identical to the `6e27997` attempt-2 run where the same suite
+   passed, and the same suite passed locally in this session. **Attempt 2 of the same
+   run: ALL THREE JOBS `success`.**
+
+Net CI state at session close: `a6fbe26` (HEAD) green on attempt 2 — build-test,
+scale-lab, v53-dsr-lab all `success`; the exact final tree is verified.
