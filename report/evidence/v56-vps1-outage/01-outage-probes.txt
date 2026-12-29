@@ -1,0 +1,39 @@
+# 01 — VPS-1 outage probes (read-only, 2026-12-29T17:35-17:45Z = 2026-12-30 00:35-00:45 WIB)
+
+## Vantage A — this sandbox (public internet)
+
+    https://speedtest.lumajangnetworks.my.id:3902/mcp  -> 000 (connect 0.000s)
+    https://45.126.249.250:3902/mcp                    -> 000 (connect 0.000s)
+    http://speedtest.lumajangnetworks.my.id:8080/hello -> 000 (2.41s)
+    https://speedtest.lumajangnetworks.my.id:443/      -> 000 (3.05s)
+    DNS: speedtest.lumajangnetworks.my.id -> 45.126.249.250 (resolves normally)
+    Controls: VPS-0 :3902 MCP -> HTTP 200; VPS-2 :3902 MCP -> HTTP 200 (fresh keys work)
+
+## Vantage B — VPS-0 (via authorized UAEG MCP, read-only commands)
+
+    ping -c 3 45.126.249.250   -> 3 transmitted, 0 received, 100% packet loss
+    curl http://45.126.249.250:8080/hello  -> 000 (3.05s)
+    curl https://45.126.249.250:3902/mcp  -> 000 (3.06s)
+    ping 45.126.249.249 (provider gateway) -> PING-OK        [subnet alive]
+    ping 45.126.249.131 (egress pool IP)  -> PING-OK        [NAT infra alive]
+    curl http://45.126.249.131:8080/hello -> 000 (0.076s = connection refused —
+        expected: .131 is provider NAT egress infrastructure, not a host)
+    controller /swarm/v1/discovery (local) -> 200 (net-cab5e1b2, node_count 3,
+        locator_rev 7, expires 2026-12-31 — controller healthy throughout)
+
+## Vantage C — VPS-2 (via authorized UAEG MCP, read-only commands)
+
+    ping -c 2 45.126.249.250 -> ping-loss
+    curl http://45.126.249.250:8080/hello -> 000 (0.39s)
+    self: /hello 200, service active (VPS-2 unaffected)
+
+## Controller membership state (read-only, /var/lib/speedtestserver/members.json, rev 483)
+
+    VPS-2  n-d9da0edc1df3399a8c4737151f94a82e  "AN-GROUP"          healthy  last_seen 2026-12-30T00:40:45+07:00
+    VPS-0  n-878cd6ff2a32e6a8b76c0e269f057335  controller+node     healthy  last_seen 2026-12-30T00:40:53+07:00
+    VPS-1  n-41c463c2d06460e7cff251881742b4fa  "LUMAJANG NETWORKS" OFFLINE  last_seen 2026-12-29T22:12:03+07:00
+
+=> Outage onset: between 22:12 WIB 2026-12-29 (last successful heartbeat) and the
+   observation window. V55c had observed VPS-1 fully healthy at ~11:19 WIB 2026-12-29
+   (commit ad6314b evidence). The controller correctly transitioned VPS-1 to offline
+   while the other two members stayed healthy — the designed membership behavior.

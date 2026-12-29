@@ -1,0 +1,31 @@
+# 02 — Ookla platform listing observation (read-only, 2026-12-29T17:41Z = 2026-12-30 00:41 WIB)
+
+Query (the same deterministic form used by V55/V55c evidence):
+    GET https://cli.speedtest.net/api/cli/config?serverhost=<registered-fqdn>
+    User-Agent: speedtest-cli/1.3.0.102
+
+Results:
+    serverhost=speedtest.lumajangnetworks.my.id  ->  servers: []   (ZERO)
+    serverhost=kudus.an-group.my.id              ->  servers: [ {id 16143, host kudus.an-group.my.id:8080} ]
+
+History (same query, same form):
+    2026-12-29 (V55c evidence 02): serverhost=speedtest.lumajangnetworks.my.id
+        -> servers: [ {id 75239, sponsor "LUMAJANG NETWORKS"} ]  (VERIFIED then)
+    2026-12-29 (V55 evidence 03): same result 75239.
+
+Geo-list control (no serverhost; vantage geo = HK/Asia): 10 servers, no fleet hosts —
+expected (fleet is Indonesia); recorded to show the API is serving normally.
+
+Interpretation (labeled): the 75239 listing is ABSENT from the platform config API at this
+observation, during the VPS-1 host outage. Cause/duration UNKNOWN from this vantage —
+health-based delisting by the platform is the plausible mechanism while the host is down;
+only Ookla/operator records can confirm. Per node-model §3.10 (and its explicit rule:
+"Do not demote an operator-confirmed F-Node merely because an external verification
+service is temporarily unavailable"), the VPS-1 F-Node CLASSIFICATION stands on the
+operator's confirmation; the observed listing state is recorded here without inventing
+a cause and without demotion.
+
+Consequence while the listing is absent: official clients cannot select 75239
+(auto-select never sees it; explicit -s 75239 fails "server not found"). If the absence
+persists after the host is restored, the operator should check the Ookla host-portal
+status for 75239 (operator-held credentials; Q-V56-2).

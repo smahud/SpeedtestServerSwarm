@@ -158,3 +158,32 @@ Item baru yang menunggu keputusan/tindakan operator:
   satu-metro, evaluasi Speedtest Custom, aktivasi platform D5/mobile (watch), spesifikasi
   procurement worker ber-IP-publik untuk pilot C-3' (Q-V54-2), disposisi formal G3 (klausul
   V30), sign-off G6 — semuanya tetap menunggu operator.
+
+---
+
+## Antrean V56 (insiden operasional, 2026-12-30 WIB) — Q-V56-1..2 (P1)
+
+**Pembaruan V56 (2026-12-30):** mandat model node kanonik (3.7–3.12) telah tuntas di
+sesi V55c (`ad6314b`, CI hijau — diverifikasi segar). Sesi V56 mendeteksi insiden
+operasional (laporan:
+[report/2026-12-30-v56-vps1-outage-detected.md](../../report/2026-12-30-v56-vps1-outage-detected.md);
+bukti: [report/evidence/v56-vps1-outage/](../../report/evidence/v56-vps1-outage/)):
+
+- **Q-V56-1 (P1, host): PULIHKAN HOST VPS-1 (45.126.249.250).** Host mati sejak
+  ±22:12 WIB 2026-12-29 (terverifikasi 3 vantage independen; gateway provider tetap
+  hidup → murni host-level; controller mencatat `health: offline`, last_seen 22:12:03
+  WIB). Semua kanal akses (UAEG 3902, SSH 22, daemon 8080) mati bersama host —
+  pemulihan HANYA lewat provider console/power (operator). Setelah pulih, verifikasi:
+  3902 MCP hidup, `systemctl status speedtestserver-node`, `/hello` 200, dan
+  membership controller kembali `healthy` untuk n-41c463c2.
+- **Q-V56-2 (P1, registrasi): CEK PORTAL HOST OOKLA UNTUK 75239** setelah host pulih.
+  Listing 75239 absen dari API config platform pada observasi 00:41 WIB 30-12
+  (serverhost= → kosong; kemarin masih ada; kontrol VPS-2 = 16143 tetap ada). Jika
+  listing tidak kembali sendiri setelah host pulih, mungkin perlu tindakan di portal
+  host Ookla (login operator). Klasifikasi F-Node VPS-1 TIDAK didemote selama ini
+  (aturan §3.10), tapi klien resmi tidak bisa memilih 75239 selama listing hilang.
+- **Dibawa, tetap BLOCKED oleh outage:** pembersihan `/root/v54-rotation.txt` di VPS-1
+  (file secret rotasi yang kini redundan karena kunci segar; opsional: revoke
+  k-6d9078dddd1a yang tak terpakai) — baru bisa dieksekusi setelah Q-V56-1.
+- **Tidak berubah:** Q-V55-3 (5060 host terdaftar), Q-V54-2 (worker IP-publik),
+  rute kondisional (H52-10 / Speedtest Custom / D5-watch), VPSxxx LOCKED.
