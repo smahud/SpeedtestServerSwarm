@@ -745,10 +745,13 @@ floor_roles() { # quiet probe; args = triples ROLE DL_VAR UL_VAR; rc 0 iff all q
   return 0
 }
 
-attempt_floors() { # $1=base label; rest = floor triples ROLE DL_VAR UL_VAR (LAST_* globals)
+attempt_floors() { # $1=base label; realserver SPECS...; "--"; floor triples ROLE DL_VAR UL_VAR (LAST_* globals)
   local base="$1"; shift
+  local specs=()
+  while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do specs+=("$1"); shift; done
+  [ "$#" -gt 0 ] && shift  # drop the separator (arg-count safe under set -u)
   local label="$base" try=0
-  attempt "$label"
+  attempt "$label" ${specs[@]+"${specs[@]}"}
   while ! floor_roles "$@"; do
     if [ "${V53_LAB_MAX_RR_RETRIES:-2}" -le "$try" ]; then
       bad "V53-$base: required role below the evaluator floor after $try rr-alignment re-attempt(s) (client exit=$LAST_EXIT; per-role detail above)"
@@ -760,7 +763,7 @@ attempt_floors() { # $1=base label; rest = floor triples ROLE DL_VAR UL_VAR (LAS
     annot "rr-alignment re-attempt" "$base floor miss with EXIT=$LAST_EXIT — V55b rr-split class; disclosed re-attempt ${base}-r$((try + 1)) (every run recorded; no threshold change)"
     log "RE-ATTEMPT $base -> ${base}-r$((try + 1)) (rr-alignment class, disclosed per Part 18)"
     label="${base}-r$((try + 1))"
-    attempt "$label"
+    attempt "$label" ${specs[@]+"${specs[@]}"}
   done
   if [ "$try" -gt 0 ]; then
     ok "V53-$base: every required role qualifies in BOTH directions (after $try disclosed rr-alignment re-attempt(s):${RR_RETRY_TRAIL})"
@@ -880,13 +883,13 @@ BASE_LOSS="$LAST_LOSS"
 # --- combination attempts (evaluator matrix) ---------------------------------
 log "COMBINATION attempts (evaluator G3 matrix semantics; every attempt recorded)"
 
-attempt_floors "C01" 0 LAST_w1_dl LAST_w1_ul 1 LAST_i_dl LAST_i_ul
+attempt_floors "C01" L W1 -- 0 LAST_w1_dl LAST_w1_ul 1 LAST_i_dl LAST_i_ul
 [ "$LAST_EXIT" = "0" ] || bad "C01: client exit $LAST_EXIT"
 
-attempt_floors "C12" 2 LAST_w2_dl LAST_w2_ul 1 LAST_i_dl LAST_i_ul
+attempt_floors "C12" L W2 -- 2 LAST_w2_dl LAST_w2_ul 1 LAST_i_dl LAST_i_ul
 [ "$LAST_EXIT" = "0" ] || bad "C12: client exit $LAST_EXIT"
 
-attempt_floors "C02" 0 LAST_w1_dl LAST_w1_ul 2 LAST_w2_dl LAST_w2_ul
+attempt_floors "C02" W1 W2 -- 0 LAST_w1_dl LAST_w1_ul 2 LAST_w2_dl LAST_w2_ul
 [ "$LAST_EXIT" = "0" ] || bad "C02: client exit $LAST_EXIT"
 # coordinator payload-free (evaluator row-02 semantics, server-side proof)
 if [ "${LAST_i_dl:-1}" -eq 0 ] && [ "${LAST_i_ul:-1}" -eq 0 ]; then
@@ -908,7 +911,7 @@ PY
 if [ "$dlt_ok" = "1" ]; then ok "V53-DLT: DL payload egresses ONLY the serving workers (no client-bound DL transit on VPS-1)"; else bad "V53-DLT: ingress client-facing egress carried DL payload"; fi
 note "V53-UL asymmetry (recorded, by design): ingress vc_rx=$((LAST_i_rxd/1000000))MB inbound (client->VIP direction: UL payload + control/loss); C-3 is the documented HALF-DUPLEX intermediate, never presented as the §0.7 final form"
 
-attempt_floors "C012" 0 LAST_w1_dl LAST_w1_ul 2 LAST_w2_dl LAST_w2_ul 1 LAST_i_dl LAST_i_ul
+attempt_floors "C012" L W1 W2 -- 0 LAST_w1_dl LAST_w1_ul 2 LAST_w2_dl LAST_w2_ul 1 LAST_i_dl LAST_i_ul
 [ "$LAST_EXIT" = "0" ] || bad "C012: client exit $LAST_EXIT"
 
 # --- loss coherence across the distributed attempts --------------------------
