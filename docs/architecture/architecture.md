@@ -139,6 +139,19 @@ See [feasibility.md](feasibility.md) and
 
 ## 7. Initial deployment shape
 
+> **[Dated correction 2026-12-30, taxonomy reconciliation addendum
+> §3.9:](../context/OPERATOR_DECISION_ADDENDUM_2026-12-30_TAXONOMY_RECONCILIATION.md)**
+> the per-host lines below are the CURRENT canonical inventory. VPS-0 is an
+> **H-Node** (helper classification; not an Ookla-registered host) holding the
+> Controller administrative role; VPS-2 is an **official registered F-Node
+> (Server ID 16143, verified platform-sourced)** — the earlier "STC Functional /
+> not deployed" wording on this page was the 2026-12-01 snapshot and is superseded
+> (the fleet has been 3/3 deployed and enrolled since V36; VPS-2's F-Node status
+> per the operator's binding decisions V55-06 + 2026-12-30). Live operational
+> note: the VPS-1 host is DOWN since ~22:12 WIB 2026-12-29 (V56 incident —
+> operator provider-console recovery pending); while it is out, VPS-2 is the
+> temporary replacement official target for authorized target-side work.
+
 - **VPS-0:** Master Controller AND native measurement node. The bootstrap locator is `speedtest.yapsidarussalam.or.id:8080`. Production role is always controller+node (`NodeActive=1` mandatory); controller-only is test-harness-only.
 - **VPS-1:** existing official Ookla F-Node reference; protect production
   service and UAEG. Read-only qualification first.

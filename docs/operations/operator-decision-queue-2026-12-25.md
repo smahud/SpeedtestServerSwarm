@@ -187,3 +187,23 @@ bukti: [report/evidence/v56-vps1-outage/](../../report/evidence/v56-vps1-outage/
   k-6d9078dddd1a yang tak terpakai) — baru bisa dieksekusi setelah Q-V56-1.
 - **Tidak berubah:** Q-V55-3 (5060 host terdaftar), Q-V54-2 (worker IP-publik),
   rute kondisional (H52-10 / Speedtest Custom / D5-watch), VPSxxx LOCKED.
+
+---
+
+## Antrean V57 (rekonsiliasi taxonomy, 2026-12-30) — arahan operasional baru
+
+**Pembaruan V57:** audit rekonsiliasi taxonomy operator (§3.13–3.14) TUNTAS — laporan
+[report/2026-12-30-v57-taxonomy-reconciliation-audit.md](../../report/2026-12-30-v57-taxonomy-reconciliation-audit.md);
+checklist 12/12 terpenuhi. Arahan operasional yang kini mengikat setiap sesi:
+
+- **SETIAP SESI, AKSI FLEET PERTAMA: probe satu-baris VPS-1** (`/hello` di
+  `speedtest.lumajangnetworks.my.id:8080`) dan catat statusnya — operator ingin
+  kesadaran seketika saat host kembali aktif. Jika aktif kembali: jalankan verifikasi
+  pemulihan penuh (3902 MCP, service, /hello, membership controller healthy) + barui
+  Q-V56-1, lalu Q-V56-2 (portal host Ookla untuk 75239 bila listing belum kembali) dan
+  pembersihan `/root/v54-rotation.txt`.
+- **VPS-2 = target resmi PENGGANTI SEMENTARA** (Server ID 16143 terverifikasi) untuk
+  pekerjaan sisi-target ter-autorisasi selama VPS-1 mati — direktif operasional dalam
+  skenario F2; matriks terkunci 01/12/02/012 TIDAK berubah.
+- Tidak berubah: Q-V55-3 (5060), Q-V54-2 (worker IP-publik), rute kondisional
+  (H52-10 / Speedtest Custom / D5-watch), VPSxxx LOCKED.

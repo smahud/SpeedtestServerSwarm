@@ -1,0 +1,26 @@
+# 01 — Fresh read-only verification for the taxonomy audit (2026-12-30 WIB / 2026-12-29T17:5xZ)
+
+## Platform registration state (config-API serverhost= lookups, read-only)
+
+    serverhost=speedtest.lumajangnetworks.my.id  -> servers: [] (ZERO — absent during the V56 outage;
+        returned ID 75239 "LUMAJANG NETWORKS" as recently as 2026-12-29, V55c evidence 02)
+    serverhost=kudus.an-group.my.id              -> servers: [ {id 16143, sponsor "AN . NET",
+        host kudus.an-group.my.id:8080} ]   <- VPS-2 Server ID RE-VERIFIED FRESH TODAY
+
+## Fleet live state
+
+    VPS-1 host (45.126.249.250): DOWN (hello probe 000, 0.07s) — V56 incident continues.
+    VPS-2 host: HEALTHY (public /hello 200, 0.14s) — daemon serving; the temporary
+        replacement official target per the operator's 2026-12-30 directive.
+    VPS-0 controller: healthy (V56 evidence; unchanged since).
+
+## Taxonomy source documents verified this session
+
+    Parent (read-only): smahud/SpeedtestServer docs/SWARM_NODE_MODEL.md (205 lines) —
+      the canonical four-class taxonomy (F/STC/H/E) + administrative roles
+      (Controller/Agent/Guest) + promotion ladder + official-host checklist;
+      its VPS-2 row is the 2026-12-01 "STC Functional" snapshot, explicitly
+      superseded by the operator's later decisions (V55-06; 2026-12-30 §3.9
+      "Reconciliation VPS-2 — mandatory correction").
+    Swarm repo: the binding addenda chain (2026-12-29 NODE_MODEL_ADDITION V55c;
+      2026-12-30 TAXONOMY_RECONCILIATION) — the operator's matrices verbatim.

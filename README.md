@@ -347,9 +347,16 @@ bottleneck) remains open; see `docs/architecture/single-session-distribution.md`
   discovery; further live deployments are operator-optional. No-CF
   operation remains fully functional. See the
   [canonical roles and authority model](docs/architecture/roles-and-authority.md).
-- **VPS-0** persistent controller (seed speedtest.yapsidarussalam.or.id);
-  **VPS-1** existing reference, reported registered Ookla ID 75239;
-  **VPS-2** STC Functional, operator-only clean deployment using new script.
+- **VPS-0** persistent controller (seed speedtest.yapsidarussalam.or.id)
+  — H-Node classification (helper; not an Ookla-registered host);
+  **VPS-1** existing reference, reported registered Ookla ID 75239 (F-Node;
+  host temporarily DOWN since 2026-12-29 — V56 incident, provider-console
+  recovery pending);
+  **VPS-2** official registered F-Node, Server ID 16143 (verified
+  platform-sourced; the historical "STC Functional" milestone wording below
+  is the 2026-12-01 snapshot, superseded by the operator's decisions
+  V55-06 + 2026-12-30) — deployed, enrolled, and the temporary replacement
+  official target while VPS-1 is out.
   Read the [cross-repo milestone](docs/context/OPERATOR_MILESTONE_2026-12-01.md).
   F/STC/H/E classes are distinct from controller/node/Guest authority.
   UAEG is protected existing infrastructure, not a new-node dependency.
