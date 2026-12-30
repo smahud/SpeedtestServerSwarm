@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "stdout": "19:20:06.697694 vx61  In  IP 45.126.249.249.13719 > 45.126.249.250.8081: Flags [S], seq 3601038434, win 64860, options [mss 1410,sackOK,TS val 687790104 ecr 0,nop,wscale 4], length 0\n19:20:06.697798 eth0  Out IP 45.126.249.250.8081 > 45.126.249.249.13719: Flags [S.], seq 3113985421, ack 3601038435, win 65160, options [mss 1460,sackOK,TS val 1738943957 ecr 687790104,nop,wscale 10], length 0\n19:20:06.794051 vx61  In  IP 45.126.249.249.13719 > 45.126.249.250.8081: Flags [.], ack 1, win 4054, options [nop,nop,TS val 687790200 ecr 1738943957], length 0\n19:20:06.794229 vx61  In  IP 45.126.249.249.13719 > 45.126.249.250.8081: Flags [P.], seq 1:15, ack 1, win 4054, options [nop,nop,TS val 687790200 ecr 1738943957], length 14\n19:20:06.794277 eth0  Out IP 45.126.249.250.8081 > 45.126.249.249.13719: Flags [.], ack 15, win 64, options [nop,nop,TS val 1738944053 ecr 687790200], length 0\n19:20:06.794563 eth0  Out IP 45.126.249.250.8081 > 45.126.249.249.13719: Flags [P.], seq 1:24, ack 15, win 64, options [nop,nop,TS val 1738944054 ecr 687790200], length 23\n19:20:06.856715 vx61  In  IP 45.126.249.249.13719 > 45.126.249.250.8081: Flags [R], seq 3601038449, win 0, length 0\n19:20:07.094751 vx61  In  IP 45.126.249.249.13719 > 45.126.249.250.8081: Flags [P.], seq 1:15, ack 1, win 4054, options [nop,nop,TS val 687790502 ecr 1738943957], length 14\n19:20:07.094835 eth0  Out IP 45.126.249.250.8081 > 45.126.249.249.13719: Flags [R], seq 3113985422, win 0, length 0\n\nANYV-OBS-END\n",
+  "stderr": "",
+  "duration_ms": 25046,
+  "timed_out": false,
+  "stdout_bytes": 1478,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "ok": true
+}

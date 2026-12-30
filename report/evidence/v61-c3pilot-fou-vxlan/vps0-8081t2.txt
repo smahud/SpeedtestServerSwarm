@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "stdout": "inactive\n\nVPS0-OBS2-END\n",
+  "stderr": "",
+  "duration_ms": 35047,
+  "timed_out": false,
+  "stdout_bytes": 24,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "ok": true
+}
