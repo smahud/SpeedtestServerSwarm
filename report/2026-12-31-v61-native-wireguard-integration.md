@@ -232,6 +232,14 @@ Pembuktian ulang: repro scale lab 12-node **ALL TARGETS MET**
 (konvergensi pulih; regression 1.62% ≤ 5%; CPU −2.99%; stress-1000 hijau),
 ditambah matriks penuh ulang di bawah.
 
+**Verdict CI-2 (FINAL, run `52832844928` pada SHA perbaikan eksak
+`36da1ea`, branch `feature/native-wireguard-v61`): ALL THREE JOBS
+SUCCESS** — `build-test` SUCCESS (build/gofmt/version-coherence/parity/
+R15/NGP12/AUD38/E3-replay/vet/unit/e2e/race/cross-build/installer-shell/
+installer-lab/guest), `v53-dsr-lab` SUCCESS, **`scale-lab` SUCCESS**
+(konvergensi 100 node pulih setelah perbaikan typed-nil). Sesuai aturan
+T23, SHA yang di-push kini hijau penuh.
+
 Bug riil yang ditemukan dan diperbaiki OLEH test (jejak jujur):
 1. `sharedBind` close-once → setiap `BindUpdate` (Close-then-Open milik
    engine) membunuh generasi receive berikutnya → handshake tidak pernah
@@ -282,8 +290,8 @@ Bug riil yang ditemukan dan diperbaiki OLEH test (jejak jujur):
 | 5 UDP 8080 integration (shared socket/demux) | **IMPLEMENTED + VERIFIED (lab)** (battery UDP byte-exact hijau dengan classifier hidup) |
 | 6 P2P & NAT traversal (endpoint discovery/STUN/relay) | **IMPLEMENTED + VERIFIED (lab)** (rotasi kandidat, STUN lokal, relay 3-node asli) |
 | 7 Installer & lifecycle | **IMPLEMENTED** (nol perubahan installer diperlukan — dibuktikan audit invarian; lifecycle daemon teruji) |
-| 8 Testing & regression | **VERIFIED (lab)** untuk unit/integration/network-lab/regression/failure-lab; **PARTIAL** untuk failure-matrix lintas-VPS nyata (menunggu deploy) |
-| 9 Final audit | **PARTIAL** — dilakukan pada tingkat repo lokal (build/vet/test/parity/dokumen); audit ulang pasca-CI-branch dan audit live pasca-deploy tetap menjadi prosedur rilis proyek |
+| 8 Testing & regression | **VERIFIED (lab + CI)** — unit/integration/network-lab/regression green lokal DAN CI-2 hijau 3/3 pada SHA eksak (incl. scale-lab 100-node + installer lab); **PARTIAL** hanya untuk failure-matrix lintas-VPS nyata (menunggu deploy) |
+| 9 Final audit | **VERIFIED (repo + CI-branch)** — matriks lokal penuh + CI hijau pada SHA terakhir branch; audit live pasca-deploy tetap prosedur rilis proyek |
 | §12C network test 2 node "nyata" | **PASS_LAB** (socket UDP asli + handshake asli; lintas-VPS = PASS_REAL menunggu kendaraan rilis) |
 | §12E failure test | **VERIFIED (lab)**: close/suspend (socket kembali ke native), relay-tak-tersedia (kandidat direct tetap), endpoint blackhole (rotasi), korupsi state (fail-closed), ctx-timeout RPC (fallback publik). BELUM diuji: kegagalan VPS live, STUN publik dari vantage produksi (butuh fleet) |
 | Kriteria akhir §19 butir 6 ("koordinasi benar-benar lewat tunnel") | **VERIFIED (lab)** — gossip/heartbeat/sync PREFER tunnel saat session live (implementasi + test transport preference); di fleet, terverifikasi penuh saat deploy |
