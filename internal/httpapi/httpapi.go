@@ -86,6 +86,17 @@ type Options struct {
 	// ControlMux serves the isolated /swarm/v1 management namespace
 	// (http.ServeMux from internal/control). Nil disables the namespace.
 	ControlMux *http.ServeMux
+	// WebEvent (optional, nil by default) records the payload of every
+	// GET /download and POST upload under the session UUID the official
+	// web client already sends as ?guid= — see webevent.go. Nil keeps the
+	// lane exactly as before: same bytes on the wire, no metrics lines.
+	WebEvent WebEventFunc
+	// DelegatedSession (optional, nil by default) reports whether another
+	// swarm member handed this session UUID over to this node. Only then
+	// is "Origin: null" (what a browser sends after a cross-origin
+	// redirect) reflected, and only on the payload paths. Nil keeps the
+	// official behavior: a null Origin is never reflected.
+	DelegatedSession func(guid string) bool
 }
 
 // defaultPool mirrors the native 2 MiB deterministic printable pool.
@@ -408,6 +419,9 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 	// response that carries the security headers (2xx, the 404 and the
 	// 400), never to the minimal 500s (the 307 lane is gone — HEP-18).
 	cors := corsHeaders(req, domains)
+	if cors == "" {
+		cors = delegatedCORS(req, path, opts.DelegatedSession)
+	}
 	// V24 differential (2026-12-15, official 2.11.5.2 lab, U-14
 	// campaign): every OPTIONS preflight answer acknowledges the
 	// requested method and headers BEFORE the reflected Origin block.
@@ -459,7 +473,11 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 		// application/octet-stream. The DIRECT EDGE 307 handoff lane was
 		// REMOVED (F01 zero-relay mandate) — this endpoint always serves
 		// locally.
-		serveDownloadEndpoint(c, req, method, pool, kk, cors)
+		t0 := time.Now()
+		sent, size := serveDownloadEndpoint(c, req, method, pool, kk, cors)
+		if method == "GET" {
+			opts.webPayload(c, req, webDownload, sent, size, t0)
+		}
 	case path == "/upload-stats" && methodAllowed(method):
 		// Verified 2026-11-27 (production 2.11.5/2.11.7): 400 Bad Request,
 		// empty body — the web client measures uploads via the WebSocket
@@ -467,7 +485,10 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 		writeUploadStats400(c, cors)
 		return false
 	case isUploadRequest(path):
-		keepAfter := serveUpload(c, req, method, opts.SlowUploadResponseMs, kk, cors, opts.UploadSessions)
+		t0 := time.Now()
+		keepAfter := serveUpload(c, req, method, opts.SlowUploadResponseMs, kk, cors, opts.UploadSessions, func(received int64) {
+			opts.webPayload(c, req, webUpload, received, req.ContentLength, t0)
+		})
 		// upload replies: the full-body path honors keep-alive (verified);
 		// the slow-upload early answer always closes (replyUpload rationale).
 		return keepAfter
