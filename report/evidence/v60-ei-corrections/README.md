@@ -15,8 +15,11 @@
     the C-3' per-hop transit multiplier (never compared against a
     single-serving band — the audit's "never compare metrics with different
     definitions" rule) — EI-02;
-  - S3 DL uuid on two nodes → duplicate-DL-accounting FAIL; UL uuid overlap
-    → RECORDED as the documented C-3' transit signature — EI-02;
+  - S3 session-uuid spread across nodes → RECORDED as the distribution
+    signature (the metric uuid identifies the SESSION — the live lab
+    proved cross-node spread is the C-3' distribution mechanism itself,
+    not double-counting); UL uuid overlap → RECORDED as the documented
+    C-3' transit signature — EI-02 (third-iteration correction);
   - S4 client bytes absent → NOT_VERIFIED (fail-closed) — EI-02;
   - S5 loss_band_check missing-data classes: both-missing / baseline-missing
     → NOT_VERIFIED, both-present band PASS, out-of-band FAIL (and the

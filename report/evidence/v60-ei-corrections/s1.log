@@ -3,5 +3,5 @@
     client-measured: dl=60.0MB (10.0s) ul=20.0MB (10.0s)
     PASS DL reconciliation: served/client = 1.050 (evaluator attribution band 0.95–1.10)
     RECORDED UL per-hop accounting: served/client = 3.150 (the C-3' documented UL-transit multiplier — per-hop counting by design; the production form forbids this transit, so no single-serving band is applied)
-    PASS duplicate DL accounting: 5 distinct session uuid(s), each DL-terminating on exactly one node
+    RECORDED DL session distribution: 5 session uuid(s); 0 served on more than one node (each connection terminates on exactly one node; the DL byte reconciliation guards against double-counting)
     note: no cross-node UL uuid overlap recorded this attempt

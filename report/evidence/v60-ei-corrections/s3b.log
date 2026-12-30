@@ -3,5 +3,5 @@
     client-measured: dl=30.0MB (10.0s) ul=30.0MB (10.0s)
     PASS DL reconciliation: served/client = 1.000 (evaluator attribution band 0.95–1.10)
     RECORDED UL per-hop accounting: served/client = 1.000 (the C-3' documented UL-transit multiplier — per-hop counting by design; the production form forbids this transit, so no single-serving band is applied)
-    PASS duplicate DL accounting: 3 distinct session uuid(s), each DL-terminating on exactly one node
-    RECORDED UL transit signature: uuid(s) uDUP carried UL payload on more than one node — the documented C-3' per-hop UL design (the §0.7 production form forbids it; recorded, not claimed)
+    RECORDED DL session distribution: 3 session uuid(s); 0 served on more than one node (each connection terminates on exactly one node; the DL byte reconciliation guards against double-counting)
+    RECORDED UL transit signature: 1 of 4 session uuid(s) carry UL payload on more than one node — the documented C-3' per-hop UL design (the §0.7 production form forbids it; recorded, not claimed)
