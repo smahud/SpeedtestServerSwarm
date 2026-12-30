@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "stdout": "\nVX-OBS-END\n",
+  "stderr": "",
+  "duration_ms": 25041,
+  "timed_out": false,
+  "stdout_bytes": 12,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "ok": true
+}

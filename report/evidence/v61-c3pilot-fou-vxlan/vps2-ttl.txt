@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "stdout": "19:22:13.503258 vx61  In  IP (tos 0x0, ttl 47, id 35367, offset 0, flags [DF], proto TCP (6), length 60)\n19:22:13.503387 eth0  Out IP (tos 0x0, ttl 64, id 0, offset 0, flags [DF], proto TCP (6), length 60)\n19:22:13.604697 vx61  In  IP (tos 0x0, ttl 47, id 35368, offset 0, flags [DF], proto TCP (6), length 52)\n19:22:13.605426 vx61  In  IP (tos 0x0, ttl 47, id 35369, offset 0, flags [DF], proto TCP (6), length 64)\n19:22:13.605488 eth0  Out IP (tos 0x0, ttl 64, id 6519, offset 0, flags [DF], proto TCP (6), length 52)\n19:22:13.605694 eth0  Out IP (tos 0x0, ttl 64, id 6520, offset 0, flags [DF], proto TCP (6), length 73)\n19:22:13.668908 vx61  In  IP (tos 0x0, ttl 51, id 0, offset 0, flags [DF], proto TCP (6), length 40)\n19:22:13.911197 vx61  In  IP (tos 0x0, ttl 47, id 35370, offset 0, flags [DF], proto TCP (6), length 64)\n19:22:13.911266 eth0  Out IP (tos 0x0, ttl 64, id 0, offset 0, flags [DF], proto TCP (6), length 40)\nTTL-OBS-END\n",
+  "stderr": "",
+  "duration_ms": 25038,
+  "timed_out": false,
+  "stdout_bytes": 943,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "ok": true
+}

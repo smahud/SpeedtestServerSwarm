@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "stdout": "BOTH-OBS-END\n",
+  "stderr": "",
+  "duration_ms": 36,
+  "timed_out": false,
+  "stdout_bytes": 13,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "ok": true
+}

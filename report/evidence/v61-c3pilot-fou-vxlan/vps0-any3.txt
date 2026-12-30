@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "stdout": "02:05:39.373591 tunl0 In  IP 45.126.249.249.60816 > 45.126.249.250.8081: Flags [S], seq 207358616, win 64860, options [mss 1410,sackOK,TS val 686922770 ecr 0,nop,wscale 4], length 0\n02:05:39.373638 eth0  Out IP 45.126.249.250.8081 > 45.126.249.249.60816: Flags [S.], seq 3153954393, ack 207358617, win 65160, options [mss 1460,sackOK,TS val 647514382 ecr 686922770,nop,wscale 7], length 0\n02:05:40.380903 eth0  Out IP 45.126.249.250.8081 > 45.126.249.249.60816: Flags [S.], seq 3153954393, ack 207358617, win 65160, options [mss 1460,sackOK,TS val 647515390 ecr 686922770,nop,wscale 7], length 0\n02:05:40.391025 tunl0 In  IP 45.126.249.249.60816 > 45.126.249.250.8081: Flags [S], seq 207358616, win 64860, options [mss 1410,sackOK,TS val 686923798 ecr 0,nop,wscale 4], length 0\n02:05:40.391051 eth0  Out IP 45.126.249.250.8081 > 45.126.249.249.60816: Flags [S.], seq 3153954393, ack 207358617, win 65160, options [mss 1460,sackOK,TS val 647515400 ecr 686922770,nop,wscale 7], length 0\n02:05:42.396896 eth0  Out IP 45.126.249.250.8081 > 45.126.249.249.60816: Flags [S.], seq 3153954393, ack 207358617, win 65160, options [mss 1460,sackOK,TS val 647517406 ecr 686922770,nop,wscale 7], length 0\nANY3-OBS-END\n",
+  "stderr": "",
+  "duration_ms": 19480,
+  "timed_out": false,
+  "stdout_bytes": 1205,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "ok": true
+}

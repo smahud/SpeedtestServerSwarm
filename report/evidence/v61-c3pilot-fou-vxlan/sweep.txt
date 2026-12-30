@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "stdout": "01:47:39.966152 IP 125.163.136.19.7071 > 45.126.249.250.20968: UDP, length 28\n01:47:39.967285 IP 125.163.136.19.25440 > 45.126.249.250.20968: UDP, length 28\n01:47:45.077546 IP 125.163.136.19.7071 > 45.126.249.250.20968: UDP, length 775\n\nSWEEP-OBS-END\n",
+  "stderr": "",
+  "duration_ms": 25036,
+  "timed_out": false,
+  "stdout_bytes": 251,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "ok": true
+}

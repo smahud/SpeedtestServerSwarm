@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "stdout": "02:25:23.999071 IP 45.126.249.249.16532 > 45.126.249.250.8081: Flags [S], seq 1439437928, win 64860, options [mss 1410,sackOK,TS val 688107420 ecr 0,nop,wscale 4], length 0\n02:25:24.093108 IP 45.126.249.249.16532 > 45.126.249.250.8081: Flags [.], ack 3326651252, win 4054, options [nop,nop,TS val 688107515 ecr 1739261273], length 0\n02:25:24.093160 IP 45.126.249.249.16532 > 45.126.249.250.8081: Flags [P.], seq 0:15, ack 1, win 4054, options [nop,nop,TS val 688107515 ecr 1739261273], length 15\n02:25:24.156977 IP 45.126.249.249.16532 > 45.126.249.250.8081: Flags [R], seq 1439437944, win 0, length 0\n02:25:24.391509 IP 45.126.249.249.16532 > 45.126.249.250.8081: Flags [P.], seq 0:15, ack 1, win 4054, options [nop,nop,TS val 688107814 ecr 1739261273], length 15\n\nEDGE2-OBS-END\n",
+  "stderr": "",
+  "duration_ms": 30037,
+  "timed_out": false,
+  "stdout_bytes": 780,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "ok": true
+}

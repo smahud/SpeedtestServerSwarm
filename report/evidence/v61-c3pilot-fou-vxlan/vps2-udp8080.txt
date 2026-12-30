@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "stdout": "18:56:44.560774 IP 192.168.50.1.56551 > 192.168.50.253.8080: UDP, length 17\n18:56:45.260642 IP 192.168.50.1.56551 > 192.168.50.253.8080: UDP, length 17\n18:56:45.960772 IP 192.168.50.1.56551 > 192.168.50.253.8080: UDP, length 17\n\nUDP8080-OBS-END\n",
+  "stderr": "",
+  "duration_ms": 25031,
+  "timed_out": false,
+  "stdout_bytes": 245,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "ok": true
+}
