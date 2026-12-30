@@ -272,6 +272,17 @@ func (s *Server) ServeUDP(conn *net.UDPConn) {
 				continue // F02: drop measurement datagrams while gated
 			}
 		}
+		// V61 native WireGuard overlay: one classifier branch BEFORE the
+		// Ookla handler. A consumed datagram carries a validated
+		// WireGuard/STUN/relay header shape and can NEVER be a valid
+		// OoklaServer UDP line ("LOSS ..." ASCII); everything else falls
+		// through untouched. While the serving gate is closed the overlay
+		// inbound pauses with the measurement lane (coordination falls
+		// back to the public HTTPS path — the gate semantics are
+		// unchanged).
+		if s.cfg.WGDemux != nil && s.cfg.WGDemux.Intercept(buf[:n], addr) {
+			continue
+		}
 		line := strings.TrimRight(string(buf[:n]), "\n")
 		fields := strings.Fields(line)
 		if len(fields) != 4 && len(fields) != 5 {

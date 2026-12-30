@@ -183,6 +183,36 @@ type Config struct {
 	// GuardMinBytes is the per-direction local byte threshold before a
 	// session becomes guard-eligible (0 -> 32 MiB default).
 	GuardMinBytes int64
+	// WGDemux (V61 native WireGuard overlay): optional classifier hook
+	// that SHARES the native UDP sockets with the in-process WireGuard
+	// engine. The native read loop hands every datagram to Intercept
+	// BEFORE its own handler: a consumed datagram (validated WireGuard /
+	// STUN / relay-frame header shape) belongs to the overlay; everything
+	// else falls through to the OoklaServer UDP lane byte-for-byte
+	// unchanged. Attach/Detach follow the bind lifecycle (bind/suspend/
+	// resume/close) so socket ownership stays with the native plane.
+	// nil = no overlay (zero overhead: one nil-check per datagram).
+	WGDemux WGPacketDemux
+}
+
+// WGPacketDemux is the native-side contract of the WireGuard overlay's
+// shared-socket demultiplexer (implemented by internal/wgtunnel). Keeping
+// the interface here preserves the dependency direction: native knows the
+// CONTRACT, not the implementation.
+type WGPacketDemux interface {
+	// Intercept consumes one inbound datagram when it belongs to the
+	// overlay (returns true; the native handler never sees it). It must
+	// not retain b (the native read buffer is reused) and must never
+	// block: the native UDP loop keeps serving the Ookla lane.
+	Intercept(b []byte, addr *net.UDPAddr) bool
+	// AttachUDP registers a freshly bound native UDP socket for its port
+	// (the overlay sends through the SAME socket — one public port, one
+	// kernel socket, no extra listener).
+	AttachUDP(port int, c *net.UDPConn)
+	// DetachUDP forgets a closing/suspended socket (suspend/resume and
+	// shutdown keep the overlay's send path coherent with the plane that
+	// owns the socket).
+	DetachUDP(c *net.UDPConn)
 }
 
 // DefaultVersion is the upstream-reported daemon version string.

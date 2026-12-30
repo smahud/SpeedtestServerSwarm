@@ -526,10 +526,10 @@ func TestRegisterSelfIdempotent(t *testing.T) {
 	mux := api.Mux(allowAll, "master")
 	id := swarm.NodeID("n-controller01")
 	geo := map[string]string{"NodeName": "VPS0", "NodeCity": "Pasuruan"}
-	if err := api.RegisterSelf(id, "https://ctrl.example:8080", "1.3.0", testEncPub, geo); err != nil {
+	if err := api.RegisterSelf(id, "https://ctrl.example:8080", "1.3.0", testEncPub, "", geo); err != nil {
 		t.Fatal(err)
 	}
-	if err := api.RegisterSelf(id, "https://ctrl2.example:8080", "1.3.0", testEncPub, geo); err != nil {
+	if err := api.RegisterSelf(id, "https://ctrl2.example:8080", "1.3.0", testEncPub, "", geo); err != nil {
 		t.Fatal(err)
 	}
 	members, _ := signedMembers(t, mux, "")

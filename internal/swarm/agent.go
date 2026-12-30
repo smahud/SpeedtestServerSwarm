@@ -211,6 +211,38 @@ type AgentConfig struct {
 	// yield a controller locator when every configured/learned path is
 	// dead. Empty = no guest path (pure no-CF operation).
 	GuestBootstrap []string
+
+	// TunnelTransport (V61 native WireGuard overlay) is the in-process
+	// overlay adapter (the wgtunnel subsystem). When set, coordination
+	// requests PREFER the encrypted tunnel for members whose session is
+	// LIVE (TunnelReady is an instant decision — never a wait) and fall
+	// back to the public HTTPS path otherwise; heartbeats/enrollments
+	// also advertise the node's WireGuard public key and STUN-observed
+	// endpoint. nil = no overlay (pure pre-V61 behavior).
+	TunnelTransport TunnelTransport
+
+	// OnTunnelSnapshot (V61) fires after EVERY successfully applied
+	// controller-signed snapshot (enroll/heartbeat/sync/gossip ingress)
+	// so the overlay can reconcile its authorized peer set from the
+	// verified member records. nil = no overlay.
+	OnTunnelSnapshot func()
+}
+
+// TunnelTransport is the overlay surface the agent uses (implemented by
+// the wgtunnel subsystem in cmd/speedtestserver's wiring — the swarm
+// package stays overlay-agnostic).
+type TunnelTransport interface {
+	// SelfPubB64 returns this node's WireGuard public key ("" = none).
+	SelfPubB64() string
+	// STUNObserved returns the self-observed mapped UDP endpoint
+	// ("ip:port"; "" when not yet observed).
+	STUNObserved() string
+	// Ready reports whether the member behind the public endpoint has a
+	// LIVE tunnel session (fresh handshake). Instant; never blocks.
+	Ready(endpoint string) bool
+	// Call performs one coordination request over the tunnel. Any error
+	// means the caller falls back to the public path.
+	Call(ctx context.Context, endpoint, path string, body []byte) ([]byte, error)
 }
 
 // Agent is the per-daemon swarm client loop.
@@ -878,7 +910,7 @@ func (a *Agent) enrollOnce(ctx context.Context, client *http.Client, target stri
 	msg := []byte(a.enrollBinder(string(nonce)))
 	sig := ed25519.Sign(a.id.Priv, msg)
 	// 3. POST enrollment
-	reqBody, _ := json.Marshal(EnrollRequest{
+	enrollReq := EnrollRequest{
 		NodeID:         string(a.id.NodeID()),
 		PubKey:         a.id.Pub,
 		Endpoint:       a.Endpoint(),
@@ -895,7 +927,14 @@ func (a *Agent) enrollOnce(ctx context.Context, client *http.Client, target stri
 		ChallengeNonce: string(nonce),
 		ChallengeSig:   sig,
 		Version:        a.cfg.Version,
-	})
+	}
+	if a.cfg.TunnelTransport != nil {
+		// V61: enroll the overlay public key with the membership identity
+		// (the controller allocates the tunnel IP and signs both into the
+		// snapshot every peer reconciles from).
+		enrollReq.WgPub = a.cfg.TunnelTransport.SelfPubB64()
+	}
+	reqBody, _ := json.Marshal(enrollReq)
 	body, err := a.postJSON(ctx, client, target, "/swarm/v1/enroll", reqBody)
 	if err != nil {
 		return fmt.Errorf("enroll: %w", err)
@@ -963,6 +1002,13 @@ func (a *Agent) heartbeatOnce(ctx context.Context, client *http.Client) error {
 		// heartbeat) on mismatch.
 		hb.LossSessions = a.cfg.NativeLossSummaries()
 		hb.LossDigest = lossSessionsDigest(hb.LossSessions)
+	}
+	if a.cfg.TunnelTransport != nil {
+		// V61: advertise the overlay identity + self-observed endpoint so
+		// the controller can authorize peers and publish live endpoint
+		// candidates (additive, unsigned — same wire class as Version).
+		hb.WgPub = a.cfg.TunnelTransport.SelfPubB64()
+		hb.WgSTUNEndpoint = a.cfg.TunnelTransport.STUNObserved()
 	}
 	hb.Sig = ed25519.Sign(a.id.Priv, []byte(hb.Binder()))
 	if a.cfg.OnHeartbeat != nil {
@@ -1119,6 +1165,14 @@ func (a *Agent) applyEnvelope(env *Signed) error {
 		return fmt.Errorf("snapshot network %q does not match the consent-bound network %q (refused)", doc.NetworkID, a.cfg.NetworkIDConsent)
 	}
 	a.adoptLocator(&doc)
+	// V61: every successfully applied (verified, consent-bound) snapshot
+	// is the overlay's authorization event — the peer set reconciles from
+	// the SAME controller-signed records the registry just absorbed. The
+	// callback is best-effort and never gates the apply itself (an overlay
+	// failure degrades the tunnel path, never membership).
+	if a.cfg.OnTunnelSnapshot != nil {
+		a.cfg.OnTunnelSnapshot()
+	}
 	// P0-C: observe OUR OWN tombstone in a VERIFIED snapshot — local
 	// privileged task acceptance must stop immediately (ToS §8).
 	if m, ok := a.reg.Get(a.id.NodeID()); ok && m.Health == "revoked" {
@@ -1760,6 +1814,16 @@ func (a *Agent) getJSON(ctx context.Context, client *http.Client, base, path str
 }
 
 func (a *Agent) postJSON(ctx context.Context, client *http.Client, base, path string, body []byte) ([]byte, error) {
+	// V61: the encrypted overlay is the PREFERRED transport for members
+	// with a live tunnel session (same request bytes, same signatures —
+	// only the carrier changes). Ready() is an instant decision, so an
+	// unestablished path costs nothing here; any tunnel error falls back
+	// to the public HTTPS path in the same call.
+	if a.cfg.TunnelTransport != nil && a.cfg.TunnelTransport.Ready(base) {
+		if resp, err := a.cfg.TunnelTransport.Call(ctx, base, path, body); err == nil {
+			return resp, nil
+		}
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSuffix(base, "/")+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
@@ -1768,8 +1832,15 @@ func (a *Agent) postJSON(ctx context.Context, client *http.Client, base, path st
 	return a.do(ctx, client, req)
 }
 
-// postTo posts body to an absolute peer endpoint + path.
+// postTo posts body to an absolute peer endpoint + path. (V61: prefers
+// the encrypted overlay for live sessions, same fallback discipline as
+// postJSON.)
 func (a *Agent) postTo(ctx context.Context, client *http.Client, endpoint, path string, body []byte) ([]byte, error) {
+	if a.cfg.TunnelTransport != nil && a.cfg.TunnelTransport.Ready(endpoint) {
+		if resp, err := a.cfg.TunnelTransport.Call(ctx, endpoint, path, body); err == nil {
+			return resp, nil
+		}
+	}
 	u, err := url.Parse(endpoint)
 	if err != nil {
 		return nil, err
@@ -1838,6 +1909,13 @@ type EnrollRequest struct {
 	TermsAccepted  bool   `json:"terms_accepted"`
 	ChallengeNonce string `json:"challenge_nonce"`
 	ChallengeSig   []byte `json:"challenge_sig"`
+	// V61: the node's WireGuard public key (base64). UNSIGNED on the wire
+	// like Version/DedicatedHost (adding it to the binder would break
+	// every deployed binary's enrollment signature); TLS-protected on the
+	// public path, and inside the overlay the key possession itself is
+	// proven cryptographically by every completed handshake (a forged
+	// wg_pub yields a peer that can never come up — fail closed).
+	WgPub string `json:"wg_pub,omitempty"`
 }
 
 // HeartbeatRequest is the signed liveness update (F05). AppliedOp (F28)
@@ -1863,7 +1941,11 @@ type HeartbeatRequest struct {
 	// depend on it.
 	LossSessions []LossSessionReport `json:"loss_sessions,omitempty"`
 	LossDigest   string              `json:"loss_digest,omitempty"` // sha256 hex over canonical JSON of LossSessions
-	Sig          []byte              `json:"sig"`                   // over Binder()
+	// V61: overlay coordination fields (UNSIGNED — same wire contract
+	// class as Version; see EnrollRequest.WgPub).
+	WgPub          string `json:"wg_pub,omitempty"`           // this node's WireGuard public key (base64)
+	WgSTUNEndpoint string `json:"wg_stun_endpoint,omitempty"` // self-observed mapped UDP endpoint "ip:port" (advisory)
+	Sig            []byte `json:"sig"`                        // over Binder()
 }
 
 // LossSessionReport is one session's loss accounting as reported by one

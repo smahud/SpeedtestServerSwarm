@@ -225,7 +225,7 @@ func TestV6SweeperRefreshesControllerSelf(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := api.RegisterSelf(id.NodeID(), "https://ctrl-v6.example.com:8080", "v6", testEncPub, map[string]string{}); err != nil {
+	if err := api.RegisterSelf(id.NodeID(), "https://ctrl-v6.example.com:8080", "v6", testEncPub, "", map[string]string{}); err != nil {
 		t.Fatal(err)
 	}
 

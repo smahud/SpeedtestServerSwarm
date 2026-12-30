@@ -412,6 +412,13 @@ func (s *Server) releaseConn() { atomic.AddInt64(&s.conns, -1) }
 // unbindLocked closes every currently-bound listener/UDP socket and
 // forgets them. closeMu must be held.
 func (s *Server) unbindLocked() {
+	if s.cfg.WGDemux != nil {
+		// V61: the overlay must stop SENDING through sockets that are
+		// about to close (suspend/resume/shutdown coherence).
+		for _, u := range s.udps {
+			s.cfg.WGDemux.DetachUDP(u)
+		}
+	}
 	for _, l := range s.listeners {
 		l.Close()
 	}
@@ -457,6 +464,7 @@ func (s *Server) bindAllLocked() error {
 	if len(udpPorts) == 0 {
 		udpPorts = s.cfg.Ports
 	}
+	var udpBound []int
 	for _, port := range udpPorts {
 		addr := net.JoinHostPort(s.cfg.BindHost, strconv.Itoa(port)) // V23 §3.1 (see the TCP loop above)
 		uc, err := net.ListenPacket("udp", addr)
@@ -464,6 +472,7 @@ func (s *Server) bindAllLocked() error {
 			return fail(fmt.Errorf("udp bind %s: %w", addr, err))
 		}
 		udps = append(udps, uc.(*net.UDPConn))
+		udpBound = append(udpBound, port)
 	}
 	// The full endpoint set is bound — NOW record it and start serving.
 	// (AUD-34: nothing accepted a connection before this point.)
@@ -474,6 +483,15 @@ func (s *Server) bindAllLocked() error {
 	}
 	for _, u := range udps {
 		s.udps = append(s.udps, u)
+	}
+	if s.cfg.WGDemux != nil {
+		// V61: share every bound UDP socket with the in-process WireGuard
+		// engine (the demux itself only claims the WG port's datagrams).
+		for i, u := range udps {
+			s.cfg.WGDemux.AttachUDP(udpBound[i], u)
+		}
+	}
+	for _, u := range udps {
 		go s.ServeUDP(u)
 	}
 	return nil

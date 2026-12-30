@@ -147,6 +147,14 @@ func main() {
 			"STS_HEARTBEAT_INTERVAL":      "2",
 			"STS_ENROLL_INTERVAL":         "2",
 			"STS_GOSSIP_INTERVAL":         "2",
+			// V61 (2026-12-31): the native WireGuard overlay is DISABLED in
+			// this lab — the lab's fixed budget measures the PRE-V61
+			// control-plane convergence/recovery/CPU-per-MB contract, and
+			// overlay datagrams are a separate subsystem with its own
+			// dedicated convergence tests (internal/wgtunnel). This is a
+			// documented measurement-scope decision, NOT a product default:
+			// production and e2e run the overlay ON.
+			"STS_WIREGUARD": "0",
 		}
 		if i == 0 {
 			// the MEASURED node keeps the host's real parallelism (a
@@ -171,6 +179,7 @@ func main() {
 		"STS_ADVERTISE_ENDPOINT":      "http://127.100.0.1:8080",
 		"STS_STATE_DIR":               ctrlDir,
 		"STS_ALLOW_PRIVATE_ENDPOINTS": "1", // loopback lab (documented F29 allowance)
+		"STS_WIREGUARD":               "0", // V61: measurement-scope opt-out (see the node env comment)
 	}, filepath.Join(ctrlDir, "daemon.log"))
 	waitHealth("127.100.0.1", 15*time.Second)
 	t0 := time.Now() // the swarm clock starts when the controller comes up

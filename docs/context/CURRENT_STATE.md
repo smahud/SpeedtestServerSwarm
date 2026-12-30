@@ -1,5 +1,22 @@
 # Current state — V60 HARDENING NI TUNTAS + KOREKSI EI TUNTAS + RILIS v1.6.0-beta.9 SIGNED (deployment VPS-1+VPS-2 committed; VPS-0 PENDING pemulihan host — insiden uplink kelas V56/V57 di tengah penyebaran, bukan kelas updater): riset jalur kritis menghasilkan 6 kandidat baru dieksekusi (C60-01..06, docs/research/v60-mechanism-discovery-register.md) — koreksi instrumen watch H-V49-08 (kanal artefak CLI kini UNCHANGED_VERIFIED: URL historik salah format nomor-build; biner 1.3.0 byte-identical pin 84645c4e…), batas presisi kanal live-config mobile (sdk-router /sdk/v1/config/* HIDUP tapi 401 API-key — payload suite-plan mobile tidak dapat diobservasi publik; jalur sah = kelas capture perangkat operator), kanal desktop QUIET (nol kunci multi-server), APK Aptoide unchanged 7.1.6; NI-01..NI-08 diperbaiki di sumber (heartbeat endpoint-change re-verify, generation binding hasil asinkron, grant verified menuntut identitas TLS CA-valid + kontradiksi identitas=conflict, IP-literal mempertahankan kelas terverifikasi, intelErr diekspos + rollback transaksional + yatim disurfaced via GET /swarm/v1/admin/intel-status BARU, validasi respons eksternal diperkeras (redirect ditolak, ID malformed=inkonklusif, port mismatch=conflict), anggaran pass + statistik biaya + O(N²) dihapus) + NI-09 terpenuji sejak V59 + NI-10 = Q-V59-1 SELESAI lewat rilis v1.6.0-beta.9 (build deterministik, manifest Ed25519, SBOM, tag == SHA eksak) dan deployment fleet VPS1→VPS2→VPS0 dengan klasifikasi terverifikasi di runtime produksi; EI-01..EI-06 diperbaiki di tests/v53/dsr-lab.sh (binding accepted-attempt, rekonsiliasi kuantitatif band evaluator + duplikat-uuid, packetLoss fix + NOT_VERIFIED, cakupan C12, bound zero-transit derivatif 3MB+1%, laporan reliabilitas per-kombinasi; harness mock S1–S8 atas blok TERKIRIM ALL CHECKS PASS); matriks lokal penuh hijau (gofmt 0/vet/unit 15/e2e netns/race); gate: G3 FAIL jujur (H55-06 tak bergerak — aktivasi platform/versi baru/amandemen fabric), BETA_READY NO, VPSxxx LOCKED
 
+
+## 2026-12-31 — V61 checkpoint (native WireGuard coordination overlay; branch feature/native-wireguard-v61)
+
+**V61** (bukti: [laporan eksekusi](../report/2026-12-31-v61-native-wireguard-integration.md) + [dokumen arsitektur](../architecture/native-wireguard-subsystem.md) + test suite `internal/wgtunnel`):
+overlay koordinasi WireGuard native diimplementasikan sebagai library engine
+in-process (TUN userspace penuh; classifier tervalidasi berbagi socket UDP
+8080 milik daemon; koordinasi prefer tunnel + fallback publik instan;
+otorisasi peer hanya dari member record controller-signed; alokator IP
+durable; STUN in-band multi-provider; relay encrypted-datagram via
+controller; observability admin/wireguard + /swarm/v1/wireguard + --status).
+Matriks lokal hijau penuh (build/gofmt/vet/unit 15/race/parity/diferensial/
+e2e termasuk battery UDP byte-exact dengan classifier hidup). Status jujur:
+IMPLEMENTED + VERIFIED (lab); PASS_REAL fleet menunggu kendaraan rilis
+signed (gerbang operator) — TIDAK diklaim. Audit menemukan IPIP produksi
+tidak pernah aktif (lab C-3' + leaseplane dormant) → WireGuard kini
+fondasi tunnel internal tunggal tanpa konflik routing. Acceptance TIDAK
+berubah: G3 FAIL honest, BETA_READY NO, VPSxxx LOCKED.
 ## 2026-12-31 — V60 checkpoint (mekanisme-discovery + NI hardening + EI corrections + rilis beta.9)
 
 **V60 (bukti: [laporan eksekusi](../report/2026-12-31-v60-execution.md) + [register riset C60](../docs/research/v60-mechanism-discovery-register.md) + [REQUIREMENT_TRACEABILITY_V60.md](../report/REQUIREMENT_TRACEABILITY_V60.md) + [evidence v60-mechanism-discovery](../report/evidence/v60-mechanism-discovery/) + [evidence v60-ei-corrections](../report/evidence/v60-ei-corrections/) + [evidence v60-release](../report/evidence/v60-release/) ):**
