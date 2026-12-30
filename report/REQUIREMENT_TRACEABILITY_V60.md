@@ -53,7 +53,7 @@ V59 register. Full narrative: [2026-12-31-v60-execution.md](2026-12-31-v60-execu
 | # | Item | Status | Bukti |
 |---|---|---|---|
 | 25 | Matriks lokal penuh (build/gofmt/vet/unit/e2e/race) | HIJAU di VPS-0 (netns terisolasi untuk e2e) | /root/v60-*.log (ringkas di laporan) |
-| 26 | CI GitHub Actions pada SHA kandidat eksak | SEE FINAL REPORT (diisi setelah push) | runs on tag/HEAD |
+| 26 | CI GitHub Actions pada SHA kandidat eksak | **SUCCESS 3/3** (run 52802076772 pada `1419c20` == tag; siklus kegagalan antara gofmt/writer-argv/EI-02/release-prep tercatat jujur di laporan eksekusi) | actions run |
 | 27 | Build deterministik + manifest Ed25519 + SBOM | beta.9 kit di VPS-0 | rc-kit + BUILD_PROVENANCE |
 | 28 | GitHub release + aset | beta.9 | halaman rilis |
 | 29 | Deployment VPS1→VPS2→VPS0 (signed update, backup, probe) | EKSEKUSI | evidence v60-release |
