@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Summarise lab runs and have the project's own evaluator judge them.
+
+  report.py judge <run dir> <sessioneval binary>   -> evaluator.json, summary.json, one line of text
+  report.py table <run dir>...                     -> Markdown table of the summaries
+
+Byte counts come from three independent places: the client's own result, the
+metrics of each node, and the WAN emulator's counters.
+"""
+import json
+import os
+import subprocess
+import sys
+
+NODES = {"vps0": "VPS-0", "vps1": "VPS-1", "vps2": "VPS-2"}
+WAN = {"wh-cl": "client", "wh-n0": "VPS-0", "wh-n1": "VPS-1", "wh-n2": "VPS-2"}
+FLOOR = 1_000_000
+
+
+def lines(path):
+    with open(path) as f:
+        return [json.loads(line) for line in f if line.strip()]
+
+
+def client_result(run):
+    """What the client itself would have reported, and how it ended."""
+    if os.path.exists(run + "/netgauge.json"):
+        docs = lines(run + "/netgauge.json")
+        return (docs[0], 0) if docs else (None, 1)
+    for r in lines(run + "/www.log"):
+        if "results" in r["url"] and r["bytes"] > 100:
+            d = json.loads(r["body"])
+            dl, ul = d["servers"].get("download") or [], d["servers"].get("upload") or []
+            return {"server": str(d["serverid"]), "selection": d.get("serverSelectionMethod"), "dl_mbps": d["download"] / 1e3, "ul_mbps": (d.get("upload") or 0) / 1e3,
+                    "dl_bytes": int(sum(x["bytes"] for x in dl)), "ul_bytes": int(sum(x["bytes"] for x in ul)),
+                    "ul_protocol": d.get("uploadProtocol"), "uuid": d["guid"]}, 0
+    return None, 1
+
+
+def node_totals(run):
+    out = {}
+    for f, name in NODES.items():
+        t = out[name] = {"dl": 0, "ul": 0, "handoffs": 0}
+        for e in lines("%s/%s.jsonl" % (run, f)):
+            kind = e["event"]
+            if kind in ("dl_done", "dl_interrupted", "ul_done", "ul_interrupted"):
+                t[kind[:2]] += e["bytes"]
+            elif kind == "http_req" and e.get("status") == 307:
+                t["handoffs"] += 1
+    return out
+
+
+def judge(run, evaluator):
+    with open(run + "/run.json") as f:
+        info = json.load(f)
+    client, code = client_result(run)
+    nodes = node_totals(run)
+    with open(run + "/wan.json") as f:
+        wan = json.load(f)
+    links = {}
+    for k, v in wan.items():
+        if ">" in k:
+            pair, proto = k.split("/")
+            links["%s to %s (%s)" % (*(WAN[x] for x in pair.split(">")), proto)] = v
+    between = sum(v for k, v in links.items() if "client" not in k)
+    summary = {**info, "client_result": client, "client_exit": code, "nodes": nodes, "wan_bytes": links, "wan_bytes_between_nodes": between,
+               "dl_nodes": sorted(n for n, t in nodes.items() if t["dl"] >= FLOOR), "ul_nodes": sorted(n for n, t in nodes.items() if t["ul"] >= FLOOR)}
+    if client:
+        cmd = [evaluator, "judge"]
+        for i, f in enumerate(NODES):
+            cmd += ["-worker", "id=w%d,file=%s/%s.jsonl,host=%s" % (i, run, f, f)]
+        cmd += ["-client-dl", str(client["dl_bytes"]), "-client-ul", str(client["ul_bytes"]), "-client-exit", str(code),
+                "-client-result-id", "LAB-" + info["run"], "-client-persisted-raw", "false", "-min-hosts", "2", "-min-bytes", str(FLOOR),
+                "-expect-uuid", client["uuid"], "-json", run + "/evaluator.json"]
+        subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        with open(run + "/evaluator.json") as f:
+            v = json.load(f)
+        summary["evaluator"] = {"verdict": v["Verdict"], "reasons": v.get("Reasons") or [], "attributed_dl_pct": v["AttrDL"], "attributed_ul_pct": v["AttrUL"]}
+    with open(run + "/summary.json", "w") as f:
+        json.dump(summary, f, indent=1)
+        f.write("\n")
+    print(row(summary))
+
+
+def mb(n):
+    return "%.1f" % (n / 1e6)
+
+
+def row(s):
+    c, ev = s["client_result"], s.get("evaluator")
+    n = s["nodes"]
+    cells = [s["run"], s["client"] + " " + s["client_version"], s["combination"]]
+    cells += ["%.1f / %.1f" % (c["dl_mbps"], c["ul_mbps"]) if c else "no result"]
+    cells += ["%s / %s" % (mb(n[x]["dl"]), mb(n[x]["ul"])) for x in ("VPS-1", "VPS-0", "VPS-2")]
+    cells += [mb(s["wan_bytes"].get("client to VPS-1 (tcp)", 0)), "%.2f" % (s["wan_bytes_between_nodes"] / 1e6)]
+    cells += ["%.1f / %.1f" % (ev["attributed_dl_pct"], ev["attributed_ul_pct"]) if ev else "-", ev["verdict"] if ev else "-"]
+    return "| " + " | ".join(cells) + " |"
+
+
+def table(runs):
+    print("| Run | Client | Combination | DL / UL Mbps | VPS-1 DL / UL MB | VPS-0 DL / UL MB | VPS-2 DL / UL MB | Client to VPS-1 MB | Between nodes MB | Attributed DL / UL % | Evaluator |")
+    print("|---|---|---|---|---|---|---|---|---|---|---|")
+    for run in runs:
+        with open(run + "/summary.json") as f:
+            print(row(json.load(f)))
+
+
+if __name__ == "__main__":
+    verb, rest = sys.argv[1], sys.argv[2:]
+    judge(rest[0].rstrip("/"), rest[1]) if verb == "judge" else table(rest)
