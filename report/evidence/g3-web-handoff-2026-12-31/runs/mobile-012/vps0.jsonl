@@ -1,0 +1,16 @@
+{"event":"conn_open","ip":"198.51.100.2","port":37880,"ts":"2026-12-30T19:49:13.319071364Z"}
+{"event":"tls_handshake","ip":"198.51.100.2","proto":"","ts":"2026-12-30T19:49:13.381953124Z"}
+{"event":"conn_open","ip":"198.51.100.2","port":37894,"ts":"2026-12-30T19:49:14.373861396Z"}
+{"event":"tls_handshake","ip":"198.51.100.2","proto":"","ts":"2026-12-30T19:49:14.495426102Z"}
+{"bytes":25000000,"elapsed_ms":2521,"event":"dl_done","ip":"198.51.100.2","lane":"http","port":37880,"requested":25000000,"ts":"2026-12-30T19:49:15.903401341Z","uuid":"82f221f3-de2b-4232-84d7-4b1c1ea3ee0b"}
+{"bytes":25000000,"elapsed_ms":4536,"event":"dl_done","ip":"198.51.100.2","lane":"http","port":37894,"requested":25000000,"ts":"2026-12-30T19:49:19.033807728Z","uuid":"82f221f3-de2b-4232-84d7-4b1c1ea3ee0b"}
+{"event":"conn_open","ip":"198.51.100.2","port":37898,"ts":"2026-12-30T19:49:19.632178525Z"}
+{"event":"tls_handshake","ip":"198.51.100.2","proto":"","ts":"2026-12-30T19:49:19.757674546Z"}
+{"bytes":25000000,"elapsed_ms":3891,"event":"dl_done","ip":"198.51.100.2","lane":"http","port":37880,"requested":25000000,"ts":"2026-12-30T19:49:20.224237194Z","uuid":"82f221f3-de2b-4232-84d7-4b1c1ea3ee0b"}
+{"bytes":26432508,"elapsed_ms":3032,"event":"dl_done","ip":"198.51.100.2","lane":"http","port":37894,"requested":26432508,"ts":"2026-12-30T19:49:22.656717592Z","uuid":"82f221f3-de2b-4232-84d7-4b1c1ea3ee0b"}
+{"bytes":27627383,"elapsed_ms":5232,"event":"dl_done","ip":"198.51.100.2","lane":"http","port":37880,"requested":27627383,"ts":"2026-12-30T19:49:26.624605086Z","uuid":"82f221f3-de2b-4232-84d7-4b1c1ea3ee0b"}
+{"bytes":27862046,"elapsed_ms":3668,"event":"dl_done","ip":"198.51.100.2","lane":"http","port":37894,"requested":27862046,"ts":"2026-12-30T19:49:27.806531416Z","uuid":"82f221f3-de2b-4232-84d7-4b1c1ea3ee0b"}
+{"bytes":6094848,"elapsed_ms":1105,"error":true,"event":"dl_interrupted","ip":"198.51.100.2","lane":"http","port":37898,"requested":27774549,"ts":"2026-12-30T19:49:28.208266837Z","uuid":"82f221f3-de2b-4232-84d7-4b1c1ea3ee0b"}
+{"event":"conn_close","ip":"198.51.100.2","port":37898,"ts":"2026-12-30T19:49:28.212977197Z"}
+{"event":"conn_close","ip":"198.51.100.2","port":37894,"ts":"2026-12-30T19:49:28.219535215Z"}
+{"event":"conn_close","ip":"198.51.100.2","port":37880,"ts":"2026-12-30T19:49:30.209171225Z"}

@@ -1,0 +1,14 @@
+RUN alt_b01 | Chromium 159.0.8154.112 | select manual | elapsed 37757
+     3 ('/download', 'GET', 200, 'VPS-0', 'h3', 'net::ERR_ABORTED')
+     6 ('/download', 'GET', 200, 'VPS-1', 'h2', 'done')
+     3 ('/download', 'GET', 200, 'VPS-1', 'h2', 'net::ERR_ABORTED')
+     4 ('/upload', 'OPTIONS', 200, 'VPS-1', 'h2', 'done')
+     4 ('/upload', 'POST', None, None, None, 'net::ERR_ABORTED')
+  vps1  DL=   150.0 MB (intr   26.7)  UL=     0.0 MB (intr    0.0)  handoff dl=0 ul=0 (ul body seen by target 0.0 MB) uuids=1
+  vps0  DL=     0.0 MB (intr   26.0)  UL=     0.0 MB (intr   42.7)  handoff dl=0 ul=0 (ul body seen by target 0.0 MB) uuids=1
+  vps2  DL=     0.0 MB (intr    0.0)  UL=     0.0 MB (intr    0.0)  handoff dl=0 ul=0 (ul body seen by target 0.0 MB) uuids=0
+  CLIENT RESULT: serverid=75239 selection=manual dl=104.0 Mbps ul=25.3 Mbps method=remote | dl servers [(75239, 195.6)] | ul servers [(75239, 41.5)] | save→HTTP 503
+  RECONCILE: DL nodes/client = 103.7%  UL nodes/client = 103.0%
+  same guid in result & nodes: True
+  console: 2 ["error: WebSocket connection to 'wss://speedtest.lumajangnetworks.my.id:8080/ws?' failed: Data frame received after close", "error: WebSocket connection to 'wss://speedtest.lumajangnetworks.my.id:8080/ws?' failed: Data frame received after close"]
+  NIC/WAN matrix (MB): {'client→VPS-0/udp': 44.94, 'client→VPS-1/tcp': 1.35, 'client→VPS-2/tcp': 0.0, 'VPS-0→client/udp': 27.49, 'VPS-0→VPS-1/tcp': 0.02, 'VPS-1→client/tcp': 183.89, 'VPS-1→VPS-0/tcp': 0.02, 'VPS-1→VPS-2/tcp': 0.02, 'VPS-2→client/tcp': 0.0, 'VPS-2→VPS-1/tcp': 0.02}

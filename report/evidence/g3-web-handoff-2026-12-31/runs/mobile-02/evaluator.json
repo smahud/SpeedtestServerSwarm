@@ -1,0 +1,66 @@
+{
+  "Verdict": "NOT_VERIFIED",
+  "Integrity": {
+    "ParseErrors": null,
+    "UnattributedPayload": 0,
+    "InvalidValues": null,
+    "UnclassifiedEvents": 0,
+    "Gaps": null,
+    "MissingFiles": null
+  },
+  "Sessions": [
+    {
+      "UUID": "af159aea-4d2e-4b62-bf2d-be93939bd09c",
+      "DLHosts": [
+        "vps0",
+        "vps2"
+      ],
+      "ULHosts": null,
+      "PerWorker": {
+        "w0": {
+          "Conns": 0,
+          "DL": 150000000,
+          "UL": 0,
+          "UDPEvents": 0,
+          "UDPBytes": 0,
+          "Intr": 26165248,
+          "IntrDL": 26165248,
+          "IntrUL": 0
+        },
+        "w2": {
+          "Conns": 0,
+          "DL": 150000000,
+          "UL": 0,
+          "UDPEvents": 0,
+          "UDPBytes": 0,
+          "Intr": 22708224,
+          "IntrDL": 22708224,
+          "IntrUL": 0
+        }
+      },
+      "IntrBytes": {
+        "w0": 26165248,
+        "w2": 22708224
+      },
+      "DrainBytes": {},
+      "PostWithdrawNewFlows": 0
+    }
+  ],
+  "AttrDL": 0,
+  "AttrUL": 0,
+  "Client": {
+    "ResultID": "LAB-mobile-02",
+    "DLBytes": 333392576,
+    "ULBytes": 0,
+    "ExitCode": 0,
+    "Persisted": false,
+    "PersistedMissing": false,
+    "PersistedInvalid": ""
+  },
+  "Reasons": [
+    "expected session af159aea found: distribution enforced on this session only, all other sessions reported (R6)",
+    "client exit=0 result=LAB-mobile-02 persisted=false",
+    "client-reported total invalid (dl=333392576, ul=0): cannot reconcile, never a 100% match (R1)",
+    "all-sessions done sums: dl=300000000 ul=0 across 1 session(s) (cross-session leakage check)"
+  ]
+}

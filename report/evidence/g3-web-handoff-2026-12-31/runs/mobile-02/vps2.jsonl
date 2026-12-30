@@ -1,0 +1,17 @@
+{"event":"conn_open","ip":"198.51.100.2","port":56104,"ts":"2026-12-30T19:48:48.785860211Z"}
+{"event":"conn_open","ip":"198.51.100.2","port":56102,"ts":"2026-12-30T19:48:48.786330894Z"}
+{"event":"tls_handshake","ip":"198.51.100.2","proto":"","ts":"2026-12-30T19:48:48.847623217Z"}
+{"event":"tls_handshake","ip":"198.51.100.2","proto":"","ts":"2026-12-30T19:48:48.848649528Z"}
+{"event":"conn_open","ip":"198.51.100.2","port":56108,"ts":"2026-12-30T19:48:49.829413295Z"}
+{"event":"tls_handshake","ip":"198.51.100.2","proto":"","ts":"2026-12-30T19:48:49.905758429Z"}
+{"bytes":25000000,"elapsed_ms":3952,"event":"dl_done","ip":"198.51.100.2","lane":"http","port":56104,"requested":25000000,"ts":"2026-12-30T19:48:52.801291351Z","uuid":"af159aea-4d2e-4b62-bf2d-be93939bd09c"}
+{"bytes":25000000,"elapsed_ms":4360,"event":"dl_done","ip":"198.51.100.2","lane":"http","port":56102,"requested":25000000,"ts":"2026-12-30T19:48:53.2094673Z","uuid":"af159aea-4d2e-4b62-bf2d-be93939bd09c"}
+{"bytes":25000000,"elapsed_ms":3622,"event":"dl_done","ip":"198.51.100.2","lane":"http","port":56104,"requested":25000000,"ts":"2026-12-30T19:48:56.899261567Z","uuid":"af159aea-4d2e-4b62-bf2d-be93939bd09c"}
+{"bytes":25000000,"elapsed_ms":4202,"event":"dl_done","ip":"198.51.100.2","lane":"http","port":56102,"requested":25000000,"ts":"2026-12-30T19:48:58.094867809Z","uuid":"af159aea-4d2e-4b62-bf2d-be93939bd09c"}
+{"bytes":25000000,"elapsed_ms":3971,"event":"dl_done","ip":"198.51.100.2","lane":"http","port":56104,"requested":25000000,"ts":"2026-12-30T19:49:01.48995899Z","uuid":"af159aea-4d2e-4b62-bf2d-be93939bd09c"}
+{"bytes":25000000,"elapsed_ms":4404,"event":"dl_done","ip":"198.51.100.2","lane":"http","port":56102,"requested":25000000,"ts":"2026-12-30T19:49:03.177652391Z","uuid":"af159aea-4d2e-4b62-bf2d-be93939bd09c"}
+{"event":"conn_close","ip":"198.51.100.2","port":56102,"ts":"2026-12-30T19:49:03.676151382Z"}
+{"bytes":10272768,"elapsed_ms":1479,"error":true,"event":"dl_interrupted","ip":"198.51.100.2","lane":"http","port":56104,"requested":25000000,"ts":"2026-12-30T19:49:03.676625769Z","uuid":"af159aea-4d2e-4b62-bf2d-be93939bd09c"}
+{"event":"conn_close","ip":"198.51.100.2","port":56104,"ts":"2026-12-30T19:49:03.67689603Z"}
+{"bytes":12435456,"elapsed_ms":13772,"error":true,"event":"dl_interrupted","ip":"198.51.100.2","lane":"http","port":56108,"requested":25000000,"ts":"2026-12-30T19:49:03.678607085Z","uuid":"af159aea-4d2e-4b62-bf2d-be93939bd09c"}
+{"event":"conn_close","ip":"198.51.100.2","port":56108,"ts":"2026-12-30T19:49:03.678686276Z"}

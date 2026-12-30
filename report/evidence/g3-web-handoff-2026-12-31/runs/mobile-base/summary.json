@@ -1,0 +1,58 @@
+{
+ "run": "mobile-base",
+ "client": "mobile",
+ "client_version": "159.0.8154.112",
+ "combination": "base",
+ "commit": "b39c64d3d5a2710e1fe0c8bfc0f873ceac739afe",
+ "rtt": "60ms",
+ "mbps_per_node": 100,
+ "class": "LAB",
+ "client_result": {
+  "server": "75239",
+  "selection": "auto",
+  "dl_mbps": 95.443,
+  "ul_mbps": 0.0,
+  "dl_bytes": 174914100,
+  "ul_bytes": 0,
+  "ul_protocol": null,
+  "uuid": "e403c736-4f69-4613-a95f-bcdfc5966005"
+ },
+ "client_exit": 0,
+ "nodes": {
+  "VPS-0": {
+   "dl": 0,
+   "ul": 0,
+   "handoffs": 0
+  },
+  "VPS-1": {
+   "dl": 188305792,
+   "ul": 0,
+   "handoffs": 0
+  },
+  "VPS-2": {
+   "dl": 0,
+   "ul": 0,
+   "handoffs": 0
+  }
+ },
+ "wan_bytes": {
+  "client to VPS-1 (tcp)": 4322997,
+  "VPS-1 to client (tcp)": 183436838
+ },
+ "wan_bytes_between_nodes": 0,
+ "dl_nodes": [
+  "VPS-1"
+ ],
+ "ul_nodes": [],
+ "evaluator": {
+  "verdict": "NOT_VERIFIED",
+  "reasons": [
+   "expected session e403c736 found: distribution enforced on this session only, all other sessions reported (R6)",
+   "client exit=0 result=LAB-mobile-base persisted=false",
+   "client-reported total invalid (dl=174914100, ul=0): cannot reconcile, never a 100% match (R1)",
+   "all-sessions done sums: dl=150000000 ul=0 across 1 session(s) (cross-session leakage check)"
+  ],
+  "attributed_dl_pct": 0,
+  "attributed_ul_pct": 0
+ }
+}

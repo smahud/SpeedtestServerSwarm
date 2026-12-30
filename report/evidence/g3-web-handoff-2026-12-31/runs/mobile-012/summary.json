@@ -1,0 +1,68 @@
+{
+ "run": "mobile-012",
+ "client": "mobile",
+ "client_version": "159.0.8154.112",
+ "combination": "012",
+ "commit": "b39c64d3d5a2710e1fe0c8bfc0f873ceac739afe",
+ "rtt": "60ms",
+ "mbps_per_node": 100,
+ "class": "LAB",
+ "client_result": {
+  "server": "75239",
+  "selection": "auto",
+  "dl_mbps": 269.191,
+  "ul_mbps": 0.0,
+  "dl_bytes": 484938656,
+  "ul_bytes": 0,
+  "ul_protocol": null,
+  "uuid": "82f221f3-de2b-4232-84d7-4b1c1ea3ee0b"
+ },
+ "client_exit": 0,
+ "nodes": {
+  "VPS-0": {
+   "dl": 163016785,
+   "ul": 0,
+   "handoffs": 0
+  },
+  "VPS-1": {
+   "dl": 177098440,
+   "ul": 0,
+   "handoffs": 22
+  },
+  "VPS-2": {
+   "dl": 163879811,
+   "ul": 0,
+   "handoffs": 0
+  }
+ },
+ "wan_bytes": {
+  "client to VPS-0 (tcp)": 2539015,
+  "client to VPS-1 (tcp)": 2884127,
+  "client to VPS-2 (tcp)": 2181895,
+  "VPS-0 to client (tcp)": 166188986,
+  "VPS-0 to VPS-1 (tcp)": 343,
+  "VPS-1 to client (tcp)": 178735286,
+  "VPS-1 to VPS-0 (tcp)": 538,
+  "VPS-1 to VPS-2 (tcp)": 537,
+  "VPS-2 to client (tcp)": 166220513,
+  "VPS-2 to VPS-1 (tcp)": 343
+ },
+ "wan_bytes_between_nodes": 1761,
+ "dl_nodes": [
+  "VPS-0",
+  "VPS-1",
+  "VPS-2"
+ ],
+ "ul_nodes": [],
+ "evaluator": {
+  "verdict": "NOT_VERIFIED",
+  "reasons": [
+   "expected session 82f221f3 found: distribution enforced on this session only, all other sessions reported (R6)",
+   "client exit=0 result=LAB-mobile-012 persisted=false",
+   "client-reported total invalid (dl=484938656, ul=0): cannot reconcile, never a 100% match (R1)",
+   "all-sessions done sums: dl=471751324 ul=0 across 1 session(s) (cross-session leakage check)"
+  ],
+  "attributed_dl_pct": 0,
+  "attributed_ul_pct": 0
+ }
+}

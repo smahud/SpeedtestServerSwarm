@@ -1,0 +1,20 @@
+RUN w12 | Chromium 159.0.8154.112 | select manual | elapsed 37841
+     6 ('/download', 'GET', 200, 'VPS-1', 'h2', 'done')
+     3 ('/download', 'GET', 200, 'VPS-1', 'h2', 'net::ERR_ABORTED')
+     5 ('/download', 'GET', 200, 'VPS-2', 'http/1.1', 'done')
+     3 ('/download', 'GET', 200, 'VPS-2', 'http/1.1', 'net::ERR_ABORTED')
+     8 ('/download', 'GET', 307, 'VPS-1', 'h2', '→307')
+    17 ('/upload', 'OPTIONS', 200, 'VPS-1', 'h2', 'done')
+     8 ('/upload', 'OPTIONS', 200, 'VPS-2', 'http/1.1', 'done')
+     6 ('/upload', 'POST', 200, 'VPS-1', 'h2', 'done')
+     6 ('/upload', 'POST', 200, 'VPS-2', 'http/1.1', 'done')
+     8 ('/upload', 'POST', 307, 'VPS-1', 'h2', '→307')
+     5 ('/upload', 'POST', None, None, None, 'net::ERR_ABORTED')
+  vps1  DL=   150.0 MB (intr   25.4)  UL=   150.0 MB (intr   29.4)  handoff dl=8 ul=8 (ul body seen by target 0.0 MB) uuids=1
+  vps0  DL=     0.0 MB (intr    0.0)  UL=     0.0 MB (intr    0.0)  handoff dl=0 ul=0 (ul body seen by target 0.0 MB) uuids=0
+  vps2  DL=   125.0 MB (intr   38.8)  UL=   150.0 MB (intr   26.8)  handoff dl=0 ul=0 (ul body seen by target 0.0 MB) uuids=1
+  CLIENT RESULT: serverid=75239 selection=manual dl=176.1 Mbps ul=184.2 Mbps method=remote | dl servers [(75239, 325.4)] | ul servers [(75239, 344.2)] | save→HTTP 503
+  RECONCILE: DL nodes/client = 104.2%  UL nodes/client = 103.5%
+  same guid in result & nodes: True
+  console: 2 ["error: WebSocket connection to 'wss://speedtest.lumajangnetworks.my.id:8080/ws?' failed: Data frame received after close", "error: WebSocket connection to 'wss://speedtest.lumajangnetworks.my.id:8080/ws?' failed: Data frame received after close"]
+  NIC/WAN matrix (MB): {'client→VPS-1/tcp': 191.59, 'client→VPS-2/tcp': 185.89, 'VPS-0→VPS-1/tcp': 0.01, 'VPS-1→client/tcp': 187.43, 'VPS-1→VPS-0/tcp': 0.02, 'VPS-1→VPS-2/tcp': 0.02, 'VPS-2→client/tcp': 164.3, 'VPS-2→VPS-1/tcp': 0.01}

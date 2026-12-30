@@ -1,0 +1,68 @@
+{
+  "Verdict": "FAILED",
+  "Integrity": {
+    "ParseErrors": null,
+    "UnattributedPayload": 0,
+    "InvalidValues": null,
+    "UnclassifiedEvents": 0,
+    "Gaps": null,
+    "MissingFiles": null
+  },
+  "Sessions": [
+    {
+      "UUID": "5bc055e5-ea74-4e0d-a4be-8085360a49e0",
+      "DLHosts": [
+        "vps1"
+      ],
+      "ULHosts": [
+        "vps0",
+        "vps1"
+      ],
+      "PerWorker": {
+        "w0": {
+          "Conns": 0,
+          "DL": 0,
+          "UL": 100000000,
+          "UDPEvents": 0,
+          "UDPBytes": 0,
+          "Intr": 112770798,
+          "IntrDL": 23873317,
+          "IntrUL": 88897481
+        },
+        "w1": {
+          "Conns": 0,
+          "DL": 100000000,
+          "UL": 100000000,
+          "UDPEvents": 0,
+          "UDPBytes": 0,
+          "Intr": 0,
+          "IntrDL": 0,
+          "IntrUL": 0
+        }
+      },
+      "IntrBytes": {
+        "w0": 112770798
+      },
+      "DrainBytes": {},
+      "PostWithdrawNewFlows": 0
+    }
+  ],
+  "AttrDL": 100.35891509206081,
+  "AttrUL": 101.67491222552479,
+  "Client": {
+    "ResultID": "LAB-alt01d",
+    "DLBytes": 123430307,
+    "ULBytes": 284138412,
+    "ExitCode": 0,
+    "Persisted": false,
+    "PersistedMissing": false,
+    "PersistedInvalid": ""
+  },
+  "Reasons": [
+    "expected session 5bc055e5 found: distribution enforced on this session only, all other sessions reported (R6)",
+    "client exit=0 result=LAB-alt01d persisted=false",
+    "session 5bc055e5: DL contributors 1 (\u003c2): [vps1]",
+    "attribution session 5bc055e5: node DL 123873317 vs client 123430307 = 100.4% (tolerance 95..110%); node UL 288897481 vs client 284138412 = 101.7% (tolerance 90..115%) - within tolerance",
+    "all-sessions done sums: dl=100000000 ul=200000000 across 1 session(s) (cross-session leakage check)"
+  ]
+}

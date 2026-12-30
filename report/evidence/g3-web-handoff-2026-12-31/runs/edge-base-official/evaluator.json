@@ -1,0 +1,28 @@
+{
+  "Verdict": "NOT_VERIFIED",
+  "Integrity": {
+    "ParseErrors": null,
+    "UnattributedPayload": 0,
+    "InvalidValues": null,
+    "UnclassifiedEvents": 0,
+    "Gaps": null,
+    "MissingFiles": null
+  },
+  "Sessions": [],
+  "AttrDL": 0,
+  "AttrUL": 0,
+  "Client": {
+    "ResultID": "LAB-edge-base-official",
+    "DLBytes": 173250700,
+    "ULBytes": 76670000,
+    "ExitCode": 0,
+    "Persisted": false,
+    "PersistedMissing": false,
+    "PersistedInvalid": ""
+  },
+  "Reasons": [
+    "expected session UUID 57b64bf4-5b1f-440b-b953-b78da5f3ec81 not found in window (R6)",
+    "client exit=0 result=LAB-edge-base-official persisted=false",
+    "attribution session none: node DL 0 vs client 173250700 = 0.0% (tolerance 95..110%); node UL 0 vs client 76670000 = 0.0% (tolerance 90..115%) - OUT of tolerance"
+  ]
+}

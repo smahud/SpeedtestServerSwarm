@@ -1,0 +1,28 @@
+{
+  "Verdict": "NOT_VERIFIED",
+  "Integrity": {
+    "ParseErrors": null,
+    "UnattributedPayload": 0,
+    "InvalidValues": null,
+    "UnclassifiedEvents": 0,
+    "Gaps": null,
+    "MissingFiles": null
+  },
+  "Sessions": [],
+  "AttrDL": 0,
+  "AttrUL": 0,
+  "Client": {
+    "ResultID": "LAB-w0_single_base",
+    "DLBytes": 173105408,
+    "ULBytes": 186652992,
+    "ExitCode": 0,
+    "Persisted": false,
+    "PersistedMissing": false,
+    "PersistedInvalid": ""
+  },
+  "Reasons": [
+    "expected session UUID f451b3f8-37d3-4ade-99dd-9fbb9849c179 not found in window (R6)",
+    "client exit=0 result=LAB-w0_single_base persisted=false",
+    "attribution session none: node DL 0 vs client 173105408 = 0.0% (tolerance 95..110%); node UL 0 vs client 186652992 = 0.0% (tolerance 90..115%) - OUT of tolerance"
+  ]
+}

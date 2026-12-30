@@ -1,0 +1,58 @@
+{
+  "Verdict": "FAILED",
+  "Integrity": {
+    "ParseErrors": null,
+    "UnattributedPayload": 0,
+    "InvalidValues": null,
+    "UnclassifiedEvents": 0,
+    "Gaps": null,
+    "MissingFiles": null
+  },
+  "Sessions": [
+    {
+      "UUID": "312e198b-97ea-41f9-a634-1b05e558d3c3",
+      "DLHosts": [
+        "vps1"
+      ],
+      "ULHosts": [
+        "vps1"
+      ],
+      "PerWorker": {
+        "w1": {
+          "Conns": 0,
+          "DL": 125000000,
+          "UL": 78230000,
+          "UDPEvents": 0,
+          "UDPBytes": 0,
+          "Intr": 62802378,
+          "IntrDL": 62802378,
+          "IntrUL": 0
+        }
+      },
+      "IntrBytes": {
+        "w1": 62802378
+      },
+      "DrainBytes": {},
+      "PostWithdrawNewFlows": 0
+    }
+  ],
+  "AttrDL": 107.0711002966995,
+  "AttrUL": 100.83784480536221,
+  "Client": {
+    "ResultID": "LAB-edge-base",
+    "DLBytes": 175399690,
+    "ULBytes": 77580000,
+    "ExitCode": 0,
+    "Persisted": false,
+    "PersistedMissing": false,
+    "PersistedInvalid": ""
+  },
+  "Reasons": [
+    "expected session 312e198b found: distribution enforced on this session only, all other sessions reported (R6)",
+    "client exit=0 result=LAB-edge-base persisted=false",
+    "session 312e198b: DL contributors 1 (\u003c2): [vps1]",
+    "session 312e198b: UL contributors 1 (\u003c2): [vps1]",
+    "attribution session 312e198b: node DL 187802378 vs client 175399690 = 107.1% (tolerance 95..110%); node UL 78230000 vs client 77580000 = 100.8% (tolerance 90..115%) - within tolerance",
+    "all-sessions done sums: dl=125000000 ul=78230000 across 1 session(s) (cross-session leakage check)"
+  ]
+}

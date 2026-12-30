@@ -1,0 +1,64 @@
+{
+ "run": "webkit-base",
+ "client": "webkit",
+ "client_version": "26.6",
+ "combination": "base",
+ "commit": "b39c64d3d5a2710e1fe0c8bfc0f873ceac739afe",
+ "rtt": "60ms",
+ "mbps_per_node": 100,
+ "class": "LAB",
+ "client_result": {
+  "server": "75239",
+  "selection": "manual",
+  "dl_mbps": 94.644,
+  "ul_mbps": 94.432,
+  "dl_bytes": 173058240,
+  "ul_bytes": 175126848,
+  "ul_protocol": null,
+  "uuid": "769a4d5f-6cc4-43b1-8d98-564186130b65"
+ },
+ "client_exit": 0,
+ "nodes": {
+  "VPS-0": {
+   "dl": 0,
+   "ul": 0,
+   "handoffs": 0
+  },
+  "VPS-1": {
+   "dl": 186538304,
+   "ul": 178723136,
+   "handoffs": 0
+  },
+  "VPS-2": {
+   "dl": 0,
+   "ul": 0,
+   "handoffs": 0
+  }
+ },
+ "wan_bytes": {
+  "client to VPS-1 (tcp)": 193128386,
+  "client to VPS-2 (tcp)": 2924,
+  "VPS-1 to client (tcp)": 188782883,
+  "VPS-2 to client (tcp)": 3345
+ },
+ "wan_bytes_between_nodes": 0,
+ "dl_nodes": [
+  "VPS-1"
+ ],
+ "ul_nodes": [
+  "VPS-1"
+ ],
+ "evaluator": {
+  "verdict": "FAILED",
+  "reasons": [
+   "expected session 769a4d5f found: distribution enforced on this session only, all other sessions reported (R6)",
+   "client exit=0 result=LAB-webkit-base persisted=false",
+   "session 769a4d5f: DL contributors 1 (<2): [vps1]",
+   "session 769a4d5f: UL contributors 1 (<2): [vps1]",
+   "attribution session 769a4d5f: node DL 186538304 vs client 173058240 = 107.8% (tolerance 95..110%); node UL 178723136 vs client 175126848 = 102.1% (tolerance 90..115%) - within tolerance",
+   "all-sessions done sums: dl=125000000 ul=125000000 across 1 session(s) (cross-session leakage check)"
+  ],
+  "attributed_dl_pct": 107.78932225359509,
+  "attributed_ul_pct": 102.0535332195324
+ }
+}

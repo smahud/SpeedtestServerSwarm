@@ -1,0 +1,21 @@
+{
+ "client": "mobile",
+ "browser": "159.0.8154.112",
+ "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36",
+ "requests": {
+  "GET speedtest.lumajangnetworks.my.id/download -> 307 from 203.0.113.1": 22,
+  "GET speedtest.yapsidarussalam.or.id/download -> 200 from 203.0.113.10": 7,
+  "GET node1.lumajangnetworks.my.id/download -> 200 from 203.0.113.1": 8,
+  "GET kudus.an-group.my.id/download -> 200 from 203.0.113.2": 7,
+  "GET speedtest.yapsidarussalam.or.id/download -> failed: net::ERR_ABORTED": 2,
+  "GET kudus.an-group.my.id/download -> failed: net::ERR_ABORTED": 2,
+  "GET node1.lumajangnetworks.my.id/download -> failed: net::ERR_ABORTED": 2
+ },
+ "sockets": [
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws"
+ ],
+ "console": [],
+ "finished": true
+}

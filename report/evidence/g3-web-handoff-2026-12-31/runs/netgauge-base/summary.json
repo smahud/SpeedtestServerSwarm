@@ -1,0 +1,70 @@
+{
+ "run": "netgauge-base",
+ "client": "netgauge",
+ "client_version": "replay",
+ "combination": "base",
+ "commit": "b39c64d3d5a2710e1fe0c8bfc0f873ceac739afe",
+ "rtt": "60ms",
+ "mbps_per_node": 100,
+ "class": "LAB",
+ "client_result": {
+  "server": "75239",
+  "uuid": "d0364ae1-0473-451f-911d-dbd5b02b9d5a",
+  "dl_bytes": 114000000,
+  "ul_bytes": 112000000,
+  "lanes": {
+   "tcp": {
+    "dl_mbps": 81.7,
+    "ul_mbps": 82.8
+   },
+   "tls": {
+    "dl_mbps": 82.6,
+    "ul_mbps": 79.7
+   }
+  },
+  "dl_mbps": 82.13667685750985,
+  "ul_mbps": 81.1959231358349
+ },
+ "client_exit": 0,
+ "nodes": {
+  "VPS-0": {
+   "dl": 0,
+   "ul": 0,
+   "handoffs": 0
+  },
+  "VPS-1": {
+   "dl": 114000000,
+   "ul": 112000000,
+   "handoffs": 0
+  },
+  "VPS-2": {
+   "dl": 0,
+   "ul": 0,
+   "handoffs": 0
+  }
+ },
+ "wan_bytes": {
+  "client to VPS-1 (tcp)": 118545426,
+  "VPS-1 to client (tcp)": 120336095
+ },
+ "wan_bytes_between_nodes": 0,
+ "dl_nodes": [
+  "VPS-1"
+ ],
+ "ul_nodes": [
+  "VPS-1"
+ ],
+ "evaluator": {
+  "verdict": "FAILED",
+  "reasons": [
+   "expected session d0364ae1 found: distribution enforced on this session only, all other sessions reported (R6)",
+   "client exit=0 result=LAB-netgauge-base persisted=false",
+   "session d0364ae1: DL contributors 1 (<2): [vps1]",
+   "session d0364ae1: UL contributors 1 (<2): [vps1]",
+   "attribution session d0364ae1: node DL 114000000 vs client 114000000 = 100.0% (tolerance 95..110%); node UL 112000000 vs client 112000000 = 100.0% (tolerance 90..115%) - within tolerance",
+   "all-sessions done sums: dl=114000000 ul=112000000 across 1 session(s) (cross-session leakage check)"
+  ],
+  "attributed_dl_pct": 100,
+  "attributed_ul_pct": 100
+ }
+}

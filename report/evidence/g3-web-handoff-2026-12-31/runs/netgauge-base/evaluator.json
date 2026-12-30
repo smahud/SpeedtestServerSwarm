@@ -1,0 +1,56 @@
+{
+  "Verdict": "FAILED",
+  "Integrity": {
+    "ParseErrors": null,
+    "UnattributedPayload": 0,
+    "InvalidValues": null,
+    "UnclassifiedEvents": 0,
+    "Gaps": null,
+    "MissingFiles": null
+  },
+  "Sessions": [
+    {
+      "UUID": "d0364ae1-0473-451f-911d-dbd5b02b9d5a",
+      "DLHosts": [
+        "vps1"
+      ],
+      "ULHosts": [
+        "vps1"
+      ],
+      "PerWorker": {
+        "w1": {
+          "Conns": 0,
+          "DL": 114000000,
+          "UL": 112000000,
+          "UDPEvents": 0,
+          "UDPBytes": 0,
+          "Intr": 0,
+          "IntrDL": 0,
+          "IntrUL": 0
+        }
+      },
+      "IntrBytes": {},
+      "DrainBytes": {},
+      "PostWithdrawNewFlows": 0
+    }
+  ],
+  "AttrDL": 100,
+  "AttrUL": 100,
+  "Client": {
+    "ResultID": "LAB-netgauge-base",
+    "DLBytes": 114000000,
+    "ULBytes": 112000000,
+    "ExitCode": 0,
+    "Persisted": false,
+    "PersistedMissing": false,
+    "PersistedInvalid": ""
+  },
+  "Reasons": [
+    "expected session d0364ae1 found: distribution enforced on this session only, all other sessions reported (R6)",
+    "client exit=0 result=LAB-netgauge-base persisted=false",
+    "session d0364ae1: DL contributors 1 (\u003c2): [vps1]",
+    "session d0364ae1: UL contributors 1 (\u003c2): [vps1]",
+    "attribution session d0364ae1: node DL 114000000 vs client 114000000 = 100.0% (tolerance 95..110%); node UL 112000000 vs client 112000000 = 100.0% (tolerance 90..115%) - within tolerance",
+    "all-sessions done sums: dl=114000000 ul=112000000 across 1 session(s) (cross-session leakage check)"
+  ]
+}

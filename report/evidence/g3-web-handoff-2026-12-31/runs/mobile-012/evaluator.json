@@ -1,0 +1,78 @@
+{
+  "Verdict": "NOT_VERIFIED",
+  "Integrity": {
+    "ParseErrors": null,
+    "UnattributedPayload": 0,
+    "InvalidValues": null,
+    "UnclassifiedEvents": 0,
+    "Gaps": null,
+    "MissingFiles": null
+  },
+  "Sessions": [
+    {
+      "UUID": "82f221f3-de2b-4232-84d7-4b1c1ea3ee0b",
+      "DLHosts": [
+        "vps0",
+        "vps1",
+        "vps2"
+      ],
+      "ULHosts": null,
+      "PerWorker": {
+        "w0": {
+          "Conns": 0,
+          "DL": 156921937,
+          "UL": 0,
+          "UDPEvents": 0,
+          "UDPBytes": 0,
+          "Intr": 6094848,
+          "IntrDL": 6094848,
+          "IntrUL": 0
+        },
+        "w1": {
+          "Conns": 0,
+          "DL": 156536520,
+          "UL": 0,
+          "UDPEvents": 0,
+          "UDPBytes": 0,
+          "Intr": 20561920,
+          "IntrDL": 20561920,
+          "IntrUL": 0
+        },
+        "w2": {
+          "Conns": 0,
+          "DL": 158292867,
+          "UL": 0,
+          "UDPEvents": 0,
+          "UDPBytes": 0,
+          "Intr": 5586944,
+          "IntrDL": 5586944,
+          "IntrUL": 0
+        }
+      },
+      "IntrBytes": {
+        "w0": 6094848,
+        "w1": 20561920,
+        "w2": 5586944
+      },
+      "DrainBytes": {},
+      "PostWithdrawNewFlows": 0
+    }
+  ],
+  "AttrDL": 0,
+  "AttrUL": 0,
+  "Client": {
+    "ResultID": "LAB-mobile-012",
+    "DLBytes": 484938656,
+    "ULBytes": 0,
+    "ExitCode": 0,
+    "Persisted": false,
+    "PersistedMissing": false,
+    "PersistedInvalid": ""
+  },
+  "Reasons": [
+    "expected session 82f221f3 found: distribution enforced on this session only, all other sessions reported (R6)",
+    "client exit=0 result=LAB-mobile-012 persisted=false",
+    "client-reported total invalid (dl=484938656, ul=0): cannot reconcile, never a 100% match (R1)",
+    "all-sessions done sums: dl=471751324 ul=0 across 1 session(s) (cross-session leakage check)"
+  ]
+}

@@ -1,0 +1,31 @@
+{
+ "client": "chromium",
+ "browser": "159.0.8154.112",
+ "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.112 Safari/537.36",
+ "requests": {
+  "GET speedtest.lumajangnetworks.my.id/download -> 307 from 203.0.113.1": 16,
+  "GET speedtest.yapsidarussalam.or.id/download -> 200 from 203.0.113.10": 8,
+  "GET node1.lumajangnetworks.my.id/download -> 200 from 203.0.113.1": 8,
+  "GET speedtest.yapsidarussalam.or.id/download -> failed: net::ERR_ABORTED": 3,
+  "GET node1.lumajangnetworks.my.id/download -> failed: net::ERR_ABORTED": 3,
+  "POST speedtest.lumajangnetworks.my.id/upload -> 307 from 203.0.113.1": 16,
+  "POST node1.lumajangnetworks.my.id/upload -> 200 from 203.0.113.1": 5,
+  "POST speedtest.yapsidarussalam.or.id/upload -> 200 from 203.0.113.10": 6,
+  "POST speedtest.yapsidarussalam.or.id/upload -> failed: net::ERR_ABORTED": 2,
+  "POST node1.lumajangnetworks.my.id/upload -> failed: net::ERR_ABORTED": 3
+ },
+ "sockets": [
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws",
+  "wss://kudus.an-group.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws"
+ ],
+ "console": [
+  "error: WebSocket connection to 'wss://speedtest.lumajangnetworks.my.id:8080/ws?' failed: Close received after close",
+  "error: WebSocket connection to 'wss://speedtest.lumajangnetworks.my.id:8080/ws?' failed: Close received after close"
+ ],
+ "finished": true
+}

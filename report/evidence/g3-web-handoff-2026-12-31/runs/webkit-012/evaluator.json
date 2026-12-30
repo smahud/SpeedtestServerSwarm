@@ -1,0 +1,82 @@
+{
+  "Verdict": "PASS",
+  "Integrity": {
+    "ParseErrors": null,
+    "UnattributedPayload": 0,
+    "InvalidValues": null,
+    "UnclassifiedEvents": 0,
+    "Gaps": null,
+    "MissingFiles": null
+  },
+  "Sessions": [
+    {
+      "UUID": "369a2b0e-df3b-4393-97c9-6669dd337e58",
+      "DLHosts": [
+        "vps0",
+        "vps1",
+        "vps2"
+      ],
+      "ULHosts": [
+        "vps0",
+        "vps1",
+        "vps2"
+      ],
+      "PerWorker": {
+        "w0": {
+          "Conns": 0,
+          "DL": 127157973,
+          "UL": 150000000,
+          "UDPEvents": 0,
+          "UDPBytes": 0,
+          "Intr": 23560192,
+          "IntrDL": 23543808,
+          "IntrUL": 16384
+        },
+        "w1": {
+          "Conns": 0,
+          "DL": 152942008,
+          "UL": 150000000,
+          "UDPEvents": 0,
+          "UDPBytes": 0,
+          "Intr": 24207360,
+          "IntrDL": 14434304,
+          "IntrUL": 9773056
+        },
+        "w2": {
+          "Conns": 0,
+          "DL": 127384066,
+          "UL": 150000000,
+          "UDPEvents": 0,
+          "UDPBytes": 0,
+          "Intr": 21069824,
+          "IntrDL": 21069824,
+          "IntrUL": 0
+        }
+      },
+      "IntrBytes": {
+        "w0": 23560192,
+        "w1": 24207360,
+        "w2": 21069824
+      },
+      "DrainBytes": {},
+      "PostWithdrawNewFlows": 0
+    }
+  ],
+  "AttrDL": 105.22278693977874,
+  "AttrUL": 107.34724383847222,
+  "Client": {
+    "ResultID": "LAB-webkit-012",
+    "DLBytes": 443375429,
+    "ULBytes": 428319744,
+    "ExitCode": 0,
+    "Persisted": false,
+    "PersistedMissing": false,
+    "PersistedInvalid": ""
+  },
+  "Reasons": [
+    "expected session 369a2b0e found: distribution enforced on this session only, all other sessions reported (R6)",
+    "client exit=0 result=LAB-webkit-012 persisted=false",
+    "attribution session 369a2b0e: node DL 466531983 vs client 443375429 = 105.2% (tolerance 95..110%); node UL 459789440 vs client 428319744 = 107.3% (tolerance 90..115%) - within tolerance",
+    "all-sessions done sums: dl=407484047 ul=450000000 across 1 session(s) (cross-session leakage check)"
+  ]
+}

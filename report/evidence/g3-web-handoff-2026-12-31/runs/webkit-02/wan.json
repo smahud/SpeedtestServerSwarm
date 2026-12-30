@@ -1,0 +1,13 @@
+{
+ "drops": 59255,
+ "wh-cl\u003ewh-n0/tcp": 171174630,
+ "wh-cl\u003ewh-n1/tcp": 1269889,
+ "wh-cl\u003ewh-n2/tcp": 177892400,
+ "wh-n0\u003ewh-cl/tcp": 167510725,
+ "wh-n0\u003ewh-n1/tcp": 13876,
+ "wh-n1\u003ewh-cl/tcp": 170870,
+ "wh-n1\u003ewh-n0/tcp": 20090,
+ "wh-n1\u003ewh-n2/tcp": 19812,
+ "wh-n2\u003ewh-cl/tcp": 179327741,
+ "wh-n2\u003ewh-n1/tcp": 13896
+}

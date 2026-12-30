@@ -1,0 +1,1 @@
+{"server": "75239", "uuid": "b186a4d2-02ad-4da7-a3c8-a7ec7b27301a", "dl_bytes": 114000000, "ul_bytes": 112000000, "lanes": {"tcp": {"dl_mbps": 85.3, "ul_mbps": 82.2}, "tls": {"dl_mbps": 81.9, "ul_mbps": 79.4}}, "dl_mbps": 83.61877863762173, "ul_mbps": 80.76334715472953}

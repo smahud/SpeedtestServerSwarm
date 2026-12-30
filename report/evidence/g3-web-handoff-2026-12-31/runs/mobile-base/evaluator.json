@@ -1,0 +1,54 @@
+{
+  "Verdict": "NOT_VERIFIED",
+  "Integrity": {
+    "ParseErrors": null,
+    "UnattributedPayload": 0,
+    "InvalidValues": null,
+    "UnclassifiedEvents": 0,
+    "Gaps": null,
+    "MissingFiles": null
+  },
+  "Sessions": [
+    {
+      "UUID": "e403c736-4f69-4613-a95f-bcdfc5966005",
+      "DLHosts": [
+        "vps1"
+      ],
+      "ULHosts": null,
+      "PerWorker": {
+        "w1": {
+          "Conns": 0,
+          "DL": 150000000,
+          "UL": 0,
+          "UDPEvents": 0,
+          "UDPBytes": 0,
+          "Intr": 38305792,
+          "IntrDL": 38305792,
+          "IntrUL": 0
+        }
+      },
+      "IntrBytes": {
+        "w1": 38305792
+      },
+      "DrainBytes": {},
+      "PostWithdrawNewFlows": 0
+    }
+  ],
+  "AttrDL": 0,
+  "AttrUL": 0,
+  "Client": {
+    "ResultID": "LAB-mobile-base",
+    "DLBytes": 174914100,
+    "ULBytes": 0,
+    "ExitCode": 0,
+    "Persisted": false,
+    "PersistedMissing": false,
+    "PersistedInvalid": ""
+  },
+  "Reasons": [
+    "expected session e403c736 found: distribution enforced on this session only, all other sessions reported (R6)",
+    "client exit=0 result=LAB-mobile-base persisted=false",
+    "client-reported total invalid (dl=174914100, ul=0): cannot reconcile, never a 100% match (R1)",
+    "all-sessions done sums: dl=150000000 ul=0 across 1 session(s) (cross-session leakage check)"
+  ]
+}

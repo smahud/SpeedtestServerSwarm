@@ -1,0 +1,70 @@
+{
+ "run": "firefox-01",
+ "client": "firefox",
+ "client_version": "155.0",
+ "combination": "01",
+ "commit": "b39c64d3d5a2710e1fe0c8bfc0f873ceac739afe",
+ "rtt": "60ms",
+ "mbps_per_node": 100,
+ "class": "LAB",
+ "client_result": {
+  "server": "75239",
+  "selection": "manual",
+  "dl_mbps": 177.325,
+  "ul_mbps": 172.898,
+  "dl_bytes": 325235328,
+  "ul_bytes": 323102707,
+  "ul_protocol": null,
+  "uuid": "5b3eae4d-d5b2-4884-aa18-3888cc460dd5"
+ },
+ "client_exit": 0,
+ "nodes": {
+  "VPS-0": {
+   "dl": 171530560,
+   "ul": 166858594,
+   "handoffs": 0
+  },
+  "VPS-1": {
+   "dl": 174496064,
+   "ul": 180458223,
+   "handoffs": 31
+  },
+  "VPS-2": {
+   "dl": 0,
+   "ul": 0,
+   "handoffs": 0
+  }
+ },
+ "wan_bytes": {
+  "client to VPS-0 (tcp)": 175858213,
+  "client to VPS-1 (tcp)": 190300888,
+  "client to VPS-2 (tcp)": 4346,
+  "VPS-0 to client (tcp)": 175706990,
+  "VPS-0 to VPS-1 (tcp)": 12016,
+  "VPS-1 to client (tcp)": 177352508,
+  "VPS-1 to VPS-0 (tcp)": 17202,
+  "VPS-1 to VPS-2 (tcp)": 16999,
+  "VPS-2 to client (tcp)": 4539,
+  "VPS-2 to VPS-1 (tcp)": 11327
+ },
+ "wan_bytes_between_nodes": 57544,
+ "dl_nodes": [
+  "VPS-0",
+  "VPS-1"
+ ],
+ "ul_nodes": [
+  "VPS-0",
+  "VPS-1"
+ ],
+ "evaluator": {
+  "verdict": "PASS",
+  "reasons": [
+   "expected session 5b3eae4d found: distribution enforced on this session only, all other sessions reported (R6)",
+   "client exit=0 result=LAB-firefox-01 persisted=false",
+   "attribution session 5b3eae4d: node DL 346026624 vs client 325235328 = 106.4% (tolerance 95..110%); node UL 347316817 vs client 323102707 = 107.5% (tolerance 90..115%) - within tolerance",
+   "all-sessions done sums: dl=250000000 ul=275000000 across 1 session(s) (cross-session leakage check)"
+  ],
+  "attributed_dl_pct": 106.39269298567713,
+  "attributed_ul_pct": 107.49424547532497
+ }
+}

@@ -1,0 +1,36 @@
+same      hello on /ws
+          official  ["HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d"]
+          swarm     ["HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d"]
+DIFFERENT hello on /ws? (the URL the web engine uses)
+          official  ["HELLO 2.11 (2.11.5) 2026-06-04.1737.7d0993d"]
+          swarm     []
+same      upload of 100000 bytes in 1 frame(s)
+          official  ["OK 100000 <ms>"]
+          swarm     ["OK 100000 <ms>"]
+DIFFERENT upload of 100000 bytes in 2 frame(s)
+          official  ["OK 100000 <ms>"]
+          swarm     ["OK 50000 <ms>", "ERROR"]
+DIFFERENT upload of 100000 bytes in 4 frame(s)
+          official  ["OK 100000 <ms>"]
+          swarm     ["OK 25000 <ms>", "ERROR", "ERROR", "ERROR"]
+DIFFERENT first half of an upload only
+          official  []
+          swarm     ["OK 50000 <ms>"]
+DIFFERENT ... then the second half
+          official  ["OK 100000 <ms>"]
+          swarm     ["ERROR"]
+DIFFERENT 6 MB upload in 2 frames (limit is 5 MiB per frame)
+          official  ["OK 6000000 <ms>"]
+          swarm     ["OK 3000000 <ms>", "ERROR"]
+DIFFERENT ping frame inside an unfinished upload
+          official  ["OK 50003 <ms>"]
+          swarm     ["OK 50000 <ms>", "ERROR"]
+DIFFERENT close frame, code 1000
+          official  ["close 1000", "<end of connection>"]
+          swarm     ["ERROR"]
+DIFFERENT close frame, code 1001
+          official  ["close 1000", "<end of connection>"]
+          swarm     ["ERROR"]
+same      text command split over 2 frames
+          official  ["ERROR", "ERROR"]
+          swarm     ["ERROR", "ERROR"]
