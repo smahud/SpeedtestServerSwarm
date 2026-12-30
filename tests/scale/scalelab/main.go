@@ -46,7 +46,13 @@ type nodeProc struct {
 }
 
 type report struct {
-	Nodes             int     `json:"nodes"`
+	Nodes int `json:"nodes"`
+	// V62 Part 11: the WireGuard-enabled overlay row (zero when off).
+	WGOverlay         bool    `json:"wg_overlay"`
+	WGConverged       bool    `json:"wg_converged"`
+	WGConvergenceSec  float64 `json:"wg_convergence_sec"`
+	WGConnectedFrac   float64 `json:"wg_connected_fraction"`
+	WGTargetMet       bool    `json:"wg_target_met_120s"`
 	ConvergenceSec    float64 `json:"convergence_sec"` // T0 -> every node knows every member
 	ConvP50Ms         float64 `json:"conv_p50_ms"`
 	ConvP95Ms         float64 `json:"conv_p95_ms"`
@@ -85,11 +91,65 @@ type stressRep struct {
 	EnvelopeKB  int     `json:"envelope_kb"`
 }
 
+// wgEnv renders the STS_WIREGUARD value for lab daemons (V62 Part 11).
+func wgEnv(on bool) string {
+	if on {
+		return "1"
+	}
+	return "0"
+}
+
+// wgOverlayStatus polls every node's public wireguard status route and
+// returns (nodes whose overlay holds the FULL authorized peer table,
+// average connected fraction across all peers). The route exposes no
+// secrets (peer rows only).
+func wgOverlayStatus(nodes []*nodeProc, wantPeers int) (ready int, frac float64) {
+	client := &http.Client{Timeout: 2 * time.Second}
+	var sum float64
+	var cnt float64
+	for _, nd := range nodes {
+		resp, err := client.Get("http://" + nd.ip + ":8080/swarm/v1/wireguard")
+		if err != nil {
+			continue
+		}
+		var doc struct {
+			Running bool `json:"running"`
+			PeerCnt int  `json:"peer_count"`
+			Peers   []struct {
+				Connected bool `json:"connected"`
+			} `json:"peers"`
+		}
+		err = json.NewDecoder(resp.Body).Decode(&doc)
+		resp.Body.Close()
+		if err != nil {
+			continue
+		}
+		if doc.Running && doc.PeerCnt == wantPeers && doc.PeerCnt == len(doc.Peers) {
+			ready++
+		}
+		if len(doc.Peers) > 0 {
+			c := 0
+			for _, p := range doc.Peers {
+				if p.Connected {
+					c++
+				}
+			}
+			sum += float64(c) / float64(len(doc.Peers))
+			cnt++
+		}
+	}
+	if cnt > 0 {
+		frac = sum / cnt
+	}
+	return ready, frac
+}
+
 func main() {
 	bin := flag.String("bin", "", "speedtestserver binary")
 	work := flag.String("work", "", "working dir")
 	n := flag.Int("nodes", 100, "node daemon count")
 	abReverse := flag.Bool("ab-reverse", false, "V35 §4.3 paired-rerun order: measure the SWARM phase first, then the baseline, in every interleaved round")
+	wgOverlay := flag.Bool("wg-overlay", false, "V62 Part 11: run the native WireGuard overlay ON in every daemon and verify overlay convergence (peer tables + handshakes) in addition to the control-plane metrics")
 	out := flag.String("report", "", "report JSON path")
 	flag.Parse()
 	if *bin == "" || *work == "" || *out == "" {
@@ -147,6 +207,12 @@ func main() {
 			"STS_HEARTBEAT_INTERVAL":      "2",
 			"STS_ENROLL_INTERVAL":         "2",
 			"STS_GOSSIP_INTERVAL":         "2",
+			// V61 (2026-12-31): the overlay is disabled in the BASELINE lab
+			// (its fixed budget measures the pre-V61 control-plane
+			// contract). V62 Part 11: -wg-overlay turns it ON in every
+			// daemon — the overlay's own convergence/handshake matrix runs
+			// as a SEPARATE lab row (documented measurement-scope split).
+			"STS_WIREGUARD": wgEnv(*wgOverlay),
 		}
 		if i == 0 {
 			// the MEASURED node keeps the host's real parallelism (a
@@ -170,7 +236,8 @@ func main() {
 		"STS_BIND_HOST":               "127.100.0.1",
 		"STS_ADVERTISE_ENDPOINT":      "http://127.100.0.1:8080",
 		"STS_STATE_DIR":               ctrlDir,
-		"STS_ALLOW_PRIVATE_ENDPOINTS": "1", // loopback lab (documented F29 allowance)
+		"STS_ALLOW_PRIVATE_ENDPOINTS": "1",               // loopback lab (documented F29 allowance)
+		"STS_WIREGUARD":               wgEnv(*wgOverlay), // V62: -wg-overlay turns the controller overlay on too (it is a member)
 	}, filepath.Join(ctrlDir, "daemon.log"))
 	waitHealth("127.100.0.1", 15*time.Second)
 	t0 := time.Now() // the swarm clock starts when the controller comes up
@@ -212,6 +279,75 @@ func main() {
 	rep.ConvTargetMet = rep.ConvergenceSec <= 120
 	fmt.Printf("      converged in %.1fs (p50 %.0fms p95 %.0fms p99 %.0fms)\n",
 		rep.ConvergenceSec, rep.ConvP50Ms, rep.ConvP95Ms, rep.ConvP99Ms)
+
+	// ---------- V62 Part 11: WireGuard overlay convergence (WG labs) ------
+	if *wgOverlay {
+		fmt.Printf("      wg-overlay: verifying overlay peer tables + handshakes (target <= 120s for %d members)\n", *n)
+		wgT0 := time.Now()
+		// expected peer-table size per node: the lab controller is a
+		// controller-ONLY fixture (no member record), so members = N nodes
+		// and each node's overlay peers = N-1 (self excluded).
+		want := *n - 1
+		deadline = time.Now().Add(150 * time.Second)
+		wgConverged := false
+		for time.Now().Before(deadline) {
+			ready, frac := wgOverlayStatus(nodes, want)
+			// `want` = the expected PEER-TABLE SIZE per node; convergence
+			// needs EVERY node ready (its table complete) + half the
+			// fleet's sessions live.
+			if ready == len(nodes) && frac >= 0.5 && want > 0 {
+				wgConverged = true
+				break
+			}
+			time.Sleep(1 * time.Second)
+		}
+		if !wgConverged {
+			// diagnostic: compact per-node overlay line so a miss is
+			// debuggable from the report.
+			client := &http.Client{Timeout: 2 * time.Second}
+			for _, nd := range nodes {
+				resp, err := client.Get("http://" + nd.ip + ":8080/swarm/v1/wireguard")
+				if err != nil {
+					fmt.Printf("      wg-overlay diag %s: fetch-error %v\n", nd.ip, err)
+					continue
+				}
+				var doc struct {
+					Running bool `json:"running"`
+					PeerCnt int  `json:"peer_count"`
+					Peers   []struct {
+						Connected bool `json:"connected"`
+					} `json:"peers"`
+				}
+				err = json.NewDecoder(resp.Body).Decode(&doc)
+				resp.Body.Close()
+				if err != nil {
+					fmt.Printf("      wg-overlay diag %s: parse-error %v\n", nd.ip, err)
+					continue
+				}
+				c := 0
+				for _, p := range doc.Peers {
+					if p.Connected {
+						c++
+					}
+				}
+				fmt.Printf("      wg-overlay diag %s: running=%v peer_count=%d peers=%d connected=%d (want peers=%d)\n",
+					nd.ip, doc.Running, doc.PeerCnt, len(doc.Peers), c, want)
+			}
+		}
+		rep.WGOverlay = true
+		rep.WGConverged = wgConverged
+		if wgConverged {
+			rep.WGConvergenceSec = time.Since(wgT0).Seconds()
+		}
+		_, rep.WGConnectedFrac = wgOverlayStatus(nodes, want)
+		rep.WGTargetMet = wgConverged && rep.WGConvergenceSec <= 120
+		fmt.Printf("      wg-overlay: converged=%v in %.1fs (connected fraction %.2f)\n",
+			rep.WGConverged, rep.WGConvergenceSec, rep.WGConnectedFrac)
+		if !wgConverged {
+			// the report records the miss honestly; the caller fails on it
+			fmt.Printf("      wg-overlay: CONVERGENCE INCOMPLETE\n")
+		}
+	}
 
 	// ---------- resources ----------
 	fmt.Println("[5/7] resource metrics")
@@ -350,12 +486,25 @@ func main() {
 	b, _ := json.MarshalIndent(rep, "", "  ")
 	os.WriteFile(*out, b, 0o644)
 	fmt.Println(string(b))
+	// V62 Part 11: WG-overlay labs carry their own target (overlay
+	// convergence <= 120s with >= 50% handshakes established) into the
+	// verdict — never a weakened threshold, an additional one.
 	verdict := rep.ConvTargetMet && rep.RecoveryTargetMet && rep.RegressionOK && rep.LocatorTargetMet
+	if rep.WGOverlay && !rep.WGTargetMet {
+		verdict = false
+	}
 	if !verdict {
 		fmt.Println("SCALE LAB: TARGET(S) MISSED")
 		os.Exit(1)
 	}
 	fmt.Println("SCALE LAB: ALL TARGETS MET")
+}
+
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
 }
 
 // ---- helpers -----------------------------------------------------------------

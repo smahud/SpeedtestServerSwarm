@@ -31,3 +31,30 @@ echo "scale lab: workdir $WORK"
 rc=$?
 echo "scale lab: report at $REPORT (rc=$rc)"
 exit $rc
+
+# ============================================================================
+# V62 Part 11 — WireGuard-enabled scale matrix (3/10/50/100).
+# The baseline above measures the pre-V61 control-plane contract with the
+# overlay OFF (fixed CPU budget). These rows run the SAME lab protocol with
+# the overlay ON in every daemon (controller included) and verify OVERLAY
+# convergence (peer tables + >=50% live handshakes) within the same 120s
+# target. Thresholds are never weakened: every target of the base protocol
+# must ALSO pass in every WG row (conv/recovery/regression/locator + WG).
+# Relay failure / direct-path recovery / return-to-P2P are covered by the
+# dedicated wgtunnel regression suite (TestRelayFailoverAndReplacement,
+# TestTunnelRelayFallback, TestOverlaySurvivesServingSuspension).
+# ============================================================================
+WG_MATRIX="${STS_SCALE_WG_MATRIX:-3 10 50 100}"
+if [ "${STS_SCALE_WG:-1}" = "1" ]; then
+  for N in $WG_MATRIX; do
+    WREPORT="$WORK/scale-report-wg-$N.json"
+    echo "scale lab (wg-overlay ON): $N nodes"
+    "$WORK/scalelab" -bin "$WORK/speedtestserver" -work "$WORK/wg-$N" -nodes "$N" -wg-overlay -report "$WREPORT"
+    rc=$?
+    cp "$WREPORT" "$ROOT/report/2026-12-31-scale-wg-$N.json" 2>/dev/null || true
+    if [ "$rc" != "0" ]; then
+      echo "scale lab (wg-overlay $N): FAILED (rc=$rc)"
+      exit "$rc"
+    fi
+  done
+fi

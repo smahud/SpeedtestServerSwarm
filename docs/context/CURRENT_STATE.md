@@ -1,4 +1,4 @@
-# Current state — V61 PILOT C-3′ FLEET-NYATA: infrastruktur steering worker TERBUKTI LIVE (fou-IPIP VPS-0 via forward UDP-3902 statis; vxlan-DR VPS-2 via forward UDP-8080 Proxmox + nft-redirect + nolearning — pemblokir IPIP-inbound V54 SELESAI) namun EDGE PENYEDIA VPS-1 mematikan semua sesi yang balasannya datang dari jalur non-/29 (RST ~60 ms pasca-data; bukti TTL + dua vantage + dua port termasuk 8080 produksi; korelasi 4-RST vs 2-HELLO pada wrr localnode:VPS-2) → matriks G3 di 75239 TERBLOK EKSTERNAL (bukan di worker; infrastruktur = PASS_INFRA; rollback deterministik TERVERIFIKASI — 4/4 HELLO pasca-rollback, listing 75239 utuh, 3/3 /hello 200); DSR egress VPS-2 TERBUKTI / VPS-0 TERBLOKIR (pelestarian sumber router rumah); temuan fleet: IP publik VPS-0 berubah ke 125.163.136.19, VPS-0 masih beta.8 (penyebaran beta.9 terputus), 16143 ABSEN dari listing (host sehat — item operator); antrean Q-V61-1..5 (edge provider, 16143, beta.9-VPS-0, pembeda netem, vantage overlay); G3 FAIL jujur, BETA_READY NO, VPSxxx LOCKED — riwayat V60 tetap di bawah
+# Current state — V62 UNIFIED SWARM CONSOLIDATION: WireGuard native overlay di-main (intelligent relay per-destinasi RTT + frame terautentikasi WGR2 + atestasi identitas wg1 + lifecycle koordinasi independen dari serving gate + matriks scale WG 3/10/50/100; bukti V61 direstorasi setelah terhapus di branch), baseline pilot C-3′ V61 tetap terdokumentasi (infrastruktur steering worker TERBUKTI; pemblokir edge penyedia presis — Q-V61-1; rollback terverifikasi); gate: G1 PASS · G2 PASS · G3 FAIL (edge penyedia V61) · G4 PASS · G5 n/a (menunggu kendaraan rilis beta.10) · G6 NOT_VERIFIED; BETA_READY NO; VPSxxx LOCKED — riwayat V61/V60 di bawah
 
 ## 2026-12-31 (akhir hari) — V61 checkpoint (pilot C-3′ fleet-nyata: infrastruktur steering TERBUKTI; pemblokir edge penyedia presis; rollback terverifikasi)
 
@@ -10,6 +10,36 @@
 - **Rollback deterministik TERVERIFIKASI:** seluruh elemen pilot dihapus (IPVS/fou/vxlan/nft/iptables/unit; `ip_forward` VPS-0 = 0; aturan nPerfServer tak tersentuh); 4/4 HI → `HELLO 2.11`; `/hello` 200 ×3; listing 75239 utuh; tanpa sisa.
 - **Implikasi Workstream B:** edge memblokir balasan worker jauh untuk KEDUA arah → setiap hipotesis upload-tanpa-transit kini WAJIB menjawab edge (jalur: Q-V61-1 penyedia / Q-V61-5 vantage overlay / Q-V61-4 pembeda se-metro).
 - **Gate: G1 PASS · G2 PASS · G3 FAIL (jujur; edge = blokir eksternal; infrastruktur worker kini terbukti — kemajuan besar dari V54) · G4 PASS (rollback) · G5 n/a (sesi riset) · G6 NOT_VERIFIED → BETA_READY NO; VPSxxx LOCKED.** Antrean operator: Q-V61-1 (P0: edge penyedia) .. Q-V61-5.
+
+
+## 2026-12-31 — V61 checkpoint (native WireGuard coordination overlay; branch feature/native-wireguard-v61)
+
+**V61** (bukti: [laporan eksekusi](../report/2026-12-31-v61-native-wireguard-integration.md) + [dokumen arsitektur](../architecture/native-wireguard-subsystem.md) + test suite `internal/wgtunnel`):
+overlay koordinasi WireGuard native diimplementasikan sebagai library engine
+in-process (TUN userspace penuh; classifier tervalidasi berbagi socket UDP
+8080 milik daemon; koordinasi prefer tunnel + fallback publik instan;
+otorisasi peer hanya dari member record controller-signed; alokator IP
+durable; STUN in-band multi-provider; relay encrypted-datagram via
+controller; observability admin/wireguard + /swarm/v1/wireguard + --status).
+Matriks lokal hijau penuh (build/gofmt/vet/unit 15/race/parity/diferensial/
+e2e termasuk battery UDP byte-exact dengan classifier hidup). Status jujur:
+IMPLEMENTED + VERIFIED (lab); PASS_REAL fleet menunggu kendaraan rilis
+signed (gerbang operator) — TIDAK diklaim. Audit menemukan IPIP produksi
+tidak pernah aktif (lab C-3' + leaseplane dormant) → WireGuard kini
+fondasi tunnel internal tunggal tanpa konflik routing. Acceptance TIDAK
+berubah: G3 FAIL honest, BETA_READY NO, VPSxxx LOCKED.
+## 2026-12-31 (akhir hari, sesi kedua) — V62 checkpoint (WireGuard intelligent relay + WG-SEC-01..04 + lifecycle independen + WG scale matrix; merge branch → main)
+
+**V62 (bukti: [laporan eksekusi](../report/2026-12-31-v62-wireguard-intelligent-relay-execution.md)):**
+
+- **Rekonsiliasi branch**: `feature/native-wireguard-v61` @ `36da1ea` (2 commit unik; CI hijau 52832844928) di-audit; TEMUAN: commit 1ac8bee MENGHAPUS bukti V61 (laporan+traceability+16 file evidence) — melanggar mandat Part 12/23 → DIRESTORASI penuh dari main `155db3b` di merge ini. Branch v23/v35/v36/v53: 0 commit unik (terverifikasi).
+- **Relay cerdas (Part 8)**: seleksi per-destinasi RTT(A,R)+RTT(R,B) (EWMA RPC in-tunnel + view relay; eligibilitas reachability/saturasi; histeresis 1,25×; penggantian otomatis; deteksi relay-mati via `failSince` [detik, bukan 3 menit — bug produk ditemukan]; reprobe langsung 75 s→10 menit + KEMBALI ke P2P; loop prevention). Controller bukan lagi relay default — SETIAP anggota eligible.
+- **WG-SEC-01..04**: atestasi identitas versi "wg1" (substitusi ditolak+dihitung; rotasi sah diterima; floor `1.6.0-beta.10` prerelease-aware — rolling upgrade); frame WGR2 (HMAC kunci relay per-anggota + ts ±90 s + ring nonce + anggaran 600/4800 per menit); cache endpoint hanya dari frame TERVERIFIKASI; resource budget + observability bersih.
+- **Lifecycle (Part 10)**: Intercept SEBELUM serving gate di ServeUDP; Suspend hanya menutup TCP (socket UDP tetap untuk overlay; test pin B6 lulus); start-suspended pun tetap mengikat UDP overlay.
+- **Scale (Part 11)**: driver `-wg-overlay` + verifikasi konvergensi overlay (target TAMBAHAN 120 s); matriks 3/10/50/100 di run.sh+CI. Lokal: 3 (4 s)/10 (4 s)/50 (13,5 s, frac 0,96) SEMUA TARGET MET; 100-node BLOCKED_TEST_VANTAGE (sandbox 2-CPU gagal thread ke-6 saat 100 engine — kelas lingkungan; CI 4-core otoritatif).
+- **Perbaikan bug produk terkait**: alokasi wg_ip pada fixture controller-only (SetWireguard kini terpasang di jalur itu), WgRelay kini diiklankan benar di enroll/heartbeat (dulu hanya RegisterSelf), relayEndpoint.DstToString bentuk rute penuh (salah-klasifikasi roaming).
+- **Validasi**: build+gofmt+vet+`go test ./...` 17 paket hijau; race wgtunnel/control/native hijau (wgtunnel marginal 1/3 run di sandbox penuh-beban — kelas timing, diisolasi selalu lulus, jendela wait dilebarkan).
+- **Gate**: G1 PASS · G2 PASS · G3 FAIL (edge penyedia V61, Q-V61-1) · G4 PASS · G5 n/a · G6 NOT_VERIFIED; BETA_READY NO. Merge-gate M01..M13/M15 lab-PASS; M11/M16/M17 dieksekusi CI (push branch → hijau → merge main → CI SHA eksak). Rilis beta.10 + deployment menunggu gerbang itu + antrean operator (tinjauan WG-SEC-06, kendaraan rilis).
 
 ## 2026-12-31 — V60 checkpoint (mekanisme-discovery + NI hardening + EI corrections + rilis beta.9)
 

@@ -65,6 +65,7 @@ import (
 	"github.com/smahud/SpeedtestServerSwarm/internal/httpapi"
 	"github.com/smahud/SpeedtestServerSwarm/internal/native"
 	"github.com/smahud/SpeedtestServerSwarm/internal/swarm"
+	"github.com/smahud/SpeedtestServerSwarm/internal/wgtunnel"
 )
 
 // exit codes (documented in README; installer maps these to statuses)
@@ -304,6 +305,9 @@ func main() {
 
 	var ctrlMux *http.ServeMux
 	var ctrl *control.APIServer
+	// V61: the native WireGuard overlay subsystem (nil when disabled or
+	// failed to start — coordination then uses the public path honestly).
+	var wgSub *wgtunnel.Subsystem
 
 	if role == "controller" {
 		ctrlSigner, err := swarm.LoadOrCreateSigningKey(filepath.Join(state, "controller_signer.json"))
@@ -396,12 +400,52 @@ func main() {
 				log.Printf("CONFIG_INVALID: controller identity X25519 derivation: %v", err)
 				os.Exit(exitConfigInvalid)
 			}
-			if err := ctrl.RegisterSelf(id.NodeID(), firstNonEmpty(advertise, masterAPI), daemonVersion, encPub, geo); err != nil {
+			// V61: start the native WireGuard overlay for the
+			// controller+node BEFORE self-registration so its public key
+			// is part of the controller's own signed member record. The
+			// controller is the default encrypted-datagram relay and owns
+			// the durable tunnel-IP allocator.
+			if wgEnabled() {
+				wgSub = startWireguardSubsystem(state, string(id.NodeID()), "controller", nil)
+				if wgSub != nil {
+					wgSub.SetHandler(ctrlMux)
+					ctrl.SetWireguard(wgSub.Allocator(), wgSub.RelayObserved)
+					ctrl.SetWireguardStatus(func() any { return wgSub.Status() })
+					defer wgSub.Close()
+				}
+			} else {
+				log.Printf("wireguard: DISABLED by STS_WIREGUARD=0 (lab posture)")
+			}
+			wgPubSelf := ""
+			if wgSub != nil {
+				wgPubSelf = wgSub.SelfPubB64()
+			}
+			if err := ctrl.RegisterSelf(id.NodeID(), firstNonEmpty(advertise, masterAPI), daemonVersion, encPub, wgPubSelf, geo); err != nil {
 				log.Printf("CONFIG_INVALID: register self: %v", err)
 				os.Exit(exitConfigInvalid)
 			}
 			ctrl.SetAdminChannel(execClient, string(id.NodeID()))
 			log.Printf("NodeActive=1: controller+node registered once (id=%s)", id.NodeID())
+		} else if wgEnabled() {
+			// V62: controller-ONLY fixtures (the scale lab's class) still
+			// run the coordination overlay — the tunnel-IP allocator and
+			// relay-endpoint observation live on the daemon's subsystem
+			// regardless of the native-node role; without this, a lab
+			// controller could never authorize peers (no wg_ip, empty
+			// overlay peer tables). No member record is created (the
+			// fixture stays control-plane-only), so the controller itself
+			// is not an overlay PEER for nodes.
+			if id, err := swarm.LoadIdentity(state); err == nil {
+				wgSub = startWireguardSubsystem(state, string(id.NodeID()), "controller", nil)
+				if wgSub != nil {
+					wgSub.SetHandler(ctrlMux)
+					ctrl.SetWireguard(wgSub.Allocator(), wgSub.RelayObserved)
+					ctrl.SetWireguardStatus(func() any { return wgSub.Status() })
+					defer wgSub.Close()
+				}
+			} else {
+				log.Printf("wireguard: DISABLED (controller-only fixture identity unavailable: %v)", err)
+			}
 		}
 		// P0-C: learn the administration signer public half from the
 		// root executor's pinned anchor and serve it in the signed
@@ -502,11 +546,30 @@ func main() {
 	var nodeAgent *swarm.Agent
 	var gossipMux *http.ServeMux
 	if role == "node" {
+		// V61: start the overlay first (deferred handler wiring — the
+		// gossip mux is built FROM the agent below), then hand it to the
+		// agent as the tunnel transport + the snapshot reconcile hook.
+		if wgEnabled() {
+			if id, ierr := swarm.LoadIdentity(state); ierr == nil {
+				wgSub = startWireguardSubsystem(state, string(id.NodeID()), "node", nil)
+				if wgSub != nil {
+					defer wgSub.Close()
+				}
+			} else {
+				log.Printf("wireguard: DISABLED (identity unavailable: %v)", ierr)
+			}
+		} else {
+			log.Printf("wireguard: DISABLED by STS_WIREGUARD=0 (lab posture)")
+		}
 		if masterAPI == "" {
 			log.Printf("swarm agent: standalone (no STS_MASTER_API configured; native service unaffected)")
 		} else {
 			var cerr error
-			nodeAgent, cerr = newConsentedAgent(state, masterAPI, advertise, geo)
+			nodeAgent, cerr = newConsentedAgent(state, masterAPI, advertise, geo, wgSub, func() {
+				// the closure runs only on the agent's OWN apply path (the
+				// variable is assigned before any snapshot can arrive)
+				wgReconcileNode(wgSub, nodeAgent.Registry(), nodeAgent.NodeID())
+			})
 			if cerr != nil {
 				log.Printf("CONFIG_INVALID: swarm agent: %v", cerr)
 				os.Exit(exitConfigInvalid)
@@ -535,6 +598,19 @@ func main() {
 		ctrlSurface = ctrlMux // controller+node: control API + native plane
 	} else {
 		ctrlSurface = gossipMux // plain node: health + gossip
+	}
+
+	// V61: the control surface is ALSO the tunnel's request handler — the
+	// same mux, the same handlers, the same signatures, transported inside
+	// the encrypted overlay (deferred wiring completes here for the node
+	// role; the controller role set it right after ctrlMux was built).
+	if wgSub != nil {
+		wgSub.SetHandler(ctrlSurface)
+		if role == "controller" {
+			wgStatusRoute(ctrlSurface, wgSub, operatorAuth())
+		} else {
+			wgStatusRoute(ctrlSurface, wgSub, nil)
+		}
 	}
 
 	// V20: shared upload-session registry — the SAME instance feeds the
@@ -658,6 +734,7 @@ func main() {
 		// measurement port must not open until a resume directive lands.
 		log.Printf("fail-fast: node restarted into DURABLE DRAIN — measurement listeners start SUSPENDED (port closed, RST) until resume")
 	}
+	wgSubGlobal = wgSub // V61: the native plane's demux reads this before binding
 	cfg := native.Config{
 		Ports:             portList,
 		UDPPorts:          udpPortList,
@@ -734,6 +811,10 @@ func main() {
 			}, true
 		},
 		GuardMinBytes: int64Env("STS_DISTRIBUTION_GUARD_MIN_BYTES", 0),
+		// V61: the native WireGuard overlay shares this daemon's UDP
+		// sockets (classifier hook — see native.WGPacketDemux; nil when
+		// the subsystem is disabled or failed to start).
+		WGDemux: wgNativeDemux(),
 	}
 	if *version != "" {
 		cfg.Version = resolvedVersion
@@ -751,6 +832,12 @@ func main() {
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
 	go func() { <-sigs; cancel() }()
+
+	// V61: the controller holds no agent — a bounded ticker converges its
+	// overlay peer set from the same records it signs for everyone else.
+	if wgSub != nil && role == "controller" && ctrl != nil {
+		wgReconcileController(ctx, wgSub, ctrl.MembersList, swarm.NodeID(ctrl.SelfID()))
+	}
 
 	if nodeAgent != nil {
 		nodeAgentPtr.Store(nodeAgent) // V17 §5: native RemoteLossLookup -> LossPeers
@@ -943,7 +1030,7 @@ func nodeHTTPClient() *http.Client {
 // heartbeat capacity fields (the agent's REAL measured-throughput EWMA).
 // The V33 second consumer (PONG steering) was REMOVED with the steering
 // policy itself; the tracker stays inside the agent wiring.
-func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string) (*swarm.Agent, error) {
+func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string, tunnel swarm.TunnelTransport, onTunnelSnapshot func()) (*swarm.Agent, error) {
 	store := consent.NewStore(state)
 	id, err := swarm.LoadIdentity(state)
 	if err != nil {
@@ -996,6 +1083,14 @@ func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string
 		// F17: last-resort verified locator recovery through Guest
 		// Discovery (optional; empty = pure no-CF operation).
 		GuestBootstrap: csvEnv("STS_GUEST_BOOTSTRAP"),
+		// V61 native WireGuard overlay: the agent advertises the overlay
+		// public key + STUN self-observation with every enrollment and
+		// heartbeat, PREFERS the encrypted tunnel for members with a live
+		// session (instant decision, public-path fallback) and reconciles
+		// the authorized peer set after every applied controller-signed
+		// snapshot.
+		TunnelTransport:  tunnel,
+		OnTunnelSnapshot: onTunnelSnapshot,
 		// F29: honest selfHealth needs the REAL native readiness signal;
 		// F22: restart directives need a graceful restart path (self-
 		// SIGTERM — systemd Restart=always brings the unit back; an
@@ -1334,11 +1429,28 @@ func statusAndExit(stateDir string) {
 		ExecutorAnchor   bool   `json:"executor_anchor,omitempty"`
 		ExecutorDisabled bool   `json:"executor_disabled,omitempty"`
 		ExecutorRole     string `json:"executor_role,omitempty"`
+		// V61: durable overlay identity (the PUBLIC key only; the private
+		// half never leaves the 0600 state file). The tunnel IP is the
+		// controller-signed self record in the durable registry cache.
+		WireguardPub string `json:"wireguard_pub,omitempty"`
+		WireguardIP  string `json:"wireguard_ip,omitempty"`
 	}
 	out := stJSON{Version: daemonVersion, Role: firstNonEmpty(envOr("STS_ROLE", "SPEEDTESTSERVER_ROLE", "node"), "node")}
 	if idErr == nil && id != nil {
 		out.NodeID = string(id.NodeID())
 		out.IdentityOK = true
+	}
+	// V61: overlay identity display (public key only — the private half is
+	// never read into any status surface).
+	if wgk, err := wgtunnel.LoadOrCreateKeys(stateDir); err == nil {
+		out.WireguardPub = wgk.PubBase64()
+		if id != nil && idErr == nil {
+			if reg, rerr := swarm.LoadRegistry(stateDir); rerr == nil {
+				if m, ok := reg.Get(id.NodeID()); ok && m.WgIP != "" {
+					out.WireguardIP = m.WgIP
+				}
+			}
+		}
 	}
 	switch {
 	case consentErr != nil:

@@ -52,6 +52,29 @@ type Member struct {
 	// enrollment binder and proof signature so a substituted key cannot
 	// pass enrollment.
 	EncPub string `json:"enc_pub,omitempty"`
+	// V61 native WireGuard overlay (additive, controller-signed through
+	// this record — the ONLY way a peer ever becomes authorized):
+	//   WgPub     — the node's WireGuard Curve25519 public key (base64,
+	//               32 bytes; independent of the ed25519 identity, so key
+	//               rotation never changes NodeID)
+	//   WgIP      — the controller-allocated virtual tunnel IP (/32,
+	//               durable per member, never touching host routing)
+	//   WgEndpoint— the best-known direct UDP endpoint candidate for the
+	//               overlay (controller-relay-observed when fresh, else
+	//               the node's STUN self-observation; advisory)
+	//   WgRelay   — the member accepts encrypted-datagram relay frames
+	//               (the controller enables it by default)
+	WgPub      string `json:"wg_pub,omitempty"`
+	WgIP       string `json:"wg_ip,omitempty"`
+	WgEndpoint string `json:"wg_endpoint,omitempty"`
+	WgRelay    bool   `json:"wg_relay,omitempty"`
+	// V62 WG-SEC-02: the member's controller-issued relay frame key
+	// (base64, 32 bytes; random, generated at first wg_pub acceptance).
+	// It rides ONLY this controller-signed record — member-to-member
+	// distribution, outsiders never see it. It AUTHENTICATES the member's
+	// relay frames (HMAC); it is NOT the WireGuard private key and cannot
+	// decrypt anything. Empty = not yet issued (older controller).
+	WgRelayKey string `json:"wg_rkey,omitempty"`
 }
 
 // ShortFingerprint returns the first 8 hex chars of the fingerprint for

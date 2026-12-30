@@ -267,10 +267,25 @@ func (s *Server) ServeUDP(conn *net.UDPConn) {
 		if n <= 0 || n > udpMaxDatagram {
 			continue
 		}
+		// V62 Part 10 (independent subsystem lifecycle): the overlay's
+		// classifier runs BEFORE the serving gate. WireGuard/STUN/relay
+		// datagrams are COORDINATION, not measurement — a node that is
+		// temporarily not eligible to serve measurement keeps its swarm
+		// networking (the gate closes the Ookla lane below, unchanged:
+		// gated measurement datagrams are still dropped).
+		if s.cfg.WGDemux != nil && s.cfg.WGDemux.Intercept(buf[:n], addr) {
+			continue
+		}
 		if s.gate != nil {
 			if ok, _ := s.gate(); !ok {
-				continue // F02: drop measurement datagrams while gated
+				continue // F02: drop MEASUREMENT datagrams while gated (overlay above already flowed)
 			}
+		}
+		if s.IsSuspended() {
+			// V62 Part 10: the socket stays bound for the overlay through a
+			// measurement suspension — the Ookla loss lane is closed (no
+			// answer, the pinned B6-observable) while coordination flows.
+			continue
 		}
 		line := strings.TrimRight(string(buf[:n]), "\n")
 		fields := strings.Fields(line)

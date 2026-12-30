@@ -419,6 +419,23 @@ ports are never required by the swarm. The Controller control service
 rides 8080. Outbound DNS/HTTPS for bootstrap/updates is not a public
 inbound requirement.
 
+**V61 (2026-12-31, IMPLEMENTED + PASS_LAB): native WireGuard coordination
+overlay.** The in-process WireGuard engine shares the daemon's OWN UDP 8080
+socket through a validated protocol classifier (native.WGPacketDemux): a
+datagram is overlay traffic only when it carries the exact WireGuard wire
+header (type 1..4 + three zero reserved bytes, per-type length bounds) or
+an overlay control frame; the OoklaServer UDP lane is ASCII ("LOSS ...")
+and provably disjoint. No extra port is opened, no external WireGuard
+installation/daemon/config exists, and the measurement lanes are untouched
+byte-for-byte (one nil-check branch on the native read path; regression
+suite green). The overlay is a COORDINATION network only (V55-04 class):
+membership/gossip/heartbeat/sync traffic prefers the encrypted tunnel when
+a live session exists and falls back to the public HTTPS path otherwise;
+MEASUREMENT PAYLOAD never enters it (the functional relay definition is
+unchanged). Lab evidence: internal/wgtunnel (two-node real handshake, relay
+fallback, endpoint rotation, shared-socket classifier); fleet PASS_REAL is
+a future release-vehicle item.
+
 ## 3. Identity, trust, consent
 
 - Node identity: Ed25519 key generated locally; canonical NodeID `n-` + sha256(pub)[:16] hex (128-bit fingerprint), full key binding checked at enroll/rejoin; private key stays local (0600, mode-checked).
@@ -430,6 +447,20 @@ inbound requirement.
 - V10 trust bootstrap: the public discovery envelope carries `signer_pub`; the node installer resolves the anchor by operator-provided key or verified fetch from the configured discovery endpoint (signature, locator binding and expiry checked), otherwise fails closed. The controller signer and release signer remain distinct. The live VPS-0 controller's signer-bootstrap compatibility must be revalidated before a new release is deployed.
 - **Privileged administration trust:** root-level tasks must be authenticated and encrypted in transit, signed by the Controller administration authority, bound to NetworkID + target NodeID, expiry-bounded and replay-resistant. The node's root-owned executor validates the task before execution and writes a durable audit/result record. The release-signing key and Cloudflare API token are never accepted as administration authority.
 - Known cryptographic gaps (offline root hierarchy, mTLS or equivalent authenticated encrypted control transport) must remain honestly recorded until closed. A privileged command channel must not be enabled in production over unauthenticated plaintext transport.
+- **V61 WireGuard overlay identity (2026-12-31, IMPLEMENTED):** every node
+  additionally holds a persistent Curve25519 WireGuard keypair
+  (`wg_identity.json`, 0600, atomic, generated on first run, rotatable via
+  the key manager; the private half is never logged, transmitted or
+  displayed). It is cryptographically INDEPENDENT of the Ed25519 node
+  identity (no cross-protocol key reuse), so rotating it never changes the
+  NodeID; the public half travels ONLY inside controller-signed member
+  records (`wg_pub`), and possession of the private half is proven by every
+  completed handshake — a forged `wg_pub` yields a peer that never comes
+  up (fail closed). The `wg_pub`/`wg_stun_endpoint` request fields are
+  UNSIGNED on the wire (the `Version`/`DedicatedHost` precedent: adding
+  them to a binder would break every deployed binary's signature); the
+  hardening option (binder inclusion under a rolling-upgrade plan) is
+  recorded as an open item.
 
 ## 4. Membership, P2P, self-healing
 
@@ -472,6 +503,21 @@ inbound requirement.
   A controller that moves (old URL dead) is re-learned through peer
   gossip without operator intervention; a forged locator from an
   untrusted key is never adopted (verified by regression test).
+- **V61 overlay peer authorization (2026-12-31, IMPLEMENTED + PASS_LAB):**
+  overlay peers exist ONLY from controller-signed member records carrying
+  BOTH `wg_pub` and `wg_ip` — an address or public key alone never
+  configures a peer; revoked or vanished members are removed on the next
+  applied snapshot; duplicate pubkeys/tunnel IPs are rejected; the peer
+  bound is 256. The controller allocates durable /32 tunnel IPs from the
+  virtual coordination subnet (wg_alloc.json; stable per member; the
+  subnet is purely in-process — no kernel route, interface or TUN device
+  is ever created, so the host's default route and measurement plane are
+  structurally out of reach). NAT traversal: direct UDP first (advertised
+  + controller-relay-observed + STUN-observed candidates, native WireGuard
+  roaming), an in-band multi-provider STUN client, and an
+  encrypted-datagram relay fallback through the controller ("WGR1" frames
+  — the relay forwards opaque datagrams and holds no key). Idle peers emit
+  zero datagrams (adaptive keepalive); active paths stay NAT-warm.
 - Topology evidence: 100-identity sparse-chain convergence test
   (node81→98→76→54→198 + 95 more in short chains) over real HTTP with
   one-record seeds; multi-process daemon e2e over independent 8080

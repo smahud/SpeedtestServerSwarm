@@ -30,6 +30,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -73,6 +74,17 @@ type Enrollment struct {
 	DedicatedHost  bool   `json:"dedicated_host,omitempty"`
 	ChallengeNonce string `json:"challenge_nonce"` // nonce being proven
 	ChallengeSig   []byte `json:"challenge_sig"`   // over the full metadata binder
+	// V61: the node's WireGuard public key (base64, 32 bytes). OPTIONAL
+	// and UNSIGNED on the wire (same class as Version/DedicatedHost —
+	// adding it to the binder would break every deployed binary's
+	// enrollment signature). TLS-protected on the public path; possession
+	// of the private half is proven cryptographically by every completed
+	// overlay handshake (a forged key yields a peer that never comes up).
+	WgPub string `json:"wg_pub,omitempty"`
+	// V62 WG-SEC-01: identity-key signature over swarm.WGAttestBinder
+	// ("wg1" versioned; nonce = the enrollment challenge). Required for
+	// the overlay fields to enter the signed member record.
+	WgAttest []byte `json:"wg_attest,omitempty"`
 }
 
 // Binder is the canonical enrollment proof message. Every field stored by
@@ -114,7 +126,14 @@ type HeartbeatRequest struct {
 	// signed via Binder — integrity verified, membership unaffected).
 	LossSessions []swarm.LossSessionReport `json:"loss_sessions,omitempty"`
 	LossDigest   string                    `json:"loss_digest,omitempty"`
-	Sig          []byte                    `json:"sig"`
+	// V61 overlay fields (base wire class; V62 adds the attestation below).
+	WgPub          string `json:"wg_pub,omitempty"`
+	WgSTUNEndpoint string `json:"wg_stun_endpoint,omitempty"`
+	// V62 WG-SEC-01: identity-key signature over swarm.WGAttestBinder
+	// ("wg1"; nonce = this heartbeat's At — already skew-verified). The
+	// overlay fields are dropped without it when verification fails.
+	WgAttest []byte `json:"wg_attest,omitempty"`
+	Sig      []byte `json:"sig"`
 }
 
 func (h HeartbeatRequest) Binder() string {
@@ -235,6 +254,20 @@ type APIServer struct {
 	// bounded probe concurrency guard.
 	epPolicy EndpointPolicy
 	probeSem chan struct{}
+	// V61 native WireGuard overlay: the controller-side services the
+	// daemon wires in (SetWireguard). wgAlloc allocates durable tunnel
+	// IPs; wgObserved returns the controller-relay-observed live UDP
+	// endpoint for a member's WireGuard public key ("" = none); wgSTUN
+	// holds the members' latest self-observed STUN endpoints (advisory,
+	// in-memory — rebuilt from heartbeats); wgStatus feeds the operator
+	// observability route. All nil = pre-V61 controller (no overlay).
+	wgAlloc    WgAllocator
+	wgObserved func(pubB64 string) string
+	wgSTUN     map[string]string
+	wgStatus   func() any
+	// V62 WG-SEC-01: per-member counter of refused overlay attestations
+	// (observability — substitution attempts are visible, never silent).
+	wgAttestRejected map[string]int
 	// guests are the operator-configured Guest Discovery locators served
 	// inside the signed discovery document (F17). Push-based republication
 	// to them is rate-bounded by StartGuestPublisher.
@@ -367,26 +400,27 @@ func NewAPIServer(trust *swarm.Trust, signer ed25519.PrivateKey, terms string) (
 // silently resetting it (F04).
 func NewAPIServerState(trust *swarm.Trust, signer ed25519.PrivateKey, terms, stateDir string) (*APIServer, error) {
 	a := &APIServer{
-		members:      map[string]swarm.Member{},
-		inventory:    map[string]InventoryRecord{},
-		trust:        trust,
-		signer:       signer,
-		challenges:   swarm.NewChallengeStore(10 * time.Minute),
-		hbHigh:       map[string]int64{},
-		roleGrants:   map[string]string{},
-		opsPending:   map[string]pendingOp{},
-		routes:       map[string]routeIssue{},
-		opsNext:      1,                   // OpID 0 is never issued (node high-water starts at 0)
-		epPolicy:     LabEndpointPolicy(), // library default; the daemon installs the strict policy
-		probeSem:     make(chan struct{}, 8),
-		classRecs:    map[string]*ClassRecord{},
-		intel:        NodeIntelConfig{Enabled: false, Interval: DefaultNodeIntelInterval},
-		stateDir:     stateDir,
-		termsVersion: terms,
-		locAck:       map[string]int64{},
-		adminTasks:   map[string]*AdminTaskRecord{},
-		lossIdx:      map[string]map[string]swarm.LossSessionReport{},
-		lossAt:       map[string]int64{},
+		members:          map[string]swarm.Member{},
+		inventory:        map[string]InventoryRecord{},
+		trust:            trust,
+		signer:           signer,
+		challenges:       swarm.NewChallengeStore(10 * time.Minute),
+		hbHigh:           map[string]int64{},
+		roleGrants:       map[string]string{},
+		opsPending:       map[string]pendingOp{},
+		routes:           map[string]routeIssue{},
+		opsNext:          1,                   // OpID 0 is never issued (node high-water starts at 0)
+		epPolicy:         LabEndpointPolicy(), // library default; the daemon installs the strict policy
+		probeSem:         make(chan struct{}, 8),
+		classRecs:        map[string]*ClassRecord{},
+		intel:            NodeIntelConfig{Enabled: false, Interval: DefaultNodeIntelInterval},
+		stateDir:         stateDir,
+		termsVersion:     terms,
+		locAck:           map[string]int64{},
+		wgAttestRejected: map[string]int{},
+		adminTasks:       map[string]*AdminTaskRecord{},
+		lossIdx:          map[string]map[string]swarm.LossSessionReport{},
+		lossAt:           map[string]int64{},
 		sweep: SweeperConfig{
 			Interval:     30 * time.Second,
 			SuspectAfter: 90 * time.Second,
@@ -463,7 +497,36 @@ func (a *APIServer) GrantRole(nodeID string, role string) error {
 // is idempotent. Used by main.go for the mandatory production controller+node
 // role. encPub is the controller's OWN X25519 task-encryption public half
 // (so self-target admin tasks can be sealed to this host).
-func (a *APIServer) RegisterSelf(id swarm.NodeID, endpoint, version, encPub string, geo map[string]string) error {
+// WgAllocator is the controller-side tunnel IP allocator contract
+// (implemented by internal/wgtunnel.allocator; the control package stays
+// overlay-agnostic, the same wiring discipline as SetAdminChannel).
+type WgAllocator interface {
+	Allocate(nodeID string) (string, error)
+}
+
+// SetWireguard wires the V61 native WireGuard overlay services into the
+// controller: the durable tunnel IP allocator and the live relay-observed
+// endpoint lookup for a member's WireGuard public key. Both optional and
+// additive - nil allocator simply means members get no tunnel IP yet.
+func (a *APIServer) SetWireguard(alloc WgAllocator, observed func(pubB64 string) string) {
+	a.mu.Lock()
+	a.wgAlloc = alloc
+	a.wgObserved = observed
+	if a.wgSTUN == nil {
+		a.wgSTUN = map[string]string{}
+	}
+	a.mu.Unlock()
+}
+
+// SetWireguardStatus wires the operator observability callback for the
+// overlay (served on GET /swarm/v1/admin/wireguard; never a secret).
+func (a *APIServer) SetWireguardStatus(st func() any) {
+	a.mu.Lock()
+	a.wgStatus = st
+	a.mu.Unlock()
+}
+
+func (a *APIServer) RegisterSelf(id swarm.NodeID, endpoint, version, encPub, wgPub string, geo map[string]string) error {
 	a.mu.Lock()
 	a.selfID = string(id)
 	a.mu.Unlock()
@@ -478,6 +541,17 @@ func (a *APIServer) RegisterSelf(id swarm.NodeID, endpoint, version, encPub stri
 		m.Role = "controller+node"
 		m.Version = version
 		m.EncPub = encPub
+		// V61: the controller+node registers its OWN overlay identity; the
+		// controller is the default encrypted-datagram RELAY for NAT-fronted
+		// peers (WgRelay) and allocates its own tunnel IP through the same
+		// durable allocator as every member.
+		m.WgPub = wgPub
+		m.WgRelay = wgPub != ""
+		if m.WgIP == "" && wgPub != "" && a.wgAlloc != nil {
+			if ip, err := a.wgAlloc.Allocate(string(id)); err == nil {
+				m.WgIP = ip
+			}
+		}
 		m.Name = geo["NodeName"]
 		m.City = geo["NodeCity"]
 		m.Province = geo["NodeProvince"]
@@ -564,6 +638,10 @@ func (a *APIServer) Mux(auth func(*http.Request) bool, role string) *http.ServeM
 		// NI-06 (V60): the engine's OWN health surface — last persistence
 		// error, census, orphaned records and measured pass cost.
 		m.HandleFunc("GET /swarm/v1/admin/intel-status", wrap(a.handleAdminIntelStatus))
+		// V61: native WireGuard overlay status — peer sessions, latest
+		// handshakes, endpoints, rx/tx, relay/STUN state (the callback is
+		// wired by the daemon; it NEVER carries private key material).
+		m.HandleFunc("GET /swarm/v1/admin/wireguard", wrap(a.handleAdminWireguard))
 		// F22: operator-only typed maintenance ops (drain|resume|
 		// diagnostic; closed action set, controller-signed directive
 		// delivered in the target's next heartbeat response).
@@ -706,7 +784,7 @@ func (a *APIServer) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad json", http.StatusBadRequest)
 		return
 	}
-	for _, f := range []string{e.NodeID, e.Endpoint, e.Role, e.NodeName, e.NodeCity, e.NodeProvince, e.NodeCountry, e.NodeAddress, e.Region, e.ConsentVersion, e.Version, e.EncPub} {
+	for _, f := range []string{e.NodeID, e.Endpoint, e.Role, e.NodeName, e.NodeCity, e.NodeProvince, e.NodeCountry, e.NodeAddress, e.Region, e.ConsentVersion, e.Version, e.EncPub, e.WgPub} {
 		if badField(f) {
 			jsonResp(w, EnrollResult{Accepted: false, Reason: "invalid or unsafe field (pipe/control/over-length rejected)"})
 			return
@@ -780,6 +858,11 @@ func (a *APIServer) handleEnroll(w http.ResponseWriter, r *http.Request) {
 			jsonResp(w, EnrollResult{Accepted: false, Reason: "privileged role requires operator grant"})
 			return
 		}
+		// V61: optional WireGuard public key (base64, exactly 32 bytes decoded).
+		if e.WgPub != "" && !validWGPub(e.WgPub) {
+			jsonResp(w, EnrollResult{Accepted: false, Reason: "wg_pub must be the 32-byte base64 WireGuard public key"})
+			return
+		}
 	}
 
 	member := swarm.Member{
@@ -827,6 +910,43 @@ func (a *APIServer) handleEnroll(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		member.Epoch = 1
+	}
+	// V61: persist the overlay identity with the membership record and
+	// allocate (or reuse) the member's durable tunnel IP. The record is
+	// controller-SIGNED into the next snapshot — this is the ONLY path a
+	// WireGuard peer ever becomes authorized.
+	// V62 WG-SEC-01: the overlay fields are accepted only with a VALID
+	// identity-key attestation (versioned "wg1" binder). An unsigned or
+	// wrongly-signed wg_pub is DROPPED (membership proceeds — the enrollment
+	// signature itself is valid; the node simply gets no overlay
+	// authorization until it presents a proper attestation).
+	wgAttestOK := false
+	if e.WgPub != "" {
+		wgAttestOK = verifyWGAttest(e.NodeID, e.WgPub, "", "n:"+e.ChallengeNonce, e.WgAttest, e.PubKey)
+		if !wgAttestOK {
+			e.WgPub = "" // substitution/absence: refused, recorded honestly
+			a.wgAttestRejected[e.NodeID]++
+		}
+	}
+	if e.WgPub != "" {
+		member.WgPub = e.WgPub
+		member.WgRelay = true // V62: every authorized overlay member advertises relay capability
+		if cur, ok := a.members[e.NodeID]; ok {
+			if cur.WgIP != "" {
+				member.WgIP = cur.WgIP // re-join keeps the tunnel address stable
+			}
+			if cur.WgRelayKey != "" {
+				member.WgRelayKey = cur.WgRelayKey // durable relay key survives re-joins
+			}
+		}
+		if member.WgRelayKey == "" {
+			member.WgRelayKey = newWGRelayKey() // V62 WG-SEC-02: issued once, controller-signed
+		}
+		if member.WgIP == "" && a.wgAlloc != nil {
+			if ip, aerr := a.wgAlloc.Allocate(e.NodeID); aerr == nil {
+				member.WgIP = ip
+			}
+		}
 	}
 	a.members[e.NodeID] = member
 	a.inventory[e.NodeID] = inv
@@ -895,7 +1015,7 @@ func (a *APIServer) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad json", http.StatusBadRequest)
 		return
 	}
-	for _, f := range []string{hb.NodeID, hb.Endpoint, hb.Health, hb.Version} {
+	for _, f := range []string{hb.NodeID, hb.Endpoint, hb.Health, hb.Version, hb.WgPub, hb.WgSTUNEndpoint} {
 		if badField(f) {
 			jsonResp(w, swarm.HeartbeatResult{OK: false, Reason: "invalid field"})
 			return
@@ -903,6 +1023,16 @@ func (a *APIServer) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 	}
 	if hb.Health != "healthy" && hb.Health != "degraded" && hb.Health != "draining" {
 		jsonResp(w, swarm.HeartbeatResult{OK: false, Reason: "health must be healthy|degraded|draining"})
+		return
+	}
+	// V61: optional overlay fields — validated on EVERY heartbeat (a bad
+	// key/endpoint shape is rejected without touching the member record).
+	if hb.WgPub != "" && !validWGPub(hb.WgPub) {
+		jsonResp(w, swarm.HeartbeatResult{OK: false, Reason: "wg_pub must be the 32-byte base64 WireGuard public key"})
+		return
+	}
+	if hb.WgSTUNEndpoint != "" && !validWgHostPort(hb.WgSTUNEndpoint) {
+		jsonResp(w, swarm.HeartbeatResult{OK: false, Reason: "wg_stun_endpoint must be host:port"})
 		return
 	}
 	a.mu.Lock()
@@ -963,7 +1093,45 @@ func (a *APIServer) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 	// apply the update: endpoint moves under the node's key (T05),
 	// LastSeen refresh, health self-report, capacity.
 	endpointMoved := cur.Endpoint != hb.Endpoint
-	changed := endpointMoved || cur.Version != hb.Version || cur.Health != hb.Health
+	// V62 WG-SEC-01: the overlay fields are accepted only with a VALID
+	// identity-key attestation over the versioned "wg1" binder (bound to
+	// this heartbeat's already-verified At). An unsigned/invalid pair is
+	// DROPPED (the heartbeat itself stands — membership is governed by the
+	// heartbeat signature) and counted: substitution never silently
+	// succeeds, and legitimate rotation by the same identity key IS a
+	// fresh valid attestation. VERSIONED ENFORCEMENT: members below the
+	// attest floor keep the legacy unsigned contract (rolling upgrade).
+	if hb.WgPub != "" && wgAttestRequired(hb.Version) &&
+		!verifyWGAttest(hb.NodeID, hb.WgPub, hb.WgSTUNEndpoint, strconv.FormatInt(hb.At, 10), hb.WgAttest, cur.PubKey) {
+		hb.WgPub = ""
+		hb.WgSTUNEndpoint = ""
+		a.wgAttestRejected[hb.NodeID]++
+	}
+	// V61: overlay field updates ride the same transactional path — a
+	// changed wg_pub (rotation) or a first tunnel-IP allocation advances
+	// the record epoch/revision so every peer re-reconciles from the
+	// re-signed snapshot.
+	wgChanged := false
+	if hb.WgPub != "" && hb.WgPub != cur.WgPub {
+		cur.WgPub = hb.WgPub
+		cur.WgRelay = true // V62: every authorized overlay member advertises relay capability
+		wgChanged = true
+	}
+	if hb.WgPub != "" && !cur.WgRelay {
+		cur.WgRelay = true
+		wgChanged = true
+	}
+	if hb.WgPub != "" && cur.WgRelayKey == "" {
+		cur.WgRelayKey = newWGRelayKey() // V62 WG-SEC-02: issue at first authorized overlay presence
+		wgChanged = true
+	}
+	if hb.WgPub != "" && cur.WgIP == "" && a.wgAlloc != nil {
+		if ip, aerr := a.wgAlloc.Allocate(hb.NodeID); aerr == nil {
+			cur.WgIP = ip
+			wgChanged = true
+		}
+	}
+	changed := endpointMoved || cur.Version != hb.Version || cur.Health != hb.Health || wgChanged
 	cur.Endpoint = hb.Endpoint
 	cur.Version = hb.Version
 	if hb.Health == "healthy" {
@@ -1008,6 +1176,15 @@ func (a *APIServer) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 	// local write.
 	if endpointMoved {
 		a.onEndpointChangeLocked(hb.NodeID)
+	}
+	// V61: advisory endpoint self-observation (STUN) — recorded only after
+	// the heartbeat durably succeeded; the snapshot prefers the live
+	// relay-observed endpoint over this fallback.
+	if hb.WgSTUNEndpoint != "" {
+		if a.wgSTUN == nil {
+			a.wgSTUN = map[string]string{}
+		}
+		a.wgSTUN[hb.NodeID] = hb.WgSTUNEndpoint
 	}
 	// V17 §5: loss-metadata aggregation (advisory, read-only, bounded,
 	// in-memory). Integrity: the digest is signed in the Binder and is
@@ -1514,6 +1691,167 @@ func jsonResp(w http.ResponseWriter, v any) {
 // fallbacks and the approved Guest list, so every node ingress path
 // (enroll/heartbeat/sync/inbound+outbound gossip/direct push) applies the
 // same verified locator state.
+// handleAdminWireguard serves the overlay observability snapshot (V61)
+// plus the V62 WG-SEC-01 attestation-rejection counters (operator-only,
+// bearer-authed like every admin route; counts, never key material).
+func (a *APIServer) handleAdminWireguard(w http.ResponseWriter, r *http.Request) {
+	a.mu.Lock()
+	st := a.wgStatus
+	rejected := make(map[string]int, len(a.wgAttestRejected))
+	for k, v := range a.wgAttestRejected {
+		rejected[k] = v
+	}
+	a.mu.Unlock()
+	doc := map[string]any{"wg_attest_rejected": rejected}
+	if st == nil {
+		doc["enabled"] = false
+		doc["reason"] = "wireguard overlay not wired on this controller"
+		jsonResp(w, doc)
+		return
+	}
+	doc["overlay"] = st()
+	jsonResp(w, doc)
+}
+
+// validWGPub reports whether s is a canonical 32-byte base64 WireGuard
+// public key (the same shape wireguard-go emits; accepts standard base64).
+func validWGPub(s string) bool {
+	if s == "" || len(s) > 64 {
+		return false
+	}
+	raw, err := base64.StdEncoding.DecodeString(s)
+	return err == nil && len(raw) == 32
+}
+
+// validWgHostPort validates a bare "host:port" overlay endpoint candidate
+// (STUN self-observation or relay-observed address). Deliberately NOT the
+// F29 https endpoint policy: these are UDP candidates, and loopback lab
+// values are legal here.
+func validWgHostPort(s string) bool {
+	host, port, err := net.SplitHostPort(s)
+	if err != nil || host == "" {
+		return false
+	}
+	p, err := strconv.Atoi(port)
+	return err == nil && p >= 1 && p <= 65535
+}
+
+// verifyWGAttest (V62 WG-SEC-01) checks the node-identity signature over
+// the versioned "wg1" overlay attestation. The binder is the EXACT string
+// the agent signs (swarm.WGAttestBinder); the key is the member's
+// REGISTERED ed25519 public key — a substituted wg_pub/wg_stun_endpoint
+// signed by any other key fails here. Empty sig = no attestation = false.
+func verifyWGAttest(nodeID, wgPub, wgSTUNEndpoint, nonce string, sig []byte, memberPub []byte) bool {
+	if len(sig) != ed25519.SignatureSize || len(memberPub) != ed25519.PublicKeySize {
+		return false
+	}
+	binder := swarm.WGAttestBinder(nodeID, wgPub, wgSTUNEndpoint, nonce)
+	return ed25519.Verify(ed25519.PublicKey(memberPub), []byte(binder), sig)
+}
+
+// wgAttestFloor is the first version whose nodes MUST present a valid
+// overlay attestation (WG-SEC-01's versioned enforcement: older binaries
+// keep the legacy unsigned wire contract so a rolling upgrade never
+// strands a member's overlay authorization).
+const wgAttestFloor = "1.6.0-beta.10"
+
+// wgAttestRequired reports whether a member version needs the overlay
+// attestation (>= floor, or unknown/unparseable — fail toward the NEW
+// contract; only explicitly older versions keep the legacy path).
+func wgAttestRequired(version string) bool {
+	return !versionLess(version, wgAttestFloor)
+}
+
+// versionLess compares two dotted versions with numeric segments and a
+// dotted prerelease suffix ("1.6.0-beta.9" < "1.6.0-beta.10" < "1.6.0" —
+// prerelease < release). Unparseable/empty compares lowest; empty == empty.
+func versionLess(a, b string) bool {
+	sa, sb := splitVersion(a), splitVersion(b)
+	for i := 0; i < 3; i++ {
+		if sa[i] != sb[i] {
+			if isNumericSeg(sa[i]) && isNumericSeg(sb[i]) {
+				na, _ := strconv.Atoi(sa[i])
+				nb, _ := strconv.Atoi(sb[i])
+				return na < nb
+			}
+			return sa[i] < sb[i]
+		}
+	}
+	return cmpPrerelease(sa[3], sb[3])
+}
+
+// cmpPrerelease compares prerelease suffixes: "" (release) is the HIGHEST;
+// otherwise sub-segments compare numerically when both numeric, lexically
+// otherwise ("beta.9" < "beta.10", "beta" < "rc").
+func cmpPrerelease(a, b string) bool {
+	if a == b {
+		return false
+	}
+	if a == "" {
+		return false // a is the release form: a > b
+	}
+	if b == "" {
+		return true // b is the release form: a < b
+	}
+	pa, pb := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < len(pa) && i < len(pb); i++ {
+		if pa[i] == pb[i] {
+			continue
+		}
+		if isNumericSeg(pa[i]) && isNumericSeg(pb[i]) {
+			na, _ := strconv.Atoi(pa[i])
+			nb, _ := strconv.Atoi(pb[i])
+			return na < nb
+		}
+		return pa[i] < pb[i]
+	}
+	return len(pa) < len(pb)
+}
+
+func isNumericSeg(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func splitVersion(v string) [4]string {
+	v = strings.TrimPrefix(strings.TrimSpace(v), "v")
+	if v == "" {
+		return [4]string{}
+	}
+	var out [4]string
+	parts := strings.SplitN(v, "-", 2)
+	nums := strings.Split(parts[0], ".")
+	for i := 0; i < 3 && i < len(nums); i++ {
+		out[i] = nums[i]
+	}
+	if len(parts) > 1 {
+		out[3] = parts[1]
+	}
+	return out
+}
+
+// newWGRelayKey issues one controller-side relay frame key (V62
+// WG-SEC-02): 32 random bytes, base64. It rides ONLY the controller-signed
+// member record (member-to-member distribution); it is never logged, never
+// in any public surface, and is NOT the WireGuard private key.
+func newWGRelayKey() string {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		// crypto/rand failure is not survivable for a security function —
+		// return an EMPTY key (the member stays unverifiable, fail-closed)
+		// rather than a predictable one.
+		return ""
+	}
+	return base64.StdEncoding.EncodeToString(b)
+}
+
 func (a *APIServer) signedSnapshotLocked() (json.RawMessage, error) {
 	doc := swarm.SnapshotDoc{
 		NetworkID:        a.networkID,
@@ -1528,6 +1866,22 @@ func (a *APIServer) signedSnapshotLocked() (json.RawMessage, error) {
 		AdminPub:         a.adminPub,
 	}
 	for _, m := range a.members {
+		// V61: publish the best live direct-endpoint candidate for the
+		// overlay on the SNAPSHOT COPY only (the stored record keeps the
+		// identity/address fields): the controller's relay-observed UDP
+		// endpoint when fresh, else the member's STUN self-observation.
+		// This is endpoint DISCOVERY for NAT-fronted peers — advisory;
+		// roaming and the relay fallback handle the rest.
+		if m.WgPub != "" {
+			if a.wgObserved != nil {
+				if ep := a.wgObserved(m.WgPub); ep != "" {
+					m.WgEndpoint = ep
+				}
+			}
+			if m.WgEndpoint == "" {
+				m.WgEndpoint = a.wgSTUN[string(m.ID)]
+			}
+		}
 		doc.Members = append(doc.Members, m)
 	}
 	return a.signJSON(doc)

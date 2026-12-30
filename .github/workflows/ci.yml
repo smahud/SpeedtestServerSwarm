@@ -92,7 +92,7 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version: '1.23'
-      - name: Scale lab (convergence <=120s, recovery <=300s, <=5% CPU/byte)
+      - name: Scale lab (convergence <=120s, recovery <=300s, <=5% CPU/byte) + V62 WG matrix (3/10/50/100, overlay convergence <=120s)
         run: |
           STS_SCALE_REPORT="$PWD/scale-report.json" bash tests/scale/run.sh
       - name: Archive scale evidence
