@@ -383,25 +383,25 @@ type NodeIntelView struct {
 // cost (NI-08): pass duration, job counts, skip reasons and external
 // request volumes, surfaced on the operator intel-status route.
 type nodeIntelStats struct {
-	LastPassAt        int64 `json:"last_pass_at,omitempty"`         // unix
-	LastPassMillis    int64 `json:"last_pass_millis,omitempty"`     // wall-clock duration of the last pass
-	LastPassJobs      int   `json:"last_pass_jobs,omitempty"`       // due members verified
-	LastPassStaleSkip  int   `json:"last_pass_stale_skips,omitempty"` // NI-02 generation-bind discards
+	LastPassAt        int64 `json:"last_pass_at,omitempty"`          // unix
+	LastPassMillis    int64 `json:"last_pass_millis,omitempty"`      // wall-clock duration of the last pass
+	LastPassJobs      int   `json:"last_pass_jobs,omitempty"`        // due members verified
+	LastPassStaleSkip int   `json:"last_pass_stale_skips,omitempty"` // NI-02 generation-bind discards
 	LastPassBudgetHit bool  `json:"last_pass_budget_hit,omitempty"`  // NI-08 pass budget exhausted
-	LastPassLookups   int64 `json:"last_pass_lookups,omitempty"`    // platform lookups performed
-	LastPassTLSProbes int64 `json:"last_pass_tls_probes,omitempty"` // TLS identity probes performed
+	LastPassLookups   int64 `json:"last_pass_lookups,omitempty"`     // platform lookups performed
+	LastPassTLSProbes int64 `json:"last_pass_tls_probes,omitempty"`  // TLS identity probes performed
 }
 
 // IntelStatus is the operator-facing engine health view (NI-06): the last
 // persistence error, record census, orphans and pass measurements.
 type IntelStatus struct {
-	IntelError    string          `json:"intel_error,omitempty"` // last classifications.json persistence failure
-	Revision      int64           `json:"revision"`
-	Records       int             `json:"records"`
-	OrphanRecords []string        `json:"orphan_node_ids,omitempty"` // durable records with no live member
-	Pass          nodeIntelStats  `json:"pass"`
-	Enabled       bool            `json:"enabled"`
-	Interval      string          `json:"interval,omitempty"`
+	IntelError    string         `json:"intel_error,omitempty"` // last classifications.json persistence failure
+	Revision      int64          `json:"revision"`
+	Records       int            `json:"records"`
+	OrphanRecords []string       `json:"orphan_node_ids,omitempty"` // durable records with no live member
+	Pass          nodeIntelStats `json:"pass"`
+	Enabled       bool           `json:"enabled"`
+	Interval      string         `json:"interval,omitempty"`
 }
 
 // eligibilityBasis computes the conservative, evidence-based admission
