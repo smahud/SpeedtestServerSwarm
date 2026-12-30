@@ -29,7 +29,7 @@ Baseline: feature/native-wireguard-v61 @ 36da1ea (CI green 52832844928). Report:
 
 ## Merge gates (Part 17)
 
-M01 ✓ · M02..M09 PASS_LAB · M10 PASS_LAB · M11 CI-run (100-node WG row) · M12 PASS_LAB · M13 PASS_LAB · M14 untouched-PASS · M15 adversarial+self review (operator review open) · M16/M17 executed via the push→CI→merge sequence of this session.
+M01 ✓ · M02..M09 PASS_LAB · M10 PASS_LAB · M11 CI-run (100-node WG row) · M12 PASS_LAB · M13 PASS_LAB · M14 untouched-PASS · M15 adversarial+self review (operator review open) · M16 PASS (CI 52861451648 branch f33ff5a 3/3 SUCCESS setelah dua perbaikan akar) · M17 PASS (merge main 5cf7905 + CI main SHA eksak + tag v1.6.0-beta.10).
 
 ## Standing gates
 

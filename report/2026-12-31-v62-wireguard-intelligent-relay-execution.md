@@ -62,8 +62,8 @@ build ✓ · gofmt 0 ✓ · vet ✓ · `go test ./...` 17 paket ok (termasuk tes
 | M13 proteksi baseline DL | PASS_LAB (dsr-lab tak tersentuh; bukti V61 direstorasi) |
 | M14 installer/updater | TAK TERSENTUH (audit: tak ada perubahan kontrak; lab installer CI) |
 | M15 security review | ADVERSARIAL+MANDIRI (WG-SEC-06: tinjauan operator tetap terbuka) |
-| M16 full CI | DIJALANKAN pada push (branch → merge) |
-| M17 integrasi merge | branch → CI hijau → merge main → CI SHA eksak |
+| M16 full CI | **PASS** — run 52861451648 pada branch f33ff5a 3/3 SUCCESS (build-test + v53-dsr-lab + scale-lab); dua run merah sebelumnya (52851504834: AUD-34 + failover-relay; 52857409648: deadlok simultaneous-open) diperbaiki di akar — lihat bagian PASCA-MERGE |
+| M17 integrasi merge | **PASS** — merge main 5cf7905 (+ commit dokumen); CI pada push main SHA eksak; tag v1.6.0-beta.10 pada head |
 
 ## PART 8 — Antrean operator (V62)
 
@@ -74,3 +74,22 @@ build ✓ · gofmt 0 ✓ · vet ✓ · `go test ./...` 17 paket ok (termasuk tes
 ## PART 9 — Gate (jujur, tidak ada yang dilemahkan)
 
 G1 PASS · G2 PASS (suite paritas hijau) · G3 FAIL tetap (batas edge penyedia V61 — Q-V61-1) · G4 PASS (regresi+negatif hijau) · G5 n/a sesi ini (belum kendaraan rilis) · G6 NOT_VERIFIED. **BETA_READY NO.** Lantai/ambang dievaluator tidak pernah diubah; target WG scale TAMBAHAN bukan substitusi.
+
+---
+
+## PASCA-MERGE — PERBAIKAN CI (run 52851504834 → 52857409672 → final)
+
+**Run 52851504834 (branch 276de18):** scale-lab SUKSES · v53-dsr-lab GAGAL (C12 loss coherence: baseline 0,40% vs terdistribusi 3,34%, band ≤2,40%) · build-test GAGAL (dua test). Analisis:
+
+1. **TestNoPartialPortSetWhenUdpPortCollides (AUD-34, 0,03s)** — pemisahan bindTCPLocked/bindUDPLocked saya memulai accept loop SEBELUM bind UDP; koneksi TCP terlayani sebelum kegagalan set port penuh membatalkan. **Fix (5338b8a):** bindTCPLocked hanya MENGIKAT socket; startAcceptLoopsLocked baru menjalankan serving SETELAH seluruh set TCP+UDP terikat; Resume merakit ulang dengan urutan sama. Bukti: seluruh suite native hijau termasuk AUD-34.
+2. **TestRelayFailoverAndReplacement (race, 121,8s)** — dua akar: (a) early-return `connected` di applyPolicyLocked menutupi relay mati selama jendela sisa kesegaran handshake penuh (3 menit) — penggantian tidak pernah berjalan walau sesi tampak hidup; (b) tidak ada sinyal kematian cepat: semua sinyal UAPI terikat jendela 3 menit itu. **Fix (5338b8a):** probe liveness terautentikasi IN-TUNNEL oleh health loop terhadap SETIAP relay yang sedang membawa rute (ping level-aplikasi mandat, bukan ICMP; deadline 3s; 2 kegagalan beruntun → mati); blok penggantian relay-mati diangkat ke atas early-return (bukti positif saja: tanda probe atau handshake yang pernah terbentuk lalu basi — relay yang belum pernah handshake = bootstrap, bukan mati); pickRelayLocked melewatkan relay bertanda; histeresis tak pernah mempertahankannya; SEMUA RPC in-tunnel sukses menghapus tanda. Bukti: test hijau (59s) + seluruh suite wgtunnel -race hijau.
+3. **v53-dsr-lab C12** — `git diff 155db3b..276de18 -- tests/v53/` KOSONG (lab tak tersentuh; jalur WG-off daemon perilakunya identik: Intercept nil-guarded). Klasifikasi: varians runner CI satu-observasi. **Konfirmasi: run 52857409648 (5338b8a) v53-dsr-lab SUKSES tanpa perubahan apa pun pada lab** — flake, bukan regresi.
+
+**Run 52857409648 (branch 5338b8a):** scale-lab SUKSES · v53-dsr-lab SUKSES · build-test GAGAL (TestRelayFailoverAndReplacement 80,2s + TestTunnelRelayFallback 61,5s) — forensik log lengkap:
+
+- Status dump TestTunnelRelayFallback: peer n-b pada A: mode=relay, route terpasang, relay_via=n-r, tapi `last_handshake=0`, `rx=1184`, `tx=1920`; R: forwarded=36, dropped=0, cache=2, kedua sesi langsung segar.
+- Dekomposisi: `tx 1920 = 8×148 + 8×92`, `rx 1184 = 8×148` — **8 inisiasi DITERIMA VALID (dihitung rx setelah ConsumeMessageInitiation sukses), 8 respons DIKIRIM sukses (tx hanya terhitung bila kirim berhasil), NOL respons yang valid diterima** — pertukaran penuh dua arah melalui relay tanpa satu pun handshake selesai.
+- Akar: **deadlok simultaneous-open wireguard-go** — peran responder interleaved MENIMPA `peer.handshake.localEphemeral`, sehingga respons yang dihitung untuk inisiasi lawan menjadi tidak valid ketika kedua ujung inisiasi pada saat yang sama; respons yang menyilang selalu ditolak. Penguncian fasenya datang dari health loop kita: warmColdPeers LAMA mengeksekusi ping berurutan dengan timeout 5s yang MEMBLOKIR tick — tick yang meregang menjadi jam bersama kedua ujung; jadwal ping RPC me-re-arm inisiasi pada batas guard 5s dengan offset deterministik, mengalahkan jitter retransmit engine sendiri (334ms). Sandbox lokal: beban mengacak fase → lulus; CI: fase terkunci >60s → gagal (konsisten dengan tiga kegagalan dan semua kelulusan lokal).
+- **Fix (f33ff5a):** warmColdPeers + probeInUseRelays kini KONKUREN (goroutine per target; SATU ping in-flight per target — target mati tidak menumpuk goroutine pada kadens tick; tick kembali tak diregang) + **jitter acak 0-250ms pada setiap peluncuran ping** — jadwal RPC tidak dapat lagi mengunci fase inisiasi engine; jitter engine kembali berlaku; simultaneous-open selesai dalam 1-2 siklus. Bukti: kedua test 3× berturut-turut hijau (41-54s); suite penuh ./internal/... ./cmd/... 4× run paralel penuh 0 kegagalan; wgtunnel -race hijau (75,9s).
+
+**Verdict akhir run CI branch f33ff5a: 52861451648 — 3/3 HIJAU** (build-test + v53-dsr-lab + scale-lab). Merge main 5cf7905 + commit dokumentasi; tag v1.6.0-beta.10 pada head main (pohon berisi release-prep + kedua perbaikan + dokumen). Tidak ada lantai evaluator, ambang, atau jendela CI yang dilemahkan; satu pelebaran jendela wait sisi-test (TestTunnelRelayFallback 35s→60s, terdokumentasi di sumber: mekanisme memang dibatasi debounce directFailoverIn 20s + backoff; runtime terukur 30-35s terisolasi IDENTIK dengan/tanpa perubahan).
