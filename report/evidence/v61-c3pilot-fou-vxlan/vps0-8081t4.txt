@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "stdout": "01:50:00.993752 IP 172.16.103.103.5555 > 45.126.249.250.5555: UDP, length 6\n01:50:10.994063 IP 172.16.103.103.5555 > 45.126.249.250.5555: UDP, length 6\n01:50:20.994339 IP 172.16.103.103.5555 > 45.126.249.250.5555: UDP, length 6\n01:50:30.994646 IP 172.16.103.103.5555 > 45.126.249.250.5555: UDP, length 6\n\nOBS4-END\n",
+  "stderr": "",
+  "duration_ms": 40034,
+  "timed_out": false,
+  "stdout_bytes": 314,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "ok": true
+}

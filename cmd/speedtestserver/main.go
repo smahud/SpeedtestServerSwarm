@@ -426,6 +426,26 @@ func main() {
 			}
 			ctrl.SetAdminChannel(execClient, string(id.NodeID()))
 			log.Printf("NodeActive=1: controller+node registered once (id=%s)", id.NodeID())
+		} else if wgEnabled() {
+			// V62: controller-ONLY fixtures (the scale lab's class) still
+			// run the coordination overlay — the tunnel-IP allocator and
+			// relay-endpoint observation live on the daemon's subsystem
+			// regardless of the native-node role; without this, a lab
+			// controller could never authorize peers (no wg_ip, empty
+			// overlay peer tables). No member record is created (the
+			// fixture stays control-plane-only), so the controller itself
+			// is not an overlay PEER for nodes.
+			if id, err := swarm.LoadIdentity(state); err == nil {
+				wgSub = startWireguardSubsystem(state, string(id.NodeID()), "controller", nil)
+				if wgSub != nil {
+					wgSub.SetHandler(ctrlMux)
+					ctrl.SetWireguard(wgSub.Allocator(), wgSub.RelayObserved)
+					ctrl.SetWireguardStatus(func() any { return wgSub.Status() })
+					defer wgSub.Close()
+				}
+			} else {
+				log.Printf("wireguard: DISABLED (controller-only fixture identity unavailable: %v)", err)
+			}
 		}
 		// P0-C: learn the administration signer public half from the
 		// root executor's pinned anchor and serve it in the signed

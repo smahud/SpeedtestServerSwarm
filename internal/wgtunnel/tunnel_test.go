@@ -10,6 +10,7 @@ package wgtunnel
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
@@ -98,6 +99,16 @@ func startTestNode(t *testing.T, name string, relayCap, controller bool, healthE
 func (n *testNode) selfSpec(ip string) PeerSpec {
 	k := n.sub.km.Keys()
 	return PeerSpec{NodeID: n.name, Pub: k.Pub, TunnelIP: net.ParseIP(ip).To4()}
+}
+
+// relayKeyFor provisions the controller-issued relay key a member's specs
+// carry for OTHER members (WG-SEC-02 test surface: deterministic test keys).
+func relayKeyFor(name string) [32]byte {
+	var k [32]byte
+	seed := "v62-test-relay-key:" + name
+	h := sha256.Sum256([]byte(seed))
+	copy(k[:], h[:])
+	return k
 }
 
 // waitFor polls cond until true or the deadline; fails the test with msg.
@@ -257,9 +268,18 @@ func TestTunnelRelayFallback(t *testing.T) {
 	bForA.HTTPPEndpoint = "https://b.example:8080"
 	aForB := aSpec
 	aForB.HTTPPEndpoint = "https://a.example:8080"
-	a.sub.Reconcile([]PeerSpec{bForA, rWithEp})
-	b.sub.Reconcile([]PeerSpec{aForB, rWithEp})
-	r.sub.Reconcile([]PeerSpec{aSpec, bSpec})
+	// V62 WG-SEC-02: controller-issued relay keys — every member's spec
+	// carries the OTHER members' keys; each node passes its OWN key at
+	// reconcile (exactly what the daemon wiring does with the signed
+	// snapshot).
+	rWithEp.RelayKey = relayKeyFor("n-r")
+	bForA.RelayKey = relayKeyFor("n-b")
+	aForB.RelayKey = relayKeyFor("n-a")
+	aSpec.RelayKey = relayKeyFor("n-a")
+	bSpec.RelayKey = relayKeyFor("n-b")
+	a.sub.Reconcile([]PeerSpec{bForA, rWithEp}, relayKeyFor("n-a"))
+	b.sub.Reconcile([]PeerSpec{aForB, rWithEp}, relayKeyFor("n-b"))
+	r.sub.Reconcile([]PeerSpec{aSpec, bSpec}, relayKeyFor("n-r"))
 
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()

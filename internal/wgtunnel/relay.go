@@ -1,34 +1,48 @@
 package wgtunnel
 
 import (
+	"crypto/rand"
+	"encoding/binary"
 	"net"
 	"sync"
 	"time"
 )
 
-// relaySvc is the relay-capable side of the encrypted-datagram relay (the
-// controller enables it by default; any relay-capable member can serve).
+// nextRelayNonce produces a per-frame random nonce (replay defense).
+func nextRelayNonce() uint64 {
+	var b [8]byte
+	_, _ = rand.Read(b[:])
+	return binary.BigEndian.Uint64(b[:])
+}
+
+// relaySvc is the relay-capable side of the authenticated encrypted-datagram
+// relay (V62: EVERY eligible member runs it; the V61 controller-only design
+// is gone).
 //
-// TRUST MODEL: the relay forwards OPAQUE WireGuard datagrams inside "WGR1"
-// frames. It never holds either peer's private key and never decrypts
-// anything — it is a packet pusher, not a proxy. It only forwards when BOTH
-// public keys in the frame are members of the controller-AUTHORIZED peer set
-// (the same signed-snapshot authorization as the data path), and it rate
-// limits per source key so an abusive peer cannot flood the relay.
+// TRUST MODEL (WG-SEC-02): frames arrive PRE-VERIFIED (the demux checked
+// the sender's HMAC + freshness + nonce before any routing decision), so
+// the cache update below is authenticated BY CONSTRUCTION (WG-SEC-03's
+// unauthenticated-cache-update defect is structurally closed: a spoofed
+// srcPub cannot produce a valid HMAC without the member's controller-issued
+// relay key, which never leaves the signed-snapshot distribution). The
+// relay forwards OPAQUE WireGuard datagrams; it never holds either peer's
+// private key and never decrypts anything.
 //
-// ENDPOINT LEARNING: every frame carries the sender's public key
-// (srcPub); the relay records srcPub → observed UDP source address in a
-// bounded, TTL'd roaming cache. That cache is the reverse path for answers
-// and is also exported to the controller's snapshot logic (controller-
-// observed WG endpoints) — a NAT-fronted peer becomes reachable THROUGH the
-// relay the moment it sends its first frame, which is exactly the
-// symmetric-NAT fallback story of V61 §8.
+// LOOP PREVENTION: a frame is forwarded only to a PLAIN UDP address — a
+// destination resolved to another relay ROUTE ("host:port/<hex>") is
+// dropped (a relay must never feed another relay route; single-hop only,
+// per the mandate's one-best-intermediary rule).
+//
+// RESOURCE BUDGET (WG-SEC-04): per-source rate limit, a global frame
+// budget, bounded caches, and a bounded recent-forward log. The budget is
+// sized so coordination traffic fits comfortably while an abusive peer
+// cannot starve the node's measurement or control planes.
 type relaySvc struct {
 	demux *udpDemux
 	self  [KeyLen]byte
 
 	mu    sync.Mutex
-	cache map[[KeyLen]byte]relayCacheEntry // srcPub -> last observed address
+	cache map[[KeyLen]byte]relayCacheEntry // srcPub -> last observed (authenticated) address
 	auth  map[[KeyLen]byte]bool            // authorized public keys (signed snapshot)
 	last  [][KeyLen]byte                   // bounded recent forward log (diagnostics)
 
@@ -36,6 +50,11 @@ type relaySvc struct {
 	rateMu    sync.Mutex
 	rate      map[[KeyLen]byte][]time.Time
 	maxPerMin int
+
+	// global frame budget (all sources combined; WG-SEC-04)
+	globMu     sync.Mutex
+	globWindow []time.Time
+	globPerMin int
 }
 
 type relayCacheEntry struct {
@@ -49,15 +68,17 @@ const (
 	relayAuthMax      = 512
 	relayRatePerMin   = 600 // matches the node gossip limiter class (V50-S4)
 	relayRecentLogMax = 64
+	relayGlobalPerMin = 4800 // 8× per-source class — headroom for a busy fleet
 )
 
 func newRelaySvc(demux *udpDemux, self [KeyLen]byte) *relaySvc {
 	return &relaySvc{
-		demux:     demux,
-		self:      self,
-		cache:     map[[KeyLen]byte]relayCacheEntry{},
-		rate:      map[[KeyLen]byte][]time.Time{},
-		maxPerMin: relayRatePerMin,
+		demux:      demux,
+		self:       self,
+		cache:      map[[KeyLen]byte]relayCacheEntry{},
+		rate:       map[[KeyLen]byte][]time.Time{},
+		maxPerMin:  relayRatePerMin,
+		globPerMin: relayGlobalPerMin,
 	}
 }
 
@@ -74,13 +95,15 @@ func (r *relaySvc) setAuthorized(pubs [][KeyLen]byte) {
 	r.mu.Unlock()
 }
 
-// forward handles one inbound relay frame addressed to ANOTHER peer
-// (dst != self). The frame is forwarded AS-IS (it already carries the
-// destination public key — the receiving peer's demux unwraps it).
-func (r *relaySvc) forward(dst, src [KeyLen]byte, frame []byte, from *net.UDPAddr, epLook func([KeyLen]byte) *net.UDPAddr) {
-	// learn the sender's external address (bounded cache)
+// forward handles one INBOUND relay frame addressed to ANOTHER peer
+// (dst != self). The frame arrived VERIFIED (demux HMAC check) and is
+// forwarded AS-IS (it already carries the destination public key — the
+// receiving peer's demux unwraps it after its own verification).
+func (r *relaySvc) forward(f relayFrame, frame []byte, from *net.UDPAddr) {
+	// authenticated roaming observation (safe by construction: the frame
+	// carried a valid HMAC under the SENDER's key)
 	r.mu.Lock()
-	r.cache[src] = relayCacheEntry{addr: from, at: time.Now()}
+	r.cache[f.src] = relayCacheEntry{addr: from, at: time.Now()}
 	if len(r.cache) > relayCacheMax {
 		// prune expired entries; if still full, drop the oldest
 		now := time.Now()
@@ -101,20 +124,26 @@ func (r *relaySvc) forward(dst, src [KeyLen]byte, frame []byte, from *net.UDPAdd
 			delete(r.cache, oldestKey)
 		}
 	}
-	authOK := r.auth[dst] && r.auth[src]
+	authOK := r.auth[f.dst] && r.auth[f.src]
 	r.mu.Unlock()
 
 	if !authOK {
 		r.demux.nRelayDrop.Add(1)
 		return
 	}
-	if !r.rateOK(src) {
+	if !r.rateOK(f.src) || !r.globalRateOK() {
 		r.demux.nRelayDrop.Add(1)
 		return
 	}
 
-	dstAddr := r.LookupEndpoint(dst, epLook)
+	dstAddr := r.LookupEndpoint(f.dst)
 	if dstAddr == nil {
+		r.demux.nRelayDrop.Add(1)
+		return
+	}
+	// LOOP PREVENTION: never forward into another relay route (a route
+	// string would chain relays; the frame must reach a real peer socket).
+	if dstAddrStr := dstAddr.String(); len(dstAddrStr) > 0 && routeAddrIndex(dstAddrStr) >= 0 {
 		r.demux.nRelayDrop.Add(1)
 		return
 	}
@@ -124,18 +153,29 @@ func (r *relaySvc) forward(dst, src [KeyLen]byte, frame []byte, from *net.UDPAdd
 	}
 	r.demux.nRelayFwd.Add(1)
 	r.mu.Lock()
-	r.last = append(r.last, dst)
+	r.last = append(r.last, f.dst)
 	if len(r.last) > relayRecentLogMax {
 		r.last = r.last[len(r.last)-relayRecentLogMax:]
 	}
 	r.mu.Unlock()
 }
 
+// routeAddrIndex reports the index of the relay-route separator '/' in an
+// endpoint address string (-1 when it is a plain address).
+func routeAddrIndex(s string) int {
+	for i := 0; i < len(s); i++ {
+		if s[i] == '/' {
+			return i
+		}
+	}
+	return -1
+}
+
 // LookupEndpoint resolves the best current UDP address for a peer public
-// key: (1) this relay's fresh roaming cache (frames seen recently),
-// (2) the caller-supplied lookup (peer manager's configured/advertised
-// endpoints + device roaming).
-func (r *relaySvc) LookupEndpoint(pub [KeyLen]byte, epLook func([KeyLen]byte) *net.UDPAddr) *net.UDPAddr {
+// key: (1) this relay's fresh roaming cache (authenticated frames seen
+// recently), (2) the peer manager's configured/advertised endpoints
+// (PLAIN addresses only — route strings are loop risks and are filtered).
+func (r *relaySvc) LookupEndpoint(pub [KeyLen]byte) *net.UDPAddr {
 	r.mu.Lock()
 	e, ok := r.cache[pub]
 	r.mu.Unlock()
@@ -143,8 +183,8 @@ func (r *relaySvc) LookupEndpoint(pub [KeyLen]byte, epLook func([KeyLen]byte) *n
 		cp := *e.addr
 		return &cp
 	}
-	if epLook != nil {
-		if a := epLook(pub); a != nil {
+	if r.demux.relayEPLook != nil {
+		if a := r.demux.relayEPLook(pub); a != nil {
 			return a
 		}
 	}
@@ -152,8 +192,7 @@ func (r *relaySvc) LookupEndpoint(pub [KeyLen]byte, epLook func([KeyLen]byte) *n
 }
 
 // ObservedEndpoint returns the relay-observed address for a public key
-// (controller-side endpoint discovery for NAT-fronted peers; nil when not
-// recently seen).
+// (endpoint discovery for NAT-fronted peers; nil when not recently seen).
 func (r *relaySvc) ObservedEndpoint(pub [KeyLen]byte) *net.UDPAddr {
 	r.mu.Lock()
 	e, ok := r.cache[pub]
@@ -186,8 +225,49 @@ func (r *relaySvc) rateOK(src [KeyLen]byte) bool {
 	return true
 }
 
-// snapshot returns relay diagnostics (no addresses of OTHER peers beyond
-// what the signed snapshot already authorizes — counts and recency only).
+// globalRateOK applies the all-sources frame budget (WG-SEC-04).
+func (r *relaySvc) globalRateOK() bool {
+	now := time.Now()
+	r.globMu.Lock()
+	defer r.globMu.Unlock()
+	cutoff := now.Add(-time.Minute)
+	keep := r.globWindow[:0]
+	for _, t := range r.globWindow {
+		if t.After(cutoff) {
+			keep = append(keep, t)
+		}
+	}
+	if len(keep) >= r.globPerMin {
+		r.globWindow = keep
+		return false
+	}
+	r.globWindow = append(keep, now)
+	return true
+}
+
+// loadFraction reports the relay's current global-budget utilization
+// (0..1; advertised in the status surface for intelligent selection).
+func (r *relaySvc) loadFraction() float64 {
+	now := time.Now()
+	r.globMu.Lock()
+	defer r.globMu.Unlock()
+	n := 0
+	for _, t := range r.globWindow {
+		if t.After(now.Add(-time.Minute)) {
+			n++
+		}
+	}
+	if r.globPerMin <= 0 {
+		return 1
+	}
+	f := float64(n) / float64(r.globPerMin)
+	if f > 1 {
+		f = 1
+	}
+	return f
+}
+
+// snapshot returns relay diagnostics (counts and recency only).
 func (r *relaySvc) snapshot() (fwd int64, drop int64, cacheLen, authLen int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

@@ -933,6 +933,11 @@ func (a *Agent) enrollOnce(ctx context.Context, client *http.Client, target stri
 		// (the controller allocates the tunnel IP and signs both into the
 		// snapshot every peer reconciles from).
 		enrollReq.WgPub = a.cfg.TunnelTransport.SelfPubB64()
+		// V62 WG-SEC-01: the overlay fields are additionally SIGNED by the
+		// node identity key (versioned "wg1" attestation — the controller
+		// requires it from the attest-floor version onward; below the floor
+		// the legacy unsigned wire contract keeps rolling upgrades working).
+		enrollReq.WgAttest = a.signWGAttest(enrollReq.WgPub, "", "n:"+enrollReq.ChallengeNonce)
 	}
 	reqBody, _ := json.Marshal(enrollReq)
 	body, err := a.postJSON(ctx, client, target, "/swarm/v1/enroll", reqBody)
@@ -1006,9 +1011,13 @@ func (a *Agent) heartbeatOnce(ctx context.Context, client *http.Client) error {
 	if a.cfg.TunnelTransport != nil {
 		// V61: advertise the overlay identity + self-observed endpoint so
 		// the controller can authorize peers and publish live endpoint
-		// candidates (additive, unsigned — same wire class as Version).
+		// candidates. V62 WG-SEC-01: the pair now carries an identity-key
+		// signature (versioned attestation "wg1") — the controller refuses
+		// SUBSTITUTION (a forged key cannot produce it) while accepting
+		// legitimate rotation (the same identity key signs the new key).
 		hb.WgPub = a.cfg.TunnelTransport.SelfPubB64()
 		hb.WgSTUNEndpoint = a.cfg.TunnelTransport.STUNObserved()
+		hb.WgAttest = a.signWGAttest(hb.WgPub, hb.WgSTUNEndpoint, fmtInt(hb.At))
 	}
 	hb.Sig = ed25519.Sign(a.id.Priv, []byte(hb.Binder()))
 	if a.cfg.OnHeartbeat != nil {
@@ -1915,7 +1924,11 @@ type EnrollRequest struct {
 	// public path, and inside the overlay the key possession itself is
 	// proven cryptographically by every completed handshake (a forged
 	// wg_pub yields a peer that can never come up — fail closed).
-	WgPub string `json:"wg_pub,omitempty"`
+	// V62 WG-SEC-01: WgAttest additionally signs pub with the node identity
+	// key (versioned "wg1" binder; separate from the enrollment binder so
+	// old controllers keep verifying enrollments — rolling upgrade safe).
+	WgPub    string `json:"wg_pub,omitempty"`
+	WgAttest []byte `json:"wg_attest,omitempty"`
 }
 
 // HeartbeatRequest is the signed liveness update (F05). AppliedOp (F28)
@@ -1941,11 +1954,34 @@ type HeartbeatRequest struct {
 	// depend on it.
 	LossSessions []LossSessionReport `json:"loss_sessions,omitempty"`
 	LossDigest   string              `json:"loss_digest,omitempty"` // sha256 hex over canonical JSON of LossSessions
-	// V61: overlay coordination fields (UNSIGNED — same wire contract
-	// class as Version; see EnrollRequest.WgPub).
+	// V61: overlay coordination fields. V62 WG-SEC-01: WgAttest is the
+	// identity-key signature over the versioned attestation string (see
+	// signWGAttest) — required by controllers at/above the attest floor.
 	WgPub          string `json:"wg_pub,omitempty"`           // this node's WireGuard public key (base64)
 	WgSTUNEndpoint string `json:"wg_stun_endpoint,omitempty"` // self-observed mapped UDP endpoint "ip:port" (advisory)
+	WgAttest       []byte `json:"wg_attest,omitempty"`        // V62: ed25519 over WGAttestBinder()
 	Sig            []byte `json:"sig"`                        // over Binder()
+}
+
+// WGAttestBinder is the canonical V62 WG-SEC-01 attestation message. "|"
+// is rejected in every covered field by the controller, so the join is
+// unambiguous. The version tag makes the format explicit on the wire.
+//   - heartbeat: nonce = fmtInt(hb.At) — the carrying message's
+//     skew-bounded timestamp (replays fail the 300s bound).
+//   - enrollment: nonce = "n:" + the controller-issued challenge nonce —
+//     bound to the very challenge the enrollment itself just proved.
+func WGAttestBinder(nodeID, wgPub, wgSTUNEndpoint, nonce string) string {
+	return strings.Join([]string{"wg1", nodeID, wgPub, wgSTUNEndpoint, nonce}, "|")
+}
+
+// signWGAttest produces the identity-key signature over the versioned
+// attestation (WG-SEC-01: a substituted wg_pub cannot produce it; rotation
+// by the SAME identity is a fresh, valid signature).
+func (a *Agent) signWGAttest(wgPub, wgSTUN, nonce string) []byte {
+	if a == nil || a.id == nil {
+		return nil
+	}
+	return ed25519.Sign(a.id.Priv, []byte(WGAttestBinder(string(a.id.NodeID()), wgPub, wgSTUN, nonce)))
 }
 
 // LossSessionReport is one session's loss accounting as reported by one

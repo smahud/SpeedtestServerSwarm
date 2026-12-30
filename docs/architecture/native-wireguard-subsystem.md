@@ -1,7 +1,9 @@
-# Native WireGuard Coordination Subsystem (V61, 2026-12-31)
+# Native WireGuard Coordination Subsystem (V62, 2026-12-31)
 
 Status: **IMPLEMENTED + PASS_LAB** (see `report/2026-12-31-v61-native-wireguard-integration.md`
-for the evidence ledger; fleet PASS_REAL is a future release-vehicle item).
+for the V61 ledger and `report/2026-12-31-v62-execution.md` for the V62
+intelligent-relay + security-hardening closure; fleet PASS_REAL is a
+release-vehicle item).
 
 Operator mandate: master prompt "NATIVE WIREGUARD SUBSYSTEM INTEGRATION"
 (2026-12-31). Binding prior decisions honored: V55-04 (WireGuard-inspired
@@ -44,7 +46,8 @@ state dir, which the installer already provisions and preserves).
 | `rpc.go` | The coordination RPC: same method/path/body as the public surface, chunked to the in-tunnel MTU, served by the daemon's EXISTING http mux |
 | `peers.go` | Peer reconciliation from controller-signed members, endpoint candidate rotation, relay engagement, adaptive keepalive, IpcGet-based stats |
 | `stun.go` | In-band STUN client (multi-provider rotation, updatable via `wg_stun.json`; the SAME socket so the mapping it learns is the one WireGuard uses) |
-| `relay.go` | Encrypted-datagram relay (controller): forwards opaque "WGR1" frames between authorized peers; bounded caches, per-source rate limit |
+| `relay.go` | AUTHENTICATED encrypted-datagram relay (V62: EVERY eligible member): verifies "WGR2" frames (HMAC + freshness + nonce) before ANY cache update or forward; bounded caches, per-source + global rate budgets, loop prevention |
+| `relayselect.go` | V62 intelligent relay selection: per-destination Path RTT = RTT(A,R) + RTT(R,B) scoring from measured EWMA + relay-advertised views, saturation/health eligibility, hysteresis, failover |
 | `allocator.go` | Controller tunnel-IP allocator (durable `wg_alloc.json`, stable per member) |
 | `wgtunnel.go` | Subsystem assembly, lifecycle, health loop, transport preference, status |
 
@@ -94,12 +97,16 @@ structure (never payload inspection):
   configured from a controller-SIGNED member record carrying both `wg_pub`
   and `wg_ip`. Revoked/vanished members are removed on the next applied
   snapshot. Duplicate pubkeys/IPs are rejected; the peer bound is 256.
-- `wg_pub`/`wg_stun_endpoint` ride enroll/heartbeat UNSIGNED (the
-  Version/DedicatedHost wire precedent — adding them to a binder would
-  break deployed binaries). A forged key cannot decrypt anything: it
-  simply never completes a handshake (fail closed, visible as a
-  non-connected peer). Binder hardening is recorded as an open item for a
-  rolling-upgrade plan.
+- V62 WG-SEC-01 CLOSED: `wg_pub`/`wg_stun_endpoint` ride enroll/heartbeat
+  with a VERSIONED identity-key attestation (`wg_attest` over the "wg1"
+  binder; heartbeat nonce = the skew-verified At, enroll nonce = the
+  controller-issued challenge). The controller VERIFIES it before the
+  fields enter the signed member record — substitution is dropped and
+  COUNTED (`wg_attest_rejected` on the admin surface), legitimate rotation
+  by the same identity is a fresh valid signature, and versions below
+  `1.6.0-beta.10` keep the legacy unsigned contract (rolling upgrade —
+  the version floor is enforced with a prerelease-aware comparator).
+  The V61 "unsigned ride" paragraph is SUPERSEDED by this design.
 
 ## 5. Transport preference and honest degradation
 
@@ -110,17 +117,36 @@ public HTTPS path in the same call. Status surfaces report per-peer
 `connected` from real handshake timestamps (never process status), and the
 daemon journal carries bounded overlay events.
 
-## 6. NAT traversal and relay
+## 6. NAT traversal and INTELLIGENT relay (V62 Part 8)
 
 Priority order: (1) direct P2P UDP — advertised endpoint, then
 controller-relay-observed, then STUN-observed (candidates rotate every 20 s
 without a handshake); (2) native WireGuard roaming updates endpoints from
-any successful packet; (3) relay fallback through the controller when every
-direct candidate failed. The relay sees only opaque encrypted datagrams in
-`"WGR1" | dstPub | srcPub | <wg datagram>` frames — it holds no private key
-and cannot decrypt; it forwards only between controller-authorized peers,
-with a per-source rate limit and bounded TTL caches. Relay mode is sticky
-and symmetric (endpoint objects carry the route). Idle peers emit zero
+any successful packet; (3) when every direct candidate fails, an
+RTT-SCORED relay among ALL eligible members (never a fixed controller
+default): `Path RTT = RTT(A,R) + RTT(R,B)` where RTT(A,R) is this node's
+authenticated in-tunnel RPC EWMA and RTT(R,B) is the relay's advertised
+per-peer view (fetched lazily over its status surface, TTL-bounded).
+Eligibility: fresh handshake with the relay (reachability), frame budget
+under the saturation threshold (capacity), never the destination itself.
+A WORKING relay is never replaced for a small RTT delta (hysteresis,
+`relaySwitchMargin`); a DEAD relay is replaced automatically (excluding the
+failed candidate); relay-mode peers REPROBE the direct path with backoff
+(75 s → ×2 → 10 min cap) and RETURN TO P2P when a direct handshake
+completes (or when engine roaming shows a plain endpoint — both raise
+`wg_peer_direct_restored`). Loop prevention: a relay never forwards into
+another relay route (single hop only).
+
+The relay sees only opaque encrypted datagrams inside AUTHENTICATED
+`"WGR2" | srcPub | dstPub | ts | nonce | HMAC | wg datagram` frames
+(WG-SEC-02/03): the header's public keys are CLAIMS until the sender's
+controller-issued relay key (`wg_rkey`, signed into the member snapshot)
+verifies the HMAC; freshness (±90 s window) and a per-source nonce replay
+ring bound replays. The cache update — the WG-SEC-03 defect class — is
+therefore authenticated BY CONSTRUCTION. The relay holds no WireGuard
+private key and can never decrypt; it forwards only between
+controller-authorized peers, with per-source (600/min) and global
+(4800/min) frame budgets and bounded TTL caches. Idle peers emit zero
 datagrams; active paths keep 25 s keepalives (NAT-warm).
 
 ## 7. Installer and lifecycle

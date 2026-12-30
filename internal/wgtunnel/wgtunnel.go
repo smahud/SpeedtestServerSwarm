@@ -224,8 +224,9 @@ func (s *Subsystem) SelfIP() net.IP {
 
 // Reconcile converges the overlay to a verified member set (the INTEGRATION
 // converts controller-signed swarm members to peerSpecs — this package
-// never trusts an unsigned source).
-func (s *Subsystem) Reconcile(specs []PeerSpec) {
+// never trusts an unsigned source). The optional selfRelayKey is THIS
+// node's controller-issued relay frame key (zero = not yet authorized).
+func (s *Subsystem) Reconcile(specs []PeerSpec, selfRelayKey ...[32]byte) {
 	if s == nil || !s.running.Load() {
 		return
 	}
@@ -244,6 +245,18 @@ func (s *Subsystem) Reconcile(specs []PeerSpec) {
 	// the configured peer table — configuring it before the peers exist
 	// would authorize nothing and silently drop every frame)
 	s.pm.Reconcile(specs)
+	// V62 WG-SEC-02: relay-key plumbing (self key signs our frames; the
+	// per-member keys verify theirs — both from the SIGNED snapshot)
+	var key [32]byte
+	if len(selfRelayKey) > 0 {
+		key = selfRelayKey[0]
+	}
+	s.pm.setSelfRelayKey(key)
+	if s.demux != nil {
+		s.demux.selfRelayKey = key
+		s.demux.haveSelfKey = key != ([32]byte{})
+		s.demux.relayKeys = s.pm.relayKeyFor
+	}
 	if s.relay != nil {
 		s.relay.setAuthorized(s.pm.authorizedPubs())
 	}
@@ -288,7 +301,14 @@ func (s *Subsystem) TunnelCall(ctx context.Context, endpoint, path string, body 
 	if !ok {
 		return nil, fmt.Errorf("wgtunnel: no tunnel route for %s", endpoint)
 	}
+	t0 := time.Now()
 	status, resp, err := s.rpc.Call(ctx, t.tunnel, http.MethodPost, path, body)
+	// V62 Part 8: the RTT(A,B) measurement — every successful in-tunnel RPC
+	// feeds the per-peer EWMA (the actual coordination path, authenticated
+	// by construction: it IS the tunnel).
+	if err == nil {
+		s.pm.ObserveRTT(t.pub, time.Since(t0))
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -322,6 +342,7 @@ func (s *Subsystem) healthLoop(ctx context.Context) {
 		s.pm.refreshStats()
 		s.pm.pruneIdleKeepalives()
 		s.warmColdPeers(ctx)
+		s.refreshRelayViews()
 	}
 }
 
@@ -338,8 +359,64 @@ func (s *Subsystem) warmColdPeers(ctx context.Context) {
 			continue
 		}
 		cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		_, _, _ = s.rpc.Call(cctx, ip, http.MethodGet, "/swarm/v1/health", nil)
+		t0 := time.Now()
+		_, _, err := s.rpc.Call(cctx, ip, http.MethodGet, "/swarm/v1/health", nil)
 		cancel()
+		if err == nil {
+			s.pm.ObserveRTTByName(st.NodeID, time.Since(t0))
+		}
+	}
+}
+
+// refreshRelayViews lazily fetches relay-capable peers' advertised RTT views
+// (their per-peer EWMA + frame load) over their PUBLIC status surface — the
+// RTT(R,B) leg of the mandate's Path RTT = RTT(A,R) + RTT(R,B) selection.
+// Bounded: one fetch per relay peer per relayViewEvery, 3s timeout, only
+// for peers whose view is stale. Controller-independent (peer-to-peer).
+func (s *Subsystem) refreshRelayViews() {
+	for _, st := range s.pm.Stats() {
+		if !s.pm.PeerRelayCapByNode(st.NodeID) {
+			continue
+		}
+		if s.pm.RelayViewFreshByNode(st.NodeID) {
+			continue
+		}
+		ep := s.pm.PeerEndpointByNode(st.NodeID)
+		if ep == "" {
+			continue
+		}
+		go func(nodeID, endpoint string) {
+			c := http.Client{Timeout: 3 * time.Second}
+			resp, err := c.Get("http://" + endpoint + "/swarm/v1/wireguard")
+			if err != nil {
+				return
+			}
+			defer resp.Body.Close()
+			if resp.StatusCode != 200 {
+				return
+			}
+			var doc struct {
+				Peers []struct {
+					NodeID  string  `json:"node_id"`
+					RTTEwma float64 `json:"rtt_ewma_ms"`
+				} `json:"peers"`
+				Relay *struct {
+					Load float64 `json:"load_fraction"`
+				} `json:"relay"`
+			}
+			if err := json.NewDecoder(resp.Body).Decode(&doc); err != nil {
+				return
+			}
+			byName := map[string]float64{}
+			for _, p := range doc.Peers {
+				if p.RTTEwma >= 0 {
+					byName[p.NodeID] = p.RTTEwma
+				}
+			}
+			// map node IDs back to pub keys (the view is keyed by name on
+			// the wire; we resolve names through our own peer table)
+			s.pm.ApplyRelayViewByName(nodeID, byName, doc.Relay)
+		}(st.NodeID, ep)
 	}
 }
 
@@ -359,10 +436,11 @@ type Status struct {
 }
 
 type relayStatus struct {
-	Forwarded int64 `json:"forwarded"`
-	Dropped   int64 `json:"dropped"`
-	CacheLen  int   `json:"cache_entries"`
-	AuthLen   int   `json:"authorized"`
+	Forwarded int64   `json:"forwarded"`
+	Dropped   int64   `json:"dropped"`
+	CacheLen  int     `json:"cache_entries"`
+	AuthLen   int     `json:"authorized"`
+	LoadFrac  float64 `json:"load_fraction"` // V62: relay budget utilization (intelligent selection)
 }
 
 type transportStatus struct {
@@ -403,7 +481,7 @@ func (s *Subsystem) Status() Status {
 	}
 	if s.relay != nil {
 		fwd, drop, cache, auth := s.relay.snapshot()
-		st.Relay = &relayStatus{Forwarded: fwd, Dropped: drop, CacheLen: cache, AuthLen: auth}
+		st.Relay = &relayStatus{Forwarded: fwd, Dropped: drop, CacheLen: cache, AuthLen: auth, LoadFrac: s.relay.loadFraction()}
 	}
 	if s.demux != nil {
 		wg, stunIn, relayIn, relayFwd, relayDrop, noSock, sent, sendErr := s.demux.statsSnapshot()

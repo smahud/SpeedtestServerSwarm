@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"net"
 	"testing"
+	"time"
 )
 
 func TestClassifyWireGuardAllTypes(t *testing.T) {
@@ -67,16 +68,36 @@ func TestRelayFrameRoundtrip(t *testing.T) {
 	}
 	inner := make([]byte, 96)
 	inner[0] = 1 // handshake initiation shape (opaque to the relay)
-	frame := EncodeRelayFrame(dst, src, inner)
+	var key [32]byte
+	for i := range key {
+		key[i] = byte(i * 7)
+	}
+	now := time.Now().Add(-2 * time.Second)
+	frame := EncodeRelayFrame(src, dst, key, now, 0xABCD1234, inner)
 	if !IsRelayFrame(frame) {
 		t.Fatal("encoded frame not classified")
 	}
 	if IsWireGuardDatagram(frame) {
 		t.Fatal("relay frame must never look like WireGuard (byte0 'W')")
 	}
-	gotDst, gotSrc, gotInner, ok := DecodeRelayFrame(frame)
-	if !ok || gotDst != dst || gotSrc != src || !bytes.Equal(gotInner, inner) {
+	// V62: decode is VERIFY — the right key succeeds, wrong keys and stale
+	// frames fail, and every field round-trips.
+	f, ok := DecodeRelayFrame(frame, key, time.Now())
+	if !ok || f.src != src || f.dst != dst || f.nonce != 0xABCD1234 || !bytes.Equal(f.datagram, inner) {
 		t.Fatal("roundtrip mismatch")
+	}
+	var badKey [32]byte
+	if _, ok := DecodeRelayFrame(frame, badKey, time.Now()); ok {
+		t.Fatal("wrong relay key must fail HMAC verification")
+	}
+	if _, ok := DecodeRelayFrame(frame, key, now.Add(10*time.Minute)); ok {
+		t.Fatal("stale frame (ts outside the freshness window) must be rejected")
+	}
+	// tampered payload must fail
+	tampered := append([]byte(nil), frame...)
+	tampered[len(tampered)-1] ^= 0x01
+	if _, ok := DecodeRelayFrame(tampered, key, time.Now()); ok {
+		t.Fatal("tampered datagram must fail HMAC verification")
 	}
 }
 

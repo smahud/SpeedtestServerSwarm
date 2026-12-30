@@ -28,11 +28,24 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	go s.lossGC()
 	go s.ipStatsGC()
 	if s.suspended {
-		// V33 Phase 4: start-suspended (durable drain restored before the
-		// server was built). The measurement port is NEVER opened: new
-		// connections are refused from the first moment, not
-		// accepted-then-idle (B6). Resume() binds after the caller's
-		// health preflight passes.
+		// V33 Phase 4 + V62 Part 10: start-suspended (durable drain restored
+		// before the server was built). The MEASUREMENT ports are never
+		// opened: TCP refuses from the first moment, not
+		// accepted-then-idle (B6), and the UDP loss lane is gated closed.
+		// The UDP SOCKET itself still binds when an overlay demux is wired
+		// — the WireGuard coordination subsystem keeps its transport
+		// through a measurement drain (the swarm network survives a node
+		// that is temporarily not eligible to serve; the Ookla lane on
+		// that socket stays dropped until Resume).
+		if s.cfg.WGDemux != nil {
+			s.closeMu.Lock()
+			err := s.bindUDPLocked()
+			s.closeMu.Unlock()
+			if err != nil {
+				s.Close()
+				return err
+			}
+		}
 		s.emit(EventServingGate, map[string]any{"allowed": false, "reason": "start-suspended:durable-drain"})
 	} else {
 		s.closeMu.Lock()
@@ -429,6 +442,44 @@ func (s *Server) unbindLocked() {
 	s.udps = nil
 }
 
+// unbindTCPLocked closes ONLY the TCP listeners (V62 Part 10: a measurement
+// Suspend keeps the shared UDP socket — the WireGuard overlay keeps its
+// coordination transport while the measurement lanes close). closeMu must
+// be held.
+func (s *Server) unbindTCPLocked() {
+	for _, l := range s.listeners {
+		l.Close()
+	}
+	s.listeners = nil
+}
+
+// bindTCPLocked binds every configured TCP port (fail-closed on any
+// collision; AUD-34: nothing accepts before the FULL set is bound).
+// closeMu must be held.
+func (s *Server) bindTCPLocked() error {
+	var listeners []net.Listener
+	fail := func(err error) error {
+		for _, l := range listeners {
+			l.Close()
+		}
+		return err
+	}
+	for _, port := range s.cfg.Ports {
+		addr := net.JoinHostPort(s.cfg.BindHost, strconv.Itoa(port))
+		l, err := net.Listen("tcp", addr)
+		if err != nil {
+			return fail(fmt.Errorf("tcp bind %s: %w", addr, err))
+		}
+		listeners = append(listeners, l)
+	}
+	for _, l := range listeners {
+		s.listeners = append(s.listeners, l)
+		s.wg.Add(1)
+		go s.acceptLoop(l)
+	}
+	return nil
+}
+
 // bindAllLocked binds every configured TCP and UDP port first, and only
 // after the FULL set is bound does it start the accept loops and UDP
 // responders (AUD-34, V34 §6.1: a collision on the LAST port must never
@@ -437,49 +488,42 @@ func (s *Server) unbindLocked() {
 // On error everything bound so far is closed again (fail-closed: never
 // serve a partial port set) and nothing is recorded on the server.
 func (s *Server) bindAllLocked() error {
-	var listeners []net.Listener
-	var udps []*net.UDPConn
-	fail := func(err error) error {
-		for _, l := range listeners {
-			l.Close()
-		}
-		for _, u := range udps {
-			u.Close()
-		}
+	if err := s.bindTCPLocked(); err != nil {
 		return err
 	}
-	for _, port := range s.cfg.Ports {
-		// V23 §3.1: net.JoinHostPort is the ONLY correct construction —
-		// fmt.Sprintf("%s:%d") produced malformed addresses for every
-		// IPv6 literal ("::1:8080" is unparseable; explicit literals
-		// and the useIPv6 wildcard both failed closed at bind time).
-		addr := net.JoinHostPort(s.cfg.BindHost, strconv.Itoa(port))
-		l, err := net.Listen("tcp", addr)
-		if err != nil {
-			return fail(fmt.Errorf("tcp bind %s: %w", addr, err))
+	if err := s.bindUDPLocked(); err != nil {
+		// fail-closed: never serve a partial set — undo the TCP binds
+		for _, l := range s.listeners {
+			l.Close()
 		}
-		listeners = append(listeners, l)
+		s.listeners = nil
+		return err
 	}
+	return nil
+}
+
+// bindUDPLocked binds every configured UDP port (fail-closed) and starts
+// the responder loops. V62 Part 10: separated from the TCP path so a
+// measurement Suspend keeps the shared socket alive for the WireGuard
+// overlay while the Ookla lane is gated. closeMu must be held.
+func (s *Server) bindUDPLocked() error {
 	udpPorts := s.cfg.UDPPorts
 	if len(udpPorts) == 0 {
 		udpPorts = s.cfg.Ports
 	}
+	var udps []*net.UDPConn
 	var udpBound []int
 	for _, port := range udpPorts {
-		addr := net.JoinHostPort(s.cfg.BindHost, strconv.Itoa(port)) // V23 §3.1 (see the TCP loop above)
+		addr := net.JoinHostPort(s.cfg.BindHost, strconv.Itoa(port)) // V23 §3.1
 		uc, err := net.ListenPacket("udp", addr)
 		if err != nil {
-			return fail(fmt.Errorf("udp bind %s: %w", addr, err))
+			for _, u := range udps {
+				u.Close()
+			}
+			return fmt.Errorf("udp bind %s: %w", addr, err)
 		}
 		udps = append(udps, uc.(*net.UDPConn))
 		udpBound = append(udpBound, port)
-	}
-	// The full endpoint set is bound — NOW record it and start serving.
-	// (AUD-34: nothing accepted a connection before this point.)
-	for _, l := range listeners {
-		s.listeners = append(s.listeners, l)
-		s.wg.Add(1)
-		go s.acceptLoop(l)
 	}
 	for _, u := range udps {
 		s.udps = append(s.udps, u)
@@ -497,11 +541,14 @@ func (s *Server) bindAllLocked() error {
 	return nil
 }
 
-// Suspend closes every measurement listener and UDP responder so NEW
-// connections are refused fast (RST / connection-refused) instead of
-// accepted-then-idle (V33 Phase 4; B6/S4: a blackholed port kills client
-// tests, a refusing one lets the client fail over). In-flight handlers
-// are per-connection goroutines: they keep draining and are NOT killed.
+// Suspend closes the MEASUREMENT listeners so new TCP connections are
+// refused fast (RST) instead of accepted-then-idle (V33 Phase 4; B6/S4).
+// V62 Part 10: the shared UDP socket STAYS BOUND for the WireGuard
+// coordination overlay (the swarm network must survive a measurement
+// drain) — the Ookla UDP lane on it is dropped while suspended (the
+// loss-channel probe gets no answer, the B6-observable from the pinned
+// test; coordination datagrams keep flowing). In-flight TCP handlers are
+// per-connection goroutines: they keep draining and are NOT killed.
 // Idempotent; a no-op when already suspended or closed.
 func (s *Server) Suspend(reason string) {
 	s.ready.Store(false) // F29: readiness is honest through suspension too
@@ -510,15 +557,33 @@ func (s *Server) Suspend(reason string) {
 	if s.closeDone || s.suspended {
 		return
 	}
-	s.unbindLocked()
+	s.unbindTCPLocked()
+	if s.cfg.WGDemux == nil {
+		// no overlay to keep alive: close the UDP responders too (exact
+		// pre-V62 behavior — the loss lane refuses with ICMP unreachable)
+		for _, u := range s.udps {
+			u.Close()
+		}
+		s.udps = nil
+	}
 	s.suspended = true
 	s.emit(EventServingGate, map[string]any{"allowed": false, "reason": reason})
 }
 
-// Resume rebinds the measurement listeners after a Suspend (V33 Phase
+// IsSuspended reports the measurement-suspension state (V62 Part 10: the
+// UDP responder loop drops the Ookla lane while suspended; the overlay's
+// classifier ran BEFORE this check and keeps flowing).
+func (s *Server) IsSuspended() bool {
+	s.closeMu.Lock()
+	defer s.closeMu.Unlock()
+	return s.suspended
+}
+
+// Resume rebinds the measurement TCP listeners after a Suspend (V33 Phase
 // 4): the CALLER owns the health preflight — Resume only performs the
-// rebind when told, and reports bind failures instead of serving on a
-// partial port set. Idempotent; an error after Close.
+// rebind, and reports bind failures instead of serving on a partial port
+// set. The UDP socket is NOT rebound (it survived the suspension; V62).
+// Idempotent; an error after Close.
 func (s *Server) Resume() error {
 	s.closeMu.Lock()
 	defer s.closeMu.Unlock()
@@ -528,8 +593,19 @@ func (s *Server) Resume() error {
 	if !s.suspended {
 		return nil
 	}
-	if err := s.bindAllLocked(); err != nil {
+	if err := s.bindTCPLocked(); err != nil {
 		return err
+	}
+	if len(s.udps) == 0 {
+		// the UDP responders were closed (overlay absent at suspend time,
+		// or a pre-V62 close): rebind them now
+		if err := s.bindUDPLocked(); err != nil {
+			for _, l := range s.listeners {
+				l.Close()
+			}
+			s.listeners = nil
+			return err
+		}
 	}
 	s.suspended = false
 	s.emit(EventServingGate, map[string]any{"allowed": true, "reason": "resume"})

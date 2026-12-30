@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"golang.zx2c4.com/wireguard/conn"
 )
@@ -62,7 +63,15 @@ type relayEndpoint struct {
 
 func (e relayEndpoint) ClearSrc()           {}
 func (e relayEndpoint) SrcToString() string { return "" }
-func (e relayEndpoint) DstToString() string { return e.addr.String() }
+
+// DstToString carries the FULL route form ("relay-addr/<dst pub hex>") so
+// the engine's endpoint dump is unambiguous: V62's roaming detection
+// distinguishes "engine roamed this peer DIRECT" (plain address) from "the
+// live path is still the relay route" (the "/" suffix) — a plain address
+// here would misclassify every healthy relay session as a direct restore.
+func (e relayEndpoint) DstToString() string {
+	return e.addr.String() + "/" + fmt.Sprintf("%x", e.dstPub[:])
+}
 func (e relayEndpoint) DstToBytes() []byte {
 	b, _ := e.addr.AddrPort().Addr().MarshalBinary()
 	return b
@@ -164,8 +173,10 @@ func (b *sharedBind) receive(packets [][]byte, sizes []int, eps []conn.Endpoint)
 }
 
 // Send writes one or more WireGuard datagrams to ep. A relayEndpoint wraps
-// each datagram in a "WGR1" frame addressed to the real peer; a plain
-// endpoint sends the datagram as-is (direct P2P — the preferred path).
+// each datagram in an AUTHENTICATED "WGR2" frame (WG-SEC-02: signed with
+// THIS node's controller-issued relay key; receivers and relays verify
+// before any processing) addressed to the real peer; a plain endpoint sends
+// the datagram as-is (direct P2P — the preferred path).
 func (b *sharedBind) Send(bufs [][]byte, ep conn.Endpoint) error {
 	te, ok := ep.(tunnelEndpoint)
 	if !ok {
@@ -177,7 +188,15 @@ func (b *sharedBind) Send(bufs [][]byte, ep conn.Endpoint) error {
 	}
 	for _, buf := range bufs {
 		if re, isRelay := te.(relayEndpoint); isRelay {
-			if err := b.demux.send(EncodeRelayFrame(re.dstPub, b.selfPub, buf), addr); err != nil {
+			if !b.demux.haveSelfKey {
+				// no relay key authorized yet (old controller or fresh
+				// snapshot pending): relay frames cannot be signed —
+				// drop rather than send unverifiable traffic
+				b.demux.nRelayDrop.Add(1)
+				continue
+			}
+			frame := EncodeRelayFrame(b.selfPub, re.dstPub, b.demux.selfRelayKey, time.Now(), nextRelayNonce(), buf)
+			if err := b.demux.send(frame, addr); err != nil {
 				return err
 			}
 		} else {

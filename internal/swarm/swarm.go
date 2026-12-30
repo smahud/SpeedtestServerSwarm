@@ -68,6 +68,13 @@ type Member struct {
 	WgIP       string `json:"wg_ip,omitempty"`
 	WgEndpoint string `json:"wg_endpoint,omitempty"`
 	WgRelay    bool   `json:"wg_relay,omitempty"`
+	// V62 WG-SEC-02: the member's controller-issued relay frame key
+	// (base64, 32 bytes; random, generated at first wg_pub acceptance).
+	// It rides ONLY this controller-signed record — member-to-member
+	// distribution, outsiders never see it. It AUTHENTICATES the member's
+	// relay frames (HMAC); it is NOT the WireGuard private key and cannot
+	// decrypt anything. Empty = not yet issued (older controller).
+	WgRelayKey string `json:"wg_rkey,omitempty"`
 }
 
 // ShortFingerprint returns the first 8 hex chars of the fingerprint for

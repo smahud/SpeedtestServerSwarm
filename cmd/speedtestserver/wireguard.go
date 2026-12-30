@@ -10,6 +10,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"log"
 	"net"
@@ -38,6 +39,13 @@ func wgEnabled() bool {
 // port (V55 lock; 8080).
 func wgPort() int { return configfile.MandatoryPort }
 
+// wgRelayEnabled reports whether this member accepts relay frames for
+// other members (default ON — mandate Part 8: every eligible member can
+// be a coordination bridge; the controller is NOT privileged).
+func wgRelayEnabled() bool {
+	return strings.TrimSpace(os.Getenv("STS_WG_RELAY")) != "0"
+}
+
 // wgNativeDemux returns the overlay's shared-socket demultiplexer for the
 // native plane (nil when the overlay is off — the native hot path then
 // keeps its exact pre-V61 shape: one nil-check per datagram).
@@ -57,11 +65,15 @@ var wgSubGlobal *wgtunnel.Subsystem
 // control muxes at different points).
 func startWireguardSubsystem(stateDir, nodeID, role string, handler http.Handler) *wgtunnel.Subsystem {
 	sub, err := wgtunnel.New(wgtunnel.Config{
-		StateDir:     stateDir,
-		NodeID:       nodeID,
-		WGPort:       wgPort(),
-		Handler:      handler,
-		RelayCapable: role == "controller", // the controller is the default relay
+		StateDir: stateDir,
+		NodeID:   nodeID,
+		WGPort:   wgPort(),
+		Handler:  handler,
+		// V62 Part 8: EVERY member is relay-capable by default (the V61
+		// controller-only relay is gone); a member opts out explicitly for
+		// constrained hosts (STS_WG_RELAY=0 — e.g. a lab node that must not
+		// carry coordination for others).
+		RelayCapable: role != "" && wgRelayEnabled(),
 		Controller:   role == "controller", // tunnel-IP allocation + relay observation
 		Events: func(kind string, fields map[string]any) {
 			// bounded operator visibility on the daemon journal (never a
@@ -120,6 +132,9 @@ func wgSpecsFromMembers(members []swarm.Member, selfID swarm.NodeID) (specs []wg
 			RelayCap:      m.WgRelay,
 			HTTPPEndpoint: m.Endpoint,
 		}
+		if rk, err := base64.StdEncoding.DecodeString(m.WgRelayKey); err == nil && len(rk) == 32 {
+			copy(spec.RelayKey[:], rk)
+		}
 		seen := map[string]bool{}
 		addCandidate := func(c string) {
 			if c == "" || seen[c] || len(seen) >= 4 {
@@ -140,6 +155,22 @@ func wgSpecsFromMembers(members []swarm.Member, selfID swarm.NodeID) (specs []wg
 		specs = append(specs, spec)
 	}
 	return specs, selfIP
+}
+
+// wgSelfRelayKey extracts THIS node's relay key from its own signed member
+// record (empty [32]byte when the controller has not issued one yet).
+func wgSelfRelayKey(members []swarm.Member, selfID swarm.NodeID) [32]byte {
+	for _, m := range members {
+		if string(m.ID) == string(selfID) {
+			if rk, err := base64.StdEncoding.DecodeString(m.WgRelayKey); err == nil && len(rk) == 32 {
+				var out [32]byte
+				copy(out[:], rk)
+				return out
+			}
+			return [32]byte{}
+		}
+	}
+	return [32]byte{}
 }
 
 // wgUDPHostPort derives the overlay UDP endpoint candidate from a member's
@@ -167,11 +198,12 @@ func wgReconcileNode(sub *wgtunnel.Subsystem, reg *swarm.Registry, selfID swarm.
 	if sub == nil || reg == nil {
 		return
 	}
-	specs, selfIP := wgSpecsFromMembers(reg.All(), selfID)
+	members := reg.All()
+	specs, selfIP := wgSpecsFromMembers(members, selfID)
 	if selfIP != nil {
 		sub.SetSelfIP(selfIP)
 	}
-	sub.Reconcile(specs)
+	sub.Reconcile(specs, wgSelfRelayKey(members, selfID))
 }
 
 // wgReconcileController is the controller-side apply: the controller holds
@@ -189,11 +221,12 @@ func wgReconcileController(ctx context.Context, sub *wgtunnel.Subsystem, ctrlMem
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				specs, selfIP := wgSpecsFromMembers(ctrlMembers(), selfID)
+				members := ctrlMembers()
+				specs, selfIP := wgSpecsFromMembers(members, selfID)
 				if selfIP != nil {
 					sub.SetSelfIP(selfIP)
 				}
-				sub.Reconcile(specs)
+				sub.Reconcile(specs, wgSelfRelayKey(members, selfID))
 			}
 		}
 	}()

@@ -4,6 +4,7 @@ import (
 	"net"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // udpDemux mediates the native UDP 8080 socket between the OoklaServer
@@ -33,6 +34,21 @@ type udpDemux struct {
 	relay       *relaySvc   // optional (nil when this node is not a relay)
 	relayEPLook func(pub [KeyLen]byte) *net.UDPAddr
 
+	// V62 WG-SEC-02/03: relay-key provider — resolves a member's
+	// controller-issued relay key by public key (from the SIGNED snapshot
+	// specs; the SUBSYSTEM owns it). Inbound relay frames are verified
+	// BEFORE any cache update or engine handoff.
+	relayKeys func(pub [KeyLen]byte) ([32]byte, bool)
+	// this node's OWN relay key (for signing outbound frames).
+	selfRelayKey [32]byte
+	haveSelfKey  bool
+
+	// per-source relay-frame nonce replay cache (bounded rings; a replayed
+	// nonce inside the freshness window is dropped — WG-SEC-03)
+	nonceMu  sync.Mutex
+	nonces   map[[KeyLen]byte][]uint64
+	nonceMax int
+
 	// counters (observability; atomic)
 	nWG        atomic.Int64
 	nSTUN      atomic.Int64
@@ -59,7 +75,28 @@ func newUDPDemux(wgPort int, selfPub [KeyLen]byte) *udpDemux {
 		wgCh:     make(chan inPacket, 256),
 		stunCh:   make(chan inPacket, 64),
 		wgClosed: make(chan struct{}),
+		nonces:   map[[KeyLen]byte][]uint64{},
+		nonceMax: 256,
 	}
+}
+
+// nonceReplayed records one authenticated relay frame's nonce for a source
+// and reports whether it was already seen (replay).
+func (d *udpDemux) nonceReplayed(src [KeyLen]byte, nonce uint64) bool {
+	d.nonceMu.Lock()
+	defer d.nonceMu.Unlock()
+	ring := d.nonces[src]
+	for _, n := range ring {
+		if n == nonce {
+			return true
+		}
+	}
+	ring = append(ring, nonce)
+	if len(ring) > d.nonceMax {
+		ring = ring[len(ring)-d.nonceMax:]
+	}
+	d.nonces[src] = ring
+	return false
 }
 
 // AttachUDP registers a native-bound UDP socket (the native plane's bind
@@ -125,17 +162,33 @@ func (d *udpDemux) Intercept(b []byte, addr *net.UDPAddr) bool {
 		return true
 	case IsRelayFrame(b):
 		d.nRelayIn.Add(1)
-		dst, src, inner, ok := DecodeRelayFrame(b)
+		// V62 WG-SEC-02: the header's public keys are CLAIMS until the
+		// sender's relay key verifies the HMAC — decode is VERIFY (an
+		// unverified frame never reaches the engine, the relay forwarder,
+		// or ANY cache). The unverified header is used for ONE thing only:
+		// selecting the key to verify against (the map lookup itself leaks
+		// nothing — an unknown key simply fails verification).
+		srcPub, ok := relayFrameSrc(b)
 		if !ok {
-			return true // classified relay garbage: consumed, never native
+			d.nRelayDrop.Add(1)
+			return true // structurally invalid: consumed, never native
 		}
-		if dst == d.selfPub {
+		srcKey, haveSrcKey := [32]byte{}, false
+		if d.relayKeys != nil {
+			srcKey, haveSrcKey = d.relayKeys(srcPub)
+		}
+		f, ok := DecodeRelayFrame(b, srcKey, time.Now())
+		if !ok || !haveSrcKey || d.nonceReplayed(f.src, f.nonce) {
+			d.nRelayDrop.Add(1)
+			return true // unauthenticated/stale/replayed: dropped
+		}
+		if f.dst == d.selfPub {
 			// Addressed to THIS node: unwrap and feed the engine with a
 			// relay-route endpoint so every reply for this peer also goes
 			// back through the relay (symmetric, stateless relay mode).
-			cp := append([]byte(nil), inner...)
+			cp := append([]byte(nil), f.datagram...)
 			select {
-			case d.wgCh <- inPacket{data: cp, addr: addr, ep: relayEndpoint{addr: addr, dstPub: src}}:
+			case d.wgCh <- inPacket{data: cp, addr: addr, ep: relayEndpoint{addr: addr, dstPub: f.src}}:
 			case <-d.wgClosed:
 			default:
 			}
@@ -143,7 +196,7 @@ func (d *udpDemux) Intercept(b []byte, addr *net.UDPAddr) bool {
 		}
 		if d.relay != nil {
 			frame := append([]byte(nil), b...)
-			d.relay.forward(dst, src, frame, addr, d.relayEPLook)
+			d.relay.forward(f, frame, addr)
 		} else {
 			d.nRelayDrop.Add(1)
 		}

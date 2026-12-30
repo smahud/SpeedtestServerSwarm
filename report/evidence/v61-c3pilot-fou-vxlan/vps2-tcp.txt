@@ -1,0 +1,12 @@
+{
+  "exit_code": 0,
+  "stdout": "19:17:53.267919 IP 45.126.249.250.8081 > 45.126.249.249.40048: Flags [S.], seq 2727382210, ack 108280710, win 65160, options [mss 1460,sackOK,TS val 1738810527 ecr 687656674,nop,wscale 10], length 0\n19:17:53.364579 IP 45.126.249.250.8081 > 45.126.249.249.40048: Flags [.], ack 13, win 64, options [nop,nop,TS val 1738810624 ecr 687656770], length 0\n19:17:53.364694 IP 45.126.249.250.8081 > 45.126.249.249.40048: Flags [P.], seq 1:22, ack 13, win 64, options [nop,nop,TS val 1738810624 ecr 687656770], length 21\n19:17:53.663163 IP 45.126.249.250.8081 > 45.126.249.249.40048: Flags [R], seq 2727382211, win 0, length 0\n\nTCP-OBS-END\n",
+  "stderr": "",
+  "duration_ms": 25034,
+  "timed_out": false,
+  "stdout_bytes": 630,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "ok": true
+}
