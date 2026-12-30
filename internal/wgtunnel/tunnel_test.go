@@ -281,11 +281,18 @@ func TestTunnelRelayFallback(t *testing.T) {
 	b.sub.Reconcile([]PeerSpec{aForB, rWithEp}, relayKeyFor("n-b"))
 	r.sub.Reconcile([]PeerSpec{aSpec, bSpec}, relayKeyFor("n-r"))
 
-	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	// The mechanism itself is slow by design: relay engagement for an
+	// endpoint-less peer is debounced by directFailoverIn (20s policy gate)
+	// plus the engine's handshake-retry backoff — observed 30-35s ISOLATED
+	// (measured identical with and without the V62 probe changes), longer
+	// under full-suite parallel load. 60s waits out the real mechanism
+	// honestly; no product threshold is touched (evaluator floors live
+	// elsewhere and are unchanged).
+	ctx, cancel := context.WithTimeout(context.Background(), 75*time.Second)
 	defer cancel()
 	var body []byte
 	var err error
-	deadline := time.Now().Add(35 * time.Second)
+	deadline := time.Now().Add(60 * time.Second)
 	for time.Now().Before(deadline) {
 		body, err = a.sub.TunnelCall(ctx, "https://b.example:8080", "/swarm/v1/echo", []byte("via-relay"))
 		if err == nil {

@@ -342,7 +342,35 @@ func (s *Subsystem) healthLoop(ctx context.Context) {
 		s.pm.refreshStats()
 		s.pm.pruneIdleKeepalives()
 		s.warmColdPeers(ctx)
+		s.probeInUseRelays(ctx)
 		s.refreshRelayViews()
+	}
+}
+
+// probeInUseRelays runs the bounded authenticated in-tunnel liveness probe
+// against every relay that currently carries at least one route (fast
+// relay-death detection: residual handshake freshness would otherwise mask
+// a dead relay for the full 3-minute staleness window — the CI race job
+// proved that failure mode live). The probe rides the ACTUAL coordination
+// path (an in-tunnel RPC — the mandate's app-level ping, never ICMP), two
+// consecutive failures mark the relay dead, and the next policy pass
+// replaces it. Successes feed the RTT(A,R) EWMA, keeping the selection
+// score's first leg fresh for exactly the relays in use.
+func (s *Subsystem) probeInUseRelays(ctx context.Context) {
+	for pub, ip := range s.pm.inUseRelays() {
+		if ip == nil {
+			continue
+		}
+		cctx, cancel := context.WithTimeout(ctx, relayProbeTimeout)
+		t0 := time.Now()
+		_, _, err := s.rpc.Call(cctx, ip, http.MethodGet, "/swarm/v1/health", nil)
+		cancel()
+		if err == nil {
+			s.pm.ObserveRTT(pub, time.Since(t0))
+			s.pm.markRelayProbe(pub, true)
+		} else {
+			s.pm.markRelayProbe(pub, false)
+		}
 	}
 }
 

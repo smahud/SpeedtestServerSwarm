@@ -43,6 +43,13 @@ type peerState struct {
 	reprobeAfter  time.Duration // V62: direct-path reprobe backoff while in relay mode
 	reprobeAt     time.Time     // V62: next permitted direct reprobe
 	engineEp      string        // V62: the engine's CURRENT endpoint (IpcGet; roaming detection)
+	// V62 fast relay failover: the health loop's authenticated in-tunnel
+	// liveness probe state. Two CONSECUTIVE probe failures mark the relay
+	// dead (residual handshake freshness would otherwise mask a dead relay
+	// for the full 3-minute staleness window); ANY successful in-tunnel RPC
+	// clears the mark (recovery — see ObserveRTT/ObserveRTTByName).
+	relayProbeDead  bool
+	relayProbeFails int
 }
 
 // peerStats is the per-peer observability row (never a secret).
@@ -59,6 +66,7 @@ type peerStats struct {
 	Candidates    int       `json:"candidates"`
 	RTTEwmaMS     float64   `json:"rtt_ewma_ms"` // V62: authenticated in-tunnel RPC EWMA (-1 unknown)
 	RelayVia      string    `json:"relay_via,omitempty"`
+	ProbeDead     bool      `json:"probe_dead,omitempty"` // V62: relay marked dead by the liveness probe (fast failover state)
 }
 
 const (
@@ -108,11 +116,16 @@ func newPeerManager(dev *device.Device, bind *sharedBind, selfPub [KeyLen]byte, 
 
 // ObserveRTT records one authenticated in-tunnel RPC round trip for a peer
 // (the RTT(A,R) measurement — the actual coordination path; called by the
-// subsystem's RPC call sites).
+// subsystem's RPC call sites). A successful round trip is POSITIVE liveness
+// evidence for the path: it clears a stale probe-death mark (relay recovery).
 func (m *peerManager) ObserveRTT(pub [KeyLen]byte, d time.Duration) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.rtt.observe(pub, d)
+	if st, ok := m.peers[pub]; ok && st.relayProbeDead {
+		st.relayProbeDead = false
+		st.relayProbeFails = 0
+	}
 }
 
 // Reconcile converges the device peer table to the authorized spec set.
@@ -374,6 +387,31 @@ func (m *peerManager) refreshStats() {
 //     (the RPC layer marks activity); idle peers emit NOTHING.
 func (m *peerManager) applyPolicyLocked(st *peerState) {
 	connected := time.Since(st.lastHandshake) < handshakeFreshFor
+	// V62 fast relay failover: replace a dead relay EVEN WHILE the session
+	// still looks live — residual handshake freshness masks the death for
+	// up to handshakeFreshFor (3 min), yet no frame can flow through a dead
+	// relay. relayPeerDeadLocked demands POSITIVE death evidence (probe
+	// mark, or a handshake that existed once and went stale): a relay peer
+	// that simply has not handshaked YET is bootstrapping, never dead.
+	if st.mode == "relay" && st.relayVia != ([KeyLen]byte{}) {
+		if rst, has := m.peers[st.relayVia]; !has || relayPeerDeadLocked(rst) {
+			exclude := st.relayVia
+			if rEp, via := m.relayRouteExcludedLocked(st.spec.Pub, exclude); rEp != "" {
+				st.endpoint = rEp
+				st.relayVia = via
+				m.relayFor[st.spec.Pub] = via
+				m.setEndpointLocked(st)
+				if m.events != nil {
+					m.events("wg_peer_relay_replaced", map[string]any{"node_id": st.spec.NodeID, "reason": "relay-dead"})
+				}
+			} else {
+				// no live replacement: unpin the destination from the dead
+				// relay (the reprobe / re-engage paths below take over)
+				m.relayFor[st.spec.Pub] = [KeyLen]byte{}
+				st.relayVia = [KeyLen]byte{}
+			}
+		}
+	}
 	if connected {
 		st.failSince = time.Time{}
 		// engine-roamed direct restoration: our IpcSet endpoint was a relay
@@ -423,12 +461,12 @@ func (m *peerManager) applyPolicyLocked(st *peerState) {
 		// died (replace it, excluding the failed one), THEN honor the
 		// bounded direct reprobe.
 		rst, hasRelay := m.peers[st.relayVia]
-		// a relay is DEAD when it has no fresh handshake OR its own direct
-		// path is failing (failSince set by the relay peer's own policy —
-		// detected within seconds of the relay becoming unreachable, not
-		// the full 3-minute handshake-staleness window; the failing
-		// candidate must be replaced at the failover cadence).
-		relayDead := !hasRelay || time.Since(rst.lastHandshake) > handshakeFreshFor || (hasRelay && !rst.failSince.IsZero())
+		// a relay is DEAD on positive evidence only: the probe mark (fast
+		// failover — set within seconds of the relay becoming unreachable,
+		// via the authenticated in-tunnel liveness probe) or an established
+		// handshake that went stale. The failing candidate must be replaced
+		// at the failover cadence, never kept.
+		relayDead := !hasRelay || relayPeerDeadLocked(rst)
 		if relayDead {
 			exclude := st.relayVia
 			if rEp, via := m.relayRouteExcludedLocked(st.spec.Pub, exclude); rEp != "" {
@@ -502,6 +540,81 @@ func (m *peerManager) applyPolicyLocked(st *peerState) {
 			}
 		}
 	}
+}
+
+// relayPeerDeadLocked reports whether the relay peer rst is dead RIGHT NOW,
+// on POSITIVE evidence only (the caller holds m.mu):
+//
+//   - probe-marked dead — the health loop's authenticated in-tunnel liveness
+//     probe failed relayProbeFailsMax times consecutively (fast failover:
+//     seconds, not the 3-minute handshake staleness window);
+//   - a handshake that existed once and went stale.
+//
+// A relay peer whose handshake is still ZERO is BOOTSTRAPPING, not dead —
+// treating it as dead would tear down fresh routes at startup (the warmup
+// ping has simply not completed yet).
+func relayPeerDeadLocked(rst *peerState) bool {
+	if rst.lastHandshake.IsZero() {
+		return false
+	}
+	if rst.relayProbeDead {
+		return true
+	}
+	return time.Since(rst.lastHandshake) > handshakeFreshFor
+}
+
+// markRelayProbe records one outcome of the health loop's authenticated
+// in-tunnel liveness probe against an in-use relay. relayProbeFailsMax
+// CONSECUTIVE failures mark the relay dead (replacement follows at the next
+// policy pass); a success resets the failure count and clears the mark
+// (recovery). Every successful in-tunnel RPC ALSO clears the mark (see
+// ObserveRTT/ObserveRTTByName) — a mark can only persist on a relay no
+// coordination path can currently reach.
+func (m *peerManager) markRelayProbe(pub [KeyLen]byte, ok bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	st, has := m.peers[pub]
+	if !has {
+		return
+	}
+	if ok {
+		if st.relayProbeDead || st.relayProbeFails > 0 {
+			st.relayProbeDead = false
+			st.relayProbeFails = 0
+			if m.events != nil {
+				m.events("wg_relay_probe_recovered", map[string]any{"node_id": st.spec.NodeID})
+			}
+		}
+		return
+	}
+	st.relayProbeFails++
+	if !st.relayProbeDead && st.relayProbeFails >= relayProbeFailsMax {
+		st.relayProbeDead = true
+		if m.events != nil {
+			m.events("wg_relay_probe_dead", map[string]any{"node_id": st.spec.NodeID})
+		}
+	}
+}
+
+// inUseRelays returns the relays currently carrying at least one route,
+// with their tunnel IPs — the health loop's bounded probe set (only in-use
+// relays are probed, so the steady-state cost scales with actual relay
+// usage, never with fleet size).
+func (m *peerManager) inUseRelays() map[[KeyLen]byte]net.IP {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := map[[KeyLen]byte]net.IP{}
+	for _, relay := range m.relayFor {
+		if relay == ([KeyLen]byte{}) {
+			continue
+		}
+		if st, ok := m.peers[relay]; ok {
+			if _, dup := out[relay]; !dup {
+				out[relay] = st.spec.TunnelIP
+			}
+		}
+	}
+	return out
 }
 
 // relayRouteExcludedLocked is relayRouteLocked with one relay excluded from
@@ -583,6 +696,7 @@ func (m *peerManager) Stats() []peerStats {
 			TXBytes:       st.tx,
 			Candidates:    len(st.spec.Candidates),
 			RTTEwmaMS:     m.rtt.value(st.spec.Pub),
+			ProbeDead:     st.relayProbeDead,
 		}
 		if st.mode == "relay" && st.relayVia != ([KeyLen]byte{}) {
 			if rst, ok := m.peers[st.relayVia]; ok {
@@ -642,13 +756,18 @@ func fmtHex8(pub [KeyLen]byte) string {
 // ---- V62 relay-view plumbing (name-indexed helpers; all lock-safe) ----
 
 // ObserveRTTByName records an RTT observation resolved by node ID (the
-// warmup pings know the peer by name).
+// warmup pings know the peer by name). Success clears a stale probe-death
+// mark on that peer (same liveness semantics as ObserveRTT).
 func (m *peerManager) ObserveRTTByName(nodeID string, d time.Duration) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for pub, st := range m.peers {
 		if st.spec.NodeID == nodeID {
 			m.rtt.observe(pub, d)
+			if st.relayProbeDead {
+				st.relayProbeDead = false
+				st.relayProbeFails = 0
+			}
 			return
 		}
 	}
