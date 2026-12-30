@@ -1,0 +1,53 @@
+# V59 Phase 0 — fleet verification + VPS-1 recovery probes (READ-ONLY, 2026-12-30 ~16:50-17:10 WIB)
+
+## A. VPS-1 recovery (the V59 Part 2 operator report verified independently)
+
+    HOST_ONLINE        : uptime 7h08m (boot ~08:45 WIB 2026-12-30); ICMP/DNS normal
+    DAEMON_ONLINE      : speedtestserver-node.service ACTIVE (pid 747, started at boot)
+    EXECUTOR           : speedtestserver-executor-node.service ACTIVE/running
+    MEMBERSHIP_HEALTHY : controller members.json rev 484 — n-41c463c2… "LUMAJANG NETWORKS"
+                         healthy, reachable, last_seen fresh (15:53 WIB), epoch 66
+    NodeID PRESERVED   : n-41c463c2d06460e7cff251881742b4fa == pre-outage identity
+    PUBLIC_REACHABLE   : TCP 8080 /hello -> 200 "hello 2.11 (2.11.5) 2026-06-04.1737.7d0993d"
+                         (external vantage, hostname + direct IP)
+    TLS IDENTITY       : CN=*.lumajangnetworks.my.id, Let's Encrypt, valid 2026-12-10 -> 2027-03-10
+    NATIVE LISTENERS   : TCP+UDP *:8080 AND *:5060 (deployed properties 5060,8080 — operator
+                         external-compliance extra per V55 §6; VPS-0/VPS-2 stay 8080-only)
+    OFFICIAL_REGISTRATION_VERIFIED : platform config API serverhost=speedtest.lumajangnetworks.my.id
+                         -> id 75239, sponsor "LUMAJANG NETWORKS", host speedtest.lumajangnetworks.my.id:8080,
+                         host_functional=1  (RETURNED — was absent during the V56 outage)
+    OFFICIAL_DISCOVERY_VERIFIED    : same listing surface the official client discovery uses
+    MEASUREMENT_SERVING_ELIGIBLE  : native daemon serving, identity/locator canonical
+    Binary digest      : aa6128a3e6939b64… == fleet v1.6.0-beta.8
+
+    => Q-V56-1 (host recovery) RESOLVED (operator console action; host up).
+    => Q-V56-2 (Ookla portal): listing 75239 RETURNED WITH the host recovery — consistent
+       with the health-based-delisting hypothesis; labeled OBSERVED (Ookla records are the
+       only authoritative confirmation). Delisting window: 2026-12-29 ~22:12 -> 2026-12-30
+       (recovered state observed at 16:52 WIB).
+
+## B. VPS-2 reconciliation (F-Node 16143)
+
+    uptime 21 days; daemon + executor-node ACTIVE; TCP+UDP *:8080 only (V55-03 policy);
+    /hello 200 external; members rev 484 healthy/reachable epoch 373;
+    platform listing: id 16143, sponsor "AN . NET", host kudus.an-group.my.id:8080, functional=1;
+    binary digest aa6128a3… == fleet v1.6.0-beta.8.
+
+## C. VPS-0 reconciliation (H-Node + Master Controller)
+
+    UAEG live (k-d9834a02579c, v1.1.8); controller /hello 200; signed discovery doc serving:
+    net-cab5e1b2, master_api https://speedtest.yapsidarussalam.or.id:8080, node_count 3,
+    locator_rev 8 (V44 lease-keeper live — rev advanced 7->8), guest locator present;
+    membership rev 484: self healthy/controller+node epoch 1, VPS-1 healthy, VPS-2 healthy.
+
+## D. Fleet-wide (3/3) state
+
+    All three UAEG keys LIVE; all three members healthy+reachable on v1.6.0-beta.8;
+    swarm operating per design through the VPS-1 outage window AND its recovery
+    (identity preserved across outage+rejoin — the node-model offline/rejoin invariant).
+
+## Vantage note
+
+    Probes from this sandbox + authorized read-only UAEG MCP commands on each node
+    (scripts/uaeg-mcp.py in the session workspace; bearer secrets via env, never written
+    to any repo file). Zero mutation, zero client launches, zero credential material here.

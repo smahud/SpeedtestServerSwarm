@@ -442,6 +442,18 @@ func main() {
 		signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
 		go func() { <-sigs; cancel() }()
 		ctrl.StartSweeper(ctx)
+		// V59 Part 5: verified node intelligence engine — bounded
+		// classification + official-registration verification (fixed
+		// platform target, no heartbeat-path queries). Disabled only by
+		// explicit STS_NODE_INTEL=0 (the "no external queries" lab
+		// posture); cadence via STS_NODE_INTEL_INTERVAL (default 30m).
+		if envOr("STS_NODE_INTEL", "", "1") == "1" {
+			if d, derr := time.ParseDuration(strings.TrimSpace(envOr("STS_NODE_INTEL_INTERVAL", "", "30m"))); derr == nil && d > 0 {
+				ctrl.SetNodeIntelInterval(d)
+			}
+			ctrl.StartNodeIntel(ctx, control.NewPlatformHTTP())
+			log.Printf("node intelligence: classification/registration verification engine started (interval %s)", envOr("STS_NODE_INTEL_INTERVAL", "", "30m"))
+		}
 		ctrl.StartGuestPublisher(ctx, 60*time.Second, func(u string, err error) {
 			log.Printf("guest publish %s: %v", u, err)
 		})
@@ -746,6 +758,18 @@ func main() {
 	}
 	if ctrl != nil && role == "controller" {
 		ctrl.StartSweeper(ctx)
+		// V59 Part 5: verified node intelligence engine — bounded
+		// classification + official-registration verification (fixed
+		// platform target, no heartbeat-path queries). Disabled only by
+		// explicit STS_NODE_INTEL=0 (the "no external queries" lab
+		// posture); cadence via STS_NODE_INTEL_INTERVAL (default 30m).
+		if envOr("STS_NODE_INTEL", "", "1") == "1" {
+			if d, derr := time.ParseDuration(strings.TrimSpace(envOr("STS_NODE_INTEL_INTERVAL", "", "30m"))); derr == nil && d > 0 {
+				ctrl.SetNodeIntelInterval(d)
+			}
+			ctrl.StartNodeIntel(ctx, control.NewPlatformHTTP())
+			log.Printf("node intelligence: classification/registration verification engine started (interval %s)", envOr("STS_NODE_INTEL_INTERVAL", "", "30m"))
+		}
 		ctrl.StartGuestPublisher(ctx, 60*time.Second, func(u string, err error) {
 			log.Printf("guest publish %s: %v", u, err)
 		})

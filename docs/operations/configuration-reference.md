@@ -58,6 +58,14 @@ configuration comes exclusively from `OoklaServer.properties`.
 `STS_HEARTBEAT_INTERVAL=30`, `STS_GOSSIP_INTERVAL=60`,
 `STS_ENROLL_INTERVAL=30`, `STS_BIND_HOST=` (multi-homed/lab).
 
+### V59 — verified node intelligence (controller role; runtime-only keys)
+
+| Key | Meaning |
+|---|---|
+| `STS_NODE_INTEL` | `1` (default) enables the classification/registration-verification engine (`internal/control/nodeclass.go`): bounded periodic verification of every member's official-registration evidence against the fixed platform config API, with the operator declaration surface `PUT /swarm/v1/admin/classification` and the runtime inventory view `GET /swarm/v1/admin/nodes` (operator bearer). `0` disables — the "no external queries" lab posture. |
+| `STS_NODE_INTEL_INTERVAL` | Engine cadence, Go duration, default `30m`. Failure backoff is bounded at 4×; there are NEVER queries on the heartbeat path. |
+
+
 ## 3. Node `.env` (rendered from `templates/env.node`)
 
 ### Required (flags or interactive TTY collection; non-TTY without flags fails closed)

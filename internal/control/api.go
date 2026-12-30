@@ -219,6 +219,14 @@ type APIServer struct {
 	// via ops.json.
 	opsPending map[string]pendingOp
 	opsNext    int64
+	// V59 Part 5: verified node intelligence — runtime node classification
+	// and official-registration verification state (durable via
+	// classifications.json; operator-only surface; never in
+	// Member/gossip/snapshots by design). See nodeclass.go.
+	classRecs map[string]*ClassRecord
+	classRev  int64
+	intel     NodeIntelConfig
+	intelErr  error
 	// F29: endpoint admission policy (scheme/port/private-address) and the
 	// bounded probe concurrency guard.
 	epPolicy EndpointPolicy
@@ -367,6 +375,8 @@ func NewAPIServerState(trust *swarm.Trust, signer ed25519.PrivateKey, terms, sta
 		opsNext:      1,                   // OpID 0 is never issued (node high-water starts at 0)
 		epPolicy:     LabEndpointPolicy(), // library default; the daemon installs the strict policy
 		probeSem:     make(chan struct{}, 8),
+		classRecs:    map[string]*ClassRecord{},
+		intel:        NodeIntelConfig{Enabled: false, Interval: DefaultNodeIntelInterval},
 		stateDir:     stateDir,
 		termsVersion: terms,
 		locAck:       map[string]int64{},
@@ -396,6 +406,9 @@ func NewAPIServerState(trust *swarm.Trust, signer ed25519.PrivateKey, terms, sta
 			return nil, fmt.Errorf("control: %w", err)
 		}
 		if err := a.loadRoutes(); err != nil {
+			return nil, fmt.Errorf("control: %w", err)
+		}
+		if err := a.loadClassifications(); err != nil {
 			return nil, fmt.Errorf("control: %w", err)
 		}
 	}
@@ -538,6 +551,12 @@ func (a *APIServer) Mux(auth func(*http.Request) bool, role string) *http.ServeM
 		m.HandleFunc("GET /swarm/v1/manifest", a.handleManifest)
 		m.HandleFunc("GET /swarm/v1/discovery", a.handleDiscovery)
 		m.HandleFunc("GET /swarm/v1/inventory", wrap(a.handleInventory))
+		// V59 Part 5: verified node intelligence — the runtime
+		// classification/registration inventory (operator-only) and the
+		// operator declaration route. Fail-closed under wrap() like every
+		// other admin surface; the classification is never authority.
+		m.HandleFunc("GET /swarm/v1/admin/nodes", wrap(a.handleAdminNodeIntel))
+		m.HandleFunc("PUT /swarm/v1/admin/classification", wrap(a.handleAdminClassify))
 		// F22: operator-only typed maintenance ops (drain|resume|
 		// diagnostic; closed action set, controller-signed directive
 		// delivered in the target's next heartbeat response).
@@ -802,6 +821,16 @@ func (a *APIServer) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	}
 	a.members[e.NodeID] = member
 	a.inventory[e.NodeID] = inv
+	// V59 Part 5: every newly enrolled / rejoining member enters the
+	// node-intelligence engine as PENDING with a forced next-tick
+	// verification (5.5 automatic discovery). The record itself carries no
+	// authority and never touches the signed snapshot.
+	if prev := a.classRecs[e.NodeID]; prev != nil && prev.DeclaredClass != "" {
+		// re-join under an existing operator declaration: keep it, re-verify
+		prev.forceCheck = true
+	} else if a.classRecs[e.NodeID] == nil {
+		a.classRecs[e.NodeID] = &ClassRecord{NodeID: e.NodeID, State: ClsStatePending, forceCheck: true}
+	}
 	a.revision++
 	snapshot, perr := a.signedSnapshotLocked()
 	if perr != nil {
@@ -1206,6 +1235,13 @@ func (a *APIServer) handleLeave(w http.ResponseWriter, r *http.Request) {
 	cur.Epoch++
 	a.members[lr.NodeID] = cur
 	a.revision++
+	// V59 Part 5: the departing member's classification record is dropped
+	// so its Server-ID evidence can never collide with a future member's
+	// claim; a re-join re-enters the engine as pending (5.5).
+	if rec := a.classRecs[lr.NodeID]; rec != nil {
+		delete(a.classRecs, lr.NodeID)
+		_ = a.saveClassifications()
+	}
 	// V16-14: a leaving member's scheduler route record is dropped (the
 	// directive delivery path is gone below; leaving a record would make
 	// the durable state claim an issued lease for a dead member).
