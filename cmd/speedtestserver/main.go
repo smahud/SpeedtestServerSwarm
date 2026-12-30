@@ -1741,7 +1741,7 @@ func propsRaw(p *configfile.Properties, key string) string {
 	return strings.TrimSpace(p.Raw[key])
 }
 
-var daemonVersion = "1.6.0-beta.8"
+var daemonVersion = "1.6.0-beta.9"
 
 // minTLSVersion maps openSSL.server.minimumTLSProtocol (official key) to the
 // daemon's TLS floor (V19 Part 5.5). 1.2 is the official default and this
