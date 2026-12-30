@@ -721,10 +721,11 @@ attempt() { # $1=label  $2...=realserver specs  — uses global LAST_* + returns
     "$w2_conns" "$w2_dl" "$w2_ul" "$w2_txd" "$w2_rxd" "$w2_uus" "$*" >> "$EVID" <<'PY'
 import json, sys
 label, exit_code, persisted, loss, dlmb, ulmb, rid, dlb, ulb, dle, ule = sys.argv[1:12]
-i = list(map(int, sys.argv[12:16])) + [sys.argv[16]]
-w1 = list(map(int, sys.argv[17:21])) + [sys.argv[21]]
-w2 = list(map(int, sys.argv[22:26])) + [sys.argv[26]]
-specs = sys.argv[27]
+# role metric groups: 5 ints + 1 uuid-csv each (argv[12:18], [18:24], [24:30])
+i = list(map(int, sys.argv[12:17])) + [sys.argv[17]]
+w1 = list(map(int, sys.argv[18:23])) + [sys.argv[23]]
+w2 = list(map(int, sys.argv[24:29])) + [sys.argv[29]]
+specs = sys.argv[30]
 def uu(s):
     return [x for x in s.split(",") if x]
 print(json.dumps({
