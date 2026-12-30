@@ -55,5 +55,4 @@ klien web, konfirmasi Ookla). Operator belum menyebutnya. Daftarnya di
   sebagai PASS_REAL, atau membuka VPSxxx.
 - Setiap perubahan wajib diuji terhadap semua keluarga klien di matriks, bukan hanya
   Chromium. Itulah sebabnya cacat upload Edge baru ketahuan sekarang.
-- Status gate tetap: G1 PASS, G2 PASS, **G3 FAIL**, G4 PASS, G5 PASS, G6 NOT_VERIFIED,
-  BETA_READY=NO, VPSxxx LOCKED.
+- Status gate tetap seperti V61: **G3 FAIL**, G6 NOT_VERIFIED, BETA_READY=NO, VPSxxx LOCKED.

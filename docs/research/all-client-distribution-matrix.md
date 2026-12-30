@@ -26,7 +26,7 @@ oleh beberapa node, per arah, tanpa melanggar aturan proyek?
 | Safari macOS dan iPadOS | sama | Bisa di mesin WebKit Linux | Bisa di mesin WebKit Linux | LAB, 4 kombinasi PASS; Safari asli belum diuji |
 | Microsoft Edge | download HTTPS, **upload WebSocket** | **Bisa** | **Tidak.** Browser tidak mengikuti redirect untuk WebSocket | LAB, user agent Edge |
 | Browser ponsel, Android dan iOS | HTTPS, **tanpa tahap upload** | **Bisa** | Tidak ada upload untuk dibagi | LAB, user agent ponsel |
-| CLI 1.2.0 dan 1.3.0 | NetGauge lewat TCP ke satu IP | Tidak lewat handoff. Lewat C-3' pernah lulus di lab (§4) | **Tidak** | RUNTIME (B1 sampai B14, E6h/E6i) |
+| CLI 1.2.0 dan 1.3.0 | NetGauge lewat TCP ke satu IP | Tidak lewat handoff. C-3' lulus di lab, terhalang di fleet nyata (§4) | **Tidak** | RUNTIME (B1 sampai B14, E6h/E6i) |
 | Aplikasi Windows | mesin SharedSuite, NetGauge | Hanya bila Ookla menyalakannya | Hanya bila Ookla menyalakannya | STATIC; konfigurasi live tanpa kunci multi-server (C60-06) |
 | Aplikasi Android | mesin SharedSuite, NetGauge | sama | sama | STATIC; konfigurasi live tidak bisa dibaca, butuh kunci API (C60-04) |
 | Aplikasi iOS, aplikasi macOS | belum pernah dianalisis | UNKNOWN | UNKNOWN | [Biner iOS belum diperoleh secara sah](../../report/V53_IOS_REVERSE_ENGINEERING.md) |
@@ -56,7 +56,7 @@ Bukti lab: [report/evidence/g3-web-handoff-2026-12-31](../../report/evidence/g3-
 
 | Jalur | Arah | Siapa yang memutuskan | Keadaan |
 |---|---|---|---|
-| C-3' khusus download: node lain menjawab langsung ke klien, VPS-1 hanya meneruskan permintaan dan ACK | Download | Operator ([H55-04](../../report/V55_RESEARCH_REGISTER.md)), lalu butuh minimal dua node dengan IP publik langsung | Lulus di lab V53. Di fleet nyata baru sisi keluar yang terbukti (V54) |
+| C-3' khusus download: node lain menjawab langsung ke klien, VPS-1 hanya meneruskan permintaan dan ACK | Download | Operator ([H55-04](../../report/V55_RESEARCH_REGISTER.md)) dan penyedia VPS-1 | Lulus di lab V53. Di 75239 terhalang edge penyedia VPS-1, yang memutus sesi dengan balasan dari node lain ([V61](../../report/2026-12-31-v61-execution.md), Q-V61-1) |
 | Ookla menyalakan strategi multi-server untuk 75239, atau merilis klien baru | Keduanya, tergantung isi strateginya | Ookla | Belum ada. V60 memeriksa semua kanal, tidak bergerak |
 
 C-3' tidak menyelesaikan upload: paket upload klien tetap masuk ke VPS-1 lebih dulu, dan

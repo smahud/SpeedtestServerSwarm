@@ -1,6 +1,6 @@
 # Analisis G3: kenapa buntu, dan jalur yang terlewat
 
-**Tanggal:** 31 Desember 2026 (WIB) · **Basis:** `main` pada `95b1277` (rilis `v1.6.0-beta.9`)
+**Tanggal:** 31 Desember 2026 (WIB) · **Basis kode:** `main` pada `95b1277` (rilis `v1.6.0-beta.9`), digabung dengan V61 (`155db3b`, hanya dokumen)
 **Branch:** `g3/web-handoff-307` · **Kelas bukti:** LAB, kecuali disebut lain
 
 Dokumen pendamping: [desain](../docs/architecture/web-handoff-307.md) ·
@@ -43,6 +43,12 @@ register G3. Sesudah itu satu penutupan keliru disalin dari sesi ke sesi.
 | 27–28 Des | [Register V52](V52_G3_HYPOTHESIS_REGISTER.md) | Ditolak: upload berubah dari POST ke GET, dan mesin web tidak menangani redirect | Perubahan itu berlaku untuk 302, bukan 307. Redirect diurus browser, bukan mesin web |
 | 28 Des | [Addendum V53 §2.7](../docs/context/OPERATOR_DECISION_ADDENDUM_2026-12-28_V53_DELEGATED_DISTRIBUTION.md) | Lingkup klien: CLI, web, Android, iOS | Jalur web tidak dibuka ulang sesudah lingkupnya diperluas |
 | 29–31 Des | [V55 H55-06](V55_RESEARCH_REGISTER.md), [V60](2026-12-31-v60-execution.md) | Tidak ada keluarga mekanisme keempat | Mewarisi penutupan V52 |
+
+**Kaitannya dengan V61.** V61 menyimpulkan bahwa edge penyedia VPS-1 menghalangi setiap sesi
+terdistribusi di 75239, dan setiap hipotesis berikutnya harus menjawab edge itu. Kesimpulan
+itu berlaku untuk C-3', yang membalas klien dengan alamat VPS-1 dari node lain. Handoff 307
+menjawabnya dengan cara lain: browser membuka koneksi sendiri ke node pelayan, dan node
+membalas dari alamatnya sendiri. Belum diuji di fleet nyata.
 
 Dua hal lain yang tidak pernah diperiksa:
 
@@ -102,21 +108,23 @@ Laporan pertama saya kepada operator memuat tiga hal yang keliru atau terlalu lo
 
 ## 7. Jalur ke Production Beta
 
-Yang belum lulus di `v1.6.0-beta.9` adalah G3 dan G6. Kode berubah, jadi G1 sampai G5 harus
-dinilai ulang pada kandidat baru yang sama.
+Per V61 yang belum lulus adalah G3 dan G6. Kode berubah, jadi G1 sampai G5 harus dinilai
+ulang pada kandidat baru yang sama.
 
 1. **Operator:** tegaskan arti "semua jenis klien" (tafsir A atau B di addendum) dan
    putuskan K2 sampai K5.
 2. **Agen:** kerjakan irisan S1 sampai S7, semuanya bawaan OFF.
-3. **Operator atau agen fleet:** pulihkan VPS-0. Per V60 host itu masih mati. Tanpa VPS-0
-   hanya kombinasi 12 yang bisa diuji.
-4. **Agen:** potong RC bertanda tangan, pasang di VPS-1, VPS-2, VPS-0.
+3. **Agen:** potong RC bertanda tangan, pasang di VPS-1, VPS-2, VPS-0. VPS-0 sudah hidup lagi
+   per V61, tetapi masih `beta.8` (Q-V61-3).
+4. **Operator:** siapkan hostname kedua untuk VPS-1 dengan sertifikat terpisah.
 5. **Agen:** sesi nyata tanpa publikasi, urutan 12, 02, 01, 012.
 6. **Operator:** tinjau bukti primer dan tanda tangani G6, lalu pasang RC yang sama di
    VPSxxx secara manual.
 
-Perbaikan Edge tidak perlu menunggu semua itu. Ia berdiri sendiri dan bisa masuk rilis
-berikutnya.
+**Perbaikan Edge tidak perlu menunggu semua itu.** Kode WebSocket di fleet sama dengan `main`,
+jadi hasil upload pengguna Edge di 75239 dan 16143 kemungkinan besar terlalu tinggi sejak
+daemon ini dipasang. Itu disimpulkan dari lab, belum diukur di produksi. Perbaikannya berdiri
+sendiri (`adfe6b2`) dan sebaiknya masuk rilis berikutnya.
 
 ## 8. Batas dan insiden
 

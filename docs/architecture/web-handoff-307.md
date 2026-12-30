@@ -99,6 +99,21 @@ menjumlahkan byte yang diterima node lain. Dengan refresh 50 ms di lab, evaluato
 (`lossQueryCacheTTL`), kombinasi 02 pernah mencapai 114,5%, tepat di bawah batas evaluator
 115%.
 
+### 3.5 Hubungan dengan temuan V61 (edge penyedia VPS-1)
+
+[V61](../../report/2026-12-31-v61-execution.md) membuktikan bahwa edge penyedia VPS-1
+memutus setiap sesi yang balasannya datang dari jalur lain dengan alamat VPS-1. Itu
+menutup C-3' di 75239 untuk kedua arah. **Handoff 307 tidak melewati jalur itu:** browser
+membuka koneksi baru ke node pelayan, dan node menjawab dari alamatnya sendiri. Tidak ada
+paket yang meminjam alamat VPS-1. Ini desain, belum diuji di fleet nyata.
+
+Dua akibat untuk implementasi:
+
+- Sesi harus dikenali dari `guid`, bukan IP klien. Edge itu mengganti alamat semua klien
+  menjadi `.249`, jadi VPS-1 dan node pelayan melihat IP klien yang berbeda.
+- Jendela HTTP/2 tetap membatasi awal upload walaupun edge menampung data TCP, karena
+  pembatasnya ada di lapisan aplikasi.
+
 ## 4. Saat ada yang gagal
 
 - **Tidak ada node pelayan yang sehat:** VPS-1 melayani sendiri di hostname terdaftar,
@@ -131,8 +146,10 @@ Catatan untuk pelaksana:
   `http.HTTP2Config`, yang baru ada di Go 1.24. `go.mod` dan CI masih Go 1.23. Pilihannya
   menaikkan toolchain, atau menambah `golang.org/x/net/http2` dengan alasan tertulis
   (CONTRACT §0.5).
-- **S8 menunggu host.** VPS-0 masih mati per V60. Kombinasi 12 satu-satunya yang tidak
-  memerlukan VPS-0, jadi kerjakan itu dulu.
+- **Urutan S8.** Mulai dari kombinasi 12: VPS-1 dan VPS-2 sudah `beta.9`, VPS-0 masih
+  `beta.8` (Q-V61-3). VPS-0 berada di belakang router rumah dan IP publiknya berganti.
+  Handoff memakai hostname, jadi yang perlu dijaga hanya DDNS dan TCP 8080. Listing 16143
+  yang hilang (Q-V61-2) tidak memengaruhi peran VPS-2 sebagai node pelayan.
 - **Hostname kedua.** VPS-1 perlu hostname node sendiri yang mengarah ke IP-nya, dengan
   sertifikat terpisah. Lab memakai nama contoh `node1.lumajangnetworks.my.id`.
 - Dispatcher dan kanal metadata di `tests/web-handoff/labnode` adalah contoh perilaku,

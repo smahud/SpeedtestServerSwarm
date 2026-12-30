@@ -16,7 +16,8 @@
 - **Temuan:** penutupan HTTP redirect di register G3 hanya berlaku untuk CLI. Klien web resmi mengikuti HTTP 307 ke node lain, dua arah, dalam satu sesi. Keempat kombinasi PASS di lab pada Chromium, Firefox, dan WebKit, evaluator tidak diubah ([bukti](../../report/evidence/g3-web-handoff-2026-12-31/README.md)).
 - **Perbaikan yang berdiri sendiri:** upload Microsoft Edge terbaca 244,8 Mbps di jalur 100 Mbps karena pesan WebSocket yang terpecah dijawab per potongan. Kini sama dengan OoklaServer resmi (commit `adfe6b2`).
 - **Syarat operator:** berlaku untuk semua jenis klien tanpa pengecualian. CLI, aplikasi, dan upload Edge tidak bisa dibagi dari sisi server ([matriks](../research/all-client-distribution-matrix.md)). Arti syarat itu perlu ditegaskan ([addendum](OPERATOR_DECISION_ADDENDUM_2026-12-31_ALL_CLIENTS.md)).
-- **Fleet:** tidak disentuh. VPS-0 masih PENDING pemulihan per V60, jadi hanya kombinasi 12 yang bisa diuji nyata.
+- **Kaitan dengan V61:** edge penyedia VPS-1 memutus balasan yang meminjam alamat VPS-1 (C-3'). Handoff 307 tidak meminjam alamat itu: browser membuka koneksi sendiri ke tiap node. Belum diuji di fleet nyata.
+- **Fleet:** tidak disentuh.
 - **Gate:** tidak berubah. **G3 FAIL**, G6 NOT_VERIFIED, BETA_READY NO, VPSxxx LOCKED.
 - **Lanjut dari sini:** irisan S1 sampai S8 di [web-handoff-307.md §5](../architecture/web-handoff-307.md).
 

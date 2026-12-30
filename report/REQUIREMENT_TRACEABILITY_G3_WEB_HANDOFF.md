@@ -42,5 +42,5 @@ arsip berisi latency, download, upload, dan save. Jalur UDP untuk CLI tidak dise
 
 ## D. Gate
 
-Tidak ada gate yang berubah: G1 PASS, G2 PASS, **G3 FAIL**, G4 PASS, G5 PASS (beta.9),
-G6 NOT_VERIFIED, BETA_READY=NO, VPSxxx LOCKED.
+Tidak ada gate yang berubah dari V61: G1 PASS, G2 PASS, **G3 FAIL**, G4 PASS, G5 tidak
+dinilai (bukan kandidat rilis), G6 NOT_VERIFIED, BETA_READY=NO, VPSxxx LOCKED.
