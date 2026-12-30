@@ -2,5 +2,6 @@
     per-node served: dl=30.0MB ul=30.0MB (ingress=10.0/10.0, worker1=10.0/10.0, worker2=10.0/10.0)
     client-measured: dl=30.0MB (10.0s) ul=30.0MB (10.0s)
     PASS DL reconciliation: served/client = 1.000 (evaluator attribution band 0.95–1.10)
-    PASS UL reconciliation: served/client = 1.000 (evaluator attribution band 0.90–1.15)
-    FAIL duplicate session accounting: uuid(s) uDUP carried payload on more than one node (transit/inflation class)
+    RECORDED UL per-hop accounting: served/client = 1.000 (the C-3' documented UL-transit multiplier — per-hop counting by design; the production form forbids this transit, so no single-serving band is applied)
+    FAIL duplicate DL accounting: uuid(s) dDUP carried DL payload on more than one node (double-serving/inflation class on the direct leg)
+    note: no cross-node UL uuid overlap recorded this attempt

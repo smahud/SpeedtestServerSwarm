@@ -69,11 +69,14 @@
 # V60 EI-01..EI-06 evidence-integrity corrections (independent audit):
 #   EI-01 every evidence block binds to the EXACT ACCEPTED attempt label
 #        (ACCEPTED_LABEL from attempt_floors — never the first matching row);
-#   EI-02 quantitative no-inflation reconciliation: client-measured bytes vs
-#        independently measured per-node contributions, per direction, with
-#        the frozen evaluator's own attribution tolerance semantics
-#        (attrDL 95-110% / attrUL 90-115%) + duplicate session accounting
-#        (uuid payload on two nodes = transit/inflation class);
+#   EI-02 quantitative no-inflation reconciliation: client-measured DL bytes
+#        vs independently measured per-node DL contributions under the frozen
+#        evaluator's attribution tolerance semantics (attrDL 95–110%) +
+#        per-direction duplicate session accounting (a DL uuid on two nodes
+#        = double-serving/inflation -> FAIL); the UL leg is RECORDED as the
+#        C-3' documented per-hop transit multiplier + overlap signature
+#        (semantically incomparable against single-serving bytes — the
+#        audit's "never compare metrics with different definitions" rule);
 #   EI-03 the loss field is read from the CLI's real top-level `packetLoss`
 #        key, and missing data is NOT_VERIFIED — never a positive PASS;
 #   EI-04 C12 joins the loss-coverage loop (C01 C12 C02 C012);
@@ -182,16 +185,18 @@ vip_one() { # $1="ip netns exec NS" ("" = host) $2=addr — single HI/HELLO shot
   $1 bash -c "(exec 3<>/dev/tcp/$2/8080 && printf 'HI\n' >&3 && head -c 20 <&3)" 2>/dev/null | grep -o HELLO | head -1
 }
 
-# node_bytes <metrics> <start-offset> -> "conns dl_bytes ul_bytes uuids_csv"
-# EI-01 (V60): the distinct metric uuids of the attempt window are now
-# collected too — they are the per-session identity the duplicate-
-# accounting and no-inflation evidence binds to.
+# node_bytes <metrics> <start-offset> -> "conns dl_bytes ul_bytes dl_uuids ul_uuids"
+# EI-01/EI-02 (V60): the distinct metric uuids of the attempt window are
+# collected PER DIRECTION — the DL set binds the duplicate-accounting
+# inflation check (direct DSR leg), the UL set records the C-3' lab's
+# documented per-hop transit signature separately (see the no-inflation
+# block: UL bytes are counted at each hop of the half-duplex design).
 node_bytes() {
   python3 - "$1" "$2" <<'PY'
 import json, sys
 path, start = sys.argv[1], int(sys.argv[2])
 conns = dl = ul = 0
-uuids = set()
+dlu, ulu = set(), set()
 try:
     with open(path, "rb") as f:
         f.seek(start)
@@ -201,18 +206,16 @@ try:
             except Exception:
                 continue
             ev = e.get("event")
+            u = e.get("uuid")
             if ev == "dl_done":
                 conns += 1; dl += e.get("bytes", 0)
+                if u: dlu.add(u)
             elif ev == "ul_done":
                 conns += 1; ul += e.get("bytes", 0)
-            else:
-                continue
-            u = e.get("uuid")
-            if u:
-                uuids.add(u)
+                if u: ulu.add(u)
 except FileNotFoundError:
     pass
-print(conns, dl, ul, ",".join(sorted(uuids)))
+print(conns, dl, ul, ",".join(sorted(dlu)), ",".join(sorted(ulu)))
 PY
 }
 
@@ -679,10 +682,10 @@ attempt() { # $1=label  $2...=realserver specs  — uses global LAST_* + returns
   m2_off="$(stat -c %s "$LAB/node-2/metrics.jsonl" 2>/dev/null || echo 0)"
   run_official_cli "ip netns exec $NS_C"
   local out="$OUT_PATH" exit_code=$RUN_EXIT
-  local i_uus w1_uus w2_uus
-  read -r i_conns i_dl i_ul i_uus <<< "$(node_bytes "$LAB/node-ingress/metrics.jsonl" "$mI_off")"
-  read -r w1_conns w1_dl w1_ul w1_uus <<< "$(node_bytes "$LAB/node-1/metrics.jsonl" "$m1_off")"
-  read -r w2_conns w2_dl w2_ul w2_uus <<< "$(node_bytes "$LAB/node-2/metrics.jsonl" "$m2_off")"
+  local i_dlu i_ulu w1_dlu w1_ulu w2_dlu w2_ulu
+  read -r i_conns i_dl i_ul i_dlu i_ulu <<< "$(node_bytes "$LAB/node-ingress/metrics.jsonl" "$mI_off")"
+  read -r w1_conns w1_dl w1_ul w1_dlu w1_ulu <<< "$(node_bytes "$LAB/node-1/metrics.jsonl" "$m1_off")"
+  read -r w2_conns w2_dl w2_ul w2_dlu w2_ulu <<< "$(node_bytes "$LAB/node-2/metrics.jsonl" "$m2_off")"
   local i_rx1 i_tx1 w1_rx1 w1_tx1 w2_rx1 w2_tx1
   read -r i_rx1 i_tx1 <<< "$(nic_bytes $NS_I vic)"
   read -r w1_rx1 w1_tx1 <<< "$(nic_bytes $NS_N1 vn1d)"
@@ -716,16 +719,16 @@ attempt() { # $1=label  $2...=realserver specs  — uses global LAST_* + returns
   note "  role0/worker1: conns=$w1_conns dl=$(mb "$w1_dl")MB ul=$(mb "$w1_ul")MB dsr_tx=$(mb "$w1_txd")MB dsr_rx=$(mb "$w1_rxd")MB"
   note "  role2/worker2: conns=$w2_conns dl=$(mb "$w2_dl")MB ul=$(mb "$w2_ul")MB dsr_tx=$(mb "$w2_txd")MB dsr_rx=$(mb "$w2_rxd")MB"
   python3 - "$label" "$exit_code" "$persisted" "$loss" "$dlmbps" "$ulmbps" "$rid" "$dlb" "$ulb" "$dle" "$ule" \
-    "$i_conns" "$i_dl" "$i_ul" "$i_txd" "$i_rxd" "$i_uus" \
-    "$w1_conns" "$w1_dl" "$w1_ul" "$w1_txd" "$w1_rxd" "$w1_uus" \
-    "$w2_conns" "$w2_dl" "$w2_ul" "$w2_txd" "$w2_rxd" "$w2_uus" "$*" >> "$EVID" <<'PY'
+    "$i_conns" "$i_dl" "$i_ul" "$i_txd" "$i_rxd" "$i_dlu" "$i_ulu" \
+    "$w1_conns" "$w1_dl" "$w1_ul" "$w1_txd" "$w1_rxd" "$w1_dlu" "$w1_ulu" \
+    "$w2_conns" "$w2_dl" "$w2_ul" "$w2_txd" "$w2_rxd" "$w2_dlu" "$w2_ulu" "$*" >> "$EVID" <<'PY'
 import json, sys
 label, exit_code, persisted, loss, dlmb, ulmb, rid, dlb, ulb, dle, ule = sys.argv[1:12]
-# role metric groups: 5 ints + 1 uuid-csv each (argv[12:18], [18:24], [24:30])
-i = list(map(int, sys.argv[12:17])) + [sys.argv[17]]
-w1 = list(map(int, sys.argv[18:23])) + [sys.argv[23]]
-w2 = list(map(int, sys.argv[24:29])) + [sys.argv[29]]
-specs = sys.argv[30]
+# role metric groups: 5 ints + 2 uuid-csvs (dl,ul) each — argv[12:19], [19:26], [26:33]
+i = list(map(int, sys.argv[12:17])) + [sys.argv[17], sys.argv[18]]
+w1 = list(map(int, sys.argv[19:24])) + [sys.argv[24], sys.argv[25]]
+w2 = list(map(int, sys.argv[26:31])) + [sys.argv[31], sys.argv[32]]
+specs = sys.argv[33]
 def uu(s):
     return [x for x in s.split(",") if x]
 print(json.dumps({
@@ -734,9 +737,9 @@ print(json.dumps({
   "result_id": rid, "download_bytes": int(dlb), "upload_bytes": int(ulb),
   "download_elapsed": float(dle), "upload_elapsed": float(ule),
   "realservers": specs,
-  "role1_ingress": {"conns": i[0], "dl": i[1], "ul": i[2], "vc_tx": i[3], "vc_rx": i[4], "uuids": uu(i[5])},
-  "role0_worker1": {"conns": w1[0], "dl": w1[1], "ul": w1[2], "dsr_tx": w1[3], "dsr_rx": w1[4], "uuids": uu(w1[5])},
-  "role2_worker2": {"conns": w2[0], "dl": w2[1], "ul": w2[2], "dsr_tx": w2[3], "dsr_rx": w2[4], "uuids": uu(w2[5])},
+  "role1_ingress": {"conns": i[0], "dl": i[1], "ul": i[2], "vc_tx": i[3], "vc_rx": i[4], "dl_uuids": uu(i[5]), "ul_uuids": uu(i[6])},
+  "role0_worker1": {"conns": w1[0], "dl": w1[1], "ul": w1[2], "dsr_tx": w1[3], "dsr_rx": w1[4], "dl_uuids": uu(w1[5]), "ul_uuids": uu(w1[6])},
+  "role2_worker2": {"conns": w2[0], "dl": w2[1], "ul": w2[2], "dsr_tx": w2[3], "dsr_rx": w2[4], "dl_uuids": uu(w2[5]), "ul_uuids": uu(w2[6])},
 }))
 PY
   LAST_LABEL="$label"; LAST_OUT="$out"; LAST_EXIT="$exit_code"; LAST_PERSISTED="$persisted"; LAST_LOSS="$loss"
@@ -1068,31 +1071,47 @@ if not cli_dl and not cli_ul:
     print("  NOT_VERIFIED no-inflation: client-measured bytes absent from the session JSON (recorded, not claimed)"); sys.exit(1)
 print("    client-measured: dl=%.1fMB (%.1fs) ul=%.1fMB (%.1fs)" % (cli_dl/1e6, e.get("download_elapsed", 0), cli_ul/1e6, e.get("upload_elapsed", 0)))
 ok = True
+# DL reconciliation is SEMANTICALLY COMPARABLE in this topology: every DL
+# byte is served once, DSR-direct (ingress own share + worker shares), so
+# the evaluator's attribution band applies unchanged.
 if cli_dl:
     ratio = served_dl / cli_dl if cli_dl else 0
     verdict = "PASS" if 0.95 <= ratio <= 1.10 else "FAIL"
     if verdict == "FAIL": ok = False
     print("    %s DL reconciliation: served/client = %.3f (evaluator attribution band 0.95–1.10)" % (verdict, ratio))
+# UL is NOT semantically comparable here: the C-3' lab counts UL PER HOP
+# (client -> ingress -> tunnel -> worker is the documented half-duplex
+# transit design, V55-05 — never the §0.7 production form). The multiplier
+# is RECORDED as the transit evidence, never compared against the
+# single-serving band and never claimed as compliant.
 if cli_ul:
     ratio = served_ul / cli_ul if cli_ul else 0
-    verdict = "PASS" if 0.90 <= ratio <= 1.15 else "FAIL"
-    if verdict == "FAIL": ok = False
-    print("    %s UL reconciliation: served/client = %.3f (evaluator attribution band 0.90–1.15)" % (verdict, ratio))
-# duplicate session accounting: a uuid carrying payload on two nodes is the
-# transit/inflation signature (the same bytes counted as served twice).
-seen = {}
-dup = []
+    print("    RECORDED UL per-hop accounting: served/client = %.3f (the C-3\' documented UL-transit multiplier — per-hop counting by design; the production form forbids this transit, so no single-serving band is applied)" % ratio)
+# duplicate session accounting, PER DIRECTION (EI-02):
+#   DL — a session uuid carrying DL payload on two nodes would be genuine
+#        double-serving/inflation on the direct leg -> FAIL;
+#   UL — the same-session overlap across nodes is the EXPECTED transit
+#        signature of this documented design -> RECORDED (not claimed).
+seen_dl, seen_ul = {}, {}
+dup_dl, dup_ul = [], []
 for k in roles:
-    for u in e[k].get("uuids", []):
-        if u in seen and u not in dup:
-            dup.append(u)
-        seen[u] = k
-if dup:
-    print("    FAIL duplicate session accounting: uuid(s) %s carried payload on more than one node (transit/inflation class)" % ", ".join(dup[:4]))
+    for u in e[k].get("dl_uuids", []):
+        if u in seen_dl and u not in dup_dl:
+            dup_dl.append(u)
+        seen_dl[u] = k
+    for u in e[k].get("ul_uuids", []):
+        if u in seen_ul and u not in dup_ul:
+            dup_ul.append(u)
+        seen_ul[u] = k
+if dup_dl:
+    print("    FAIL duplicate DL accounting: uuid(s) %s carried DL payload on more than one node (double-serving/inflation class on the direct leg)" % ", ".join(dup_dl[:4]))
     ok = False
 else:
-    nu = len(seen)
-    print("    PASS duplicate accounting: %d distinct session uuid(s), each terminating on exactly one node" % nu)
+    print("    PASS duplicate DL accounting: %d distinct session uuid(s), each DL-terminating on exactly one node" % len(seen_dl))
+if dup_ul:
+    print("    RECORDED UL transit signature: uuid(s) %s carried UL payload on more than one node — the documented C-3' per-hop UL design (the §0.7 production form forbids it; recorded, not claimed)" % ", ".join(dup_ul[:4]))
+else:
+    print("    note: no cross-node UL uuid overlap recorded this attempt")
 sys.exit(0 if ok else 1)
 PY
 

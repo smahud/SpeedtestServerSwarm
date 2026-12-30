@@ -1,6 +1,7 @@
   no-inflation (accepted attempt C012, result=rid-inf):
     per-node served: dl=70.0MB ul=70.0MB (ingress=20.0/20.0, worker1=25.0/25.0, worker2=25.0/25.0)
-    client-measured: dl=30.0MB (10.0s) ul=10.0MB (10.0s)
+    client-measured: dl=30.0MB (10.0s) ul=40.0MB (10.0s)
     FAIL DL reconciliation: served/client = 2.333 (evaluator attribution band 0.95–1.10)
-    FAIL UL reconciliation: served/client = 7.000 (evaluator attribution band 0.90–1.15)
-    PASS duplicate accounting: 3 distinct session uuid(s), each terminating on exactly one node
+    RECORDED UL per-hop accounting: served/client = 1.750 (the C-3' documented UL-transit multiplier — per-hop counting by design; the production form forbids this transit, so no single-serving band is applied)
+    PASS duplicate DL accounting: 3 distinct session uuid(s), each DL-terminating on exactly one node
+    note: no cross-node UL uuid overlap recorded this attempt

@@ -11,8 +11,12 @@
   outputs of every scenario:
   - S1 accepted-attempt binding (degenerate C012 row + accepted C012-r2) —
     EI-01;
-  - S2 inflated node sum (2x) → DL reconciliation FAIL — EI-02;
-  - S3 duplicate uuid on two nodes → duplicate-accounting FAIL — EI-02;
+  - S2 inflated DL node sum (2x) → DL reconciliation FAIL; UL recorded as
+    the C-3' per-hop transit multiplier (never compared against a
+    single-serving band — the audit's "never compare metrics with different
+    definitions" rule) — EI-02;
+  - S3 DL uuid on two nodes → duplicate-DL-accounting FAIL; UL uuid overlap
+    → RECORDED as the documented C-3' transit signature — EI-02;
   - S4 client bytes absent → NOT_VERIFIED (fail-closed) — EI-02;
   - S5 loss_band_check missing-data classes: both-missing / baseline-missing
     → NOT_VERIFIED, both-present band PASS, out-of-band FAIL (and the
