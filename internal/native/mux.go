@@ -186,7 +186,7 @@ func (s *Server) muxConn(c net.Conn) {
 		// WS upgrade to /ws: the native WebSocket lane (one command per
 		// frame) — handled before the HTTP surface so the engine owns the
 		// socket after the 101 handshake.
-		if strings.HasPrefix(head, "GET /ws ") {
+		if strings.HasPrefix(head, "GET /ws ") || strings.HasPrefix(head, "GET /ws?") {
 			br := bufio.NewReaderSize(&prependConn{Conn: c, head: append([]byte(nil), first...)}, 64<<10)
 			s.serveNetGaugeWS(c, br, head)
 			return
