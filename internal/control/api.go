@@ -823,12 +823,14 @@ func (a *APIServer) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	a.inventory[e.NodeID] = inv
 	// V59 Part 5: every newly enrolled / rejoining member enters the
 	// node-intelligence engine as PENDING with a forced next-tick
-	// verification (5.5 automatic discovery). The record itself carries no
-	// authority and never touches the signed snapshot.
-	if prev := a.classRecs[e.NodeID]; prev != nil && prev.DeclaredClass != "" {
-		// re-join under an existing operator declaration: keep it, re-verify
-		prev.forceCheck = true
-	} else if a.classRecs[e.NodeID] == nil {
+	// verification (5.5 automatic discovery — including members with
+	// changed public endpoints: the engine reads the CURRENT enrollment
+	// endpoint each tick, and a re-enrollment always forces a fresh
+	// verification). The record itself carries no authority and never
+	// touches the signed snapshot.
+	if prev := a.classRecs[e.NodeID]; prev != nil {
+		prev.forceCheck = true // re-join / endpoint change: re-verify promptly
+	} else {
 		a.classRecs[e.NodeID] = &ClassRecord{NodeID: e.NodeID, State: ClsStatePending, forceCheck: true}
 	}
 	a.revision++

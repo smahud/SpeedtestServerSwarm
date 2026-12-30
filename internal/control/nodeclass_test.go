@@ -3,6 +3,7 @@ package control
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -390,6 +391,49 @@ func TestNodeClassAdminRoutesAuthAndLifecycle(t *testing.T) {
 	}
 	if a2.classRecs[nodeID].DeclaredClass != "" || a2.classRecs[nodeID].Class != ClassFNode {
 		t.Fatalf("clearing a declaration must keep platform-verified evidence: %+v", a2.classRecs[nodeID])
+	}
+}
+
+func TestNodeClassReEnrollChangedEndpointReverifies(t *testing.T) {
+	// V59 5.5 "members with changed public endpoints": a re-enrollment
+	// with a NEW endpoint must force a fresh verification even when the
+	// existing record is still on a not-yet-due cadence. Driven through
+	// the REAL enroll HTTP path (same identity, new challenge, new
+	// endpoint — the epoch-advance re-join path).
+	a2, mux2, _ := mustAPI(t, t.TempDir())
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	nodeID := string(swarm.IDFromKey(pub))
+	enrollWith := func(endpoint string) {
+		t.Helper()
+		nonce := challengeOf(t, mux2, nodeID)
+		e := Enrollment{
+			NodeID: nodeID, PubKey: pub, Endpoint: endpoint,
+			Role: "node", ConsentVersion: swarm.ToSVersion, TermsAccepted: true,
+			EncPub:         testEncPub,
+			ChallengeNonce: nonce,
+		}
+		e.ChallengeSig = ed25519.Sign(priv, []byte(e.Binder()))
+		if _, body := post(t, mux2, "/swarm/v1/enroll", e); !strings.Contains(string(body), `"accepted":true`) {
+			t.Fatalf("enroll %s: %s", endpoint, body)
+		}
+	}
+	enrollWith("https://old.example:8080")
+	plat := &fakePlatform{responses: map[string][]PlatformServer{
+		"old.example": {{ID: "75239", Host: "old.example:8080"}},
+	}}
+	tickNow(t, a2, plat, time.Now())
+	if rec := a2.classRecs[nodeID]; rec.ServerID != "75239" {
+		t.Fatalf("initial verify: %+v", rec)
+	}
+	// re-enroll under a CHANGED endpoint (real epoch-advance path)
+	enrollWith("https://new.example:8080")
+	plat.responses = map[string][]PlatformServer{
+		"new.example": {{ID: "16143", Host: "new.example:8080"}},
+	}
+	tickLater(t, a2, plat) // only runs because the hook forced the recheck
+	rec := a2.classRecs[nodeID]
+	if rec.RegHost != "new.example:8080" || rec.ServerID != "16143" {
+		t.Fatalf("endpoint-change re-verification did not run: %+v", rec)
 	}
 }
 
