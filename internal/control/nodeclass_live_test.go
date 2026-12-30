@@ -48,7 +48,7 @@ func TestNodeClassLiveFleetReconciliation(t *testing.T) {
 		api.members[f.id] = swarm.Member{
 			ID: swarm.NodeID(f.id), Name: f.name, Endpoint: f.endpoint,
 			Role: f.role, Health: "healthy", Reachable: f.reachable,
-			Version: "1.6.0-beta.8", LastSeen: time.Now(),
+			Version: "1.6.0-beta.9", LastSeen: time.Now(),
 		}
 	}
 	api.mu.Unlock()

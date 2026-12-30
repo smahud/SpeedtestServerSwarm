@@ -187,7 +187,7 @@ UNITFILE="$PREFIX/etc/systemd/system/$UNIT_NAME"
 EXEC_UNITFILE="$PREFIX/etc/systemd/system/$EXEC_UNIT"
 SYSTEMCTL="${STS_SYSTEMCTL:-systemctl}"
 TEMPLATE_BASE="${STS_ASSET_DIR:-}"
-RELEASE_TAG="${STS_RELEASE_TAG:-v1.6.0-beta.8}"
+RELEASE_TAG="${STS_RELEASE_TAG:-v1.6.0-beta.9}"
 ENV_FILE="$WORKDIR/.env"
 PROPS_FILE="$WORKDIR/OoklaServer.properties"
 BIN="$BINDIR/speedtestserver"
@@ -200,7 +200,7 @@ APPROVAL_EFFECTIVE="2026-12-10"
 RELEASE_ANCHOR_PEM="-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEA5y4rxKBNeK/wQ+8EzxKCJG4GSl3zELpExUOd82YxemM=
 -----END PUBLIC KEY-----"
-UPDATER_SHA256="5fc0e3176b922ee0b2d8a2c3b70342e19245ec70ea7eb0f0fba0b63912a2b27b"
+UPDATER_SHA256="91d3fb4e858c2be90031405a0a1b9489e49bbff5403372aada7307d69b6bdbad"
 
 ANCHOR_PATH=""
 setup_anchor() { # materialize the trust anchor for this run (idempotent)
