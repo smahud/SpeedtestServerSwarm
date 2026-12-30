@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math/rand"
 	"net"
 	"net/http"
 	"os"
@@ -53,6 +54,10 @@ type Subsystem struct {
 
 	selfIPMu sync.Mutex
 	selfIP   net.IP
+
+	// V62: liveness-ping in-flight guard (warmup + relay probes)
+	warmMu   sync.Mutex
+	warmBusy map[string]bool
 
 	running atomic.Bool
 	closed  chan struct{}
@@ -342,13 +347,62 @@ func (s *Subsystem) healthLoop(ctx context.Context) {
 		s.pm.refreshStats()
 		s.pm.pruneIdleKeepalives()
 		s.warmColdPeers(ctx)
+		s.probeInUseRelays(ctx)
 		s.refreshRelayViews()
+	}
+}
+
+// probeInUseRelays runs the bounded authenticated in-tunnel liveness probe
+// against every relay that currently carries at least one route (fast
+// relay-death detection: residual handshake freshness would otherwise mask
+// a dead relay for the full 3-minute staleness window — the CI race job
+// proved that failure mode live). The probe rides the ACTUAL coordination
+// path (an in-tunnel RPC — the mandate's app-level ping, never ICMP), two
+// consecutive failures mark the relay dead, and the next policy pass
+// replaces it. Successes feed the RTT(A,R) EWMA, keeping the selection
+// score's first leg fresh for exactly the relays in use. Concurrent and
+// jittered like warmColdPeers (same anti-phase-lock rationale).
+func (s *Subsystem) probeInUseRelays(ctx context.Context) {
+	for pub, ip := range s.pm.inUseRelays() {
+		if ip == nil {
+			continue
+		}
+		key := "p:" + fmt.Sprintf("%x", pub[:])
+		if s.pingInFlight(key) {
+			continue
+		}
+		go func(pub [KeyLen]byte, ip net.IP, key string) {
+			defer s.pingDone(key)
+			pingJitter()
+			cctx, cancel := context.WithTimeout(ctx, relayProbeTimeout)
+			defer cancel()
+			t0 := time.Now()
+			_, _, err := s.rpc.Call(cctx, ip, http.MethodGet, "/swarm/v1/health", nil)
+			if err == nil {
+				s.pm.ObserveRTT(pub, time.Since(t0))
+				s.pm.markRelayProbe(pub, true)
+			} else {
+				s.pm.markRelayProbe(pub, false)
+			}
+		}(pub, ip, key)
 	}
 }
 
 // warmColdPeers sends a bounded liveness ping to peers without a fresh
 // handshake (the only background overlay traffic; it establishes the
 // on-demand session and rotates candidates via the path policy).
+//
+// V62 CI root-cause fix: the pings run CONCURRENTLY (one goroutine per
+// peer, one in-flight ping per target) with a small random launch jitter.
+// The previous serial, tick-blocking form phase-locked the two ends'
+// engine handshake initiations (the stretched tick acted as a common
+// clock; wireguard-go answers a simultaneous-open with a response computed
+// under a REPLACED ephemeral — the interleaved responder role overwrites
+// peer.handshake.localEphemeral — so two phase-locked initiators
+// invalidate each other's responses indefinitely: observed in CI as 8
+// initiations + 8 responses exchanged, zero completions). The RPC ping
+// schedule must not defeat the engine's own 334ms retransmit jitter by
+// re-arming at the 5s guard boundary with deterministic offsets.
 func (s *Subsystem) warmColdPeers(ctx context.Context) {
 	for _, st := range s.pm.Stats() {
 		if st.Connected {
@@ -358,14 +412,54 @@ func (s *Subsystem) warmColdPeers(ctx context.Context) {
 		if ip == nil {
 			continue
 		}
-		cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		t0 := time.Now()
-		_, _, err := s.rpc.Call(cctx, ip, http.MethodGet, "/swarm/v1/health", nil)
-		cancel()
-		if err == nil {
-			s.pm.ObserveRTTByName(st.NodeID, time.Since(t0))
+		key := "w:" + st.NodeID
+		if s.pingInFlight(key) {
+			continue
 		}
+		go func(nodeID string, ip net.IP, key string) {
+			defer s.pingDone(key)
+			pingJitter()
+			cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+			t0 := time.Now()
+			_, _, err := s.rpc.Call(cctx, ip, http.MethodGet, "/swarm/v1/health", nil)
+			if err == nil {
+				s.pm.ObserveRTTByName(nodeID, time.Since(t0))
+			}
+		}(st.NodeID, ip, key)
 	}
+}
+
+// warmupJitterMs bounds the random launch delay of a liveness ping (the
+// anti-phase-lock measure; see warmColdPeers).
+const warmupJitterMs = 250
+
+// pingJitter sleeps the random launch interval.
+func pingJitter() {
+	time.Sleep(time.Duration(rand.Intn(warmupJitterMs)) * time.Millisecond)
+}
+
+// pingInFlight records a liveness ping launch and reports whether one is
+// already running for the target (bounded concurrency: a slow or dead
+// target never piles goroutines at the health-loop cadence). pingDone
+// releases the slot.
+func (s *Subsystem) pingInFlight(key string) bool {
+	s.warmMu.Lock()
+	defer s.warmMu.Unlock()
+	if s.warmBusy[key] {
+		return true
+	}
+	if s.warmBusy == nil {
+		s.warmBusy = map[string]bool{}
+	}
+	s.warmBusy[key] = true
+	return false
+}
+
+func (s *Subsystem) pingDone(key string) {
+	s.warmMu.Lock()
+	delete(s.warmBusy, key)
+	s.warmMu.Unlock()
 }
 
 // refreshRelayViews lazily fetches relay-capable peers' advertised RTT views

@@ -37,6 +37,15 @@ const (
 	relaySaturated  = 0.80             // fraction of the frame budget that marks a relay saturated
 	relayReprobeMin = 75 * time.Second // base direct-path reprobe interval in relay mode
 	relayReprobeMax = 10 * time.Minute // reprobe backoff cap
+
+	// V62 fast relay failover: the authenticated in-tunnel liveness probe
+	// that rides the ACTUAL coordination path (the mandate's app-level
+	// ping, never ICMP). Only IN-USE relays are probed; two consecutive
+	// failures mark the relay dead, which triggers replacement at the next
+	// policy pass instead of waiting out the 3-minute handshake staleness
+	// window (residual freshness would otherwise mask the death).
+	relayProbeTimeout  = 3 * time.Second
+	relayProbeFailsMax = 2
 )
 
 // rttEwma is one exponentially-smoothed RTT observation series (ms).
@@ -131,6 +140,11 @@ func (m *peerManager) pickRelayLocked(dstPub [KeyLen]byte, exclude [KeyLen]byte)
 		if time.Since(st.lastHandshake) > handshakeFreshFor {
 			continue
 		}
+		// fast-failover state: a relay whose liveness probe failed is not a
+		// candidate until it recovers (a successful in-tunnel RPC clears it)
+		if st.relayProbeDead {
+			continue
+		}
 		// capacity: skip saturated relays when any alternative exists.
 		saturated := false
 		if v, ok := m.relayViews[pub]; ok && time.Since(v.at) <= relayViewTTL && v.load >= relaySaturated {
@@ -171,9 +185,10 @@ func (m *peerManager) pickRelayLocked(dstPub [KeyLen]byte, exclude [KeyLen]byte)
 	best := cands[0]
 	// hysteresis: keep the CURRENT relay unless it is excluded (failed) or
 	// the best candidate is decisively better (a working relay is never
-	// replaced for a small delta — mandate Part 8).
+	// replaced for a small delta — mandate Part 8). A probe-dead current
+	// relay is never kept — hysteresis protects WORKING relays only.
 	if cur, ok := m.peers[m.relayFor[dstPub]]; ok && m.relayFor[dstPub] != exclude && m.relayFor[dstPub] != best.pub {
-		if time.Since(cur.lastHandshake) < handshakeFreshFor {
+		if time.Since(cur.lastHandshake) < handshakeFreshFor && !cur.relayProbeDead {
 			if curScore := m.scoreRelayLocked(m.relayFor[dstPub], dstPub); curScore >= 0 && best.score > curScore*relaySwitchMargin {
 				return m.relayFor[dstPub]
 			}

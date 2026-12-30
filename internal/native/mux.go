@@ -453,31 +453,36 @@ func (s *Server) unbindTCPLocked() {
 	s.listeners = nil
 }
 
-// bindTCPLocked binds every configured TCP port (fail-closed on any
-// collision; AUD-34: nothing accepts before the FULL set is bound).
+// bindTCPLocked binds every configured TCP port WITHOUT starting the
+// accept loops (fail-closed on any collision; AUD-34: nothing SERVES
+// before the FULL port set — TCP and UDP — is bound; the loops start in
+// startAcceptLoopsLocked only after every bind succeeded).
 // closeMu must be held.
 func (s *Server) bindTCPLocked() error {
-	var listeners []net.Listener
-	fail := func(err error) error {
-		for _, l := range listeners {
-			l.Close()
-		}
-		return err
-	}
 	for _, port := range s.cfg.Ports {
 		addr := net.JoinHostPort(s.cfg.BindHost, strconv.Itoa(port))
 		l, err := net.Listen("tcp", addr)
 		if err != nil {
-			return fail(fmt.Errorf("tcp bind %s: %w", addr, err))
+			// undo the partial bind: never leave a port open on failure
+			for _, ol := range s.listeners {
+				ol.Close()
+			}
+			s.listeners = nil
+			return fmt.Errorf("tcp bind %s: %w", addr, err)
 		}
-		listeners = append(listeners, l)
-	}
-	for _, l := range listeners {
 		s.listeners = append(s.listeners, l)
+	}
+	return nil
+}
+
+// startAcceptLoopsLocked begins serving on every bound TCP listener (the
+// caller binds FIRST, everything, then serves — AUD-34). closeMu must be
+// held.
+func (s *Server) startAcceptLoopsLocked() {
+	for _, l := range s.listeners {
 		s.wg.Add(1)
 		go s.acceptLoop(l)
 	}
-	return nil
 }
 
 // bindAllLocked binds every configured TCP and UDP port first, and only
@@ -488,6 +493,10 @@ func (s *Server) bindTCPLocked() error {
 // On error everything bound so far is closed again (fail-closed: never
 // serve a partial port set) and nothing is recorded on the server.
 func (s *Server) bindAllLocked() error {
+	// AUD-34 (bind everything, then serve): the TCP sockets bind first
+	// WITHOUT accept loops; the UDP sockets bind next; only when the FULL
+	// set is bound do the loops start. A collision on ANY port leaves
+	// nothing serving.
 	if err := s.bindTCPLocked(); err != nil {
 		return err
 	}
@@ -499,6 +508,7 @@ func (s *Server) bindAllLocked() error {
 		s.listeners = nil
 		return err
 	}
+	s.startAcceptLoopsLocked()
 	return nil
 }
 
@@ -596,6 +606,7 @@ func (s *Server) Resume() error {
 	if err := s.bindTCPLocked(); err != nil {
 		return err
 	}
+	s.startAcceptLoopsLocked()
 	if len(s.udps) == 0 {
 		// the UDP responders were closed (overlay absent at suspend time,
 		// or a pre-V62 close): rebind them now
