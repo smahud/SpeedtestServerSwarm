@@ -2,6 +2,8 @@
 
 This is the mandatory entry point for every new coding-agent session, regardless of model, vendor or toolchain. Do not rely on chat memory or old prompts; use the current repository sources below.
 
+> **Branch `g3/web-handoff-307` (31 Desember 2026, belum di `main`).** Jalur G3 yang terlewat: satu sesi klien web resmi dilayani langsung oleh beberapa node lewat HTTP 307, keempat kombinasi PASS di lab. Juga perbaikan hasil upload Microsoft Edge yang berdiri sendiri. Baca berurutan: [laporan analisis](../../report/2026-12-31-g3-web-handoff-analysis.md), [keputusan operator dan syarat semua klien](OPERATOR_DECISION_ADDENDUM_2026-12-31_ALL_CLIENTS.md), [matriks semua klien](../research/all-client-distribution-matrix.md), [desain dan irisan implementasi](../architecture/web-handoff-307.md), [lab](../../tests/web-handoff/README.md). G3 tetap FAIL.
+
 ## 1. Mandatory reading order
 
 1. [Architecture Constitution v1.2](../architecture/ARCHITECTURE_CONSTITUTION.md) — operator-authorized correction to the fleet-wide ToS and Controller authority scope; locked again.

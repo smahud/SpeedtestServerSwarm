@@ -1,6 +1,7 @@
 # Official-Client Endpoint-Referral Feasibility — R1–R5 Register
 
 **Status:** CLOSED 2026-12-19 — **TECHNICAL NO-GO UNDER CURRENT CONSTRAINTS** (per the V31 §3.B outcome ladder, for the tested combination: official Ookla CLI `1.2.0.84` Linux/x86_64, sha256-verified, LIVE production config, protocol counterpart OoklaServer `2.11.5.2`). Never generalized beyond the tested client+platform combination; zero-relay criteria unchanged; no relay revival. **[V55 re-audit 2026-12-29: verdict stands unchanged under the new deployment premises (100× heterogeneous nodes, guaranteed 8080, coordination tunnels permitted) — the premises enlarge the worker POOL and the control-plane toolbox, not the client's endpoint behavior; see the consolidated [V55 research register](../../report/V55_RESEARCH_REGISTER.md).]**
+**Koreksi lingkup, 2026-12-31:** R4 (HTTP redirect dan Alt-Svc) hanya diuji pada CLI, yang memang tidak memakai HTTP saat mengukur. Klien web resmi memakainya, dan di lab browser mengikuti HTTP 307 ke node lain untuk download dan upload dalam satu sesi. Vonis di bawah tetap benar untuk CLI dan **tidak berlaku untuk klien web**. Lihat [all-client-distribution-matrix.md](all-client-distribution-matrix.md) dan [web-handoff-307.md](../architecture/web-handoff-307.md).
 **History:** INVESTIGATION opened by V30 §19.3 / refreshed by V31 §3.B; the decisive evidence was produced 2026-12-19 (see §1).
 
 ## 1. Evidence that closed the register (all 2026-12-19 or earlier, replicated)

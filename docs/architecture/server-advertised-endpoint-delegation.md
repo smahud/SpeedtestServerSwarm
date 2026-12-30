@@ -6,6 +6,10 @@ Feasibility gate: [official-client-endpoint-referral-feasibility.md](../research
 (R1–R5 register; decisive experiment not yet run). Binding operator text:
 [OPERATOR_DECISION_ADDENDUM_2026-12-18_NETWORK_ENTROPY.md](../context/OPERATOR_DECISION_ADDENDUM_2026-12-18_NETWORK_ENTROPY.md).
 
+**Catatan 2026-12-31:** untuk keluarga klien **web**, syarat pertama di §2 (mekanisme yang benar-benar diikuti klien
+resmi) terpenuhi di lab lewat HTTP 307. Bentuk konkretnya: [web-handoff-307.md](web-handoff-307.md), status USULAN,
+belum dipasang. Untuk CLI dan aplikasi, status dokumen ini tidak berubah.
+
 ## 1. Concept (V30 §5 target state)
 
 ```
