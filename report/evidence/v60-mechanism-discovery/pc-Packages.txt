@@ -1,0 +1,34 @@
+Package: speedtest
+Priority: extra
+Section: default
+Installed-Size: 2566
+Maintainer: support@ookla.com
+Architecture: amd64
+Version: 1.2.0.84-1.ea6b6773cf
+Depends: ca-certificates
+Filename: pool/trixie/main/s/speedtest/speedtest_1.2.0.84-1.ea6b6773cf_amd64.deb
+Size: 1105998
+MD5sum: 9dc6d8be8be61f45f86a989055f7184e
+SHA1: a1d0d83438dcfcef323c2dd85709a13d3152a9c1
+SHA256: 35e084567a6388631fb10cf01e5e0d6b57a67d34ede2b72ba111b3d9164c8b94
+SHA512: ba79088c6bde44d8c308ca45cb82c60e9997c16a2bbed4b1cd25b09e18d7bb0f8ea17fde09160c38bfdd82a0efd3f01c8b41be88391a9b24316e93f883c41614
+Description: Official Ookla Speedtest CLI for personal, non-commercial use
+Homepage: https://www.speedtest.net/
+
+Package: speedtest
+Priority: optional
+Section: default
+Installed-Size: 2103
+Maintainer: support@ookla.com
+Architecture: amd64
+Version: 1.3.0.102-1.bcc05cbb15
+Depends: ca-certificates
+Filename: pool/trixie/main/s/speedtest/speedtest_1.3.0.102-1.bcc05cbb15_amd64.deb
+Size: 1009364
+MD5sum: dced7aab54e0195b4fa02edb6761b31c
+SHA1: aa33cfb3c47a0a074b9c44fdf7297d0db1fbc1b6
+SHA256: c1cd0a024ca885ea698a284c29622c5797763ecdf012b76efc2353ad8fd20f92
+SHA512: 46341c4aef8a55b66f6d775e40f16d558e4f6b0a1d0f91f1e31028cb386ea35a6aaecdf2431aad604db68966399a47744078d815a6b2e76dd3f8104b9f22599f
+Description: Official Ookla Speedtest CLI for personal, non-commercial use
+Homepage: https://www.speedtest.net/
+

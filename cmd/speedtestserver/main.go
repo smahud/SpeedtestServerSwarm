@@ -451,7 +451,7 @@ func main() {
 			if d, derr := time.ParseDuration(strings.TrimSpace(envOr("STS_NODE_INTEL_INTERVAL", "", "30m"))); derr == nil && d > 0 {
 				ctrl.SetNodeIntelInterval(d)
 			}
-			ctrl.StartNodeIntel(ctx, control.NewPlatformHTTP())
+			ctrl.StartNodeIntel(ctx, control.NewPlatformHTTP(), control.NewTLSDialProber(controllerEndpointPolicy().AllowPrivate, 5*time.Second))
 			log.Printf("node intelligence: classification/registration verification engine started (interval %s)", envOr("STS_NODE_INTEL_INTERVAL", "", "30m"))
 		}
 		ctrl.StartGuestPublisher(ctx, 60*time.Second, func(u string, err error) {
@@ -767,7 +767,7 @@ func main() {
 			if d, derr := time.ParseDuration(strings.TrimSpace(envOr("STS_NODE_INTEL_INTERVAL", "", "30m"))); derr == nil && d > 0 {
 				ctrl.SetNodeIntelInterval(d)
 			}
-			ctrl.StartNodeIntel(ctx, control.NewPlatformHTTP())
+			ctrl.StartNodeIntel(ctx, control.NewPlatformHTTP(), control.NewTLSDialProber(controllerEndpointPolicy().AllowPrivate, 5*time.Second))
 			log.Printf("node intelligence: classification/registration verification engine started (interval %s)", envOr("STS_NODE_INTEL_INTERVAL", "", "30m"))
 		}
 		ctrl.StartGuestPublisher(ctx, 60*time.Second, func(u string, err error) {

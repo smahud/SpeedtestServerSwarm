@@ -40,10 +40,47 @@ func (f *fakePlatform) LookupServer(_ context.Context, hostname string) ([]Platf
 	return append([]PlatformServer(nil), f.responses[hostname]...), nil
 }
 
-// tickNow runs one bounded verification pass at a fixed instant.
+// fakeTLSProber is a deterministic TLSProber (NI-03). The zero value
+// verifies every https endpoint; per-hostname evidence overrides.
+type fakeTLSProber struct {
+	evidence map[string]TLSEvidence // hostname -> evidence
+	calls    atomic.Int64
+}
+
+func (f *fakeTLSProber) ProbeTLS(_ context.Context, endpoint string) TLSEvidence {
+	f.calls.Add(1)
+	if !strings.HasPrefix(strings.TrimSpace(endpoint), "https://") {
+		return TLSEvidence{Skipped: true, Note: "no TLS surface (non-https endpoint)"}
+	}
+	if f.evidence != nil {
+		if ev, ok := f.evidence[hostnameOfEndpoint(endpoint)]; ok {
+			return ev
+		}
+	}
+	return TLSEvidence{Verified: true, NotAfter: time.Now().Add(24 * time.Hour).Unix(), Note: "endpoint TLS identity verified"}
+}
+
+// tickNow runs one bounded verification pass at a fixed instant (TLS
+// identity verified by default — the NI-03 fake).
 func tickNow(t *testing.T, api *APIServer, lookup PlatformLookup, at time.Time) {
 	t.Helper()
-	api.nodeIntelTickAt(context.Background(), lookup, at)
+	api.nodeIntelTickAt(context.Background(), lookup, &fakeTLSProber{}, at)
+}
+
+// tickNowTLS runs the pass with an EXPLICIT TLS prober (NI-03 paths).
+func tickNowTLS(t *testing.T, api *APIServer, lookup PlatformLookup, prober TLSProber, at time.Time) {
+	t.Helper()
+	api.nodeIntelTickAt(context.Background(), lookup, prober, at)
+}
+
+// tickLaterTLS runs the pass at a LATER instant (cadence due-ness) with an
+// EXPLICIT TLS prober.
+func tickLaterTLS(t *testing.T, api *APIServer, lookup PlatformLookup, prober TLSProber) {
+	t.Helper()
+	api.mu.Lock()
+	d := api.intel.Interval
+	api.mu.Unlock()
+	api.nodeIntelTickAt(context.Background(), lookup, prober, time.Now().Add(2*d+time.Second))
 }
 
 // tickLater runs the pass at a LATER instant so cadence due-ness triggers
@@ -53,7 +90,7 @@ func tickLater(t *testing.T, api *APIServer, lookup PlatformLookup) {
 	api.mu.Lock()
 	d := api.intel.Interval
 	api.mu.Unlock()
-	api.nodeIntelTickAt(context.Background(), lookup, time.Now().Add(2*d+time.Second))
+	api.nodeIntelTickAt(context.Background(), lookup, &fakeTLSProber{}, time.Now().Add(2*d+time.Second))
 }
 
 func TestNodeClassAutoDiscoveryFNodeVerified(t *testing.T) {
@@ -286,7 +323,8 @@ func TestNodeClassBackoffBounded(t *testing.T) {
 	nodeID, _ := enrollNodeAt(t, mux2, "https://backoff.example:8080")
 	plat := &fakePlatform{errFor: map[string]error{"backoff.example": errors.New("unreachable")}}
 	now := time.Now()
-	a2.verifyOne(context.Background(), plat, nodeID, "backoff.example", now)
+	job := intelJob{nodeID: nodeID, hostname: "backoff.example", endpoint: "https://backoff.example:8080"}
+	a2.verifyOne(context.Background(), plat, &fakeTLSProber{}, job, now)
 	rec := a2.classRecs[nodeID]
 	first := rec.NextCheckAt - now.Unix()
 	if first <= 0 || first > int64(a2.intel.Interval.Seconds()) {
@@ -294,7 +332,7 @@ func TestNodeClassBackoffBounded(t *testing.T) {
 	}
 	// repeated failures cap at 4x interval
 	for i := 0; i < 10; i++ {
-		a2.verifyOne(context.Background(), plat, nodeID, "backoff.example", now)
+		a2.verifyOne(context.Background(), plat, &fakeTLSProber{}, job, now)
 	}
 	capped := rec.NextCheckAt - now.Unix()
 	if capped > 4*int64(a2.intel.Interval.Seconds()) {
@@ -507,6 +545,372 @@ func TestPlatformHTTPErrorsBounded(t *testing.T) {
 	p := &PlatformHTTP{Base: srv.URL, UA: "test", Client: srv.Client()}
 	if _, err := p.LookupServer(context.Background(), "x.example"); err == nil {
 		t.Fatal("HTTP 403 must be an error, never silent empty success")
+	}
+}
+
+// ---- V60 NI-01..NI-10 regression suite ----
+
+// TestNodeClassNI01HeartbeatEndpointChangeReverifies: a SIGNED heartbeat
+// that moves the member's endpoint must invalidate verification currency
+// (pending + forced re-verification), exactly like a re-enrollment — and
+// the re-verification of the NEW endpoint then lands (NI-01).
+func TestNodeClassNI01HeartbeatEndpointChangeReverifies(t *testing.T) {
+	a2, mux2, _ := mustAPI(t, t.TempDir())
+	nodeID, priv := enrollNodeAt(t, mux2, "https://hbmove1.example:8080")
+	plat := &fakePlatform{responses: map[string][]PlatformServer{
+		"hbmove1.example": {{ID: "75239", Host: "hbmove1.example:8080"}},
+	}}
+	tickNow(t, a2, plat, time.Now())
+	if rec := a2.classRecs[nodeID]; rec.State != ClsStateVerified || rec.ServerID != "75239" {
+		t.Fatalf("initial verify: %+v", rec)
+	}
+	// signed heartbeat MOVES the endpoint (the hot path itself performs NO
+	// platform query — NI-01 discipline)
+	before := plat.calls.Load()
+	hb := hbReq(nodeID, priv, "https://hbmove2.example:8080", 1, time.Now().Unix())
+	if _, body := post(t, mux2, "/swarm/v1/heartbeat", hb); !strings.Contains(string(body), `"ok":true`) {
+		t.Fatalf("endpoint-moving heartbeat rejected: %s", body)
+	}
+	if got := plat.calls.Load(); got != before {
+		t.Fatalf("heartbeat path performed platform lookups: %d -> %d", before, got)
+	}
+	rec := a2.classRecs[nodeID]
+	if rec.State != ClsStatePending || !rec.forceCheck {
+		t.Fatalf("endpoint move must invalidate verification currency + force recheck: %+v", rec)
+	}
+	if rec.ServerID != "75239" {
+		t.Fatalf("historical evidence must be retained across the endpoint move: %+v", rec)
+	}
+	if rec.TLSVerified {
+		t.Fatal("old-endpoint TLS evidence must be invalidated on the move")
+	}
+	// the forced pass verifies the NEW endpoint
+	plat.responses = map[string][]PlatformServer{
+		"hbmove2.example": {{ID: "16143", Host: "hbmove2.example:8080"}},
+	}
+	tickNow(t, a2, plat, time.Now())
+	rec = a2.classRecs[nodeID]
+	if rec.RegHost != "hbmove2.example:8080" || rec.ServerID != "16143" || rec.State != ClsStateVerified {
+		t.Fatalf("endpoint-change re-verification did not run: %+v", rec)
+	}
+}
+
+// TestNodeClassNI02StaleResultDiscardedOnEndpointChange: an in-flight
+// verification for the OLD endpoint must be discarded when the member has
+// since moved — old evidence can never attach to the new endpoint.
+func TestNodeClassNI02StaleResultDiscardedOnEndpointChange(t *testing.T) {
+	a2, mux2, _ := mustAPI(t, t.TempDir())
+	nodeID, priv := enrollNodeAt(t, mux2, "https://stale1.example:8080")
+	tickNow(t, a2, &fakePlatform{responses: map[string][]PlatformServer{
+		"stale1.example": {{ID: "75239", Host: "stale1.example:8080"}},
+	}}, time.Now())
+	// heartbeat moves the endpoint mid-"flight"
+	hb := hbReq(nodeID, priv, "https://stale2.example:8080", 1, time.Now().Unix())
+	if _, body := post(t, mux2, "/swarm/v1/heartbeat", hb); !strings.Contains(string(body), `"ok":true`) {
+		t.Fatalf("heartbeat rejected: %s", body)
+	}
+	// the STALE in-flight result (for the old endpoint, carrying DIFFERENT
+	// evidence) completes now:
+	applied := a2.verifyOne(context.Background(),
+		&fakePlatform{responses: map[string][]PlatformServer{
+			"stale1.example": {{ID: "99999", Host: "stale1.example:8080"}},
+		}}, &fakeTLSProber{},
+		intelJob{nodeID: nodeID, hostname: "stale1.example", endpoint: "https://stale1.example:8080"}, time.Now())
+	if applied {
+		t.Fatal("a result for a superseded endpoint generation must be discarded")
+	}
+	rec := a2.classRecs[nodeID]
+	if rec.ServerID != "75239" {
+		t.Fatalf("stale result leaked onto the record: %+v", rec)
+	}
+}
+
+// TestNodeClassNI02LeaveDuringLookupNoRestore: a result arriving for a
+// member that left mid-lookup must NOT restore the deleted record.
+func TestNodeClassNI02LeaveDuringLookupNoRestore(t *testing.T) {
+	a2, mux2, _ := mustAPI(t, t.TempDir())
+	nodeID, priv := enrollNodeAt(t, mux2, "https://stale3.example:8080")
+	tickNow(t, a2, &fakePlatform{responses: map[string][]PlatformServer{
+		"stale3.example": {{ID: "75239", Host: "stale3.example:8080"}},
+	}}, time.Now())
+	// signed leave (drops the classification record)
+	lr := swarm.LeaveRequest{NodeID: nodeID, At: time.Now().Unix()}
+	payload, _ := json.Marshal(lr)
+	env := swarm.Signed{Payload: payload, KeyID: nodeID, Signature: ed25519.Sign(priv, payload)}
+	if code, body := post(t, mux2, "/swarm/v1/leave", env); code != http.StatusOK {
+		t.Fatalf("leave: %d %s", code, body)
+	}
+	// the in-flight result arrives AFTER the leave
+	applied := a2.verifyOne(context.Background(),
+		&fakePlatform{responses: map[string][]PlatformServer{
+			"stale3.example": {{ID: "75239", Host: "stale3.example:8080"}},
+		}}, &fakeTLSProber{},
+		intelJob{nodeID: nodeID, hostname: "stale3.example", endpoint: "https://stale3.example:8080"}, time.Now())
+	if applied {
+		t.Fatal("a result for a departed member must be discarded")
+	}
+	if a2.classRecs[nodeID] != nil {
+		t.Fatal("stale result restored a deleted record (orphan)")
+	}
+}
+
+// TestNodeClassNI03HostnameMatchAloneNeverGrantsVerified: without a
+// CA-valid TLS identity covering the platform-listed hostname, a hostname
+// match keeps the record pending (ownership not proven); a completed
+// handshake for a DIFFERENT name is positive counter-evidence → conflict.
+func TestNodeClassNI03HostnameMatchAloneNeverGrantsVerified(t *testing.T) {
+	a2, mux2, _ := mustAPI(t, t.TempDir())
+	nodeID, _ := enrollNodeAt(t, mux2, "https://tls1.example:8080")
+	plat := &fakePlatform{responses: map[string][]PlatformServer{
+		"tls1.example": {{ID: "75239", Host: "tls1.example:8080"}},
+	}}
+	// TLS unreachable: honest pending, NOT verified, NEVER unregistered
+	tickNowTLS(t, a2, plat, &fakeTLSProber{evidence: map[string]TLSEvidence{
+		"tls1.example": {Unreachable: true, Note: "tls handshake did not complete: timeout"},
+	}}, time.Now())
+	rec := a2.classRecs[nodeID]
+	if rec.Class != ClassFNode || rec.State != ClsStatePending {
+		t.Fatalf("unverified TLS identity must keep the grant pending: %+v", rec)
+	}
+	if !rec.Listed || rec.ServerID != "75239" {
+		t.Fatalf("listing evidence must still be recorded: %+v", rec)
+	}
+	// TLS identity for a DIFFERENT name: positive counter-evidence → conflict
+	tickLaterTLS(t, a2, plat, &fakeTLSProber{evidence: map[string]TLSEvidence{
+		"tls1.example": {OtherName: true, Note: "different identity"},
+	}})
+	if rec := a2.classRecs[nodeID]; rec.State != ClsStateConflict {
+		t.Fatalf("TLS identity contradiction must be conflict: %+v", rec)
+	}
+	// a CA-valid identity covering the hostname: the ownership binding
+	// holds → verified
+	a3, mux3, _ := mustAPI(t, t.TempDir())
+	nodeID3, _ := enrollNodeAt(t, mux3, "https://tls2.example:8080")
+	tickNow(t, a3, &fakePlatform{responses: map[string][]PlatformServer{
+		"tls2.example": {{ID: "75239", Host: "tls2.example:8080"}},
+	}}, time.Now())
+	if rec := a3.classRecs[nodeID3]; rec.State != ClsStateVerified || !rec.TLSVerified {
+		t.Fatalf("listing + CA-valid TLS identity must grant verified: %+v", rec)
+	}
+	// an http:// endpoint has no TLS surface: no verified grant either
+	a4, mux4, _ := mustAPI(t, t.TempDir())
+	nodeID4, _ := enrollNodeAt(t, mux4, "http://plain.example:8080")
+	tickNow(t, a4, &fakePlatform{responses: map[string][]PlatformServer{
+		"plain.example": {{ID: "75239", Host: "plain.example:8080"}},
+	}}, time.Now())
+	if rec := a4.classRecs[nodeID4]; rec.State == ClsStateVerified {
+		t.Fatalf("http endpoint has no TLS identity to bind: %+v", rec)
+	}
+}
+
+// TestNodeClassNI05IPLiteralTransitionRetainsVerifiedClass: a hostname →
+// IP-literal endpoint move must NOT erase a previously verified
+// classification — the class and evidence are retained with the reduced
+// verification capability recorded honestly (pending state).
+func TestNodeClassNI05IPLiteralTransitionRetainsVerifiedClass(t *testing.T) {
+	a2, mux2, _ := mustAPI(t, t.TempDir())
+	nodeID, priv := enrollNodeAt(t, mux2, "https://ipliteral.example:8080")
+	tickNow(t, a2, &fakePlatform{responses: map[string][]PlatformServer{
+		"ipliteral.example": {{ID: "75239", Host: "ipliteral.example:8080"}},
+	}}, time.Now())
+	if rec := a2.classRecs[nodeID]; rec.State != ClsStateVerified {
+		t.Fatalf("initial verify: %+v", rec)
+	}
+	// move the endpoint to an IP literal (heartbeat path)
+	hb := hbReq(nodeID, priv, "https://192.0.2.10:8080", 1, time.Now().Unix())
+	if _, body := post(t, mux2, "/swarm/v1/heartbeat", hb); !strings.Contains(string(body), `"ok":true`) {
+		t.Fatalf("ip-literal heartbeat rejected: %s", body)
+	}
+	tickNow(t, a2, &fakePlatform{}, time.Now()) // hostname == "" branch
+	rec := a2.classRecs[nodeID]
+	if rec.Class != ClassFNode {
+		t.Fatalf("NI-05: previously verified class must be retained across the IP-literal transition: %+v", rec)
+	}
+	if rec.ServerID != "75239" {
+		t.Fatalf("NI-05: registration evidence must be retained: %+v", rec)
+	}
+	if rec.State != ClsStatePending {
+		t.Fatalf("NI-05: reduced verification capability must be honest (pending): %+v", rec)
+	}
+	if !strings.Contains(rec.CheckNote, "historical") {
+		t.Fatalf("NI-05: the note must explain the historical semantics: %q", rec.CheckNote)
+	}
+}
+
+// TestNodeClassNI07MalformedServerIDIsInconclusive: a listing entry whose
+// Server ID is empty/malformed is an inconclusive response — never proof
+// of being unregistered, never a verified grant.
+func TestNodeClassNI07MalformedServerIDIsInconclusive(t *testing.T) {
+	a2, mux2, _ := mustAPI(t, t.TempDir())
+	nodeID, _ := enrollNodeAt(t, mux2, "https://badid.example:8080")
+	// first verify normally so retained-facts semantics are observable
+	tickNow(t, a2, &fakePlatform{responses: map[string][]PlatformServer{
+		"badid.example": {{ID: "75239", Host: "badid.example:8080"}},
+	}}, time.Now())
+	// the platform now answers with a MATCHING entry carrying an empty ID
+	tickLater(t, a2, &fakePlatform{responses: map[string][]PlatformServer{
+		"badid.example": {{ID: "", Host: "badid.example:8080"}},
+	}})
+	rec := a2.classRecs[nodeID]
+	if rec.State != ClsStateSrcFail {
+		t.Fatalf("malformed server id must be source_unavailable (inconclusive), got %+v", rec)
+	}
+	if rec.Class != ClassFNode || rec.ServerID != "75239" || !rec.Listed {
+		t.Fatalf("inconclusive response must retain all prior facts: %+v", rec)
+	}
+}
+
+// TestNodeClassNI07ListedPortMismatchConflict: the platform-listed host
+// port differing from the enrolled endpoint port is contradictory evidence
+// (the member is not serving on the registered endpoint).
+func TestNodeClassNI07ListedPortMismatchConflict(t *testing.T) {
+	a2, mux2, _ := mustAPI(t, t.TempDir())
+	nodeID, _ := enrollNodeAt(t, mux2, "https://portmismatch.example:8080")
+	tickNow(t, a2, &fakePlatform{responses: map[string][]PlatformServer{
+		"portmismatch.example": {{ID: "75239", Host: "portmismatch.example:8081"}}, // different port
+	}}, time.Now())
+	rec := a2.classRecs[nodeID]
+	if rec.State != ClsStateConflict {
+		t.Fatalf("listed-port mismatch must be conflict: %+v", rec)
+	}
+	if !strings.Contains(rec.CheckNote, "port") {
+		t.Fatalf("conflict note must name the port mismatch: %q", rec.CheckNote)
+	}
+}
+
+// TestNodeClassNI06IntelErrSurfacedAndRollback: a failed durable write is
+// (a) rolled back in memory for that record and (b) surfaced on the
+// operator intel-status route — the operator can never receive a
+// misleading view of durable classification state.
+func TestNodeClassNI06IntelErrSurfacedAndRollback(t *testing.T) {
+	dir := t.TempDir()
+	a2, mux2, _ := mustAPI(t, dir)
+	nodeID, _ := enrollNodeAt(t, mux2, "https://dur1.example:8080")
+	tickNow(t, a2, &fakePlatform{responses: map[string][]PlatformServer{
+		"dur1.example": {{ID: "75239", Host: "dur1.example:8080"}},
+	}}, time.Now())
+	if rec := a2.classRecs[nodeID]; rec.State != ClsStateVerified {
+		t.Fatalf("precondition verified: %+v", rec)
+	}
+	// break persistence: classifications.json path becomes a directory
+	if err := os.Remove(filepath.Join(dir, "classifications.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "classifications.json"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// the next pass mutates in memory, fails to persist, and rolls back
+	tickLater(t, a2, &fakePlatform{responses: map[string][]PlatformServer{
+		"dur1.example": {{ID: "16143", Host: "dur1.example:8080"}},
+	}})
+	rec := a2.classRecs[nodeID]
+	if rec.ServerID != "75239" || rec.State != ClsStateVerified {
+		t.Fatalf("mutation must roll back to the durable state on save failure: %+v", rec)
+	}
+	// the failure is visible on the operator intel-status route
+	tokenMux := a2.Mux(func(r *http.Request) bool { return r.Header.Get("Authorization") == "Bearer op" }, "controller")
+	code, body := doReqAuth(t, tokenMux, http.MethodGet, "/swarm/v1/admin/intel-status", nil)
+	if code != http.StatusOK {
+		t.Fatalf("intel-status: %d", code)
+	}
+	var st IntelStatus
+	if err := json.Unmarshal(body, &st); err != nil {
+		t.Fatal(err)
+	}
+	if st.IntelError == "" {
+		t.Fatalf("the persistence failure must be surfaced: %s", body)
+	}
+	if st.Records == 0 || st.Revision == 0 {
+		t.Fatalf("census missing: %s", body)
+	}
+	// repair persistence: the next successful save clears the error
+	if err := os.Remove(filepath.Join(dir, "classifications.json")); err != nil {
+		t.Fatal(err)
+	}
+	tickLater(t, a2, &fakePlatform{responses: map[string][]PlatformServer{
+		"dur1.example": {{ID: "16143", Host: "dur1.example:8080"}},
+	}})
+	_, body = doReqAuth(t, tokenMux, http.MethodGet, "/swarm/v1/admin/intel-status", nil)
+	st = IntelStatus{}
+	if err := json.Unmarshal(body, &st); err != nil {
+		t.Fatal(err)
+	}
+	if st.IntelError != "" {
+		t.Fatalf("recovered persistence must clear the error: %s", body)
+	}
+	if rec := a2.classRecs[nodeID]; rec.ServerID != "16143" {
+		t.Fatalf("post-repair pass must apply: %+v", rec)
+	}
+}
+
+// TestNodeClassNI06OrphanRecordsSurfacedNotConflicting: a durable record
+// without a live member (a host that crashed without a signed leave) is
+// surfaced on intel-status and can NOT conflict-mark live members.
+func TestNodeClassNI06OrphanRecordsSurfacedNotConflicting(t *testing.T) {
+	a2, mux2, _ := mustAPI(t, t.TempDir())
+	nodeID, _ := enrollNodeAt(t, mux2, "https://orphan1.example:8080")
+	tickNow(t, a2, &fakePlatform{responses: map[string][]PlatformServer{
+		"orphan1.example": {{ID: "75239", Host: "orphan1.example:8080"}},
+	}}, time.Now())
+	// simulate a crashed member: durable record present, member gone
+	a2.mu.Lock()
+	delete(a2.members, nodeID)
+	a2.mu.Unlock()
+	// a LIVE member claiming the same Server ID must NOT be conflict-marked
+	// by the orphan
+	liveID, _ := enrollNodeAt(t, mux2, "https://orphan2.example:8080")
+	a2.nodeIntelTickAt(context.Background(),
+		&fakePlatform{responses: map[string][]PlatformServer{
+			"orphan2.example": {{ID: "75239", Host: "orphan2.example:8080"}},
+		}}, &fakeTLSProber{}, time.Now())
+	if rec := a2.classRecs[liveID]; rec.State == ClsStateConflict {
+		t.Fatalf("an orphan record must not conflict-mark a live member: %+v", rec)
+	}
+	// the orphan is surfaced on intel-status
+	st := a2.IntelStatusSnapshot()
+	found := false
+	for _, o := range st.OrphanRecords {
+		if strings.Contains(o, shortID(nodeID)) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("orphan record must be surfaced on intel-status: %+v", st)
+	}
+}
+
+// TestNodeClassNI08PassStatsAndBudget: the engine measures its own pass
+// cost (jobs, lookups, TLS probes) and a tiny pass budget bounds the work.
+func TestNodeClassNI08PassStatsAndBudget(t *testing.T) {
+	a2, mux2, _ := mustAPI(t, t.TempDir())
+	nodeID, _ := enrollNodeAt(t, mux2, "https://stats1.example:8080")
+	plat := &fakePlatform{responses: map[string][]PlatformServer{
+		"stats1.example": {{ID: "75239", Host: "stats1.example:8080"}},
+	}}
+	tls := &fakeTLSProber{}
+	a2.nodeIntelTickAt(context.Background(), plat, tls, time.Now())
+	st := a2.IntelStatusSnapshot()
+	if st.Pass.LastPassJobs != 1 || st.Pass.LastPassLookups != 1 || st.Pass.LastPassTLSProbes != 1 {
+		t.Fatalf("pass stats must be measured: %+v", st.Pass)
+	}
+	if st.Pass.LastPassMillis < 0 || st.Pass.LastPassAt == 0 {
+		t.Fatalf("pass timing must be recorded: %+v", st.Pass)
+	}
+	if st.Enabled {
+		t.Fatal("test API server engine is not armed")
+	}
+	if plat.calls.Load() != 1 || tls.calls.Load() != 1 {
+		t.Fatalf("request volumes must be bounded (1 lookup + 1 TLS probe): %d %d", plat.calls.Load(), tls.calls.Load())
+	}
+	// tiny budget: the pass is budget-capped and records the hit
+	a2.SetIntelPassBudget(time.Nanosecond)
+	a2.mu.Lock()
+	a2.classRecs[nodeID].forceCheck = true
+	a2.mu.Unlock()
+	a2.nodeIntelTickAt(context.Background(), plat, tls, time.Now())
+	st = a2.IntelStatusSnapshot()
+	if !st.Pass.LastPassBudgetHit {
+		t.Fatalf("tiny budget must cap the pass: %+v", st.Pass)
 	}
 }
 

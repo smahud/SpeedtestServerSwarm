@@ -1,0 +1,4 @@
+  NOT_VERIFIED loss coherence (C12): no packet-loss figure reported in either run (recorded — never claimed)
+  NOT_VERIFIED loss coherence (C02): baseline figure missing (distributed=0.5) — band undefined without a baseline; not claimed
+  PASS loss coherence (C01): baseline=0.4 distributed=0.5 (honest band <= 2.40%)
+  FAIL loss coherence (C012): baseline=0.4 distributed=9.9 (honest band <= 2.40%)

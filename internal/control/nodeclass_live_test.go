@@ -64,8 +64,10 @@ func TestNodeClassLiveFleetReconciliation(t *testing.T) {
 		}
 	}
 
-	// ONE bounded tick against the real official platform API.
-	api.nodeIntelTickAt(context.Background(), NewPlatformHTTP(), time.Now())
+	// ONE bounded tick against the real official platform API + the
+	// production TLS identity prober (NI-03: the ownership binding is part
+	// of the live evidence form).
+	api.nodeIntelTickAt(context.Background(), NewPlatformHTTP(), NewTLSDialProber(false, 5*time.Second), time.Now())
 
 	// Assert the product's recognition equals the operator's model.
 	got := map[string]NodeIntelView{}
@@ -98,6 +100,12 @@ func TestNodeClassLiveFleetReconciliation(t *testing.T) {
 	}
 	if v1.State == ClsStateConflict || v2.State == ClsStateConflict {
 		t.Fatal("duplicate Server ID claims must not occur on the real fleet")
+	}
+	// NI-03 live evidence: both registered F-Node endpoints must present a
+	// CA-valid TLS identity covering their platform-listed hostnames (the
+	// ownership binding of the V60 hardening).
+	if !v1.TLSVerified || !v2.TLSVerified {
+		t.Fatalf("F-Node endpoints must carry verified TLS identity evidence (NI-03): v1=%v v2=%v", v1.TLSVerified, v2.TLSVerified)
 	}
 
 	// Evidence artifact: the full runtime node-intelligence inventory.

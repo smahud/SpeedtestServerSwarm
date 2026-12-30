@@ -1,0 +1,8 @@
+=== V60 sdk-router probe evidence (2026-12-30T16:42:05Z) ===
+GET /sdk/v1/time?nonce=UUID -> 200 {jwt RS256 iss=ookla sub=ookla-sdk-time aud=ookla-sdk + intermediateCert O=Ookla CN=ookla-sdk-root/intermediate + rootKeyID mrk-15d95...} (works with plain okhttp UA; client ip+ua recorded in JWT)
+GET /sdk/v1/time (no nonce) -> 400 missing field nonce
+GET /sdk/v1/servers/cqoe/ookla?appName,platform,appVersion,deviceGuid,deviceModel -> 301 {"message":"Moved Permanently"} NO Location header (deterministic; bearer/jwt/lat/lon/gzip/x-requested-with do not change it)
+GET /sdk/v1/config -> 404 (no such route)
+GET /sdk/v1/config/{android,ios,windows,macos,web,cli}?nonce,deviceGuid,platform, networkMcc -> 401 {"message":"Unauthorized access. Check your API key."}
+  contract discovered iteratively via serde error oracle: platform must be exactly android|ios (capitalized -> unknown variant 400); POST -> 405
+=> the mobile live-config payload is API-KEY GATED (Ookla SDK product surface): not publicly observable. Legitimate observation requires the operator device/emulator capture class.

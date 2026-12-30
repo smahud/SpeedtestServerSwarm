@@ -66,6 +66,26 @@
 #                       v53-attempts.jsonl (V58 — the V55b-disclosed C012
 #                       degenerate rr-split class; never a threshold change).
 #
+# V60 EI-01..EI-06 evidence-integrity corrections (independent audit):
+#   EI-01 every evidence block binds to the EXACT ACCEPTED attempt label
+#        (ACCEPTED_LABEL from attempt_floors — never the first matching row);
+#   EI-02 quantitative no-inflation reconciliation: client-measured bytes vs
+#        independently measured per-node contributions, per direction, with
+#        the frozen evaluator's own attribution tolerance semantics
+#        (attrDL 95-110% / attrUL 90-115%) + duplicate session accounting
+#        (uuid payload on two nodes = transit/inflation class);
+#   EI-03 the loss field is read from the CLI's real top-level `packetLoss`
+#        key, and missing data is NOT_VERIFIED — never a positive PASS;
+#   EI-04 C12 joins the loss-coverage loop (C01 C12 C02 C012);
+#   EI-05 the DL zero-transit bound is derived (3MB control floor + 1%
+#        transport term) and the recorded claim is scoped to the evidence;
+#   EI-06 a per-combination reliability report accounts for EVERY attempt
+#        (denominators, first-attempt verdict, accepted label, retries,
+#        exact failure causes, per-direction contributions), and the
+#        rr re-attempt class applies to exit-0 sessions only.
+# Floors/thresholds/evaluator semantics are UNCHANGED (1MB both-directions
+# per required role; the frozen evaluator remains the acceptance authority).
+#
 # Known real-world blockers (documented, never hidden):
 #   - worker egress with the VIP source address requires the worker's
 #     provider NOT to uRPF-filter spoofed sources — per-provider test,
@@ -162,12 +182,16 @@ vip_one() { # $1="ip netns exec NS" ("" = host) $2=addr — single HI/HELLO shot
   $1 bash -c "(exec 3<>/dev/tcp/$2/8080 && printf 'HI\n' >&3 && head -c 20 <&3)" 2>/dev/null | grep -o HELLO | head -1
 }
 
-# node_bytes <metrics> <start-offset> -> "conns dl_bytes ul_bytes"
+# node_bytes <metrics> <start-offset> -> "conns dl_bytes ul_bytes uuids_csv"
+# EI-01 (V60): the distinct metric uuids of the attempt window are now
+# collected too — they are the per-session identity the duplicate-
+# accounting and no-inflation evidence binds to.
 node_bytes() {
   python3 - "$1" "$2" <<'PY'
 import json, sys
 path, start = sys.argv[1], int(sys.argv[2])
 conns = dl = ul = 0
+uuids = set()
 try:
     with open(path, "rb") as f:
         f.seek(start)
@@ -181,9 +205,14 @@ try:
                 conns += 1; dl += e.get("bytes", 0)
             elif ev == "ul_done":
                 conns += 1; ul += e.get("bytes", 0)
+            else:
+                continue
+            u = e.get("uuid")
+            if u:
+                uuids.add(u)
 except FileNotFoundError:
     pass
-print(conns, dl, ul)
+print(conns, dl, ul, ",".join(sorted(uuids)))
 PY
 }
 
@@ -650,45 +679,63 @@ attempt() { # $1=label  $2...=realserver specs  — uses global LAST_* + returns
   m2_off="$(stat -c %s "$LAB/node-2/metrics.jsonl" 2>/dev/null || echo 0)"
   run_official_cli "ip netns exec $NS_C"
   local out="$OUT_PATH" exit_code=$RUN_EXIT
-  read -r i_conns i_dl i_ul <<< "$(node_bytes "$LAB/node-ingress/metrics.jsonl" "$mI_off")"
-  read -r w1_conns w1_dl w1_ul <<< "$(node_bytes "$LAB/node-1/metrics.jsonl" "$m1_off")"
-  read -r w2_conns w2_dl w2_ul <<< "$(node_bytes "$LAB/node-2/metrics.jsonl" "$m2_off")"
+  local i_uus w1_uus w2_uus
+  read -r i_conns i_dl i_ul i_uus <<< "$(node_bytes "$LAB/node-ingress/metrics.jsonl" "$mI_off")"
+  read -r w1_conns w1_dl w1_ul w1_uus <<< "$(node_bytes "$LAB/node-1/metrics.jsonl" "$m1_off")"
+  read -r w2_conns w2_dl w2_ul w2_uus <<< "$(node_bytes "$LAB/node-2/metrics.jsonl" "$m2_off")"
   local i_rx1 i_tx1 w1_rx1 w1_tx1 w2_rx1 w2_tx1
   read -r i_rx1 i_tx1 <<< "$(nic_bytes $NS_I vic)"
   read -r w1_rx1 w1_tx1 <<< "$(nic_bytes $NS_N1 vn1d)"
   read -r w2_rx1 w2_tx1 <<< "$(nic_bytes $NS_N2 vn2d)"
-  local loss persisted dlmbps ulmbps
-  loss="$(cli_field "$out" "d.get('packetloss')")"
+  # EI-03 (V60): the official CLI emits the packet-loss figure under the
+  # TOP-LEVEL key `packetLoss` (real-capture verified, e.g. v45 live
+  # evidence 0.383...); the old `packetloss` spelling silently read None on
+  # every run. A missing/unparseable figure stays missing — it is NEVER a
+  # positive figure (loss_band_check reports NOT_VERIFIED).
+  # EI-02 (V60): client-measured bytes + per-direction elapsed are now
+  # recorded for the quantitative reconciliation, and the result id pins
+  # THIS attempt's session identity (the EI-01 accepted-attempt binding).
+  local loss persisted dlmbps ulmbps rid dlb ulb dle ule
+  loss="$(cli_field "$out" "d.get('packetLoss')")"
   persisted="$(cli_field "$out" "d.get('result',{}).get('persisted')")"
+  rid="$(cli_field "$out" "d.get('result',{}).get('id')")"
   dlmbps="$(cli_field "$out" "round(d.get('download',{}).get('bandwidth',0)/125000,1)")"
   ulmbps="$(cli_field "$out" "round(d.get('upload',{}).get('bandwidth',0)/125000,1)")"
+  dlb="$(cli_field "$out" "d.get('download',{}).get('bytes',0)")"
+  ulb="$(cli_field "$out" "d.get('upload',{}).get('bytes',0)")"
+  dle="$(cli_field "$out" "round(d.get('download',{}).get('elapsed',0),3)")"
+  ule="$(cli_field "$out" "round(d.get('upload',{}).get('elapsed',0),3)")"
   # ingress client-facing NIC deltas (vc): TX carries the ingress's OWN
   # serving share only (+ control); RX carries the client->VIP direction
-  # (UL payload + control) — the documented C-3 asymmetry.
+  # (UL payload + control/loss) — the documented C-3 asymmetry.
   local i_txd=$((i_tx1 - i_tx0)) i_rxd=$((i_rx1 - i_rx0))
   local w1_txd=$((w1_tx1 - w1_tx0)) w1_rxd=$((w1_rx1 - w1_rx0))
   local w2_txd=$((w2_tx1 - w2_tx0)) w2_rxd=$((w2_rx1 - w2_rx0))
-  note "attempt $label: EXIT=$exit_code dl=${dlmbps}Mbps ul=${ulmbps}Mbps loss=$loss persisted=$persisted"
+  note "attempt $label: EXIT=$exit_code dl=${dlmbps}Mbps ul=${ulmbps}Mbps loss=$loss persisted=$persisted result=$rid"
   note "  role1/ingress: conns=$i_conns dl=$(mb "$i_dl")MB ul=$(mb "$i_ul")MB vc_tx=$(mb "$i_txd")MB vc_rx=$(mb "$i_rxd")MB"
   note "  role0/worker1: conns=$w1_conns dl=$(mb "$w1_dl")MB ul=$(mb "$w1_ul")MB dsr_tx=$(mb "$w1_txd")MB dsr_rx=$(mb "$w1_rxd")MB"
   note "  role2/worker2: conns=$w2_conns dl=$(mb "$w2_dl")MB ul=$(mb "$w2_ul")MB dsr_tx=$(mb "$w2_txd")MB dsr_rx=$(mb "$w2_rxd")MB"
-  python3 - "$label" "$exit_code" "$persisted" "$loss" "$dlmbps" "$ulmbps" \
-    "$i_conns" "$i_dl" "$i_ul" "$i_txd" "$i_rxd" \
-    "$w1_conns" "$w1_dl" "$w1_ul" "$w1_txd" "$w1_rxd" \
-    "$w2_conns" "$w2_dl" "$w2_ul" "$w2_txd" "$w2_rxd" "$*" >> "$EVID" <<'PY'
+  python3 - "$label" "$exit_code" "$persisted" "$loss" "$dlmbps" "$ulmbps" "$rid" "$dlb" "$ulb" "$dle" "$ule" \
+    "$i_conns" "$i_dl" "$i_ul" "$i_txd" "$i_rxd" "$i_uus" \
+    "$w1_conns" "$w1_dl" "$w1_ul" "$w1_txd" "$w1_rxd" "$w1_uus" \
+    "$w2_conns" "$w2_dl" "$w2_ul" "$w2_txd" "$w2_rxd" "$w2_uus" "$*" >> "$EVID" <<'PY'
 import json, sys
-label, exit_code, persisted, loss, dlmb, ulmb = sys.argv[1:7]
-i = list(map(int, sys.argv[7:12]))
-w1 = list(map(int, sys.argv[12:17]))
-w2 = list(map(int, sys.argv[17:22]))
-specs = sys.argv[22]
+label, exit_code, persisted, loss, dlmb, ulmb, rid, dlb, ulb, dle, ule = sys.argv[1:12]
+i = list(map(int, sys.argv[12:16])) + [sys.argv[16]]
+w1 = list(map(int, sys.argv[17:21])) + [sys.argv[21]]
+w2 = list(map(int, sys.argv[22:26])) + [sys.argv[26]]
+specs = sys.argv[27]
+def uu(s):
+    return [x for x in s.split(",") if x]
 print(json.dumps({
   "attempt": label, "exit": int(exit_code), "persisted": persisted,
   "loss": loss, "download_mbps": dlmb, "upload_mbps": ulmb,
+  "result_id": rid, "download_bytes": int(dlb), "upload_bytes": int(ulb),
+  "download_elapsed": float(dle), "upload_elapsed": float(ule),
   "realservers": specs,
-  "role1_ingress": {"conns": i[0], "dl": i[1], "ul": i[2], "vc_tx": i[3], "vc_rx": i[4]},
-  "role0_worker1": {"conns": w1[0], "dl": w1[1], "ul": w1[2], "dsr_tx": w1[3], "dsr_rx": w1[4]},
-  "role2_worker2": {"conns": w2[0], "dl": w2[1], "ul": w2[2], "dsr_tx": w2[3], "dsr_rx": w2[4]},
+  "role1_ingress": {"conns": i[0], "dl": i[1], "ul": i[2], "vc_tx": i[3], "vc_rx": i[4], "uuids": uu(i[5])},
+  "role0_worker1": {"conns": w1[0], "dl": w1[1], "ul": w1[2], "dsr_tx": w1[3], "dsr_rx": w1[4], "uuids": uu(w1[5])},
+  "role2_worker2": {"conns": w2[0], "dl": w2[1], "ul": w2[2], "dsr_tx": w2[3], "dsr_rx": w2[4], "uuids": uu(w2[5])},
 }))
 PY
   LAST_LABEL="$label"; LAST_OUT="$out"; LAST_EXIT="$exit_code"; LAST_PERSISTED="$persisted"; LAST_LOSS="$loss"
@@ -729,6 +776,10 @@ floor_check() { # $1=name; remaining args = pairs "ROLE:dl:ul" for required role
 MAX_RR_RETRIES="${V53_LAB_MAX_RR_RETRIES:-2}"
 RR_RETRIES_USED=0
 RR_RETRY_TRAIL=""
+# EI-01 (V60): the exact label of the ACCEPTED attempt per combination — the
+# identity every downstream evidence block (loss, no-inflation, reliability
+# report) MUST bind to; "" means no attempt satisfied the floors this run.
+declare -A ACCEPTED_LABEL
 
 floor_roles() { # quiet probe; args = triples ROLE DL_VAR UL_VAR; rc 0 iff all qualify
   local role dlvar ulvar dl ul
@@ -753,8 +804,18 @@ attempt_floors() { # $1=base label; realserver SPECS...; "--"; floor triples ROL
   local label="$base" try=0
   attempt "$label" ${specs[@]+"${specs[@]}"}
   while ! floor_roles "$@"; do
+    # EI-06 (V60): the V58 rr-alignment class is defined for sessions that
+    # EXITED 0 — a client failure is recorded with its exact cause and is
+    # NEVER papered over with floor re-attempts (header/comment mismatch
+    # fixed by honoring the documented class).
+    if [ "$LAST_EXIT" != "0" ]; then
+      bad "V53-$base: client exit $LAST_EXIT with a required role below the floor (failure recorded with its cause; the rr re-attempt class covers exit-0 sessions only)"
+      ACCEPTED_LABEL["$base"]=""
+      return 0
+    fi
     if [ "${V53_LAB_MAX_RR_RETRIES:-2}" -le "$try" ]; then
       bad "V53-$base: required role below the evaluator floor after $try rr-alignment re-attempt(s) (client exit=$LAST_EXIT; per-role detail above)"
+      ACCEPTED_LABEL["$base"]=""
       return 0
     fi
     try=$((try + 1))
@@ -765,6 +826,9 @@ attempt_floors() { # $1=base label; realserver SPECS...; "--"; floor triples ROL
     label="${base}-r$((try + 1))"
     attempt "$label" ${specs[@]+"${specs[@]}"}
   done
+  # EI-01 (V60): the label that ACTUALLY satisfied the floors is exported —
+  # downstream evidence binds to this exact attempt identity.
+  ACCEPTED_LABEL["$base"]="$label"
   if [ "$try" -gt 0 ]; then
     ok "V53-$base: every required role qualifies in BOTH directions (after $try disclosed rr-alignment re-attempt(s):${RR_RETRY_TRAIL})"
   else
@@ -773,20 +837,32 @@ attempt_floors() { # $1=base label; realserver SPECS...; "--"; floor triples ROL
   return 0
 }
 
-loss_band_check() { # $1=baseline_loss $2=distributed_loss
-  python3 - "$1" "$2" <<'PY'
+loss_band_check() { # $1=baseline_loss $2=distributed_loss $3=label
+  # EI-03 (V60): absent data is NEVER a positive claim. Both figures present
+  # -> the honest band; a missing baseline figure -> NOT_VERIFIED (the
+  # `b or 0.0` default that fabricated a 0%-baseline band is gone); a missing
+  # distributed figure -> NOT_VERIFIED; a missing row -> NOT_VERIFIED (the
+  # reader prints nothing and the caller passes ""). NOT_VERIFIED does not
+  # fail the run — it is recorded as NOT verified, never as PASS.
+  python3 - "$1" "$2" "${3:-combo}" <<'PY'
 import sys
 def f(x):
-    try: return float(x)
-    except Exception: return None
-b, d = f(sys.argv[1]), f(sys.argv[2])
+    try:
+        if x is None or x == "" or x == "None" or x == "ERR":
+            return None
+        return float(x)
+    except Exception:
+        return None
+b, d, label = f(sys.argv[1]), f(sys.argv[2]), sys.argv[3]
 if d is None and b is None:
-    print("  PASS loss: no packet-loss figure reported in either run"); sys.exit(0)
+    print("  NOT_VERIFIED loss coherence (%s): no packet-loss figure reported in either run (recorded — never claimed)" % label); sys.exit(2)
+if b is None:
+    print("  NOT_VERIFIED loss coherence (%s): baseline figure missing (distributed=%s) — band undefined without a baseline; not claimed" % (label, sys.argv[2])); sys.exit(2)
 if d is None:
-    print("  FAIL loss: distributed figure missing (baseline=%s)" % b); sys.exit(1)
-band = max((b or 0.0) * 2, (b or 0.0) + 2.0)
+    print("  NOT_VERIFIED loss coherence (%s): distributed figure missing (baseline=%s) — recorded, not claimed" % (label, b)); sys.exit(2)
+band = max(b * 2, b + 2.0)
 ok = d <= band and d <= 5.0
-print("  %s loss coherence: baseline=%s distributed=%s (honest band <= %.2f%%)" % ("PASS" if ok else "FAIL", b, d, band))
+print("  %s loss coherence (%s): baseline=%s distributed=%s (honest band <= %.2f%%)" % ("PASS" if ok else "FAIL", label, b, d, band))
 sys.exit(0 if ok else 1)
 PY
 }
@@ -897,59 +973,197 @@ if [ "${LAST_i_dl:-1}" -eq 0 ] && [ "${LAST_i_ul:-1}" -eq 0 ]; then
 else
   bad "V53-C02-coordinator: role 1 carried payload (dl=$LAST_i_dl ul=$LAST_i_ul) — row-02 semantics violated"
 fi
-# DL zero-transit: with role 1 absent, the ingress client-facing egress must
-# carry no DL payload (workers egress DL directly to the client)
+# DL zero-transit (EI-05, V60): the C02 row proves the DL leg egresses the
+# workers directly. The bound is now DERIVED, not a flat allowance:
+#   control/transport floor (handshakes, ARP/ICMP, loss-channel surface —
+#   observed <=0.5MB in green runs) + 1% of the served DL sum (transport
+#   overhead scaling). Genuine DL forwarding scales WITH the served sum and
+#   breaks the 1% term; the old flat 5MB + 10% allowance could hide up to a
+#   tenth of the payload — the recorded claim is narrowed to what the
+#   evidence establishes, and the residual is printed, not assumed zero.
 python3 - "$LAST_i_txd" "$LAST_w1_dl" "$LAST_w2_dl" <<'PY' && dlt_ok=1 || dlt_ok=0
 import sys
 vc_tx, w1_dl, w2_dl = map(int, sys.argv[1:4])
 dl_total = w1_dl + w2_dl
-limit = 5_000_000 + int(0.1 * dl_total)
+ctrl_floor = 3_000_000                # control/transport class (see comment)
+margin = int(0.01 * dl_total)         # 1% transport-overhead term
+limit = ctrl_floor + margin
 ok = vc_tx <= limit
-print("  %s DL zero-transit: ingress vc_tx=%.1fMB while workers served %.1fMB DL directly (limit %.1fMB)" % ("PASS" if ok else "FAIL", vc_tx/1e6, dl_total/1e6, limit/1e6))
+print("  %s DL zero-transit: ingress vc_tx=%.1fMB vs workers' %.1fMB DL served directly (bound %.1fMB = 3MB control floor + 1%% transport; residual %.1fMB is the control/transport class, not DL payload — DL forwarding would scale with the served sum and break the bound)" % ("PASS" if ok else "FAIL", vc_tx/1e6, dl_total/1e6, limit/1e6, vc_tx/1e6))
 sys.exit(0 if ok else 1)
 PY
-if [ "$dlt_ok" = "1" ]; then ok "V53-DLT: DL payload egresses ONLY the serving workers (no client-bound DL transit on VPS-1)"; else bad "V53-DLT: ingress client-facing egress carried DL payload"; fi
+if [ "$dlt_ok" = "1" ]; then ok "V53-DLT: DL payload egresses ONLY the serving workers (no client-bound DL payload transit on the ingress within the derived control/transport bound; evidence recorded, claim scoped to the bound)"; else bad "V53-DLT: ingress client-facing egress exceeded the derived no-DL-transit bound"; fi
 note "V53-UL asymmetry (recorded, by design): ingress vc_rx=$((LAST_i_rxd/1000000))MB inbound (client->VIP direction: UL payload + control/loss); C-3 is the documented HALF-DUPLEX intermediate, never presented as the §0.7 final form"
 
 attempt_floors "C012" L W1 W2 -- 0 LAST_w1_dl LAST_w1_ul 2 LAST_w2_dl LAST_w2_ul 1 LAST_i_dl LAST_i_ul
 [ "$LAST_EXIT" = "0" ] || bad "C012: client exit $LAST_EXIT"
 
-# --- loss coherence across the distributed attempts --------------------------
-log "loss coherence (baseline vs distributed attempts)"
-for a in C01 C02 C012; do
-  l="$(python3 - "$EVID" "$a" <<'PY'
-import json, re, sys
-pat = re.compile(r"^" + re.escape(sys.argv[2]) + r"(-r[0-9]+)?$")
-last = None
+# --- loss coherence across the distributed attempts (EI-04: C12 covered) ---
+log "loss coherence (baseline vs distributed attempts; accepted rows only)"
+NV_LOSS=0
+for a in C01 C12 C02 C012; do
+  acc="${ACCEPTED_LABEL[$a]:-}"
+  if [ -z "$acc" ]; then
+    # no attempt of this combination satisfied the floors this run: the
+    # loss coherence of THIS combination is honestly NOT_VERIFIED (EI-03).
+    loss_band_check "" "" "$a" || true
+    NV_LOSS=$((NV_LOSS + 1))
+    continue
+  fi
+  l="$(python3 - "$EVID" "$acc" <<'PY'
+import json, sys
+want = sys.argv[2]
 for line in open(sys.argv[1]):
     try: e = json.loads(line)
     except Exception: continue
-    if pat.match(e.get("attempt", "")):
-        last = e
-if last is not None:
-    print(last.get("loss", ""))
+    if e.get("attempt", "") == want:
+        print(e.get("loss", ""))
+        break
 PY
 )"
-  loss_band_check "$BASE_LOSS" "$l" || fail=1
+  loss_band_check "$BASE_LOSS" "$l" "$a" || fail=1
 done
+if [ "$NV_LOSS" -gt 0 ]; then
+  note "loss coherence: $NV_LOSS combination(s) NOT_VERIFIED (no floor-passing attempt this run — recorded, never claimed)"
+fi
 
-# --- no inflation: client totals vs the sum of per-node contributions --------
-python3 - "$EVID" <<'PY' || fail=1
+# --- no inflation (EI-01/EI-02, V60): QUANTITATIVE reconciliation, bound to
+# --- the EXACT accepted attempt identity --------------------------------------
+# The check now: (a) validates the row attempt_floors actually accepted
+# (ACCEPTED_LABEL — never the first matching row), (b) reconciles the
+# client-MEASURED bytes against the sum of independently measured per-node
+# contributions in BOTH directions using the frozen evaluator's own
+# attribution tolerance semantics (sessioneval attrDL 95–110%, attrUL
+# 90–115% — reused, not re-invented), and (c) fails on duplicate session
+# accounting (one uuid carrying payload on two nodes = transit/inflation
+# class). Missing client figures -> NOT_VERIFIED (fail-closed for the
+# evidence claim), never PASS.
+C012_ACC="${ACCEPTED_LABEL[C012]:-}"
+python3 - "$EVID" "$C012_ACC" <<'PY' || fail=1
 import json, sys
-import re as _re
-_pat = _re.compile(r"^C012(-r[0-9]+)?$")
-rows = []
-for _l in open(sys.argv[1]):
-    if not _l.strip(): continue
-    try: rows.append(json.loads(_l))
+want = sys.argv[2]
+if not want:
+    print("  NOT_VERIFIED no-inflation (C012): no floor-passing C012 attempt this run — evidence not claimed"); sys.exit(1)
+e = None
+for line in open(sys.argv[1]):
+    try: r = json.loads(line)
     except Exception: continue
-a = [e for e in rows if _pat.match(e.get("attempt", ""))]
-if not a:
-    print("  -- no-inflation: C012 row missing (skipped)"); sys.exit(0)
-e = a[0]
-served = sum(e[k]["dl"] + e[k]["ul"] for k in ("role1_ingress", "role0_worker1", "role2_worker2"))
-print("  -- no-inflation note (C012): per-node payload sum = %.1fMB; client-reported dl=%sMbps ul=%sMbps; node contributions are independently measured (no inflation was ever possible: the client computes its own totals)" % (served/1e6, e["download_mbps"], e["upload_mbps"]))
+    if r.get("attempt", "") == want:
+        e = r
+if e is None:
+    print("  NOT_VERIFIED no-inflation: accepted row %s missing from the evidence file" % want); sys.exit(1)
+roles = ("role1_ingress", "role0_worker1", "role2_worker2")
+served_dl = sum(e[k]["dl"] for k in roles)
+served_ul = sum(e[k]["ul"] for k in roles)
+cli_dl = e.get("download_bytes", 0)
+cli_ul = e.get("upload_bytes", 0)
+print("  no-inflation (accepted attempt %s, result=%s):" % (want, e.get("result_id") or "n/a"))
+print("    per-node served: dl=%.1fMB ul=%.1fMB (ingress=%.1f/%.1f, worker1=%.1f/%.1f, worker2=%.1f/%.1f)" % (
+    served_dl/1e6, served_ul/1e6,
+    e["role1_ingress"]["dl"]/1e6, e["role1_ingress"]["ul"]/1e6,
+    e["role0_worker1"]["dl"]/1e6, e["role0_worker1"]["ul"]/1e6,
+    e["role2_worker2"]["dl"]/1e6, e["role2_worker2"]["ul"]/1e6))
+if not cli_dl and not cli_ul:
+    print("  NOT_VERIFIED no-inflation: client-measured bytes absent from the session JSON (recorded, not claimed)"); sys.exit(1)
+print("    client-measured: dl=%.1fMB (%.1fs) ul=%.1fMB (%.1fs)" % (cli_dl/1e6, e.get("download_elapsed", 0), cli_ul/1e6, e.get("upload_elapsed", 0)))
+ok = True
+if cli_dl:
+    ratio = served_dl / cli_dl if cli_dl else 0
+    verdict = "PASS" if 0.95 <= ratio <= 1.10 else "FAIL"
+    if verdict == "FAIL": ok = False
+    print("    %s DL reconciliation: served/client = %.3f (evaluator attribution band 0.95–1.10)" % (verdict, ratio))
+if cli_ul:
+    ratio = served_ul / cli_ul if cli_ul else 0
+    verdict = "PASS" if 0.90 <= ratio <= 1.15 else "FAIL"
+    if verdict == "FAIL": ok = False
+    print("    %s UL reconciliation: served/client = %.3f (evaluator attribution band 0.90–1.15)" % (verdict, ratio))
+# duplicate session accounting: a uuid carrying payload on two nodes is the
+# transit/inflation signature (the same bytes counted as served twice).
+seen = {}
+dup = []
+for k in roles:
+    for u in e[k].get("uuids", []):
+        if u in seen and u not in dup:
+            dup.append(u)
+        seen[u] = k
+if dup:
+    print("    FAIL duplicate session accounting: uuid(s) %s carried payload on more than one node (transit/inflation class)" % ", ".join(dup[:4]))
+    ok = False
+else:
+    nu = len(seen)
+    print("    PASS duplicate accounting: %d distinct session uuid(s), each terminating on exactly one node" % nu)
+sys.exit(0 if ok else 1)
 PY
+
+# --- EI-06 (V60): reliability report — every attempt accounted -----------------
+# Per combination: the true denominator (ALL attempt rows incl. retries),
+# first-attempt exit + floor verdict, the accepted label, retries used, the
+# exact failure cause of every non-accepted attempt, and the accepted
+# attempt's per-role per-direction contribution. Printed untruncated (the
+# 390-char annotation digest never sees this table) and into the summary.
+python3 - "$EVID" ${ACCEPTED_LABEL[C01]:+"C01=${ACCEPTED_LABEL[C01]}"} ${ACCEPTED_LABEL[C12]:+"C12=${ACCEPTED_LABEL[C12]}"} ${ACCEPTED_LABEL[C02]:+"C02=${ACCEPTED_LABEL[C02]}"} ${ACCEPTED_LABEL[C012]:+"C012=${ACCEPTED_LABEL[C012]}"} <<'PY'
+import json, re, sys
+acc = {}
+for a in sys.argv[2:]:
+    k, _, v = a.partition("=")
+    acc[k] = v
+rows = []
+for line in open(sys.argv[1]):
+    if not line.strip():
+        continue
+    try:
+        rows.append(json.loads(line))
+    except Exception:
+        continue
+FLOOR = 1_000_000
+REQ = {"C01": [("role0_worker1", "role 0"), ("role1_ingress", "role 1")],
+       "C12": [("role2_worker2", "role 2"), ("role1_ingress", "role 1")],
+       "C02": [("role0_worker1", "role 0"), ("role2_worker2", "role 2")],
+       "C012": [("role0_worker1", "role 0"), ("role2_worker2", "role 2"), ("role1_ingress", "role 1")]}
+def role_floor_misses(e, base):
+    out = []
+    for key, name in REQ[base]:
+        if e[key]["dl"] < FLOOR or e[key]["ul"] < FLOOR:
+            out.append("%s below floor (dl=%.1fMB ul=%.1fMB)" % (name, e[key]["dl"]/1e6, e[key]["ul"]/1e6))
+    return out
+print("  reliability report (every attempt preserved in v53-attempts.jsonl):")
+for base in ("C01", "C12", "C02", "C012"):
+    pat = re.compile(r"^" + base + r"(-r[0-9]+)?$")
+    rs = [e for e in rows if pat.match(e.get("attempt", ""))]
+    acc_label = acc.get(base, "")
+    if not rs:
+        print("    %s: NO ATTEMPT ROWS (denominator 0 — recorded honestly)" % base)
+        continue
+    first = rs[0]
+    parts = ["%s: attempts=%d (denominator includes every retry)" % (base, len(rs))]
+    parts.append("first_attempt: exit=%s" % first.get("exit"))
+    fa_misses = role_floor_misses(first, base)
+    if first.get("exit") == 0 and not fa_misses:
+        parts.append("first_attempt_floor=PASS")
+    elif first.get("exit") != 0:
+        parts.append("first_attempt_floor=N/A(client-exit-%s)" % first.get("exit"))
+    else:
+        parts.append("first_attempt_floor=MISS(%s)" % "; ".join(fa_misses))
+    parts.append("accepted=%s" % (acc_label or "NONE"))
+    parts.append("retries=%d" % (len(rs) - 1))
+    for e in rs:
+        if e.get("attempt") == acc_label:
+            continue
+        miss = role_floor_misses(e, base)
+        cause = ("client exit=%s" % e.get("exit")) if e.get("exit") != 0 else "; ".join(miss or ["floor miss"])
+        print("      non-accepted %s: cause=%s" % (e.get("attempt"), cause))
+    a = next((e for e in rs if e.get("attempt") == acc_label), None)
+    if a is not None:
+        print("      accepted %s (result=%s): ingress dl=%.1fMB ul=%.1fMB | worker1 dl=%.1fMB ul=%.1fMB | worker2 dl=%.1fMB ul=%.1fMB" % (
+            acc_label, a.get("result_id") or "n/a",
+            a["role1_ingress"]["dl"]/1e6, a["role1_ingress"]["ul"]/1e6,
+            a["role0_worker1"]["dl"]/1e6, a["role0_worker1"]["ul"]/1e6,
+            a["role2_worker2"]["dl"]/1e6, a["role2_worker2"]["ul"]/1e6))
+    print("    " + ", ".join(parts))
+PY
+if [ -n "$SUM" ]; then
+  { sum ""; sum "### V60 EI-06 reliability report"; sum "see the run log (untruncated per-combination attempt accounting)"; } 2>/dev/null || true
+fi
 
 # --- V53-RB rollback ----------------------------------------------------------
 log "ROLLBACK: flush steering -> classic single-node path must still serve"

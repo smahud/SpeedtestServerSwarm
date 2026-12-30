@@ -80,20 +80,40 @@ else
 fi
 
 # --- 2. CLI artifact channel -------------------------------------------------
-NEWEST_CLI="${STS_WATCH_NEWEST_CLI:-1.3.0.102}"
-for v in 1.3.0.102 1.3.1 1.4.0 2.0.0 3.6.0; do
-  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -A 'speedtest-cli/1.3.0.102' \
-    "https://install.speedtest.net/app/cli/ookla-speedtest-${v}-linux-x86_64.tgz" 2>/dev/null)"
+# V60 INSTRUMENTATION FIX (H-V49-08 corrected): the official apps/cli page
+# publishes the artifact family as ookla-speedtest-<major.minor.patch>-<os>
+# WITHOUT the build-number suffix (ookla-speedtest-1.3.0-linux-x86_64.tgz).
+# The historical probe used the 1.3.0.102 build string — every URL 403'd,
+# and the channel was mislabeled "vantage-blocked/UNVERIFIED" while the
+# channel was in fact OPEN (V60 fresh evidence: 1.3.0 -> HTTP 200 from the
+# VPS-0 vantage, tarball sha256 e0ab79b6..., inner binary byte-identical
+# to the pinned 1.3.0.102 84645c4e...). A 403 on the correct-format URL is
+# S3-AccessDenied = key absent = version NOT PUBLISHED.
+NEWEST_CLI="${STS_WATCH_NEWEST_CLI:-1.3.0}"
+CLI_PIN_SHA256="${STS_WATCH_CLI_SHA256:-}"
+for v in 1.3.0 1.3.1 1.4.0 2.0.0 3.6.0; do
+  u="https://install.speedtest.net/app/cli/ookla-speedtest-${v}-linux-x86_64.tgz"
+  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -A 'speedtest-cli/1.3.0.102' "$u" 2>/dev/null)"
   case "$code" in
     200)
       if [ "$v" != "$NEWEST_CLI" ]; then
         alarm_line "CLI artifact channel serves NEW version $v (pinned newest was $NEWEST_CLI) — RELEASE-DAY TRIGGER"
       else
-        note_line "cli-artifact: $v still newest (200)"
+        # digest comparison: only a 200 + sha256 establishes UNCHANGED_VERIFIED
+        d="$(curl -fsSL --max-time 60 -A 'speedtest-cli/1.3.0.102' "$u" 2>/dev/null | sha256sum | awk '{print $1}')"
+        if [ -n "$CLI_PIN_SHA256" ] && [ -n "$d" ]; then
+          if [ "$d" = "$CLI_PIN_SHA256" ]; then
+            note_line "cli-artifact: $v 200, tarball sha256 == pin — UNCHANGED_VERIFIED"
+          else
+            alarm_line "cli-artifact: $v 200 but tarball sha256 $d != pin $CLI_PIN_SHA256 — RELEASE-DAY TRIGGER (run the release-day differential)"
+          fi
+        else
+          note_line "cli-artifact: $v still newest (200, tarball sha256 ${d:-unknown}; set STS_WATCH_CLI_SHA256 to pin)"
+        fi
       fi
       ;;
     000) infra_line "cli-artifact probe for $v failed (network)" ;;
-    403) note_line "cli-artifact: $v -> HTTP 403 UNREACHABLE from this vantage (H-V49-08: vantage-block indistinguishable — NOT verified-unchanged; record as UNVERIFIED)" ;;
+    403) note_line "cli-artifact: $v -> HTTP 403 = S3 key absent = NOT PUBLISHED (correct URL format; H-V49-08 vantage-block class retired by the V60 fix)" ;;
     *)   note_line "cli-artifact: $v -> HTTP $code UNVERIFIED (only a 200 + digest comparison can establish CHANGED_VERIFIED/UNCHANGED_VERIFIED)" ;;
   esac
 done

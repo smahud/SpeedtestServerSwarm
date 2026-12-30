@@ -1,0 +1,6 @@
+  no-inflation (accepted attempt C012-r2, result=rid-acc):
+    per-node served: dl=63.0MB ul=63.0MB (ingress=21.0/21.0, worker1=21.0/21.0, worker2=21.0/21.0)
+    client-measured: dl=60.0MB (10.0s) ul=20.0MB (10.0s)
+    PASS DL reconciliation: served/client = 1.050 (evaluator attribution band 0.95–1.10)
+    FAIL UL reconciliation: served/client = 3.150 (evaluator attribution band 0.90–1.15)
+    PASS duplicate accounting: 6 distinct session uuid(s), each terminating on exactly one node

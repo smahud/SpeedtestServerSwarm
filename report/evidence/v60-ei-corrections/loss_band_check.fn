@@ -1,0 +1,29 @@
+loss_band_check() { # $1=baseline_loss $2=distributed_loss $3=label
+  # EI-03 (V60): absent data is NEVER a positive claim. Both figures present
+  # -> the honest band; a missing baseline figure -> NOT_VERIFIED (the
+  # `b or 0.0` default that fabricated a 0%-baseline band is gone); a missing
+  # distributed figure -> NOT_VERIFIED; a missing row -> NOT_VERIFIED (the
+  # reader prints nothing and the caller passes ""). NOT_VERIFIED does not
+  # fail the run — it is recorded as NOT verified, never as PASS.
+  python3 - "$1" "$2" "${3:-combo}" <<'PY'
+import sys
+def f(x):
+    try:
+        if x is None or x == "" or x == "None" or x == "ERR":
+            return None
+        return float(x)
+    except Exception:
+        return None
+b, d, label = f(sys.argv[1]), f(sys.argv[2]), sys.argv[3]
+if d is None and b is None:
+    print("  NOT_VERIFIED loss coherence (%s): no packet-loss figure reported in either run (recorded — never claimed)" % label); sys.exit(2)
+if b is None:
+    print("  NOT_VERIFIED loss coherence (%s): baseline figure missing (distributed=%s) — band undefined without a baseline; not claimed" % (label, sys.argv[2])); sys.exit(2)
+if d is None:
+    print("  NOT_VERIFIED loss coherence (%s): distributed figure missing (baseline=%s) — recorded, not claimed" % (label, b)); sys.exit(2)
+band = max(b * 2, b + 2.0)
+ok = d <= band and d <= 5.0
+print("  %s loss coherence (%s): baseline=%s distributed=%s (honest band <= %.2f%%)" % ("PASS" if ok else "FAIL", label, b, d, band))
+sys.exit(0 if ok else 1)
+PY
+}

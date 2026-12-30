@@ -1,0 +1,7 @@
+  reliability report (every attempt preserved in v53-attempts.jsonl):
+      non-accepted C01: cause=role 1 below floor (dl=0.0MB ul=0.0MB)
+      accepted C01-r2 (result=r2): ingress dl=0.0MB ul=0.0MB | worker1 dl=15.0MB ul=15.0MB | worker2 dl=15.0MB ul=15.0MB
+    C01: attempts=2 (denominator includes every retry), first_attempt: exit=0, first_attempt_floor=MISS(role 1 below floor (dl=0.0MB ul=0.0MB)), accepted=C01-r2, retries=1
+    C12: NO ATTEMPT ROWS (denominator 0 — recorded honestly)
+    C02: NO ATTEMPT ROWS (denominator 0 — recorded honestly)
+    C012: NO ATTEMPT ROWS (denominator 0 — recorded honestly)

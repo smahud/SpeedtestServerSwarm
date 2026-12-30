@@ -1,0 +1,6 @@
+  reliability report (every attempt preserved in v53-attempts.jsonl):
+    C01: NO ATTEMPT ROWS (denominator 0 — recorded honestly)
+    C12: NO ATTEMPT ROWS (denominator 0 — recorded honestly)
+    C02: NO ATTEMPT ROWS (denominator 0 — recorded honestly)
+      non-accepted C012: cause=client exit=2
+    C012: attempts=1 (denominator includes every retry), first_attempt: exit=2, first_attempt_floor=N/A(client-exit-2), accepted=NONE, retries=0

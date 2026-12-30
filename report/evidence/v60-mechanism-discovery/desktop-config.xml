@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<settings>
+ <config enableServerUploadMeasurement="true" pping="true">
+  <dynamic stopCount="9" femaPeriod="12" semaPeriod="26" endStopEnabled="true" enableDownloadConnScaling="true" downloadConnScalingMaxPerAttempt="24" downloadMaxConnections="24" downloadConnScalingWindowSize="100000"/>
+ </config>
+ <packetLoss delayMS="50"/>
+ <servers>
+  <server url="http://speedtest.trimafa.net.id:8080/speedtest/upload.php" lat="-7.9797" lon="112.6304" name="Pamekasan" sponsor="PT Trimafa Computindo Networking" id="76043" host="speedtest.trimafa.net.id:8080"/>
+  <server url="http://speedtestookla.tma.net.id:8080/speedtest/upload.php" lat="-7.9797" lon="112.6300" name="Malang" sponsor="EGANET" id="76042" host="speedtestookla.tma.net.id:8080"/>
+  <server url="http://speedtest.malang.myrepublic.net.id:8080/speedtest/upload.php" lat="-7.9800" lon="112.6200" name="Malang" sponsor="MyRepublic Indonesia" id="46071" host="speedtest.malang.myrepublic.net.id:8080"/>
+  <server url="http://speedtest.malang.telkomsel.com:8080/speedtest/upload.php" lat="-7.9800" lon="112.6200" name="Malang" sponsor="Telkomsel" id="71031" host="speedtest.malang.telkomsel.com:8080"/>
+  <server url="http://speedtest.malang.globalxtreme.net:8080/speedtest/upload.php" lat="-7.9800" lon="112.6200" name="Malang" sponsor="GlobalXtreme" id="40832" host="speedtest.malang.globalxtreme.net:8080"/>
+  <server url="http://ozi.mdnet.co.id:8080/speedtest/upload.php" lat="-7.9800" lon="112.6200" name="Malang" sponsor="Mars Data" id="64806" host="ozi.mdnet.co.id:8080"/>
+  <server url="http://malang.salbiyahnet.my.id:8080/speedtest/upload.php" lat="-7.9800" lon="112.6200" name="Malang" sponsor="SalbiyahNet" id="69201" host="malang.salbiyahnet.my.id:8080"/>
+  <server url="http://ookla.mlg.atharva.co.id:8080/speedtest/upload.php" lat="-7.9800" lon="112.6200" name="Malang" sponsor="Atharva" id="64274" host="ookla.mlg.atharva.co.id:8080"/>
+  <server url="http://speedmlg.dasarata.com:8080/speedtest/upload.php" lat="-7.9800" lon="112.6200" name="Malang" sponsor="DASARATA" id="67840" host="speedmlg.dasarata.com:8080"/>
+  <server url="http://speedtest.lintasmediasolusindo.com:8080/speedtest/upload.php" lat="-7.9800" lon="112.6200" name="Malang" sponsor="Lintas Media Solusindo" id="12754" host="speedtest.lintasmediasolusindo.com:8080"/>
+  <server url="http://speedtest-mlg.amanisp.net.id:8080/speedtest/upload.php" lat="-7.9800" lon="112.6200" name="Malang" sponsor="AMAN ISP" id="71666" host="speedtest-mlg.amanisp.net.id:8080"/>
+  <server url="http://speedtest.jsnmalang.net:8080/speedtest/upload.php" lat="-7.9800" lon="112.6200" name="Malang" sponsor="JSN Jaringanku" id="55072" host="speedtest.jsnmalang.net:8080"/>
+  <server url="http://speedtest-malang.netvora.id:8080/speedtest/upload.php" lat="-7.9800" lon="112.6200" name="Malang" sponsor="NETVORA" id="76996" host="speedtest-malang.netvora.id:8080"/>
+  <server url="http://speedtest.unsmlg.com:8080/speedtest/upload.php" lat="-7.9800" lon="112.6200" name="Malang" sponsor="PT Lintas Data Prima" id="76306" host="speedtest.unsmlg.com:8080"/>
+  <server url="http://speedtestmlg.amertaasamedia.co.id:8080/speedtest/upload.php" lat="-7.9716" lon="112.6318" name="Malang" sponsor="PT. AMERTA ASA MEDIA" id="72457" host="speedtestmlg.amertaasamedia.co.id:8080"/>
+  <server url="http://speed-mlg-01.ioh.co.id:8080/speedtest/upload.php" lat="-7.9694" lon="112.6320" name="Malang" sponsor="PT. Indosat Tbk" id="67938" host="speed-mlg-01.ioh.co.id:8080"/>
+  <server url="http://speedtest.naratel.net.id:8080/speedtest/upload.php" lat="-7.9666" lon="112.6326" name="Malang" sponsor="Naratel" id="50386" host="speedtest.naratel.net.id:8080"/>
+  <server url="http://malang.speedtest.telkom.net.id:8080/speedtest/upload.php" lat="-7.9666" lon="112.6326" name="Malang" sponsor="PT Telekomunikasi Indonesia" id="74396" host="malang.speedtest.telkom.net.id:8080"/>
+  <server url="http://speedtest-jkt.marvatel.id:8080/speedtest/upload.php" lat="-7.9666" lon="112.6326" name="Malang" sponsor="Marvatel Luas Tanpa Batas" id="54182" host="speedtest-jkt.marvatel.id:8080"/>
+  <server url="http://speedtestmlg.myriseid.com:8080/speedtest/upload.php" lat="-7.9666" lon="112.6326" name="Malang" sponsor="My Rise" id="23422" host="speedtestmlg.myriseid.com:8080"/>
+  <server url="http://speedtest-bali.ionnetwork.co.id:8080/speedtest/upload.php" lat="-7.8831" lon="112.5334" name="Batu" sponsor="ION Network" id="37719" host="speedtest-bali.ionnetwork.co.id:8080"/>
+  <server url="http://sae.ookla.altafocus.id:8080/speedtest/upload.php" lat="-7.8831" lon="112.5334" name="Batu" sponsor="SAE-Link" id="75553" host="sae.ookla.altafocus.id:8080"/>
+  <server url="http://speedtest.satria.net.id:8080/speedtest/upload.php" lat="-7.7860" lon="112.8582" name="Jakarta" sponsor="Satria Digital Media, PT" id="21643" host="speedtest.satria.net.id:8080"/>
+  <server url="http://speedtest.aznet.id:8080/speedtest/upload.php" lat="-7.6498" lon="112.6970" name="Pandaan" sponsor="AZNET" id="74993" host="speedtest.aznet.id:8080"/>
+  <server url="http://speedtest.chinet.id:8080/speedtest/upload.php" lat="-7.6498" lon="112.6970" name="Pandaan" sponsor="CHINET.NET" id="75930" host="speedtest.chinet.id:8080"/>
+  <server url="http://speedtest22.awantigabintang.com:8080/speedtest/upload.php" lat="-7.6503" lon="112.7057" name="Pandaan" sponsor="PT. AWAN TIGA BINTANG" id="77194" host="speedtest22.awantigabintang.com:8080"/>
+  <server url="http://speedtest.aldm.link:8080/speedtest/upload.php" lat="-7.6469" lon="112.8999" name="Pasuruan" sponsor="PT. Artha Lintas Data Mandiri" id="47122" host="speedtest.aldm.link:8080"/>
+  <server url="http://pasuruan.speedtest.telkom.net.id:8080/speedtest/upload.php" lat="-7.6469" lon="112.8999" name="Pasuruan" sponsor="PT. Telekomunikasi Indonesia" id="59127" host="pasuruan.speedtest.telkom.net.id:8080"/>
+  <server url="http://speedtestpsr.amertaasamedia.co.id:8080/speedtest/upload.php" lat="-7.6469" lon="112.8999" name="Pasuruan" sponsor="PT. AMERTA ASA MEDIA" id="71063" host="speedtestpsr.amertaasamedia.co.id:8080"/>
+  <server url="http://speedtestnew.bytehome.id:8080/speedtest/upload.php" lat="-7.6469" lon="112.8999" name="Pasuruan" sponsor="ByteHome" id="71611" host="speedtestnew.bytehome.id:8080"/>
+  <server url="http://speedtest.cubiespot.net.id:8080/speedtest/upload.php" lat="-7.6469" lon="112.8999" name="Pasuruan" sponsor="Cubiespot Pilar Data Nusantara" id="48457" host="speedtest.cubiespot.net.id:8080"/>
+  <server url="http://speedtest-pasuruan.awi.net.id:8080/speedtest/upload.php" lat="-7.6469" lon="112.8999" name="Pasuruan" sponsor="PT Awinet Global Mandiri" id="68212" host="speedtest-pasuruan.awi.net.id:8080"/>
+  <server url="http://speedtest.metadatanetwork.com:8080/speedtest/upload.php" lat="-7.6469" lon="112.8999" name="Pasuruan" sponsor="Meta Data Network" id="74774" host="speedtest.metadatanetwork.com:8080"/>
+  <server url="http://speedpasuruan.ldp.net.id:8080/speedtest/upload.php" lat="-7.6469" lon="112.8999" name="Pasuruan" sponsor="PT Lintas Data Prima" id="64203" host="speedpasuruan.ldp.net.id:8080"/>
+  <server url="http://speedtestbnc.berbaurnetwork.id:8080/speedtest/upload.php" lat="-7.6469" lon="112.8999" name="Pasuruan" sponsor="PT Berbaur Network Connected" id="70809" host="speedtestbnc.berbaurnetwork.id:8080"/>
+  <server url="http://speedtest-pasuruan.gmdp.net.id:8080/speedtest/upload.php" lat="-7.6453" lon="112.9075" name="Pasuruan" sponsor="Global Media Data Prima" id="75798" host="speedtest-pasuruan.gmdp.net.id:8080"/>
+  <server url="http://speedtest.smkislam1blitar.sch.id:8080/speedtest/upload.php" lat="-8.0982" lon="112.1650" name="Blitar" sponsor="SMK Islam 1 Blitar" id="68791" host="speedtest.smkislam1blitar.sch.id:8080"/>
+  <server url="http://speedtest.dbn.net.id:8080/speedtest/upload.php" lat="-8.0955" lon="112.1609" name="Blitar" sponsor="Data Buana Nusantara" id="39850" host="speedtest.dbn.net.id:8080"/>
+  <server url="http://blitar-speedtest.alfatindo.co.id:8080/speedtest/upload.php" lat="-8.0955" lon="112.1609" name="Kab. Blitar" sponsor="ALFATINDO" id="61398" host="blitar-speedtest.alfatindo.co.id:8080"/>
+  <server url="http://blitar.dotnetblitar.my.id:8080/speedtest/upload.php" lat="-8.0955" lon="112.1609" name="Blitar" sponsor="DotNet" id="76187" host="blitar.dotnetblitar.my.id:8080"/>
+  <server url="http://speedtest-blitar.netvora.id:8080/speedtest/upload.php" lat="-8.0955" lon="112.1609" name="Blitar" sponsor="NETVORA" id="76994" host="speedtest-blitar.netvora.id:8080"/>
+  <server url="http://spdblt.nalendra.net.id:8080/speedtest/upload.php" lat="-8.0955" lon="112.1609" name="Blitar" sponsor="PT. Nalendra Gigantara Media" id="74792" host="spdblt.nalendra.net.id:8080"/>
+  <server url="http://speedtest-krembung.mjs-support.my.id:8080/speedtest/upload.php" lat="-7.5000" lon="112.6170" name="Krembung" sponsor="Tuwiri Network" id="77463" host="speedtest-krembung.mjs-support.my.id:8080"/>
+  <server url="http://ooklasda.globaldataaksespersada.net.id:8080/speedtest/upload.php" lat="-7.4762" lon="112.7305" name="Sidoarjo" sponsor="PT GLOBAL DATA AKSES PERSADA" id="69753" host="ooklasda.globaldataaksespersada.net.id:8080"/>
+  <server url="http://speedtestjmg.myriseid.com:8080/speedtest/upload.php" lat="-7.5741" lon="112.2861" name="Jombang" sponsor="My Rise" id="67429" host="speedtestjmg.myriseid.com:8080"/>
+  <server url="http://speedtest07.garuda.net.id:8080/speedtest/upload.php" lat="-7.5741" lon="112.2861" name="Jombang" sponsor="PT Garuda Media Telematika" id="53038" host="speedtest07.garuda.net.id:8080"/>
+  <server url="http://speedtest.myakses.id:8080/speedtest/upload.php" lat="-7.5741" lon="112.2861" name="Jombang" sponsor="ID-MINE" id="59758" host="speedtest.myakses.id:8080"/>
+  <server url="http://ookla-jombang.gmdp.net.id:8080/speedtest/upload.php" lat="-7.5741" lon="112.2861" name="Jombang" sponsor="Global Media Data Prima" id="70658" host="ookla-jombang.gmdp.net.id:8080"/>
+  <server url="http://speedtestjom.dmt.net.id:8080/speedtest/upload.php" lat="-7.5741" lon="112.2861" name="Jombang" sponsor="PT Digital Media Telematika" id="56981" host="speedtestjom.dmt.net.id:8080"/>
+  <server url="http://speedtest-jombang.netvora.id:8080/speedtest/upload.php" lat="-7.5741" lon="112.2861" name="Jombang" sponsor="NETVORA" id="76991" host="speedtest-jombang.netvora.id:8080"/>
+  <server url="http://speedtest.erawifi.id:8080/speedtest/upload.php" lat="-7.4498" lon="112.7015" name="Sidoarjo" sponsor="PT. ERA NETWORK INDONESIA" id="75259" host="speedtest.erawifi.id:8080"/>
+  <server url="http://ookla.intimedia.net.id:8080/speedtest/upload.php" lat="-7.4498" lon="112.7015" name="Sidoarjo" sponsor="PT Sarana Intimedia Telematika" id="59650" host="ookla.intimedia.net.id:8080"/>
+  <server url="http://ponorogo.asfimedia.id:8080/speedtest/upload.php" lat="-7.4498" lon="112.7015" name="Sidoarjo" sponsor="Asfi Media" id="75172" host="ponorogo.asfimedia.id:8080"/>
+  <server url="http://speedtest-sidoarjo.netvora.id:8080/speedtest/upload.php" lat="-7.4498" lon="112.7015" name="Sidoarjo" sponsor="NETVORA" id="76997" host="speedtest-sidoarjo.netvora.id:8080"/>
+  <server url="http://urg.comonet.id:8080/speedtest/upload.php" lat="-7.4461" lon="112.7178" name="Sidoarjo" sponsor="Comonet" id="77116" host="urg.comonet.id:8080"/>
+  <server url="http://speedtestmjo.myriseid.com:8080/speedtest/upload.php" lat="-7.4705" lon="112.4401" name="Mojokerto" sponsor="My Rise" id="45839" host="speedtestmjo.myriseid.com:8080"/>
+  <server url="http://home.mitraciptainformatika.com:8080/speedtest/upload.php" lat="-7.4705" lon="112.4401" name="Mojokerto" sponsor="PT Mitra Cipta Informatika" id="72972" host="home.mitraciptainformatika.com:8080"/>
+  <server url="http://oklamjkt.winartha.net.id:8080/speedtest/upload.php" lat="-7.4705" lon="112.4401" name="Mojokerto" sponsor="Win Artha" id="48198" host="oklamjkt.winartha.net.id:8080"/>
+  <server url="http://speedtest-mojokerto.netvora.id:8080/speedtest/upload.php" lat="-7.4705" lon="112.4401" name="Mojokerto" sponsor="NETVORA" id="76990" host="speedtest-mojokerto.netvora.id:8080"/>
+  <server url="http://speedtest.mjs-support.my.id:8080/speedtest/upload.php" lat="-7.4722" lon="112.4336" name="Mojokerto" sponsor="Tuwiri Network" id="77405" host="speedtest.mjs-support.my.id:8080"/>
+  <server url="http://speedtestmjk.pdm.net.id:8080/speedtest/upload.php" lat="-7.4604" lon="112.4325" name="Mojokerto" sponsor="PT Persada Data Multimedia" id="69776" host="speedtestmjk.pdm.net.id:8080"/>
+  <server url="http://speedtest.aufaberkahmedia.net:8080/speedtest/upload.php" lat="-7.5471" lon="112.2315" name="Jombang" sponsor="Aufa Berkah Media" id="71897" host="speedtest.aufaberkahmedia.net:8080"/>
+  <server url="http://speedtestjbg.bignetworkindonesia.com:8080/speedtest/upload.php" lat="-7.5471" lon="112.2315" name="Jombang" sponsor="PT. Big Network Indonesia" id="68745" host="speedtestjbg.bignetworkindonesia.com:8080"/>
+  <server url="http://speedtest.network99.biz.id:8080/speedtest/upload.php" lat="-7.5471" lon="112.2315" name="Jombang" sponsor="NET 99" id="68976" host="speedtest.network99.biz.id:8080"/>
+  <server url="http://jomspeedtest.j2solusindo.com:8080/speedtest/upload.php" lat="-7.5383" lon="112.2381" name="Jombang" sponsor="Jitu Solusindo Nusantara" id="75696" host="jomspeedtest.j2solusindo.com:8080"/>
+  <server url="http://speedtest.bimanetmedianusantara.com:8080/speedtest/upload.php" lat="-7.5460" lon="112.2260" name="Jombang" sponsor="Bimanet Media Nusantara" id="74154" host="speedtest.bimanetmedianusantara.com:8080"/>
+  <server url="http://psrpbl.ctnnet.com:8080/speedtest/upload.php" lat="-7.7764" lon="113.2037" name="Probolinggo" sponsor="PT. Cyber Telematika Nusa" id="70671" host="psrpbl.ctnnet.com:8080"/>
+  <server url="http://test.inflynetworks.com:8080/speedtest/upload.php" lat="-7.7764" lon="113.2037" name="Kota Probolinggo" sponsor="inFly Networks" id="57593" host="test.inflynetworks.com:8080"/>
+  <server url="http://speedtest.gonethome.id:8080/speedtest/upload.php" lat="-8.1304" lon="113.2240" name="Lumajang" sponsor="Gonet Home Solusi Internetmu" id="54664" host="speedtest.gonethome.id:8080"/>
+  <server url="http://speedtest.jsn-net.id:8080/speedtest/upload.php" lat="-8.1304" lon="113.2240" name="Lumajang" sponsor="JSN Jaringanku" id="57263" host="speedtest.jsn-net.id:8080"/>
+  <server url="http://sp-lmj.speedforce.id:8080/speedtest/upload.php" lat="-8.1304" lon="113.2240" name="Lumajang" sponsor="SpeedForce - Internet Asli Lumajang" id="51745" host="sp-lmj.speedforce.id:8080"/>
+  <server url="http://speedtest.lumajangnetworks.my.id:8080/speedtest/upload.php" lat="-8.1304" lon="113.2240" name="Lumajang" sponsor="LUMAJANG NETWORKS" id="75239" host="speedtest.lumajangnetworks.my.id:8080"/>
+  <server url="http://speedtest-lumajang.netvora.id:8080/speedtest/upload.php" lat="-8.1304" lon="113.2240" name="Lumajang" sponsor="NETVORA" id="77000" host="speedtest-lumajang.netvora.id:8080"/>
+  <server url="http://speedtest44.sheepnet.id:8080/speedtest/upload.php" lat="-7.7569" lon="113.2115" name="Probolinggo" sponsor="SHEEPNET" id="76253" host="speedtest44.sheepnet.id:8080"/>
+  <server url="http://kediri.trisuladata.net.id:8080/speedtest/upload.php" lat="-7.8480" lon="112.0178" name="Kediri" sponsor="TMD - TrisulaData" id="66248" host="kediri.trisuladata.net.id:8080"/>
+  <server url="http://speedtestkdr.amertaasamedia.co.id:8080/speedtest/upload.php" lat="-7.8480" lon="112.0178" name="Kediri" sponsor="PT. AMERTA ASA MEDIA" id="70702" host="speedtestkdr.amertaasamedia.co.id:8080"/>
+  <server url="http://kediri.speed.dhoho.net:8080/speedtest/upload.php" lat="-7.8480" lon="112.0178" name="Kediri" sponsor="Dhoho ISP" id="50503" host="kediri.speed.dhoho.net:8080"/>
+  <server url="http://speedtestkediri.jatara.net.id:8080/speedtest/upload.php" lat="-7.8480" lon="112.0178" name="Kediri" sponsor="PT Jaringan Lintas Utara" id="61694" host="speedtestkediri.jatara.net.id:8080"/>
+  <server url="http://speedtest-kediri.gmdp.net.id:8080/speedtest/upload.php" lat="-7.8480" lon="112.0178" name="Kediri" sponsor="Global Media Data Prima" id="42491" host="speedtest-kediri.gmdp.net.id:8080"/>
+  <server url="http://speedtest.dhahaprima.net.id:8080/speedtest/upload.php" lat="-7.8480" lon="112.0178" name="Kediri" sponsor="DHAHA PRIMA NET" id="72050" host="speedtest.dhahaprima.net.id:8080"/>
+  <server url="http://speedtestkdr.sdi.net.id:8080/speedtest/upload.php" lat="-7.8480" lon="112.0178" name="Kediri" sponsor="SDI" id="56706" host="speedtestkdr.sdi.net.id:8080"/>
+  <server url="http://spidtestkdr.nalendra.net.id:8080/speedtest/upload.php" lat="-7.8480" lon="112.0178" name="Kediri" sponsor="Nalendra Gigantara Media" id="69780" host="spidtestkdr.nalendra.net.id:8080"/>
+  <server url="http://jombang-speedtest.alfatindo.net.id:8080/speedtest/upload.php" lat="-7.8480" lon="112.0178" name="Kediri" sponsor="ALFATINDO" id="75072" host="jombang-speedtest.alfatindo.net.id:8080"/>
+  <server url="http://speedtest-kediri.netvora.id:8080/speedtest/upload.php" lat="-7.8480" lon="112.0178" name="Kediri" sponsor="NETVORA" id="76992" host="speedtest-kediri.netvora.id:8080"/>
+  <server url="http://speedtest.genn.ai.id:8080/speedtest/upload.php" lat="-7.8480" lon="112.0178" name="Kediri" sponsor="PT MEIDIA FAST NETWORK" id="77157" host="speedtest.genn.ai.id:8080"/>
+  <server url="http://servookla.trimitra.net.id:8080/speedtest/upload.php" lat="-8.0912" lon="111.9642" name="Tulungagung" sponsor="PT Trimitra Aditama Koneksindo" id="69609" host="servookla.trimitra.net.id:8080"/>
+  <server url="http://ookla.upaz.net.id:8080/speedtest/upload.php" lat="-8.0912" lon="111.9642" name="Tulungagung" sponsor="UPAZNET" id="60151" host="ookla.upaz.net.id:8080"/>
+  <server url="http://speedtest.tag.lexxadata.net.id:8080/speedtest/upload.php" lat="-8.0912" lon="111.9642" name="Tulungagung" sponsor="PT Lexxa Data Indonusa" id="69088" host="speedtest.tag.lexxadata.net.id:8080"/>
+  <server url="http://pmn-ookla.pmn.net.id:8080/speedtest/upload.php" lat="-8.0912" lon="111.9642" name="Tulungagung" sponsor="Prisma Fiber" id="59481" host="pmn-ookla.pmn.net.id:8080"/>
+  <server url="http://fdt.gmdp.net.id:8080/speedtest/upload.php" lat="-8.0912" lon="111.9642" name="Tulungagung" sponsor="Global Media Data Prima" id="61908" host="fdt.gmdp.net.id:8080"/>
+  <server url="http://speedtest.t-agung.gayatri.net.id:8080/speedtest/upload.php" lat="-8.0912" lon="111.9642" name="Tulungagung" sponsor="PT GAYATRI LINTAS NUSANTARA" id="60058" host="speedtest.t-agung.gayatri.net.id:8080"/>
+  <server url="http://speedo.alnet.id:8080/speedtest/upload.php" lat="-8.0912" lon="111.9642" name="Tulungagung" sponsor="ALNET ID" id="59821" host="speedo.alnet.id:8080"/>
+  <server url="http://ookla.kgwifi.com:8080/speedtest/upload.php" lat="-8.0912" lon="111.9642" name="Tulungagung" sponsor="kgwifi.com by Trimitra Aditama Koneksindo" id="74443" host="ookla.kgwifi.com:8080"/>
+  <server url="http://speedtest3.indosatooredoo.com:8080/speedtest/upload.php" lat="-7.2714" lon="112.7446" name="Surabaya" sponsor="PT. Indosat Tbk" id="36700" host="speedtest3.indosatooredoo.com:8080"/>
+  <server url="http://speedtest.surabaya.myrepublic.net.id:8080/speedtest/upload.php" lat="-7.2667" lon="112.7333" name="Surabaya" sponsor="MyRepublic Indonesia" id="46091" host="speedtest.surabaya.myrepublic.net.id:8080"/>
+  <server url="http://speedtest.surabaya2.telkomsel.com:8080/speedtest/upload.php" lat="-7.2667" lon="112.7333" name="Surabaya" sponsor="Telkomsel" id="70730" host="speedtest.surabaya2.telkomsel.com:8080"/>
+  <server url="http://spd-sub.datautama.net.id:8080/speedtest/upload.php" lat="-7.2667" lon="112.7333" name="Surabaya" sponsor="Data Utama Net" id="4958" host="spd-sub.datautama.net.id:8080"/>
+  <server url="http://sp2-sby.wowrack.co.id:8080/speedtest/upload.php" lat="-7.2667" lon="112.7333" name="Surabaya" sponsor="Wowrack Indonesia" id="6434" host="sp2-sby.wowrack.co.id:8080"/>
+  <server url="http://sby1-speedtest.smartfren.com:8080/speedtest/upload.php" lat="-7.2667" lon="112.7333" name="Surabaya" sponsor="PT Smartfren" id="23161" host="sby1-speedtest.smartfren.com:8080"/>
+  <server url="http://speedtest.sby.nusa.net.id:8080/speedtest/upload.php" lat="-7.2667" lon="112.7333" name="Surabaya" sponsor="nusanet" id="31504" host="speedtest.sby.nusa.net.id:8080"/>
+ </servers>
+ <client ip="125.163.142.97" isp="PT Telkom Indonesia - Indibiz" ispId="322547" country="ID" ipint="2107870817" lat="-7.9826" lon="112.6308" usemiles="0" version="2.1.2" pp="0" msgdate="" msg="" latestver="1.0.0.4"/>
+</settings>

@@ -227,6 +227,10 @@ type APIServer struct {
 	classRev  int64
 	intel     NodeIntelConfig
 	intelErr  error
+	// NI-08 (V60): bounded in-memory measurement of the verification
+	// engine's own cost (pass duration, job counts, external request
+	// volumes) — surfaced on the operator intel-status route.
+	intelStats nodeIntelStats
 	// F29: endpoint admission policy (scheme/port/private-address) and the
 	// bounded probe concurrency guard.
 	epPolicy EndpointPolicy
@@ -557,6 +561,9 @@ func (a *APIServer) Mux(auth func(*http.Request) bool, role string) *http.ServeM
 		// other admin surface; the classification is never authority.
 		m.HandleFunc("GET /swarm/v1/admin/nodes", wrap(a.handleAdminNodeIntel))
 		m.HandleFunc("PUT /swarm/v1/admin/classification", wrap(a.handleAdminClassify))
+		// NI-06 (V60): the engine's OWN health surface — last persistence
+		// error, census, orphaned records and measured pass cost.
+		m.HandleFunc("GET /swarm/v1/admin/intel-status", wrap(a.handleAdminIntelStatus))
 		// F22: operator-only typed maintenance ops (drain|resume|
 		// diagnostic; closed action set, controller-signed directive
 		// delivered in the target's next heartbeat response).
@@ -799,6 +806,7 @@ func (a *APIServer) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	// 5. single locked section: duplicate/revocation/cap checks and the
 	//    durable write, so no check-then-act race exists (F03).
 	a.mu.Lock()
+	oldEndpoint, rejoin := "", false
 	if cur, ok := a.members[e.NodeID]; ok {
 		if cur.Health == "revoked" {
 			a.mu.Unlock()
@@ -811,6 +819,7 @@ func (a *APIServer) handleEnroll(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		member.Epoch = cur.Epoch + 1 // re-join advances the record (no duplicate registration)
+		oldEndpoint, rejoin = cur.Endpoint, true
 	} else {
 		if a.policy != nil && len(a.members) >= a.policy.MaxMembers {
 			a.mu.Unlock()
@@ -828,8 +837,16 @@ func (a *APIServer) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	// endpoint each tick, and a re-enrollment always forces a fresh
 	// verification). The record itself carries no authority and never
 	// touches the signed snapshot.
+	// V60 NI-01: a re-enrollment under a CHANGED endpoint additionally
+	// invalidates the verification currency of the old endpoint's
+	// evidence (onEndpointChangeLocked); a same-endpoint re-join keeps the
+	// V59 forced-verification semantics.
 	if prev := a.classRecs[e.NodeID]; prev != nil {
-		prev.forceCheck = true // re-join / endpoint change: re-verify promptly
+		if rejoin && oldEndpoint != e.Endpoint {
+			a.onEndpointChangeLocked(e.NodeID)
+		} else {
+			prev.forceCheck = true // re-join on the same endpoint: re-verify promptly
+		}
 	} else {
 		a.classRecs[e.NodeID] = &ClassRecord{NodeID: e.NodeID, State: ClsStatePending, forceCheck: true}
 	}
@@ -945,7 +962,8 @@ func (a *APIServer) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 	}
 	// apply the update: endpoint moves under the node's key (T05),
 	// LastSeen refresh, health self-report, capacity.
-	changed := cur.Endpoint != hb.Endpoint || cur.Version != hb.Version || cur.Health != hb.Health
+	endpointMoved := cur.Endpoint != hb.Endpoint
+	changed := endpointMoved || cur.Version != hb.Version || cur.Health != hb.Health
 	cur.Endpoint = hb.Endpoint
 	cur.Version = hb.Version
 	if hb.Health == "healthy" {
@@ -982,6 +1000,14 @@ func (a *APIServer) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 		}
 		jsonResp(w, swarm.HeartbeatResult{OK: false, Reason: reason})
 		return
+	}
+	// NI-01 (V60): an ACCEPTED heartbeat that MOVES the member's endpoint
+	// invalidates verification currency and schedules the re-verification —
+	// exactly like a re-enrollment. No external query on this hot path
+	// (the engine's next tick performs it); rare event, single bounded
+	// local write.
+	if endpointMoved {
+		a.onEndpointChangeLocked(hb.NodeID)
 	}
 	// V17 §5: loss-metadata aggregation (advisory, read-only, bounded,
 	// in-memory). Integrity: the digest is signed in the Binder and is
@@ -1242,7 +1268,9 @@ func (a *APIServer) handleLeave(w http.ResponseWriter, r *http.Request) {
 	// claim; a re-join re-enters the engine as pending (5.5).
 	if rec := a.classRecs[lr.NodeID]; rec != nil {
 		delete(a.classRecs, lr.NodeID)
-		_ = a.saveClassifications()
+		if err := a.saveClassifications(); err != nil {
+			a.intelErr = err // NI-06 (V60): fail-visible, operator-surfaced
+		}
 	}
 	// V16-14: a leaving member's scheduler route record is dropped (the
 	// directive delivery path is gone below; leaving a record would make
