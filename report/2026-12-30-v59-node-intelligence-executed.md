@@ -7,6 +7,12 @@ clean, origin sync). **Mandate:** operator master prompt V59 (addendum
 **Discipline held:** read-only fleet operations (zero mutation, zero
 official-client launches, zero credential material in-repo); no
 gate/floor/locked-doc change; nol perubahan evaluator.
+**Final pushed state:** `a8f1c47` (two commits: `1c376c9` implementation
+package + `a8f1c47` the Part 5.5 endpoint-change re-verification fix with
+its regression test). GitHub Actions on the EXACT SHAs: run
+`52719178296` on `1c376c9` — build-test/scale-lab/v53-dsr-lab all
+SUCCESS; run `52722183282` on `a8f1c47` — all three jobs SUCCESS
+(2026-12-30). Zero retries needed on either run.
 
 ## 1. Phase 0 — actual-state recovery + fleet verification (D01/D02)
 
@@ -120,7 +126,7 @@ CLOSED with the minimum-compliant implementation:
 | G2 | PASS (carried) | protocol parity untouched; full local suite green |
 | G3 | **FAIL (honest)** | the distribution mechanism remains nonexistent for pinned clients (lifecycle conclusion above); no new mechanism was found, none was fabricated |
 | G4 | PASS (carried) | security posture preserved; new surface is fail-closed operator-auth, SSRF-free, bounded |
-| G5 | PASS (process) | exact-SHA CI validation of the pushed candidate follows this report's push |
+| G5 | PASS | exact-SHA CI: runs 52719178296 (1c376c9) + 52722183282 (a8f1c47) — all jobs SUCCESS |
 | G6 | NOT_VERIFIED | operator sign-off outstanding (unchanged) |
 
 **BETA_READY = NO. VPSxxx LOCKED.** The precise remaining technical

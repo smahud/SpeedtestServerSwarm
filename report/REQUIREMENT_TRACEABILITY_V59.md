@@ -52,8 +52,8 @@ HYPOTHESIS, INFERRED, DISPROVEN, REJECTED, BLOCKED, NOT_VERIFIED.
 | 42 | Security/resilience acceptance | Carried PASS; new surface fail-closed + bounded + SSRF-free (tests) |
 | 43 | Installer generic + verified | Unchanged (no installer change) |
 | 44 | Updater/rollback verified | Unchanged |
-| 45 | All required CI green on the exact candidate | Validated post-push on the exact SHA (run recorded in the session report appendix after completion) |
-| 46 | Release candidate bound to exact validated SHA | CI-run binding recorded post-push |
+| 45 | All required CI green on the exact candidate | YES — run 52719178296 on `1c376c9` and run 52722183282 on final `a8f1c47`: build-test + scale-lab + v53-dsr-lab all SUCCESS, zero retries |
+| 46 | Release candidate bound to exact validated SHA | YES — final HEAD `a8f1c47` == the validated tree; both runs bound by head_sha |
 | 47 | All mandatory physical acceptance rows valid | NO — G3 unchanged FAIL (honest) |
 | 48 | G1–G6 actual | G1 PASS / G2 PASS / G3 FAIL / G4 PASS / G5 PASS(process) / G6 NOT_VERIFIED |
 | 49/50 | BETA_READY | **NO** — the precise blocker: no compliant per-session two-direction multi-node serving mechanism exists for pinned official clients (lifecycle root at P02/P03); legitimate remaining paths: release-day watch + operator conditional routes (R1 multi-registration H52-10, Speedtest Custom, platform D5/D6 activation) |
