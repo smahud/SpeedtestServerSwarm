@@ -209,6 +209,29 @@ Lokal (sandbox go1.23.4, semua dijalankan nyata):
   allocator (unik/stabil/durable/korupsi fail-closed/subnet asing ditolak),
   router (roundtrip/oversized/destinasi asing di-drop). ALL PASS.
 
+**Iterasi CI-1 (jejak jujur):** push pertama branch (`1ac8bee`, CI run
+`52828547837`) menghasilkan `build-test` SUCCESS + `v53-dsr-lab` SUCCESS
+tetapi **`scale-lab` FAILURE — "convergence incomplete: 0/100"**. Diagnosis:
+REPRODUKSI LOKAL (12 node, `/tmp/sts-scale-*`, log daemon node-000)
+menunjukkan **panic typed-nil interface** — `STS_WIREGUARD=0` membuat
+`wgSub` = `(*wgtunnel.Subsystem)(nil)`, yang ketika dimasukkan ke interface
+`swarm.TunnelTransport` menjadi interface NON-NIL ber-pointer nil; cek
+`cfg.TunnelTransport != nil` di `enrollOnce` lolos → `SelfPubB64()` pada
+receiver nil → panic → setiap daemon node mati saat enroll pertama →
+0/N konvergen. (E2e tidak menangkapnya karena di sana overlay ON —
+subsystem non-nil; hanya jalur opt-out lab yang menghantam typed-nil.)
+Perbaikan: SELURUH method `Subsystem` dibuat nil-receiver-safe (total:
+disabled/failed subsystem berperilaku "no overlay" di semua jalur —
+SelfPubB64/STUNObserved/Ready/Call/TunnelReady/Reconcile/SetSelfIP/
+SetHandler/Status/Close/Demux/Allocator/Keys/RelayObserved/SelfIP), blok
+validasi heartbeat dipindah ke posisi yang benar (salah-sisip pertama
+berada dalam cabang health-invalid — tidak fatal tapi menyesatkan), dan
+**test regresi permanen** `TestSubsystemNilReceiverTotal` (menangkap
+satu jalur nil tersisa — `SelfIP` — saat pertama dijalankan, lalu hijau).
+Pembuktian ulang: repro scale lab 12-node **ALL TARGETS MET**
+(konvergensi pulih; regression 1.62% ≤ 5%; CPU −2.99%; stress-1000 hijau),
+ditambah matriks penuh ulang di bawah.
+
 Bug riil yang ditemukan dan diperbaiki OLEH test (jejak jujur):
 1. `sharedBind` close-once → setiap `BindUpdate` (Close-then-Open milik
    engine) membunuh generasi receive berikutnya → handshake tidak pernah
@@ -221,6 +244,9 @@ Bug riil yang ditemukan dan diperbaiki OLEH test (jejak jujur):
    padding) — salah di implementasi awal, ditangkap test parse.
 5. Race data pada `peerConnected`/`epLookupForRelay` (baca field setelah
    unlock) — ditangkap `-race`, diperbaiki.
+6. **Typed-nil interface panic** (iterasi CI-1, lihat blok di atas) —
+   ditangkap scale-lab CI, direproduksi lokal, diperbaiki dengan
+   method-set nil-safe + regresi permanen.
 
 ### C.1 Hasil matriks lanjutan (SELESAI — semua dijalankan nyata di sandbox)
 

@@ -988,14 +988,16 @@ func (a *APIServer) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 	}
 	if hb.Health != "healthy" && hb.Health != "degraded" && hb.Health != "draining" {
 		jsonResp(w, swarm.HeartbeatResult{OK: false, Reason: "health must be healthy|degraded|draining"})
-		if hb.WgPub != "" && !validWGPub(hb.WgPub) {
-			jsonResp(w, swarm.HeartbeatResult{OK: false, Reason: "wg_pub must be the 32-byte base64 WireGuard public key"})
-			return
-		}
-		if hb.WgSTUNEndpoint != "" && !validWgHostPort(hb.WgSTUNEndpoint) {
-			jsonResp(w, swarm.HeartbeatResult{OK: false, Reason: "wg_stun_endpoint must be host:port"})
-			return
-		}
+		return
+	}
+	// V61: optional overlay fields — validated on EVERY heartbeat (a bad
+	// key/endpoint shape is rejected without touching the member record).
+	if hb.WgPub != "" && !validWGPub(hb.WgPub) {
+		jsonResp(w, swarm.HeartbeatResult{OK: false, Reason: "wg_pub must be the 32-byte base64 WireGuard public key"})
+		return
+	}
+	if hb.WgSTUNEndpoint != "" && !validWgHostPort(hb.WgSTUNEndpoint) {
+		jsonResp(w, swarm.HeartbeatResult{OK: false, Reason: "wg_stun_endpoint must be host:port"})
 		return
 	}
 	a.mu.Lock()

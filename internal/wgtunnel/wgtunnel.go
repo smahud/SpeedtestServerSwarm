@@ -190,7 +190,7 @@ func (s *Subsystem) onActive(peerIP net.IP) {
 // snapshot carries it (the router needs it to validate inbound in-tunnel
 // destinations and to source outbound packets).
 func (s *Subsystem) SetSelfIP(ip net.IP) {
-	if ip == nil || ip.To4() == nil {
+	if s == nil || ip == nil || ip.To4() == nil {
 		return
 	}
 	s.selfIPMu.Lock()
@@ -209,7 +209,11 @@ func (s *Subsystem) SetSelfIP(ip net.IP) {
 }
 
 // SelfIP returns the node's tunnel IP (nil before the controller assigns).
+// NIL-SAFE (see SelfPubB64).
 func (s *Subsystem) SelfIP() net.IP {
+	if s == nil {
+		return nil
+	}
 	s.selfIPMu.Lock()
 	defer s.selfIPMu.Unlock()
 	if s.selfIP == nil {
@@ -222,7 +226,7 @@ func (s *Subsystem) SelfIP() net.IP {
 // converts controller-signed swarm members to peerSpecs — this package
 // never trusts an unsigned source).
 func (s *Subsystem) Reconcile(specs []PeerSpec) {
-	if !s.running.Load() {
+	if s == nil || !s.running.Load() {
 		return
 	}
 	// refresh endpoint->peer map for the transport preference
@@ -245,15 +249,20 @@ func (s *Subsystem) Reconcile(specs []PeerSpec) {
 	}
 }
 
-// Ready is the swarm.TunnelTransport name for TunnelReady.
-func (s *Subsystem) Ready(endpoint string) bool { return s.TunnelReady(endpoint) }
+// Ready is the swarm.TunnelTransport name for TunnelReady. NIL-SAFE.
+func (s *Subsystem) Ready(endpoint string) bool {
+	if s == nil {
+		return false
+	}
+	return s.TunnelReady(endpoint)
+}
 
 // TunnelReady reports whether the member behind the public HTTPS endpoint
 // has a LIVE tunnel session (fresh handshake). The agent uses this for the
 // transport preference: tunnel when ready, public path otherwise — an
 // instant decision, never a wait (convergence budgets stay intact).
 func (s *Subsystem) TunnelReady(endpoint string) bool {
-	if !s.running.Load() {
+	if s == nil || !s.running.Load() {
 		return false
 	}
 	s.epMu.Lock()
@@ -270,7 +279,7 @@ func (s *Subsystem) TunnelReady(endpoint string) bool {
 // path is the documented fallback (the subsystem's degraded status shows
 // exactly which paths fell back).
 func (s *Subsystem) TunnelCall(ctx context.Context, endpoint, path string, body []byte) ([]byte, error) {
-	if !s.running.Load() {
+	if s == nil || !s.running.Load() {
 		return nil, fmt.Errorf("wgtunnel: not running")
 	}
 	s.epMu.Lock()
@@ -371,6 +380,9 @@ type transportStatus struct {
 // Status returns the subsystem snapshot for observability surfaces
 // (--status, admin routes, reports).
 func (s *Subsystem) Status() Status {
+	if s == nil {
+		return Status{}
+	}
 	st := Status{
 		Running:      s.running.Load(),
 		NodeID:       s.cfg.NodeID,
@@ -416,15 +428,30 @@ func (s *Subsystem) Status() Status {
 }
 
 // Demux exposes the shared-socket demultiplexer for the native plane.
-func (s *Subsystem) Demux() *udpDemux { return s.demux }
+// NIL-SAFE (a nil subsystem must never wire a hook into the native plane).
+func (s *Subsystem) Demux() *udpDemux {
+	if s == nil {
+		return nil
+	}
+	return s.demux
+}
 
 // SelfPubB64 returns this node's WireGuard public key (base64).
-func (s *Subsystem) SelfPubB64() string { return s.km.PubBase64() }
+// NIL-SAFE (typed-nil interface discipline): a disabled/failed subsystem
+// travels as a non-nil interface holding a nil pointer — every
+// TunnelTransport method must behave as "no overlay", never panic.
+func (s *Subsystem) SelfPubB64() string {
+	if s == nil {
+		return ""
+	}
+	return s.km.PubBase64()
+}
 
 // STUNObserved returns the self-observed mapped endpoint ("ip:port") for
-// the heartbeat field, or "" when not yet observed.
+// the heartbeat field, or "" when not yet observed. NIL-SAFE (see
+// SelfPubB64).
 func (s *Subsystem) STUNObserved() string {
-	if s.stun == nil {
+	if s == nil || s.stun == nil {
 		return ""
 	}
 	if o := s.stun.LastObservation(); o != nil {
@@ -435,9 +462,9 @@ func (s *Subsystem) STUNObserved() string {
 
 // RelayObserved returns the relay-observed UDP endpoint for a member's
 // WireGuard public key (controller-side endpoint discovery for NAT-fronted
-// peers; "" when not recently seen).
+// peers; "" when not recently seen). NIL-SAFE.
 func (s *Subsystem) RelayObserved(pubB64 string) string {
-	if s.relay == nil {
+	if s == nil || s.relay == nil {
 		return ""
 	}
 	pub, err := ParsePubBase64(pubB64)
@@ -450,24 +477,40 @@ func (s *Subsystem) RelayObserved(pubB64 string) string {
 	return ""
 }
 
-// Allocator exposes the controller-side tunnel IP allocator (nil on nodes).
-func (s *Subsystem) Allocator() *allocator { return s.alloc }
+// Allocator exposes the controller-side tunnel IP allocator (nil on nodes
+// and on a nil subsystem).
+func (s *Subsystem) Allocator() *allocator {
+	if s == nil {
+		return nil
+	}
+	return s.alloc
+}
 
 // Keys exposes the key manager (rotation support for the admin surface).
-func (s *Subsystem) Keys() *KeyManager { return s.km }
+// NIL-SAFE.
+func (s *Subsystem) Keys() *KeyManager {
+	if s == nil {
+		return nil
+	}
+	return s.km
+}
 
 // SetHandler installs the daemon's control-surface mux as the tunnel's
 // request handler (deferred wiring for roles where the mux is built after
 // the subsystem).
 func (s *Subsystem) SetHandler(h http.Handler) {
-	if s.rpc != nil {
-		s.rpc.SetHandler(h)
+	if s == nil || s.rpc == nil {
+		return
 	}
+	s.rpc.SetHandler(h)
 }
 
 // Call is the swarm.TunnelTransport method set entry (alias of TunnelCall
-// with the interface's exact shape).
+// with the interface's exact shape). NIL-SAFE.
 func (s *Subsystem) Call(ctx context.Context, endpoint, path string, body []byte) ([]byte, error) {
+	if s == nil {
+		return nil, fmt.Errorf("wgtunnel: not running")
+	}
 	return s.TunnelCall(ctx, endpoint, path, body)
 }
 
@@ -483,7 +526,7 @@ var _ interface {
 // closed. The native UDP socket is NOT touched (it belongs to the native
 // plane — it keeps serving Ookla traffic exactly as before).
 func (s *Subsystem) Close() {
-	if !s.running.Swap(false) {
+	if s == nil || !s.running.Swap(false) {
 		return
 	}
 	if s.stop != nil {
