@@ -46,6 +46,16 @@ type Member struct {
 	Reachable  bool      `json:"reachable"` // controller-verified external reachability
 	CapacityDL float64   `json:"capacity_dl,omitempty"`
 	CapacityUL float64   `json:"capacity_ul,omitempty"`
+	// V67 7.1 (worker qualification correction): CapacityDL/UL are the EWMA
+	// of MEASURED THROUGHPUT — the node's current LOAD, never its spare
+	// capacity (see cmd/speedtestserver capacityTracker). The REAL
+	// concurrent measurement-session count rides these fields:
+	//   ActiveSessions    — armed measurement sessions in the last
+	//                       heartbeat's loss-session report (bounded by
+	//                       the report limit; 16 means 16+)
+	//   ActiveSessionsAt  — the heartbeat's own At (evidence timestamp)
+	ActiveSessions   int   `json:"active_sessions,omitempty"`
+	ActiveSessionsAt int64 `json:"active_sessions_at,omitempty"`
 	// EncPub (P0-C) is the node's X25519 public-key half (64 hex)
 	// derived from the durable identity seed. The Controller seals
 	// privileged admin task envelopes to this key; it is bound into the

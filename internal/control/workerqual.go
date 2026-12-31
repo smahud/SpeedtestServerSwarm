@@ -1,66 +1,53 @@
 package control
 
-// workerqual.go — V66 P0-04: PAIR-SPECIFIC WORKER QUALIFICATION.
+// workerqual.go — V67 7.1 CORRECTED pair-specific worker qualification.
 //
-// V65's dynamic registry admission (worker-capable role + healthy +
-// reachable + not the target) answered ONE question: "is this member a
-// plausible worker AT ALL?" It conflated everything into a single boolean
-// and was direction-blind, client-blind and transport-blind. The V66
-// mandate requires qualification keyed on the FIVE-AXIS pair:
+// The V66 version of this file was audited by the V67 mandate and found to
+// misrepresent four legs' semantics:
 //
-//	TARGET × WORKER × DIRECTION × CLIENT_FAMILY × TRANSPORT
+//   - ProviderOK was only ClassificationOK && DirectClientOK (a derived
+//     boolean, not its own evidence);
+//   - "SessionLoadOK" measured LastSeen freshness — NOT actual session load;
+//   - ReachabilityOK presented the controller-side HTTP probe as if it were
+//     client-reachability evidence (a client never talks to the controller's
+//     vantage);
+//   - CapacityDL/UL are the EWMA of MEASURED THROUGHPUT (the node's current
+//     load — see cmd/speedtestserver capacityTracker), not spare capacity:
+//     V66 used them as capability evidence, which INVERTS the truth (a busy
+//     node looked MORE qualified, an idle capable node looked UNqualified).
 //
-// with the concerns SEPARATED (each leg evaluated and recorded on its
-// own — never "online ⇒ allowed"):
+// V67 semantics:
 //
-//   - Membership           — the worker is in the controller-SIGNED registry
-//                            (not an allow-listed ghost, not revoked).
-//   - Classification        — the node-intelligence record is not in
-//                            CONFLICT (contradictory platform evidence
-//                            requires operator disposition first).
-//   - Health               — the member self-reports healthy.
-//   - Reachability         — the controller has verified the member's
-//                            endpoint externally reachable.
-//   - Measurement          — DIRECTION-SPECIFIC measured capacity evidence
-//                            exists (DL capacity for a DL lease, UL
-//                            capacity for a UL lease) — and is FRESH.
-//   - Direct-client        — the member is not draining (operator-issued
-//                            load-shed signal) — a direct-client serving
-//                            authority requires a member that is actually
-//                            accepting new work.
-//   - Provider restriction— classification conflict / draining are the
-//                            recorded restriction signals today; a node
-//                            under either is not qualified.
-//   - TLS identity         — the PAIR's target identity carries an intact,
-//                            unexpired served certificate (the client
-//                            pins the target's TLS-visible identity).
-//   - DL eligibility       — a DL serving authority can exist for this
-//                            pair (lease-backed, the V65-8.2 form).
-//   - UL eligibility       — a UL serving authority for this pair: the
-//                            official client's UL stream terminates at the
-//                            target's resolved address, so worker-side UL
-//                            authority needs a client-side mechanism that
-//                            is NOT YET PROVEN — the leg fails closed with
-//                            the honest reason (a per-pair status, not a
-//                            universal no-go; see the V66 UL research).
-//   - Current capacity     — the measured direction capacity is materially
-//                            above zero (weight-bearing evidence, not just
-//                            "a number exists").
-//   - Actual session load  — the capability evidence itself is fresh (the
-//                            member's LAST heartbeat carrying it is within
-//                            the freshness window; stale evidence never
-//                            qualifies a worker).
-//
-// Client-family axis: qualification evidence exists ONLY for the official
-// CLI family today (the V66 lab: official speedtest CLI 1.2.0.84 through
-// the C-3′ path). Every other family (web / android / ios / desktop) fails
-// closed with the "no qualification evidence" reason — honest, revisit
-// per family as evidence lands (Part 8), never a universal no-go.
-//
-// Transport axis: the verdict records the transport the lease would carry
-// (fou-ipip | vxlan | direct — all research-only under P0-05; the config
-// gate STS_C3_RESEARCH=1 is enforced separately at startup, and the
-// verdict re-records the research posture for the audit surface).
+//   1. Every leg carries an honest tri-state: PASS / FAIL / UNKNOWN.
+//      UNKNOWN is never silently turned into PASS ("Jangan mengubah UNKNOWN
+//      menjadi PASS hanya agar worker terlihat eligible").
+//   2. Which legs are REQUIRED depends on the ASSIGNMENT CLASS — what the
+//      authorization is FOR:
+//        - "c3-research": the operator-acknowledged research posture
+//          (STS_C3_RESEARCH=1). The proven C-3′ lab path issues leases to
+//          IDLE workers (C01/C12/C02/C012 are green that way), so serving
+//          proof is recorded, not required; traffic arrives via steering,
+//          so direct-client reachability is not consulted.
+//        - "native-direct": a worker that the client connects to DIRECTLY
+//          (the V67 target mechanism class). This class REQUIRES positive
+//          evidence for direct_client_reachability, direction_capability,
+//          session_load and headroom — and today every one of those legs is
+//          UNKNOWN or FAIL, so every native-direct cell fails closed with
+//          the honest reason (no native-assignment evidence channel exists
+//          in the product yet; the web-handoff 307 mechanism is lab-proven
+//          but unwired — see docs/architecture/web-handoff-307.md).
+//   3. The distinction matrix the mandate demands, one named leg each:
+//        target_identity, authorization, classification, health,
+//        controller_reachability (renamed from "reachability" — it is the
+//        controller's own probe), direct_client_reachability,
+//        direction_capability, session_load (the REAL one: armed
+//        measurement sessions reported by the heartbeat), headroom (spare
+//        capacity = provisioned limit − current load: UNKNOWN without a
+//        provisioned limit), provider_restriction, evidence_freshness,
+//        client_family, transport.
+//   4. Load preference: the verdict records the measured load and the
+//        armed-session count so a future scheduler can send work to the
+//        LEAST loaded node; nothing here ever rewards being busy.
 
 import (
 	"fmt"
@@ -86,18 +73,28 @@ var QualClientFamilies = []string{"cli", "web", "android", "ios", "desktop"}
 // evidence note that makes it eligible. A family absent from this map has
 // NO qualification evidence and fails closed.
 var qualifiedClientFamilies = map[string]string{
-	"cli": "official CLI family (V66 lab: official speedtest CLI 1.2.0.84 over the C-3' path)",
+	"cli": "official CLI family (V66 lab: official speedtest CLI 1.2.0.84 over the C-3' research path)",
 }
 
-// qualEvidenceFreshSec bounds how old the worker's capability evidence
-// (last heartbeat carrying capacity) may be: 10 missed 30s heartbeats —
-// well past the health cadence, short of any plausible lease TTL.
-const qualEvidenceFreshSec int64 = 300
+// Assignment classes (which legs are REQUIRED).
+const (
+	// QualClassC3Research — the operator-acknowledged research posture.
+	QualClassC3Research = "c3-research"
+	// QualClassNativeDirect — a worker the official client connects to
+	// DIRECTLY (the production target class; fails closed today).
+	QualClassNativeDirect = "native-direct"
+)
 
-// qualCapacityFloorMbps is the minimum measured capacity that counts as
-// weight-bearing evidence for its direction (below this, NormalizeWeightDL
-// would floor the weight anyway — but the leg says so honestly).
-const qualCapacityFloorMbps = 1.0
+// Leg statuses.
+const (
+	LegPass    = "pass"
+	LegFail    = "fail"
+	LegUnknown = "unknown"
+)
+
+// qualEvidenceFreshSec bounds how old the worker's capability evidence
+// (last heartbeat) may be: 10 missed 30s heartbeats.
+const qualEvidenceFreshSec int64 = 300
 
 // QualificationKey identifies ONE cell of the five-axis matrix.
 type QualificationKey struct {
@@ -106,62 +103,104 @@ type QualificationKey struct {
 	Direction    string `json:"direction"`     // dl | ul
 	ClientFamily string `json:"client_family"` // cli | web | android | ios | desktop
 	Transport    string `json:"transport"`     // fou-ipip | vxlan | direct
+	// V67: the assignment class decides which legs are required.
+	AssignmentClass string `json:"assignment_class"` // c3-research | native-direct
+}
+
+// QualificationLeg is one separated concern's honest tri-state.
+type QualificationLeg struct {
+	Status string `json:"status"`           // pass | fail | unknown
+	Reason string `json:"reason,omitempty"` // audit surface (bounded below)
 }
 
 // QualificationVerdict is the separated-leg evaluation of one matrix cell.
-// Every leg is evaluated and recorded — a worker is never "just online".
 type QualificationVerdict struct {
-	Key        QualificationKey `json:"key"`
-	Eligible   bool             `json:"eligible"`
-	FailedLegs []string         `json:"failed_legs,omitempty"` // leg: reason (audit surface)
+	Key        QualificationKey            `json:"key"`
+	Eligible   bool                        `json:"eligible"`
+	FailedLegs []string                    `json:"failed_legs,omitempty"` // required-leg failures: "leg: reason"
+	Legs       map[string]QualificationLeg `json:"legs"`
 
-	MembershipOK     bool `json:"membership_ok"`
-	ClassificationOK bool `json:"classification_ok"`
-	HealthOK         bool `json:"health_ok"`
-	ReachabilityOK   bool `json:"reachability_ok"`
-	MeasurementOK    bool `json:"measurement_ok"`   // direction-specific capacity evidence
-	DirectClientOK   bool `json:"direct_client_ok"` // not draining (accepting work)
-	ProviderOK       bool `json:"provider_ok"`      // no restriction signal
-	TLSIdentityOK    bool `json:"tls_identity_ok"`  // the PAIR's target TLS intact
-	DLEligibleOK     bool `json:"dl_eligible_ok"`   // direction==dl: lease-backed authority exists
-	ULEligibleOK     bool `json:"ul_eligible_ok"`   // direction==ul: client-side mechanism proven
-	CapacityOK       bool `json:"capacity_ok"`      // measured capacity above floor
-	SessionLoadOK    bool `json:"session_load_ok"`  // evidence fresh (recent heartbeat)
+	// recorded evidence (not gates by themselves — honest observations):
+	LoadMbpsDL     float64 `json:"load_mbps_dl,omitempty"` // measured throughput EWMA (LOAD, not capability)
+	LoadMbpsUL     float64 `json:"load_mbps_ul,omitempty"`
+	ActiveSessions int     `json:"active_sessions,omitempty"` // armed measurement sessions at last heartbeat
 }
 
-// qualifyWorkerPairLocked evaluates the five-axis cell. Callers hold a.mu.
-// now is the decision unix seconds; target is the CURRENT target identity
-// record (its TLS leg is part of the pair); m is the worker's registry
-// member snapshot; direction/clientFamily/transport select the axes.
-func (a *APIServer) qualifyWorkerPairLocked(now int64, target targetid.Record, workerNodeID string, m swarm.Member, direction, clientFamily, transport string) QualificationVerdict {
-	v := QualificationVerdict{Key: QualificationKey{
-		TargetNodeID: target.NodeID,
-		WorkerNodeID: workerNodeID,
-		Direction:    direction,
-		ClientFamily: clientFamily,
-		Transport:    transport,
-	}}
-	fail := func(leg, reason string) {
-		v.FailedLegs = append(v.FailedLegs, leg+": "+reason)
-	}
-
-	// --- Membership: in the signed registry, not revoked, not a ghost. ---
-	if _, ok := a.members[workerNodeID]; !ok {
-		v.MembershipOK = false
-		fail("membership", "not a registry member")
-	} else {
-		v.MembershipOK = true
-		if m.Health == "revoked" {
-			v.MembershipOK = false
-			fail("membership", "member revoked")
+// requiredLegs is the per-assignment-class required-leg set. Legs NOT in
+// the set are still evaluated and recorded, but an UNKNOWN there informs
+// instead of blocking (the mandate's fail-closed rule applies to
+// assignments that REQUIRE the evidence).
+func requiredLegs(assignmentClass string) map[string]bool {
+	switch assignmentClass {
+	case QualClassC3Research:
+		// The proven lab path: leases issue to idle workers; payload
+		// arrives via steering, so the client never needs to reach the
+		// worker directly. Serving proof and headroom are recorded, not
+		// required (research posture, operator-acknowledged).
+		return map[string]bool{
+			"target_identity": true, "authorization": true, "classification": true,
+			"health": true, "controller_reachability": true, "provider_restriction": true,
+			"evidence_freshness": true, "client_family": true, "transport": true,
+			"serving_authority": true,
+		}
+	case QualClassNativeDirect:
+		// The production target class: the client connects to the worker
+		// DIRECTLY. Everything the V66 mandate listed as its own concern is
+		// required here — including the legs that are UNKNOWN today (they
+		// fail closed until an evidence channel exists).
+		return map[string]bool{
+			"target_identity": true, "authorization": true, "classification": true,
+			"health": true, "controller_reachability": true, "direct_client_reachability": true,
+			"direction_capability": true, "session_load": true, "headroom": true,
+			"provider_restriction": true, "evidence_freshness": true, "client_family": true,
+			"transport": true, "serving_authority": true,
 		}
 	}
-	if workerNodeID == target.NodeID {
-		v.MembershipOK = false
-		fail("membership", "the worker IS the target node")
+	return nil // unknown class: nothing issues (fail closed at the caller)
+}
+
+// qualifyWorkerPairLocked evaluates one five-axis cell. Callers hold a.mu.
+func (a *APIServer) qualifyWorkerPairLocked(now int64, target targetid.Record, workerNodeID string, m swarm.Member, direction, clientFamily, transport, assignmentClass string) QualificationVerdict {
+	v := QualificationVerdict{
+		Key: QualificationKey{
+			TargetNodeID: target.NodeID, WorkerNodeID: workerNodeID,
+			Direction: direction, ClientFamily: clientFamily, Transport: transport,
+			AssignmentClass: assignmentClass,
+		},
+		Legs: map[string]QualificationLeg{},
 	}
-	// the allow-list RESTRICTS (never expands): a listed node still passes
-	// every leg, an unlisted eligible node is restricted out.
+	v.LoadMbpsDL = m.CapacityDL
+	v.LoadMbpsUL = m.CapacityUL
+	v.ActiveSessions = m.ActiveSessions
+	leg := func(name, status, reason string) {
+		if len(reason) > 160 {
+			reason = reason[:157] + "..." // bounded honest note
+		}
+		v.Legs[name] = QualificationLeg{Status: status, Reason: reason}
+	}
+
+	// --- target identity (the pair's target, not the worker) ---
+	if target.TlsSHA256 != "" && target.TlsNotAfter > now {
+		leg("target_identity", LegPass, "target identity TLS intact")
+	} else {
+		leg("target_identity", LegFail, "target identity TLS evidence missing or expired")
+	}
+
+	// --- authorization: signed-registry membership, worker-capable role,
+	// not revoked, not the target itself, allow-list respected ---
+	authOK := true
+	authWhy := ""
+	if _, ok := a.members[workerNodeID]; !ok {
+		authOK, authWhy = false, "not a registry member"
+	} else if m.Health == "revoked" {
+		authOK, authWhy = false, "member revoked"
+	}
+	if workerNodeID == target.NodeID {
+		authOK, authWhy = false, "the worker IS the target node"
+	}
+	if !workerCapable(m.Role) {
+		authOK, authWhy = false, fmt.Sprintf("role %q cannot serve payload", m.Role)
+	}
 	if cfg := a.steerCfg; len(cfg.Workers) > 0 {
 		listed := false
 		for _, w := range cfg.Workers {
@@ -171,129 +210,159 @@ func (a *APIServer) qualifyWorkerPairLocked(now int64, target targetid.Record, w
 			}
 		}
 		if !listed {
-			v.MembershipOK = false
-			fail("membership", "not in the operator allow-list (STS_C3_WORKERS restricts)")
+			authOK, authWhy = false, "not in the operator allow-list (STS_C3_WORKERS restricts)"
 		}
 	}
-
-	// --- Classification: node-intelligence conflict blocks serving. ---
-	if rec, ok := a.classRecs[workerNodeID]; ok && rec != nil && rec.State == ClsStateConflict {
-		v.ClassificationOK = false
-		fail("classification", "node-intelligence record in conflict (operator disposition required)")
+	if authOK {
+		leg("authorization", LegPass, "registry member, worker-capable, not the target")
 	} else {
-		v.ClassificationOK = true
-	}
-	if !workerCapable(m.Role) {
-		v.ClassificationOK = false
-		fail("classification", fmt.Sprintf("role %q cannot serve payload", m.Role))
+		leg("authorization", LegFail, authWhy)
 	}
 
-	// --- Health: self-reported member state. ---
-	if v.HealthOK = m.Health == "healthy"; !v.HealthOK {
-		fail("health", fmt.Sprintf("member health %q", m.Health))
+	// --- classification: node-intelligence conflict is a provider-class
+	// restriction; the classification itself NEVER grants authority ---
+	if rec, ok := a.classRecs[workerNodeID]; ok && rec != nil && rec.State == ClsStateConflict {
+		leg("classification", LegFail, "node-intelligence record in conflict (operator disposition required)")
+	} else {
+		leg("classification", LegPass, "no conflict recorded")
 	}
 
-	// --- Reachability: controller-verified external path. ---
-	if v.ReachabilityOK = m.Reachable; !v.ReachabilityOK {
-		fail("reachability", "controller has not verified external reachability")
+	// --- health ---
+	if m.Health == "healthy" {
+		leg("health", LegPass, "member self-reports healthy")
+	} else {
+		leg("health", LegFail, fmt.Sprintf("member health %q", m.Health))
 	}
 
-	// --- Direct-client: the member accepts new work (not draining). ---
-	if v.DirectClientOK = m.Health != "draining"; !v.DirectClientOK {
-		fail("direct-client", "member is draining (load-shed)")
+	// --- controller_reachability: HONESTLY the controller's own probe ---
+	if m.Reachable {
+		leg("controller_reachability", LegPass, "controller-verified external reachability (from the controller's vantage)")
+	} else {
+		leg("controller_reachability", LegFail, "controller has not verified external reachability")
 	}
 
-	// --- Provider restrictions: the recorded restriction signals. ---
-	if v.ProviderOK = v.ClassificationOK && v.DirectClientOK; !v.ProviderOK {
-		fail("provider", "classification conflict or draining restriction recorded")
-	}
+	// --- direct_client_reachability: does a CLIENT (not the controller)
+	// reach this worker's serving address? There is NO evidence channel
+	// for this in the product today — honestly UNKNOWN, never PASS.
+	leg("direct_client_reachability", LegUnknown, "no measurement-reachability evidence channel exists today (the controller probe is not client vantage); the web-handoff lab is the only mechanism-level evidence and it is unwired")
 
-	// --- TLS identity: the PAIR's target carries an intact certificate. ---
-	if v.TLSIdentityOK = target.TlsSHA256 != "" && target.TlsNotAfter > now; !v.TLSIdentityOK {
-		fail("tls-identity", "target identity TLS evidence missing or expired")
-	}
-
-	// --- Session load / evidence freshness: the capability snapshot is
-	// recent (capacity rides every heartbeat; a member that has not
-	// heartbeat inside the window carries STALE evidence). ---
-	seenFresh := now-m.LastSeen.Unix() >= 0 && now-m.LastSeen.Unix() <= qualEvidenceFreshSec
-	if v.SessionLoadOK = seenFresh; !v.SessionLoadOK {
-		fail("session-load", fmt.Sprintf("capability evidence stale (last heartbeat %ds ago > %ds window)", now-m.LastSeen.Unix(), qualEvidenceFreshSec))
-	}
-
-	// --- Measurement + capacity: DIRECTION-SPECIFIC evidence. ---
+	// --- direction_capability: serving proof in THIS direction. The
+	// EWMA>0 proves the node RECENTLY SERVED that direction (it is load
+	// evidence that implies capability); an idle capable node has NO
+	// evidence → UNKNOWN (never FAIL, never PASS-by-assumption). ---
 	switch direction {
 	case QualDirectionDL:
-		v.MeasurementOK = m.CapacityDL > 0
-		if !v.MeasurementOK {
-			fail("measurement", "no measured DL capacity evidence")
-		}
-		v.CapacityOK = m.CapacityDL >= qualCapacityFloorMbps
-		if !v.CapacityOK {
-			fail("capacity", fmt.Sprintf("measured DL capacity %.3f Mbps below the %.1f Mbps floor", m.CapacityDL, qualCapacityFloorMbps))
+		if m.CapacityDL > 0 {
+			leg("direction_capability", LegPass, "recently served DL (measured EWMA > 0)")
+		} else {
+			leg("direction_capability", LegUnknown, "no recent DL serving evidence (idle: the EWMA decays to 0; capability unproven, not disproven)")
 		}
 	case QualDirectionUL:
-		v.MeasurementOK = m.CapacityUL > 0
-		if !v.MeasurementOK {
-			fail("measurement", "no measured UL capacity evidence")
-		}
-		v.CapacityOK = m.CapacityUL >= qualCapacityFloorMbps
-		if !v.CapacityOK {
-			fail("capacity", fmt.Sprintf("measured UL capacity %.3f Mbps below the %.1f Mbps floor", m.CapacityUL, qualCapacityFloorMbps))
+		if m.CapacityUL > 0 {
+			leg("direction_capability", LegPass, "recently served UL (measured EWMA > 0)")
+		} else {
+			leg("direction_capability", LegUnknown, "no recent UL serving evidence (idle: the EWMA decays to 0; capability unproven, not disproven)")
 		}
 	default:
-		v.MeasurementOK = false
-		v.CapacityOK = false
-		fail("measurement", fmt.Sprintf("unknown direction %q (want dl|ul)", direction))
+		leg("direction_capability", LegFail, fmt.Sprintf("unknown direction %q (want dl|ul)", direction))
 	}
 
-	// --- DL / UL eligibility (the direction axis' serving-authority leg). ---
-	switch direction {
-	case QualDirectionDL:
-		// the V65-8.2 form: a lease-backed DL serving authority exists.
-		v.DLEligibleOK = v.MeasurementOK && v.CapacityOK
-		if !v.DLEligibleOK {
-			fail("dl-eligibility", "DL lease authority requires fresh above-floor DL capacity evidence")
-		}
-	case QualDirectionUL:
-		// HONEST CURRENT STATE (per-pair, not a universal no-go): the
-		// official client's UL stream terminates at the target's resolved
-		// address; worker-side UL authority needs a client-side steering
-		// mechanism that is not yet proven (V66 Part 8 research track).
-		v.ULEligibleOK = false
-		fail("ul-eligibility", "worker-side UL serving authority requires a client-side steering mechanism not yet proven (see V66 UL research)")
-	}
-
-	// --- Client family: qualification evidence must exist for THIS family. ---
-	if note, ok := qualifiedClientFamilies[clientFamily]; ok {
-		_ = note // evidence recorded; the family leg passes
+	// --- session_load: the REAL concurrent measurement-session count
+	// (armed sessions reported by the heartbeat), plus its evidence age.
+	// The count itself is recorded on the verdict; this leg passes when
+	// the load evidence is FRESH, is unknown when the node's reports are
+	// stale or absent. ---
+	loadAge := now - m.ActiveSessionsAt
+	if m.ActiveSessionsAt > 0 && loadAge >= 0 && loadAge <= qualEvidenceFreshSec {
+		leg("session_load", LegPass, fmt.Sprintf("%d armed measurement session(s) at last heartbeat (%ds ago)", m.ActiveSessions, loadAge))
 	} else {
-		fail("client-family", fmt.Sprintf("no qualification evidence for client family %q (C-3' steering is CLI-family-proven only)", clientFamily))
+		leg("session_load", LegUnknown, "session-load evidence missing or stale (no recent armed-session report)")
 	}
 
-	// --- Final eligibility: EVERY leg. ---
-	v.Eligible = v.MembershipOK && v.ClassificationOK && v.HealthOK && v.ReachabilityOK &&
-		v.MeasurementOK && v.DirectClientOK && v.ProviderOK && v.TLSIdentityOK &&
-		(v.DLEligibleOK || v.ULEligibleOK) && v.CapacityOK && v.SessionLoadOK &&
-		qualifiedClientFamilies[clientFamily] != "" && routeplan.ValidSteerTransport(transport)
-	if !routeplan.ValidSteerTransport(transport) {
-		fail("transport", fmt.Sprintf("transport %q is not a valid steer transport", transport))
+	// --- headroom: spare capacity = provisioned limit − current load.
+	// No provisioned limit exists in any evidence channel → UNKNOWN. ---
+	leg("headroom", LegUnknown, "no provisioned capacity limit is known; spare capacity is unmeasurable (current load is recorded instead)")
+
+	// --- provider_restriction: the recorded restriction signals (conflict,
+	// draining) — its own leg now, not a derived boolean. ---
+	switch {
+	case m.Health == "draining":
+		leg("provider_restriction", LegFail, "member is draining (operator load-shed)")
+	default:
+		leg("provider_restriction", LegPass, "no provider restriction signal recorded")
 	}
+
+	// --- evidence_freshness: the capability snapshot age. ---
+	seenAge := now - m.LastSeen.Unix()
+	if seenAge >= 0 && seenAge <= qualEvidenceFreshSec {
+		leg("evidence_freshness", LegPass, fmt.Sprintf("last heartbeat %ds ago (within %ds)", seenAge, qualEvidenceFreshSec))
+	} else {
+		leg("evidence_freshness", LegFail, fmt.Sprintf("capability evidence stale (last heartbeat %ds ago > %ds window)", seenAge, qualEvidenceFreshSec))
+	}
+
+	// --- client_family: qualification evidence for THIS family. ---
+	if _, ok := qualifiedClientFamilies[clientFamily]; ok {
+		leg("client_family", LegPass, qualifiedClientFamilies[clientFamily])
+	} else {
+		leg("client_family", LegFail, fmt.Sprintf("no qualification evidence for client family %q", clientFamily))
+	}
+
+	// --- transport ---
+	if routeplan.ValidSteerTransport(transport) {
+		leg("transport", LegPass, "valid steer transport")
+	} else {
+		leg("transport", LegFail, fmt.Sprintf("transport %q is not a valid steer transport", transport))
+	}
+
+	// --- serving_authority: does THIS class actually grant the worker an
+	// authority to serve payload in THIS direction? The C-3′ steering
+	// lease is the DL serving authority (V65-8.2 — its weight follows the
+	// DL capacity); there is NO lease-backed UL serving authority: the
+	// official client's UL stream terminates at the address it pinned
+	// (the ingress), so worker-side UL authority needs a client-side
+	// mechanism that is not yet proven (V66/V67 honest state). The
+	// native-direct class has no serving authority at all today. ---
+	if assignmentClass == QualClassC3Research && direction == QualDirectionDL {
+		leg("serving_authority", LegPass, "the C-3' steering lease is the DL serving authority (V65-8.2, research posture)")
+	} else if assignmentClass == QualClassC3Research && direction == QualDirectionUL {
+		leg("serving_authority", LegFail, "no lease-backed UL serving authority exists: the client's UL stream terminates at the pinned endpoint (the ingress); worker-side UL needs a client-side mechanism not yet proven")
+	} else {
+		leg("serving_authority", LegFail, "no native serving authority is wired in the product (web-handoff 307 is lab-proven only)")
+	}
+
+	// --- final eligibility: every REQUIRED leg passes. A required UNKNOWN
+	// blocks (fail closed); a non-required UNKNOWN only informs. ---
+	req := requiredLegs(assignmentClass)
+	if req == nil {
+		v.FailedLegs = append(v.FailedLegs, "assignment_class: unknown class "+assignmentClass)
+		return v
+	}
+	for name, must := range req {
+		if !must {
+			continue
+		}
+		lg := v.Legs[name]
+		if lg.Status != LegPass {
+			v.FailedLegs = append(v.FailedLegs, name+": "+lg.Status+" — "+lg.Reason)
+		}
+	}
+	v.Eligible = len(v.FailedLegs) == 0
 	return v
 }
 
-// steerWorkerQualifiedDL is the scheduler's pair-specific DL qualification
-// (P0-04 replaces the V65 single-boolean admission): the five-axis cell
-// (target × worker × dl × cli × cfg.Transport) must pass EVERY separated
-// leg. The verdict's failed legs are returned for the withdraw audit.
+// steerWorkerQualifiedDLLocked is the scheduler's pair-specific DL
+// qualification under the research assignment class (the scheduler only
+// runs in the STS_C3_RESEARCH posture — P0-05). Failed required legs are
+// returned for the withdraw audit.
 func (a *APIServer) steerWorkerQualifiedDLLocked(now int64, target targetid.Record, workerNodeID string, m swarm.Member) (bool, []string) {
-	v := a.qualifyWorkerPairLocked(now, target, workerNodeID, m, QualDirectionDL, "cli", a.steerCfg.Transport)
+	v := a.qualifyWorkerPairLocked(now, target, workerNodeID, m, QualDirectionDL, "cli", a.steerCfg.Transport, QualClassC3Research)
 	return v.Eligible, v.FailedLegs
 }
 
-// QualificationMatrixLocked returns the full verdict grid for the
-// operator surface (and the V66 report): every member × both directions ×
-// every client family under the CURRENT transport. Callers hold a.mu.
+// QualificationMatrixLocked returns the full verdict grid for the operator
+// surface (and the V67 report): every member × both directions × every
+// client family × BOTH assignment classes under the CURRENT transport.
+// Callers hold a.mu.
 func (a *APIServer) QualificationMatrixLocked(now int64, target targetid.Record) []QualificationVerdict {
 	var out []QualificationVerdict
 	ids := make([]string, 0, len(a.members))
@@ -305,7 +374,9 @@ func (a *APIServer) QualificationMatrixLocked(now int64, target targetid.Record)
 		m := a.members[id]
 		for _, dir := range []string{QualDirectionDL, QualDirectionUL} {
 			for _, fam := range QualClientFamilies {
-				out = append(out, a.qualifyWorkerPairLocked(now, target, id, m, dir, fam, a.steerCfg.Transport))
+				for _, class := range []string{QualClassC3Research, QualClassNativeDirect} {
+					out = append(out, a.qualifyWorkerPairLocked(now, target, id, m, dir, fam, a.steerCfg.Transport, class))
+				}
 			}
 		}
 	}
@@ -313,14 +384,15 @@ func (a *APIServer) QualificationMatrixLocked(now int64, target targetid.Record)
 }
 
 // FormatQualificationMatrix renders the matrix for operator reports (one
-// line per cell: worker direction family transport eligible [failed legs]).
+// line per cell: worker direction family transport class eligible [failed
+// legs]).
 func FormatQualificationMatrix(vs []QualificationVerdict) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%-20s %-3s %-8s %-10s %-8s %s\n", "WORKER", "DIR", "FAMILY", "TRANSPORT", "ELIGIBLE", "FAILED LEGS")
+	fmt.Fprintf(&b, "%-16s %-3s %-8s %-9s %-13s %-8s %s\n", "WORKER", "DIR", "FAMILY", "TRANSPORT", "CLASS", "ELIGIBLE", "FAILED LEGS")
 	for _, v := range vs {
-		fmt.Fprintf(&b, "%-20s %-3s %-8s %-10s %-8s %s\n",
+		fmt.Fprintf(&b, "%-16s %-3s %-8s %-9s %-13s %-8s %s\n",
 			v.Key.WorkerNodeID, v.Key.Direction, v.Key.ClientFamily, v.Key.Transport,
-			fmt.Sprintf("%v", v.Eligible), strings.Join(v.FailedLegs, "; "))
+			v.Key.AssignmentClass, fmt.Sprintf("%v", v.Eligible), strings.Join(v.FailedLegs, "; "))
 	}
 	return b.String()
 }

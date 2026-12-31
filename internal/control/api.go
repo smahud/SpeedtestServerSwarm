@@ -279,7 +279,8 @@ type APIServer struct {
 	wgStatus   func() any
 	// V62 WG-SEC-01: per-member counter of refused overlay attestations
 	// (observability — substitution attempts are visible, never silent).
-	wgAttestRejected map[string]int
+	wgAttestRejected   map[string]int
+	wgr2RetireDeferred map[string]int
 	// guests are the operator-configured Guest Discovery locators served
 	// inside the signed discovery document (F17). Push-based republication
 	// to them is rate-bounded by StartGuestPublisher.
@@ -416,28 +417,29 @@ func NewAPIServer(trust *swarm.Trust, signer ed25519.PrivateKey, terms string) (
 // silently resetting it (F04).
 func NewAPIServerState(trust *swarm.Trust, signer ed25519.PrivateKey, terms, stateDir string) (*APIServer, error) {
 	a := &APIServer{
-		members:          map[string]swarm.Member{},
-		inventory:        map[string]InventoryRecord{},
-		trust:            trust,
-		signer:           signer,
-		challenges:       swarm.NewChallengeStore(10 * time.Minute),
-		hbHigh:           map[string]int64{},
-		roleGrants:       map[string]string{},
-		opsPending:       map[string]pendingOp{},
-		routes:           map[string]routeIssue{},
-		steers:           map[string]steerIssue{},
-		opsNext:          1,                   // OpID 0 is never issued (node high-water starts at 0)
-		epPolicy:         LabEndpointPolicy(), // library default; the daemon installs the strict policy
-		probeSem:         make(chan struct{}, 8),
-		classRecs:        map[string]*ClassRecord{},
-		intel:            NodeIntelConfig{Enabled: false, Interval: DefaultNodeIntelInterval},
-		stateDir:         stateDir,
-		termsVersion:     terms,
-		locAck:           map[string]int64{},
-		wgAttestRejected: map[string]int{},
-		adminTasks:       map[string]*AdminTaskRecord{},
-		lossIdx:          map[string]map[string]swarm.LossSessionReport{},
-		lossAt:           map[string]int64{},
+		members:            map[string]swarm.Member{},
+		inventory:          map[string]InventoryRecord{},
+		trust:              trust,
+		signer:             signer,
+		challenges:         swarm.NewChallengeStore(10 * time.Minute),
+		hbHigh:             map[string]int64{},
+		roleGrants:         map[string]string{},
+		opsPending:         map[string]pendingOp{},
+		routes:             map[string]routeIssue{},
+		steers:             map[string]steerIssue{},
+		opsNext:            1,                   // OpID 0 is never issued (node high-water starts at 0)
+		epPolicy:           LabEndpointPolicy(), // library default; the daemon installs the strict policy
+		probeSem:           make(chan struct{}, 8),
+		classRecs:          map[string]*ClassRecord{},
+		intel:              NodeIntelConfig{Enabled: false, Interval: DefaultNodeIntelInterval},
+		stateDir:           stateDir,
+		termsVersion:       terms,
+		locAck:             map[string]int64{},
+		wgAttestRejected:   map[string]int{},
+		wgr2RetireDeferred: map[string]int{},
+		adminTasks:         map[string]*AdminTaskRecord{},
+		lossIdx:            map[string]map[string]swarm.LossSessionReport{},
+		lossAt:             map[string]int64{},
 		sweep: SweeperConfig{
 			Interval:     30 * time.Second,
 			SuspectAfter: 90 * time.Second,
@@ -989,14 +991,21 @@ func (a *APIServer) handleEnroll(w http.ResponseWriter, r *http.Request) {
 			if cur.WgIP != "" {
 				member.WgIP = cur.WgIP // re-join keeps the tunnel address stable
 			}
-			// V66 12.1: a re-joining member at/above the WGR2 retirement
-			// floor does NOT inherit the legacy key — its WGR2 key is
-			// retired (below the floor it survives the re-join).
-			if cur.WgRelayKey != "" && !wgr2Retired(e.Version) {
+			// V67 7.2 correction (V66 12.1 flaw: version alone is NOT
+			// proof that WGR3 is active): a re-joining member loses the
+			// legacy key only when it is WGR3-READY — a floor version AND
+			// a valid attested relay-SIGN public key in this enrollment
+			// (e.WgRelaySignPub was already gate-validated above; an
+			// invalid/misbound one was dropped to ""). A member whose
+			// binary claims the floor but carries no usable WGR3
+			// credential keeps/gets the WGR2 key (mixed-version
+			// compatibility: stripping it would silently leave the node
+			// able to sign NOTHING).
+			if cur.WgRelayKey != "" && !wgr3Ready(e.Version, e.WgRelaySignPub) {
 				member.WgRelayKey = cur.WgRelayKey // durable relay key survives re-joins
 			}
 		}
-		if member.WgRelayKey == "" && !wgr2Retired(e.Version) {
+		if member.WgRelayKey == "" && !wgr3Ready(e.Version, e.WgRelaySignPub) {
 			member.WgRelayKey = newWGRelayKey() // V62 WG-SEC-02: issued once, controller-signed
 		}
 		if member.WgIP == "" && a.wgAlloc != nil {
@@ -1192,27 +1201,34 @@ func (a *APIServer) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 		cur.WgRelay = true
 		wgChanged = true
 	}
-	if hb.WgPub != "" && cur.WgRelayKey == "" && !wgr2Retired(hb.Version) {
+	if hb.WgPub != "" && cur.WgRelayKey == "" && !wgr3Ready(hb.Version, hb.WgRelaySignPub) {
 		cur.WgRelayKey = newWGRelayKey() // V62 WG-SEC-02: issue at first authorized overlay presence
-		wgChanged = true
-	}
-	// V66 WGR3 retirement floor (12.1: downgrade resistance + retirement):
-	// members at/above the floor publish an attested relay-SIGN key, so
-	// their WGR2 shared HMAC key is RETIRED — the controller stops issuing
-	// it and strips an existing one. The signed record IS the capability
-	// state: peers re-reconcile, the retired key vanishes from their
-	// snapshots, and any WGR2 frame that member later produces (a
-	// downgrade or forgery attempt — it can no longer legitimately sign
-	// one) fails verification everywhere. Below the floor (rolling
-	// upgrade) the key stays: mixed-version relay keeps working both
-	// directions until the fleet crosses the floor.
-	if wgr2Retired(hb.Version) && cur.WgRelayKey != "" {
-		cur.WgRelayKey = "" // retired (the member's record keeps wg_rsig_pub)
 		wgChanged = true
 	}
 	if hb.WgRelaySignPub != "" && hb.WgRelaySignPub != cur.WgRelaySignPub {
 		cur.WgRelaySignPub = hb.WgRelaySignPub // V65 WGR3: attested rotation/first publish
 		wgChanged = true
+	}
+	// V67 7.2 correction of the V66 WGR2 retirement floor (12.1): the
+	// legacy shared HMAC key is retired ONLY when the member is
+	// WGR3-READY — a floor version AND a valid relay-SIGN public key that
+	// passed the "wg2" identity-key attestation in this heartbeat (the
+	// gate above already drops a substituted/misbound key, so what
+	// reached the record is verified and bound to this node's identity).
+	// VERSION ALONE IS NOT PROOF (mandate 7.2): a binary that claims the
+	// floor but presents no usable WGR3 credential keeps its WGR2 key —
+	// stripping it would leave the node unable to sign ANY relay frame,
+	// silently breaking the overlay instead of protecting it. The
+	// deferred retirement is counted on the operator surface; the next
+	// heartbeat that carries a valid attested sign key completes the
+	// retirement. Below the floor (rolling upgrade) nothing changes.
+	if wgr2Retired(hb.Version) && cur.WgRelayKey != "" {
+		if validWgRelaySignPub(cur.WgRelaySignPub) {
+			cur.WgRelayKey = "" // WGR3 credential verified and stored: retire WGR2
+			wgChanged = true
+		} else {
+			a.wgr2RetireDeferred[hb.NodeID]++ // anomaly: floor version, no usable WGR3 credential
+		}
 	}
 	if hb.WgPub != "" && cur.WgIP == "" && a.wgAlloc != nil {
 		if ip, aerr := a.wgAlloc.Allocate(hb.NodeID); aerr == nil {
@@ -1230,6 +1246,19 @@ func (a *APIServer) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 	}
 	cur.CapacityDL = hb.CapacityDL
 	cur.CapacityUL = hb.CapacityUL
+	// V67 7.1: the REAL session-load evidence — armed measurement sessions
+	// reported by this heartbeat (the loss-session summary the daemon wires
+	// unconditionally; the report is digest-verified by the store). The
+	// count is bounded by the report limit (16 => "16+"); the timestamp is
+	// the heartbeat's own At so the qualification can age it.
+	armed := 0
+	for _, r := range hb.LossSessions {
+		if r.Armed && r.UUID != "" {
+			armed++
+		}
+	}
+	cur.ActiveSessions = armed
+	cur.ActiveSessionsAt = hb.At
 	cur.LastSeen = time.Now()
 	if changed {
 		cur.Epoch++
@@ -1794,8 +1823,12 @@ func (a *APIServer) handleAdminWireguard(w http.ResponseWriter, r *http.Request)
 	for k, v := range a.wgAttestRejected {
 		rejected[k] = v
 	}
+	deferred := make(map[string]int, len(a.wgr2RetireDeferred))
+	for k, v := range a.wgr2RetireDeferred {
+		deferred[k] = v
+	}
 	a.mu.Unlock()
-	doc := map[string]any{"wg_attest_rejected": rejected}
+	doc := map[string]any{"wg_attest_rejected": rejected, "wgr2_retire_deferred": deferred}
 	if st == nil {
 		doc["enabled"] = false
 		doc["reason"] = "wireguard overlay not wired on this controller"
@@ -1889,6 +1922,17 @@ const wgr2RelayKeyFloor = "1.6.0-beta.11"
 // binary keeps its key during the rolling upgrade, never the reverse).
 func wgr2Retired(version string) bool {
 	return !versionLess(version, wgr2RelayKeyFloor)
+}
+
+// wgr3Ready is the V67 7.2 corrected retirement predicate: a member is
+// WGR3-ready only when its binary reports a version at/above the floor AND
+// it carries a VALID relay-SIGN public key (wire-shape valid AND passed the
+// "wg2" identity-key attestation at the enrollment/heartbeat gate — callers
+// must only pass a value that survived that gate). Version alone is never
+// proof that WGR3 is active (the node's wg_relayid.json may be missing or
+// corrupt, or the claim may simply be wrong).
+func wgr3Ready(version, relaySignPub string) bool {
+	return wgr2Retired(version) && validWgRelaySignPub(relaySignPub)
 }
 
 // versionLess compares two dotted versions with numeric segments and a

@@ -485,35 +485,42 @@ func TestC3TargetKeeperCommitRotation(t *testing.T) {
 func TestSteerSchedulerDynamicEligibilityDefault(t *testing.T) {
 	// V65-4.6: an EMPTY worker list (the default) = dynamic eligibility from
 	// the controller-SIGNED registry — a healthy, reachable, worker-capable
-	// member receives a lease with NO manual list. V66 P0-04: "online" is
-	// no longer sufficient — the member must carry FRESH capability
-	// evidence (measured capacity + recent heartbeat).
+	// member receives a lease with NO manual list. V67 7.1 CORRECTED
+	// semantics: the CapacityEWMA is LOAD evidence, not capability — the
+	// proven C-3′ lab path issues leases to IDLE workers, so "online" is
+	// insufficient only in the honest sense (membership, health,
+	// controller reachability and evidence freshness still gate), while a
+	// member with NO measured EWMA is eligible for the research class
+	// (idle ≠ incapable) and the verdict records the honest UNKNOWNs.
 	a, signer := steerTestSetup(t, nil)
 	injectC3Target(t, a, signer, "45.126.249.250")
 	a.mu.Lock()
 	a.members["n-dyn"] = swarm.Member{ID: "n-dyn", Endpoint: "https://dyn.example:8080", Role: "node", Health: "healthy", Reachable: true,
-		CapacityDL: 100, CapacityUL: 40, LastSeen: time.Now()}
-	a.members["n-bare"] = swarm.Member{ID: "n-bare", Endpoint: "https://bare.example:8080", Role: "node", Health: "healthy", Reachable: true}
+		CapacityDL: 100, CapacityUL: 40, ActiveSessions: 3, ActiveSessionsAt: time.Now().Unix(), LastSeen: time.Now()}
+	a.members["n-idle"] = swarm.Member{ID: "n-idle", Endpoint: "https://idle.example:8080", Role: "node", Health: "healthy", Reachable: true,
+		LastSeen: time.Now()}
 	a.members["n-stale"] = swarm.Member{ID: "n-stale", Endpoint: "https://stale.example:8080", Role: "node", Health: "healthy", Reachable: true,
 		CapacityDL: 100, CapacityUL: 40, LastSeen: time.Now().Add(-time.Hour)}
 	a.mu.Unlock()
 	a.scheduleSteerLocked("n-dyn", swarm.Member{ID: "n-dyn", Role: "node", Health: "healthy", Reachable: true,
 		CapacityDL: 100, CapacityUL: 40, LastSeen: time.Now()}, time.Now().Unix())
 	if _, ok := pendingSteer(a, "n-dyn"); !ok {
-		t.Fatal("dynamic (registry) eligibility must issue a lease to a healthy reachable member with fresh capability evidence")
+		t.Fatal("dynamic (registry) eligibility must issue a lease to a healthy reachable member with fresh evidence")
 	}
-	// V66 P0-04: merely ONLINE (no measured capacity evidence) is NOT
-	// qualified — "online" never suffices on its own.
-	a.scheduleSteerLocked("n-bare", swarm.Member{ID: "n-bare", Role: "node", Health: "healthy", Reachable: true}, time.Now().Unix())
-	if _, ok := pendingSteer(a, "n-bare"); ok {
-		t.Fatal("a member with no measured capacity evidence must never receive a steer lease (V66 P0-04: online != qualified)")
+	// V67 7.1: an IDLE member (no measured EWMA — the EWMA decays to 0
+	// when idle) is eligible in the research class: the C-3′ lab path
+	// (C01/C12/C02/C012 green) issues leases to idle workers. The V66
+	// "online != qualified" inversion (busy looked MORE qualified) is
+	// corrected: authorization/health/reach/freshness still gate.
+	a.scheduleSteerLocked("n-idle", swarm.Member{ID: "n-idle", Role: "node", Health: "healthy", Reachable: true, LastSeen: time.Now()}, time.Now().Unix())
+	if _, ok := pendingSteer(a, "n-idle"); !ok {
+		t.Fatal("an idle healthy member must receive a steer lease in the research class (V67 7.1: EWMA is load, not capability)")
 	}
-	// V66 P0-04: STALE evidence (last heartbeat an hour ago) never
-	// qualifies a worker either.
+	// STALE heartbeat evidence (an hour old) still never qualifies.
 	a.scheduleSteerLocked("n-stale", swarm.Member{ID: "n-stale", Role: "node", Health: "healthy", Reachable: true,
 		CapacityDL: 100, CapacityUL: 40, LastSeen: time.Now().Add(-time.Hour)}, time.Now().Unix())
 	if _, ok := pendingSteer(a, "n-stale"); ok {
-		t.Fatal("a member with stale capability evidence must never receive a steer lease (V66 P0-04: evidence must be fresh)")
+		t.Fatal("a member with stale capability evidence must never receive a steer lease (evidence must be fresh)")
 	}
 	// a node NOT in the registry (ghost) is never eligible — the explicit
 	// allow-list can only RESTRICT, never conjure authority

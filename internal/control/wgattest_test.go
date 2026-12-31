@@ -3,6 +3,7 @@ package control
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/base64"
 	"fmt"
 	"strings"
 	"testing"
@@ -276,14 +277,15 @@ func TestWGAttest2Verify(t *testing.T) {
 	}
 }
 
-// TestWGR2RelayKeyRetirementFloor (V66 Part 12.1): members at/above the
-// floor are FULLY WGR3 — the controller never issues them a WGR2 relay key
-// and strips an existing one on the next heartbeat; below the floor
-// (rolling upgrade) the key is issued and survives. The signed record is
-// the capability state: a retired member's WGR2 frames fail verification
-// fleet-wide because the key vanishes from every reconciled snapshot.
+// TestWGR2RelayKeyRetirementFloor (V66 Part 12.1, corrected by V67 7.2):
+// the WGR2 relay key retires ONLY on a member that is WGR3-READY — a floor
+// version AND a valid attested relay-SIGN public key. A floor version with
+// NO usable WGR3 credential KEEPS the WGR2 key (version alone is not proof
+// that WGR3 is active; stripping would leave the node able to sign nothing)
+// and the deferred retirement is counted. Below the floor the key is
+// issued and survives (rolling upgrade).
 func TestWGR2RelayKeyRetirementFloor(t *testing.T) {
-	_, mux, _ := newAPI(t)
+	api, mux, _ := newAPI(t)
 	nodePub, nodePriv, _ := ed25519.GenerateKey(rand.Reader)
 	nodeID := string(swarm.IDFromKey(nodePub))
 	nonce := challengeOf(t, mux, nodeID)
@@ -292,48 +294,75 @@ func TestWGR2RelayKeyRetirementFloor(t *testing.T) {
 	}
 
 	wgPub := "OdYZA/3tDTzGye52McgJjVikJWE2+p38EfyizoWPxjQ="
-	mkHB := func(seq int64, version string) HeartbeatRequest {
+	// a REAL relay-SIGN keypair (the member's wg_relayid.json equivalent),
+	// with its "wg2" identity-key attestation.
+	signPub, signPriv, _ := ed25519.GenerateKey(rand.Reader)
+	signPubB64 := base64.StdEncoding.EncodeToString(signPub)
+	mkHB := func(seq int64, version string, withSignKey bool) HeartbeatRequest {
+		at := time.Now().Unix()
 		hb := HeartbeatRequest{
 			NodeID: nodeID, Endpoint: "https://wgr3floor.example:8080",
-			Health: "healthy", At: time.Now().Unix(), Seq: seq, Version: version,
+			Health: "healthy", At: at, Seq: seq, Version: version,
 			WgPub: wgPub,
 		}
-		hb.WgAttest = ed25519.Sign(nodePriv, []byte(swarm.WGAttestBinder(nodeID, wgPub, "", fmt.Sprint(hb.At))))
+		hb.WgAttest = ed25519.Sign(nodePriv, []byte(swarm.WGAttestBinder(nodeID, wgPub, "", fmt.Sprint(at))))
+		if withSignKey {
+			hb.WgRelaySignPub = signPubB64
+			hb.WgAttest2 = ed25519.Sign(nodePriv, []byte(swarm.WGAttest2Binder(nodeID, wgPub, signPubB64, "", fmt.Sprint(at))))
+		}
 		hb.Sig = ed25519.Sign(nodePriv, []byte(hb.Binder()))
 		return hb
 	}
+	relayKeyOf := func(seq string) string {
+		members, _ := signedMembers(t, mux, "")
+		for _, m := range members {
+			if m.ID == swarm.NodeID(nodeID) {
+				return m.WgRelayKey
+			}
+		}
+		return "<absent>"
+	}
 
 	// below the floor (beta.10): the key IS issued and kept
-	if _, body := post(t, mux, "/swarm/v1/heartbeat", mkHB(1, "1.6.0-beta.10")); !strings.Contains(string(body), `"ok":true`) {
+	if _, body := post(t, mux, "/swarm/v1/heartbeat", mkHB(1, "1.6.0-beta.10", false)); !strings.Contains(string(body), `"ok":true`) {
 		t.Fatalf("hb below floor: %s", body)
+	}
+	if relayKeyOf("") == "" {
+		t.Fatal("below-floor member must hold a WGR2 relay key (rolling upgrade)")
+	}
+
+	// at/above the floor (beta.11) WITHOUT a WGR3 credential: the key is
+	// KEPT (V67 7.2: version alone is not proof) and the deferral counted
+	if _, body := post(t, mux, "/swarm/v1/heartbeat", mkHB(2, "1.6.0-beta.11", false)); !strings.Contains(string(body), `"ok":true`) {
+		t.Fatalf("hb at floor no-signkey: %s", body)
+	}
+	if relayKeyOf("") == "" {
+		t.Fatal("a floor member with NO usable WGR3 credential must KEEP its WGR2 key (mixed-version compatibility; stripping would leave it unable to sign anything)")
+	}
+	api.mu.Lock()
+	deferred := api.wgr2RetireDeferred[nodeID]
+	api.mu.Unlock()
+	if deferred == 0 {
+		t.Fatal("the deferred retirement must be counted on the operator surface")
+	}
+
+	// at/above the floor WITH a valid attested relay-SIGN key: the SAME
+	// heartbeat retires the WGR2 key (credential verified and stored first)
+	if _, body := post(t, mux, "/swarm/v1/heartbeat", mkHB(3, "1.6.0-beta.11", true)); !strings.Contains(string(body), `"ok":true`) {
+		t.Fatalf("hb at floor with signkey: %s", body)
+	}
+	if relayKeyOf("") != "" {
+		t.Fatal("a floor member WITH a valid attested relay-SIGN key must have its WGR2 key RETIRED (stripped from the signed record)")
 	}
 	members, _ := signedMembers(t, mux, "")
 	for _, m := range members {
-		if m.ID == swarm.NodeID(nodeID) {
-			if m.WgRelayKey == "" {
-				t.Fatal("below-floor member must hold a WGR2 relay key (rolling upgrade)")
-			}
-			if m.WgRelaySignPub != "" {
-				t.Fatalf("below-floor member must NOT carry a relay-sign key in this test (none attested): %q", m.WgRelaySignPub)
-			}
+		if m.ID == swarm.NodeID(nodeID) && m.WgRelaySignPub != signPubB64 {
+			t.Fatalf("the attested relay-SIGN key must be recorded in the signed member record: got %q", m.WgRelaySignPub)
 		}
 	}
+	_ = signPriv
 
-	// at/above the floor (beta.11): an EXISTING key is STRIPPED (retired)
-	if _, body := post(t, mux, "/swarm/v1/heartbeat", mkHB(2, "1.6.0-beta.11")); !strings.Contains(string(body), `"ok":true`) {
-		t.Fatalf("hb at floor: %s", body)
-	}
-	members2, _ := signedMembers(t, mux, "")
-	for _, m := range members2 {
-		if m.ID == swarm.NodeID(nodeID) && m.WgRelayKey != "" {
-			t.Fatal("an at-floor member's WGR2 relay key must be RETIRED (stripped from the signed record)")
-		}
-	}
-
-	// unknown/legacy versions compare LOW: keep the key (never retire by accident)
-	if _, body := post(t, mux, "/swarm/v1/heartbeat", mkHB(3, "")); !strings.Contains(string(body), `"ok":true`) {
-		t.Fatalf("hb empty version: %s", body)
-	}
-	// a fresh enrollment at/above the floor never inherits a legacy key:
-	// covered by the same strip path (the record above already retired it).
+	// unknown/legacy versions compare LOW: keep the key (never retire by
+	// accident) — the record above is already retired; re-issuance below the
+	// floor is exercised by the enrollment path tests.
 }

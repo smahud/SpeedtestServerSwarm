@@ -1,8 +1,8 @@
 package control
 
-// workerqual_test.go — V66 P0-04 regressions: the PAIR-SPECIFIC worker
-// qualification matrix (TARGET × WORKER × DIRECTION × CLIENT_FAMILY ×
-// TRANSPORT) with separated legs.
+// workerqual_test.go — V67 7.1 regressions: the CORRECTED pair-specific
+// worker qualification (tri-state legs, assignment-class required sets,
+// honest UNKNOWN semantics).
 
 import (
 	"strings"
@@ -15,170 +15,196 @@ import (
 )
 
 // qualFixture sets up a controller with an injected C-3′ target and one
-// fully-qualified worker member.
-func qualFixture(t *testing.T) (*APIServer, targetid.Record) {
+// member. Returns the API server and the target record.
+func qualFixture(t *testing.T, m swarm.Member) (*APIServer, targetid.Record) {
 	t.Helper()
 	a, signer := steerTestSetup(t, nil)
 	rec := injectC3Target(t, a, signer, "45.126.249.250")
 	a.mu.Lock()
-	a.members["n-w"] = swarm.Member{ID: "n-w", Endpoint: "https://w.example:8080", Role: "node",
-		Health: "healthy", Reachable: true, CapacityDL: 100, CapacityUL: 40, LastSeen: time.Now()}
+	a.members[string(m.ID)] = m
 	a.mu.Unlock()
 	return a, rec
 }
 
-func TestQualificationMatrixDLCLIQualified(t *testing.T) {
-	// The PROVEN cell: target × worker × dl × cli × transport passes every
-	// separated leg.
-	a, rec := qualFixture(t)
+func fullWorker(id string) swarm.Member {
+	return swarm.Member{ID: swarm.NodeID(id), Endpoint: "https://" + id + ".example:8080", Role: "node",
+		Health: "healthy", Reachable: true, CapacityDL: 100, CapacityUL: 40,
+		ActiveSessions: 2, ActiveSessionsAt: time.Now().Unix(), LastSeen: time.Now()}
+}
+
+func legOf(t *testing.T, v QualificationVerdict, name string) QualificationLeg {
+	t.Helper()
+	l, ok := v.Legs[name]
+	if !ok {
+		t.Fatalf("leg %q missing from verdict", name)
+	}
+	return l
+}
+
+func TestQualificationResearchClassIdleWorkerEligible(t *testing.T) {
+	// The PROVEN lab semantics (V67 7.1 correction): under the research
+	// assignment class, an IDLE capable worker (no recent serving EWMA) IS
+	// eligible — the C-3′ lab path issues leases to idle workers (C01/
+	// C12/C02/C012 green). direction_capability is UNKNOWN, recorded
+	// honestly, and NOT required for this class.
+	idle := fullWorker("n-idle")
+	idle.CapacityDL, idle.CapacityUL = 0, 0
+	a, rec := qualFixture(t, idle)
 	a.mu.Lock()
-	v := a.qualifyWorkerPairLocked(time.Now().Unix(), rec, "n-w", a.members["n-w"], QualDirectionDL, "cli", routeplan.TransportFouIPIP)
+	v := a.qualifyWorkerPairLocked(time.Now().Unix(), rec, "n-idle", idle, QualDirectionDL, "cli", routeplan.TransportFouIPIP, QualClassC3Research)
 	a.mu.Unlock()
 	if !v.Eligible {
-		t.Fatalf("the proven dl/cli cell must qualify; failed legs: %v", v.FailedLegs)
+		t.Fatalf("idle worker must be eligible in the research class (the proven lab path); failed: %v", v.FailedLegs)
 	}
-	for _, leg := range []struct {
-		name string
-		ok   bool
-	}{
-		{"membership", v.MembershipOK}, {"classification", v.ClassificationOK},
-		{"health", v.HealthOK}, {"reachability", v.ReachabilityOK},
-		{"measurement", v.MeasurementOK}, {"direct-client", v.DirectClientOK},
-		{"provider", v.ProviderOK}, {"tls-identity", v.TLSIdentityOK},
-		{"dl-eligibility", v.DLEligibleOK}, {"capacity", v.CapacityOK},
-		{"session-load", v.SessionLoadOK},
-	} {
-		if !leg.ok {
-			t.Fatalf("leg %s must pass for a fully-qualified worker", leg.name)
-		}
+	if legOf(t, v, "direction_capability").Status != LegUnknown {
+		t.Fatalf("idle worker's direction_capability must be UNKNOWN (unproven, not disproven): %+v", v.Legs["direction_capability"])
 	}
-	if v.Key.Direction != QualDirectionDL || v.Key.ClientFamily != "cli" || v.Key.Transport != routeplan.TransportFouIPIP {
-		t.Fatalf("verdict key must carry the axes: %+v", v.Key)
+	if legOf(t, v, "direct_client_reachability").Status != LegUnknown {
+		t.Fatal("direct_client_reachability has no evidence channel and must be UNKNOWN")
+	}
+	if legOf(t, v, "headroom").Status != LegUnknown {
+		t.Fatal("headroom (spare capacity) has no evidence channel and must be UNKNOWN")
 	}
 }
 
-func TestQualificationMatrixULFailsClosedHonest(t *testing.T) {
-	// The UL cell: NO worker is UL-qualified today — the official client's
-	// UL stream terminates at the target's resolved address; worker-side UL
-	// authority needs an unproven client-side mechanism. This is a
-	// PER-PAIR status with the honest reason recorded, not a universal
-	// no-go declaration.
-	a, rec := qualFixture(t)
+func TestQualificationNativeDirectFailsClosedOnUnknown(t *testing.T) {
+	// The production target class REQUIRES the legs that are UNKNOWN
+	// today — every native-direct cell fails closed with the honest
+	// reason, UNKNOWN is never promoted to PASS.
+	w := fullWorker("n-w")
+	a, rec := qualFixture(t, w)
 	a.mu.Lock()
-	v := a.qualifyWorkerPairLocked(time.Now().Unix(), rec, "n-w", a.members["n-w"], QualDirectionUL, "cli", routeplan.TransportFouIPIP)
+	v := a.qualifyWorkerPairLocked(time.Now().Unix(), rec, "n-w", w, QualDirectionDL, "cli", routeplan.TransportFouIPIP, QualClassNativeDirect)
 	a.mu.Unlock()
 	if v.Eligible {
-		t.Fatal("no worker may be UL-qualified today (client-side steering mechanism unproven)")
+		t.Fatal("a native-direct cell must fail closed today (no direct-client reachability / headroom evidence channels exist)")
 	}
-	found := false
-	for _, fl := range v.FailedLegs {
-		if strings.Contains(fl, "ul-eligibility") {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("the ul-eligibility leg failure must be recorded: %v", v.FailedLegs)
-	}
-	// the measurement/capacity legs still evaluate HONESTLY (the member
-	// carries UL capacity evidence — only the authority leg fails)
-	if !v.MeasurementOK || !v.CapacityOK {
-		t.Fatalf("the UL measurement/capacity legs must still evaluate honestly: %v", v.FailedLegs)
-	}
-	if v.ULEligibleOK {
-		t.Fatal("ULEligibleOK must be false")
-	}
-}
-
-func TestQualificationMatrixUnprovenClientFamiliesFailClosed(t *testing.T) {
-	// Client families without qualification evidence (web / android /
-	// ios / desktop) fail closed — honest per-family status, revisited as
-	// evidence lands.
-	a, rec := qualFixture(t)
-	for _, fam := range []string{"web", "android", "ios", "desktop"} {
-		a.mu.Lock()
-		v := a.qualifyWorkerPairLocked(time.Now().Unix(), rec, "n-w", a.members["n-w"], QualDirectionDL, fam, routeplan.TransportFouIPIP)
-		a.mu.Unlock()
-		if v.Eligible {
-			t.Fatalf("client family %q has no qualification evidence and must fail closed", fam)
-		}
+	for _, want := range []string{"direct_client_reachability", "headroom"} {
 		found := false
 		for _, fl := range v.FailedLegs {
-			if strings.Contains(fl, "client-family") {
+			if strings.HasPrefix(fl, want+":") && strings.Contains(fl, LegUnknown) {
 				found = true
 			}
 		}
 		if !found {
-			t.Fatalf("family %q: the client-family leg failure must be recorded: %v", fam, v.FailedLegs)
+			t.Fatalf("the %s leg must appear as a required UNKNOWN failure: %v", want, v.FailedLegs)
 		}
+	}
+	// a BUSY worker (direction capability PASS) still fails on the
+	// unknown legs — being busy never makes a worker native-direct
+	// eligible.
+}
+
+func TestQualificationSessionLoadIsTheRealOne(t *testing.T) {
+	// V67 7.1: session_load is the armed-session count from the
+	// heartbeat, NOT LastSeen freshness. A stale ActiveSessionsAt (or
+	// none) is UNKNOWN; a fresh report is PASS and the count is carried
+	// on the verdict.
+	w := fullWorker("n-load")
+	a, rec := qualFixture(t, w)
+	now := time.Now().Unix()
+	a.mu.Lock()
+	vFresh := a.qualifyWorkerPairLocked(now, rec, "n-load", w, QualDirectionDL, "cli", routeplan.TransportFouIPIP, QualClassC3Research)
+	stale := w
+	stale.ActiveSessionsAt = now - 3600
+	vStale := a.qualifyWorkerPairLocked(now, rec, "n-load", stale, QualDirectionDL, "cli", routeplan.TransportFouIPIP, QualClassC3Research)
+	a.mu.Unlock()
+	if legOf(t, vFresh, "session_load").Status != LegPass {
+		t.Fatalf("fresh armed-session report must PASS session_load: %+v", vFresh.Legs["session_load"])
+	}
+	if vFresh.ActiveSessions != 2 {
+		t.Fatalf("the verdict must carry the actual session count, got %d", vFresh.ActiveSessions)
+	}
+	if legOf(t, vStale, "session_load").Status != LegUnknown {
+		t.Fatalf("stale session-load evidence must be UNKNOWN, not PASS: %+v", vStale.Legs["session_load"])
 	}
 }
 
-func TestQualificationMatrixSeparationOfLegs(t *testing.T) {
-	// Each separated concern independently disqualifies:
-	//   classification conflict / draining / stale evidence / no capacity.
-	a, rec := qualFixture(t)
+func TestQualificationSeparatedFailLegs(t *testing.T) {
+	// Each separated concern independently disqualifies (in the research
+	// class too): revoked, conflict, draining, stale evidence, ghost,
+	// wrong family, wrong transport, the target itself.
 	now := time.Now().Unix()
-
-	// classification conflict (node-intelligence) blocks serving
-	a.mu.Lock()
-	a.classRecs["n-w"] = &ClassRecord{NodeID: "n-w", Class: ClassHNode, State: ClsStateConflict}
-	vConflict := a.qualifyWorkerPairLocked(now, rec, "n-w", a.members["n-w"], QualDirectionDL, "cli", routeplan.TransportFouIPIP)
-	delete(a.classRecs, "n-w")
-	// draining (operator load-shed) blocks
-	mDrain := a.members["n-w"]
-	mDrain.Health = "draining"
-	vDrain := a.qualifyWorkerPairLocked(now, rec, "n-w", mDrain, QualDirectionDL, "cli", routeplan.TransportFouIPIP)
-	// stale evidence blocks
-	mStale := a.members["n-w"]
-	mStale.LastSeen = time.Now().Add(-time.Hour)
-	vStale := a.qualifyWorkerPairLocked(now, rec, "n-w", mStale, QualDirectionDL, "cli", routeplan.TransportFouIPIP)
-	// no measured capacity blocks
-	mBare := a.members["n-w"]
-	mBare.CapacityDL = 0
-	vBare := a.qualifyWorkerPairLocked(now, rec, "n-w", mBare, QualDirectionDL, "cli", routeplan.TransportFouIPIP)
-	a.mu.Unlock()
-
-	for name, v := range map[string]QualificationVerdict{
-		"classification conflict": vConflict,
-		"draining":                vDrain,
-		"stale evidence":          vStale,
-		"no capacity evidence":    vBare,
-	} {
+	base := fullWorker("n-x")
+	cases := []struct {
+		name string
+		mut  func(*swarm.Member)
+		leg  string
+	}{
+		{"conflict", func(m *swarm.Member) {}, "classification"},
+		{"draining", func(m *swarm.Member) { m.Health = "draining" }, "provider_restriction"},
+		{"stale heartbeat", func(m *swarm.Member) { m.LastSeen = time.Now().Add(-time.Hour) }, "evidence_freshness"},
+		{"unreachable", func(m *swarm.Member) { m.Reachable = false }, "controller_reachability"},
+	}
+	for _, c := range cases {
+		m := base
+		c.mut(&m)
+		a, rec := qualFixture(t, m)
+		if c.name == "conflict" {
+			a.mu.Lock()
+			a.classRecs["n-x"] = &ClassRecord{NodeID: "n-x", Class: ClassHNode, State: ClsStateConflict}
+			a.mu.Unlock()
+		}
+		a.mu.Lock()
+		v := a.qualifyWorkerPairLocked(now, rec, "n-x", m, QualDirectionDL, "cli", routeplan.TransportFouIPIP, QualClassC3Research)
+		a.mu.Unlock()
 		if v.Eligible {
-			t.Fatalf("%s must disqualify the worker", name)
+			t.Fatalf("%s must disqualify the worker", c.name)
 		}
-		if len(v.FailedLegs) == 0 {
-			t.Fatalf("%s must record its failed leg(s)", name)
+		if legOf(t, v, c.leg).Status != LegFail {
+			t.Fatalf("%s must FAIL leg %q (got %+v)", c.name, c.leg, v.Legs[c.leg])
 		}
 	}
-	if vConflict.ClassificationOK {
-		t.Fatal("conflict state must fail the classification leg")
+	// ghost + target itself
+	a, rec := qualFixture(t, base)
+	a.mu.Lock()
+	vGhost := a.qualifyWorkerPairLocked(now, rec, "n-ghost", base, QualDirectionDL, "cli", routeplan.TransportFouIPIP, QualClassC3Research)
+	targetAsWorker := base
+	targetAsWorker.ID = "n-target"
+	vTarget := a.qualifyWorkerPairLocked(now, rec, "n-target", targetAsWorker, QualDirectionDL, "cli", routeplan.TransportFouIPIP, QualClassC3Research)
+	// unproven client family (research class)
+	vFam := a.qualifyWorkerPairLocked(now, rec, "n-x", base, QualDirectionDL, "web", routeplan.TransportFouIPIP, QualClassC3Research)
+	vTrans := a.qualifyWorkerPairLocked(now, rec, "n-x", base, QualDirectionDL, "cli", "carrier-pigeon", QualClassC3Research)
+	a.mu.Unlock()
+	if vGhost.Eligible {
+		t.Fatal("a non-registry ghost must never qualify")
 	}
-	if vDrain.DirectClientOK || vDrain.ProviderOK {
-		t.Fatal("draining must fail the direct-client and provider legs")
+	if vTarget.Eligible {
+		t.Fatal("the target node itself must never qualify as a worker")
 	}
-	if vStale.SessionLoadOK {
-		t.Fatal("stale evidence must fail the session-load leg")
+	if vFam.Eligible {
+		t.Fatal("an unproven client family must fail closed")
 	}
-	if vBare.MeasurementOK || vBare.CapacityOK {
-		t.Fatal("no capacity evidence must fail the measurement and capacity legs")
+	if vFam.Eligible || vTrans.Eligible {
+		t.Fatal("invalid transport must fail closed")
+	}
+}
+
+func TestQualificationUnknownClassFailsClosed(t *testing.T) {
+	a, rec := qualFixture(t, fullWorker("n-w"))
+	a.mu.Lock()
+	v := a.qualifyWorkerPairLocked(time.Now().Unix(), rec, "n-w", fullWorker("n-w"), QualDirectionDL, "cli", routeplan.TransportFouIPIP, "made-up-class")
+	a.mu.Unlock()
+	if v.Eligible {
+		t.Fatal("an unknown assignment class must fail closed")
 	}
 }
 
 func TestQualificationMatrixGridAndFormat(t *testing.T) {
 	// The operator surface: the full grid (members × directions ×
-	// families under the current transport) renders and contains the
-	// proven cell plus the honest failures.
-	a, rec := qualFixture(t)
+	// families × BOTH classes under the current transport) renders and
+	// contains the honest cells.
+	a, rec := qualFixture(t, fullWorker("n-w"))
 	a.mu.Lock()
 	grid := a.QualificationMatrixLocked(time.Now().Unix(), rec)
 	a.mu.Unlock()
-	if len(grid) != 2 /*directions*/ *len(QualClientFamilies) {
-		t.Fatalf("grid must cover every direction × family cell for each member, got %d", len(grid))
+	want := 2 * len(QualClientFamilies) * 2
+	if len(grid) != want {
+		t.Fatalf("grid must cover direction × family × class cells, got %d want %d", len(grid), want)
 	}
 	rendered := FormatQualificationMatrix(grid)
-	if !strings.Contains(rendered, "n-w") || !strings.Contains(rendered, "cli") {
-		t.Fatal("rendered matrix must name the worker and family axes")
+	if !strings.Contains(rendered, "n-w") || !strings.Contains(rendered, QualClassNativeDirect) {
+		t.Fatal("rendered matrix must name the worker and both assignment classes")
 	}
 	eligible := 0
 	for _, v := range grid {
@@ -186,7 +212,11 @@ func TestQualificationMatrixGridAndFormat(t *testing.T) {
 			eligible++
 		}
 	}
+	// research-dl×cli: eligible (idle-friendly). research-ul×cli: NOT
+	// eligible (no lease-backed UL serving authority — honest). Every
+	// native-direct cell: NOT eligible (unknown legs). web/ios/android/
+	// desktop families: NOT eligible.
 	if eligible != 1 {
-		t.Fatalf("exactly ONE cell (dl×cli) may be eligible today, got %d", eligible)
+		t.Fatalf("exactly the 1 research-class dl×cli cell may be eligible, got %d", eligible)
 	}
 }
