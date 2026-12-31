@@ -1,0 +1,41 @@
+{
+ "run": "chromium-012-r2",
+ "client": "chromium",
+ "client_version": "153.0.8010.12",
+ "combination": "012",
+ "commit": "c9434dd699d022a18a9a40ae104c1a51c8fb4fa2-dirty",
+ "rtt": "loopback",
+ "mbps_per_node": 0,
+ "class": "LAB-LOOPBACK",
+ "client_result": null,
+ "client_exit": 1,
+ "nodes": {
+  "VPS-0": {
+   "dl": 2739450176,
+   "ul": 2111503552,
+   "handoffs": 0
+  },
+  "VPS-1": {
+   "dl": 2674076032,
+   "ul": 2094578880,
+   "handoffs": 294
+  },
+  "VPS-2": {
+   "dl": 2676715840,
+   "ul": 2101542080,
+   "handoffs": 0
+  }
+ },
+ "wan_bytes": {},
+ "wan_bytes_between_nodes": 0,
+ "dl_nodes": [
+  "VPS-0",
+  "VPS-1",
+  "VPS-2"
+ ],
+ "ul_nodes": [
+  "VPS-0",
+  "VPS-1",
+  "VPS-2"
+ ]
+}

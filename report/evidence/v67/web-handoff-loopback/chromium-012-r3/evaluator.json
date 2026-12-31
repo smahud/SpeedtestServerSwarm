@@ -1,0 +1,148 @@
+{
+  "Verdict": "PASS",
+  "Integrity": {
+    "ParseErrors": null,
+    "UnattributedPayload": 0,
+    "InvalidValues": null,
+    "UnclassifiedEvents": 0,
+    "Gaps": null,
+    "MissingFiles": null
+  },
+  "Sessions": [
+    {
+      "UUID": "bd0caf43-c514-4bbd-b527-d16f803f1213",
+      "DLHosts": [
+        "vps1"
+      ],
+      "ULHosts": [
+        "vps1"
+      ],
+      "PerWorker": {
+        "w1": {
+          "Conns": 0,
+          "DL": 28384000000,
+          "UL": 49632000000,
+          "UDPEvents": 83,
+          "UDPBytes": 4638,
+          "Intr": 69206052,
+          "IntrDL": 69206052,
+          "IntrUL": 0
+        }
+      },
+      "IntrBytes": {
+        "w1": 69206052
+      },
+      "DrainBytes": {},
+      "PostWithdrawNewFlows": 0
+    },
+    {
+      "UUID": "c4a01e8a-baf4-4772-8afe-11723dea0d86",
+      "DLHosts": [
+        "vps0",
+        "vps1",
+        "vps2"
+      ],
+      "ULHosts": [
+        "vps0",
+        "vps1",
+        "vps2"
+      ],
+      "PerWorker": {
+        "w0": {
+          "Conns": 0,
+          "DL": 2525000000,
+          "UL": 925000000,
+          "UDPEvents": 0,
+          "UDPBytes": 0,
+          "Intr": 231997440,
+          "IntrDL": 231997440,
+          "IntrUL": 0
+        },
+        "w1": {
+          "Conns": 0,
+          "DL": 2550000000,
+          "UL": 875000000,
+          "UDPEvents": 0,
+          "UDPBytes": 0,
+          "Intr": 105086976,
+          "IntrDL": 90980352,
+          "IntrUL": 14106624
+        },
+        "w2": {
+          "Conns": 0,
+          "DL": 2525000000,
+          "UL": 900000000,
+          "UDPEvents": 0,
+          "UDPBytes": 0,
+          "Intr": 189153280,
+          "IntrDL": 172621824,
+          "IntrUL": 16531456
+        }
+      },
+      "IntrBytes": {
+        "w0": 231997440,
+        "w1": 105086976,
+        "w2": 189153280
+      },
+      "DrainBytes": {},
+      "PostWithdrawNewFlows": 0
+    },
+    {
+      "UUID": "41032d2f-3c63-4fec-9100-73a793d2eb05",
+      "DLHosts": null,
+      "ULHosts": null,
+      "PerWorker": {
+        "w1": {
+          "Conns": 0,
+          "DL": 0,
+          "UL": 0,
+          "UDPEvents": 211,
+          "UDPBytes": 14238,
+          "Intr": 0,
+          "IntrDL": 0,
+          "IntrUL": 0
+        }
+      },
+      "IntrBytes": {},
+      "DrainBytes": {},
+      "PostWithdrawNewFlows": 0
+    },
+    {
+      "UUID": "d07cf9b4-8136-4747-aa81-f62cfe1d3ae1",
+      "DLHosts": null,
+      "ULHosts": null,
+      "PerWorker": {
+        "w1": {
+          "Conns": 0,
+          "DL": 0,
+          "UL": 0,
+          "UDPEvents": 83,
+          "UDPBytes": 5551,
+          "Intr": 0,
+          "IntrDL": 0,
+          "IntrUL": 0
+        }
+      },
+      "IntrBytes": {},
+      "DrainBytes": {},
+      "PostWithdrawNewFlows": 0
+    }
+  ],
+  "AttrDL": 100.37010390255725,
+  "AttrUL": 100.39629578027834,
+  "Client": {
+    "ResultID": "LAB-chromium-012-r3",
+    "DLBytes": 8065747968,
+    "ULBytes": 2719859392,
+    "ExitCode": 0,
+    "Persisted": false,
+    "PersistedMissing": false,
+    "PersistedInvalid": ""
+  },
+  "Reasons": [
+    "expected session c4a01e8a found: distribution enforced on this session only, all other sessions reported (R6)",
+    "client exit=0 result=LAB-chromium-012-r3 persisted=false",
+    "attribution session c4a01e8a: node DL 8095599616 vs client 8065747968 = 100.4% (tolerance 95..110%); node UL 2730638080 vs client 2719859392 = 100.4% (tolerance 90..115%) - within tolerance",
+    "all-sessions done sums: dl=35984000000 ul=52332000000 across 4 session(s) (cross-session leakage check)"
+  ]
+}

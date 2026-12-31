@@ -1,0 +1,61 @@
+{
+ "run": "chromium-012-r3",
+ "client": "chromium",
+ "client_version": "153.0.8010.12",
+ "combination": "012",
+ "commit": "c9434dd699d022a18a9a40ae104c1a51c8fb4fa2-dirty",
+ "rtt": "loopback",
+ "mbps_per_node": 0,
+ "class": "LAB-LOOPBACK",
+ "client_result": {
+  "server": "75239",
+  "selection": "manual",
+  "dl_mbps": 4405.269,
+  "ul_mbps": 1455.541,
+  "dl_bytes": 8065747968,
+  "ul_bytes": 2719859392,
+  "ul_protocol": null,
+  "uuid": "c4a01e8a-baf4-4772-8afe-11723dea0d86"
+ },
+ "client_exit": 0,
+ "nodes": {
+  "VPS-0": {
+   "dl": 2756997440,
+   "ul": 925000000,
+   "handoffs": 0
+  },
+  "VPS-1": {
+   "dl": 31094186404,
+   "ul": 50521106624,
+   "handoffs": 152
+  },
+  "VPS-2": {
+   "dl": 2697621824,
+   "ul": 916531456,
+   "handoffs": 0
+  }
+ },
+ "wan_bytes": {},
+ "wan_bytes_between_nodes": 0,
+ "dl_nodes": [
+  "VPS-0",
+  "VPS-1",
+  "VPS-2"
+ ],
+ "ul_nodes": [
+  "VPS-0",
+  "VPS-1",
+  "VPS-2"
+ ],
+ "evaluator": {
+  "verdict": "PASS",
+  "reasons": [
+   "expected session c4a01e8a found: distribution enforced on this session only, all other sessions reported (R6)",
+   "client exit=0 result=LAB-chromium-012-r3 persisted=false",
+   "attribution session c4a01e8a: node DL 8095599616 vs client 8065747968 = 100.4% (tolerance 95..110%); node UL 2730638080 vs client 2719859392 = 100.4% (tolerance 90..115%) - within tolerance",
+   "all-sessions done sums: dl=35984000000 ul=52332000000 across 4 session(s) (cross-session leakage check)"
+  ],
+  "attributed_dl_pct": 100.37010390255725,
+  "attributed_ul_pct": 100.39629578027834
+ }
+}

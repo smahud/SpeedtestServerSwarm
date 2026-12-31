@@ -6,6 +6,7 @@ handoff switched on still serves that lane completely and by itself. The real
 CLI cannot run in here, its licence check needs a live answer from Ookla.
 """
 import json
+import os
 import socket
 import ssl
 import sys
@@ -61,7 +62,10 @@ out = {"server": "75239", "uuid": GUID, "dl_bytes": 0, "ul_bytes": 0, "lanes": {
 seconds = {"dl": 0, "ul": 0}
 for tls in (False, True):
     c = Conn(tls)
-    assert c.ask("PING 1").startswith("PONG ") and c.ask("GETIP").startswith("YOURIP 198.51.100.2")
+    # the expected client address differs per harness: the canonical netns lab
+    # pins 198.51.100.2, the one-machine loopback variant is 127.0.0.1
+    expect_ip = os.environ.get("LAB_CLIENT_IP", "198.51.100.2")
+    assert c.ask("PING 1").startswith("PONG ") and c.ask("GETIP").startswith("YOURIP " + expect_ip)
     lane = out["lanes"]["tls" if tls else "tcp"] = {}
     for key, verb in (("dl", "download"), ("ul", "upload")):
         n, t = stage(verb, 2_000_000, tls)

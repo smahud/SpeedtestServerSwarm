@@ -1,0 +1,58 @@
+{
+  "Verdict": "FAILED",
+  "Integrity": {
+    "ParseErrors": null,
+    "UnattributedPayload": 0,
+    "InvalidValues": null,
+    "UnclassifiedEvents": 0,
+    "Gaps": null,
+    "MissingFiles": null
+  },
+  "Sessions": [
+    {
+      "UUID": "8b41144f-ef64-44be-9104-f62273aee4f4",
+      "DLHosts": [
+        "vps1"
+      ],
+      "ULHosts": [
+        "vps1"
+      ],
+      "PerWorker": {
+        "w1": {
+          "Conns": 0,
+          "DL": 6350000000,
+          "UL": 4500000000,
+          "UDPEvents": 0,
+          "UDPBytes": 0,
+          "Intr": 1067188224,
+          "IntrDL": 1013121024,
+          "IntrUL": 54067200
+        }
+      },
+      "IntrBytes": {
+        "w1": 1067188224
+      },
+      "DrainBytes": {},
+      "PostWithdrawNewFlows": 0
+    }
+  ],
+  "AttrDL": 100.60081673174705,
+  "AttrUL": 100.99695268879674,
+  "Client": {
+    "ResultID": "LAB-chromium-base",
+    "DLBytes": 7319146368,
+    "ULBytes": 4509113472,
+    "ExitCode": 0,
+    "Persisted": false,
+    "PersistedMissing": false,
+    "PersistedInvalid": ""
+  },
+  "Reasons": [
+    "expected session 8b41144f found: distribution enforced on this session only, all other sessions reported (R6)",
+    "client exit=0 result=LAB-chromium-base persisted=false",
+    "session 8b41144f: DL contributors 1 (\u003c2): [vps1]",
+    "session 8b41144f: UL contributors 1 (\u003c2): [vps1]",
+    "attribution session 8b41144f: node DL 7363121024 vs client 7319146368 = 100.6% (tolerance 95..110%); node UL 4554067200 vs client 4509113472 = 101.0% (tolerance 90..115%) - within tolerance",
+    "all-sessions done sums: dl=6350000000 ul=4500000000 across 1 session(s) (cross-session leakage check)"
+  ]
+}

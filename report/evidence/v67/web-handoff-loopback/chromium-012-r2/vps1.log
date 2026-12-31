@@ -1,0 +1,2 @@
+2027/01/01 03:09:19 labnode 127.0.0.2 dispatch="speedtest.lumajangnetworks.my.id" targets="https://node1.lumajangnetworks.my.id:8080=1,https://speedtest.yapsidarussalam.or.id:8080=1,https://kudus.an-group.my.id:8080=1" window=16384 peer-refresh=50ms
+2027/01/01 03:09:29 http: TLS handshake error from 127.0.0.1:47632: EOF

@@ -1,0 +1,69 @@
+{
+  "Verdict": "PASS",
+  "Integrity": {
+    "ParseErrors": null,
+    "UnattributedPayload": 0,
+    "InvalidValues": null,
+    "UnclassifiedEvents": 0,
+    "Gaps": null,
+    "MissingFiles": null
+  },
+  "Sessions": [
+    {
+      "UUID": "790d181c-9586-429d-8641-47208a43e7b3",
+      "DLHosts": [
+        "vps0",
+        "vps2"
+      ],
+      "ULHosts": [
+        "vps0",
+        "vps2"
+      ],
+      "PerWorker": {
+        "w0": {
+          "Conns": 0,
+          "DL": 3800000000,
+          "UL": 3175000000,
+          "UDPEvents": 0,
+          "UDPBytes": 0,
+          "Intr": 100007936,
+          "IntrDL": 77234176,
+          "IntrUL": 22773760
+        },
+        "w2": {
+          "Conns": 0,
+          "DL": 3800000000,
+          "UL": 3175000000,
+          "UDPEvents": 0,
+          "UDPBytes": 0,
+          "Intr": 101711872,
+          "IntrDL": 63340544,
+          "IntrUL": 38371328
+        }
+      },
+      "IntrBytes": {
+        "w0": 100007936,
+        "w2": 101711872
+      },
+      "DrainBytes": {},
+      "PostWithdrawNewFlows": 0
+    }
+  ],
+  "AttrDL": 100.3785681013338,
+  "AttrUL": 100.61032801608091,
+  "Client": {
+    "ResultID": "LAB-chromium-02-r2",
+    "DLBytes": 7711381888,
+    "ULBytes": 6372253440,
+    "ExitCode": 0,
+    "Persisted": false,
+    "PersistedMissing": false,
+    "PersistedInvalid": ""
+  },
+  "Reasons": [
+    "expected session 790d181c found: distribution enforced on this session only, all other sessions reported (R6)",
+    "client exit=0 result=LAB-chromium-02-r2 persisted=false",
+    "attribution session 790d181c: node DL 7740574720 vs client 7711381888 = 100.4% (tolerance 95..110%); node UL 6411145088 vs client 6372253440 = 100.6% (tolerance 90..115%) - within tolerance",
+    "all-sessions done sums: dl=7600000000 ul=6350000000 across 1 session(s) (cross-session leakage check)"
+  ]
+}

@@ -1,0 +1,11 @@
+command: /tmp/v67cli/speedtest -s 66281 -f json --accept-license --accept-gdpr
+binary_sha256: 84645c4e3daa44787ede1dc8225abcbbbc71b42703634a1dea3bf1bf1b63442f
+timestamp: 2026-12-31T19:15:11Z
+target_hostname: speedtest.tuxsnet.id
+target_server_id: 66281
+target_ip: 127.0.0.2
+hosts_file:
+127.0.0.1 localhost
+127.0.0.2 speedtest.tuxsnet.id
+127.0.0.1 results.speedtest.net
+verdict: ACCEPTED 

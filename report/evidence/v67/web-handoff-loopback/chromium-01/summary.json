@@ -1,0 +1,59 @@
+{
+ "run": "chromium-01",
+ "client": "chromium",
+ "client_version": "153.0.8010.12",
+ "combination": "01",
+ "commit": "c9434dd699d022a18a9a40ae104c1a51c8fb4fa2-dirty",
+ "rtt": "loopback",
+ "mbps_per_node": 0,
+ "class": "LAB-LOOPBACK",
+ "client_result": {
+  "server": "75239",
+  "selection": "manual",
+  "dl_mbps": 4558.766,
+  "ul_mbps": 3597.745,
+  "dl_bytes": 7939362317,
+  "ul_bytes": 6723285632,
+  "ul_protocol": null,
+  "uuid": "3b620cb8-d67c-4a00-8e11-91db56f55872"
+ },
+ "client_exit": 0,
+ "nodes": {
+  "VPS-0": {
+   "dl": 3957130630,
+   "ul": 3372495232,
+   "handoffs": 0
+  },
+  "VPS-1": {
+   "dl": 4016507015,
+   "ul": 3390828928,
+   "handoffs": 313
+  },
+  "VPS-2": {
+   "dl": 0,
+   "ul": 0,
+   "handoffs": 0
+  }
+ },
+ "wan_bytes": {},
+ "wan_bytes_between_nodes": 0,
+ "dl_nodes": [
+  "VPS-0",
+  "VPS-1"
+ ],
+ "ul_nodes": [
+  "VPS-0",
+  "VPS-1"
+ ],
+ "evaluator": {
+  "verdict": "PASS",
+  "reasons": [
+   "expected session 3b620cb8 found: distribution enforced on this session only, all other sessions reported (R6)",
+   "client exit=0 result=LAB-chromium-01 persisted=false",
+   "attribution session 3b620cb8: node DL 7973637645 vs client 7939362317 = 100.4% (tolerance 95..110%); node UL 6763324160 vs client 6723285632 = 100.6% (tolerance 90..115%) - within tolerance",
+   "all-sessions done sums: dl=7416040973 ul=6700000000 across 1 session(s) (cross-session leakage check)"
+  ],
+  "attributed_dl_pct": 100.43171386606969,
+  "attributed_ul_pct": 100.59552025886619
+ }
+}
