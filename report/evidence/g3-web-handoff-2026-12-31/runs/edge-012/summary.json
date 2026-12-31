@@ -1,0 +1,71 @@
+{
+ "run": "edge-012",
+ "client": "edge",
+ "client_version": "159.0.8154.112",
+ "combination": "012",
+ "commit": "b39c64d3d5a2710e1fe0c8bfc0f873ceac739afe",
+ "rtt": "60ms",
+ "mbps_per_node": 100,
+ "class": "LAB",
+ "client_result": {
+  "server": "75239",
+  "selection": "manual",
+  "dl_mbps": 263.406,
+  "ul_mbps": 49.171,
+  "dl_bytes": 471955910,
+  "ul_bytes": 76800000,
+  "ul_protocol": null,
+  "uuid": "5859b2fa-0a71-4394-8bf9-4b8c56e00abe"
+ },
+ "client_exit": 0,
+ "nodes": {
+  "VPS-0": {
+   "dl": 159694126,
+   "ul": 0,
+   "handoffs": 0
+  },
+  "VPS-1": {
+   "dl": 168312747,
+   "ul": 77450000,
+   "handoffs": 22
+  },
+  "VPS-2": {
+   "dl": 166411501,
+   "ul": 0,
+   "handoffs": 0
+  }
+ },
+ "wan_bytes": {
+  "client to VPS-0 (tcp)": 2332637,
+  "client to VPS-1 (tcp)": 82930497,
+  "client to VPS-2 (tcp)": 2028404,
+  "VPS-0 to client (tcp)": 158510645,
+  "VPS-0 to VPS-1 (tcp)": 447,
+  "VPS-1 to client (tcp)": 166680795,
+  "VPS-1 to VPS-0 (tcp)": 642,
+  "VPS-1 to VPS-2 (tcp)": 641,
+  "VPS-2 to client (tcp)": 170626915,
+  "VPS-2 to VPS-1 (tcp)": 447
+ },
+ "wan_bytes_between_nodes": 2177,
+ "dl_nodes": [
+  "VPS-0",
+  "VPS-1",
+  "VPS-2"
+ ],
+ "ul_nodes": [
+  "VPS-1"
+ ],
+ "evaluator": {
+  "verdict": "FAILED",
+  "reasons": [
+   "expected session 5859b2fa found: distribution enforced on this session only, all other sessions reported (R6)",
+   "client exit=0 result=LAB-edge-012 persisted=false",
+   "session 5859b2fa: UL contributors 1 (<2): [vps1]",
+   "attribution session 5859b2fa: node DL 494418374 vs client 471955910 = 104.8% (tolerance 95..110%); node UL 77450000 vs client 76800000 = 100.8% (tolerance 90..115%) - within tolerance",
+   "all-sessions done sums: dl=414169542 ul=77450000 across 1 session(s) (cross-session leakage check)"
+  ],
+  "attributed_dl_pct": 104.75944119441156,
+  "attributed_ul_pct": 100.84635416666667
+ }
+}

@@ -1,0 +1,70 @@
+{
+ "run": "chromium-01",
+ "client": "chromium",
+ "client_version": "159.0.8154.112",
+ "combination": "01",
+ "commit": "b39c64d3d5a2710e1fe0c8bfc0f873ceac739afe",
+ "rtt": "60ms",
+ "mbps_per_node": 100,
+ "class": "LAB",
+ "client_result": {
+  "server": "75239",
+  "selection": "manual",
+  "dl_mbps": 183.095,
+  "ul_mbps": 184.089,
+  "dl_bytes": 332935808,
+  "ul_bytes": 343993024,
+  "ul_protocol": null,
+  "uuid": "6a7eaba4-e0e8-4783-a3b2-56b81048324a"
+ },
+ "client_exit": 0,
+ "nodes": {
+  "VPS-0": {
+   "dl": 174954816,
+   "ul": 180965760,
+   "handoffs": 0
+  },
+  "VPS-1": {
+   "dl": 177312128,
+   "ul": 185309504,
+   "handoffs": 32
+  },
+  "VPS-2": {
+   "dl": 0,
+   "ul": 0,
+   "handoffs": 0
+  }
+ },
+ "wan_bytes": {
+  "client to VPS-0 (tcp)": 190578293,
+  "client to VPS-1 (tcp)": 195636592,
+  "client to VPS-2 (tcp)": 4160,
+  "VPS-0 to client (tcp)": 179341191,
+  "VPS-0 to VPS-1 (tcp)": 10614,
+  "VPS-1 to client (tcp)": 180846736,
+  "VPS-1 to VPS-0 (tcp)": 15302,
+  "VPS-1 to VPS-2 (tcp)": 14792,
+  "VPS-2 to client (tcp)": 4457,
+  "VPS-2 to VPS-1 (tcp)": 9976
+ },
+ "wan_bytes_between_nodes": 50684,
+ "dl_nodes": [
+  "VPS-0",
+  "VPS-1"
+ ],
+ "ul_nodes": [
+  "VPS-0",
+  "VPS-1"
+ ],
+ "evaluator": {
+  "verdict": "PASS",
+  "reasons": [
+   "expected session 6a7eaba4 found: distribution enforced on this session only, all other sessions reported (R6)",
+   "client exit=0 result=LAB-chromium-01 persisted=false",
+   "attribution session 6a7eaba4: node DL 352266944 vs client 332935808 = 105.8% (tolerance 95..110%); node UL 366275264 vs client 343993024 = 106.5% (tolerance 90..115%) - within tolerance",
+   "all-sessions done sums: dl=275000000 ul=275000000 across 1 session(s) (cross-session leakage check)"
+  ],
+  "attributed_dl_pct": 105.80626521254212,
+  "attributed_ul_pct": 106.47752670705322
+ }
+}

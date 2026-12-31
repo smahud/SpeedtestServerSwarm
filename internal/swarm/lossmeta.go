@@ -109,6 +109,11 @@ func lossSessionsDigest(reps []LossSessionReport) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// LossSessionsDigest exposes the canonical digest for controller-side
+// early verification (V68 Phase 1: the digest is checked BEFORE any
+// telemetry derived from the payload is updated).
+func LossSessionsDigest(reps []LossSessionReport) string { return lossSessionsDigest(reps) }
+
 // LossQueryRequest is the node-key-signed query for the peer aggregate of
 // one session UUID (same durable-sequence discipline as SyncRequest).
 type LossQueryRequest struct {

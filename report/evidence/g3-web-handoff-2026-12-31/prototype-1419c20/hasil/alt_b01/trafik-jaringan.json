@@ -1,0 +1,14 @@
+{
+ "cl\u003en0/udp": 44935682,
+ "cl\u003en1/tcp": 1346161,
+ "cl\u003en2/tcp": 4272,
+ "drop_down": 0,
+ "drop_up": 3127,
+ "n0\u003ecl/udp": 27487058,
+ "n0\u003en1/tcp": 17868,
+ "n1\u003ecl/tcp": 183886430,
+ "n1\u003en0/tcp": 24716,
+ "n1\u003en2/tcp": 24564,
+ "n2\u003ecl/tcp": 4944,
+ "n2\u003en1/tcp": 17114
+}

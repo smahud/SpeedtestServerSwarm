@@ -53,17 +53,22 @@ func main() {
 		log.Fatal(err)
 	}
 	uploads := native.NewUploadSessionRegistry(0)
+	// V68: the same REAL measurement-session registry as the product
+	// daemon (session-load evidence for the lab nodes).
+	msessions := native.NewMeasurementSessions()
 	swarm := newSwarmMeta(uploads, split(*peers), *every)
 	go func() { log.Fatal(http.ListenAndServe(*bind+*meta, swarm.handler())) }()
 
 	cfg := native.Config{
 		Ports: []int{8080}, BindHost: *bind, TLSCert: tc, MetricsSink: sink, UploadSessions: uploads,
+		MeasurementSessions: msessions,
 		HTTPHandler: httpapi.New(&httpapi.Options{
 			AllowedDomains: []string{"*"}, Ports: []int{8080},
 			HasCustomCert: true, CertNotAfter: node.Leaf.NotAfter,
 			UploadSessions: uploads, ControlMux: http.NewServeMux(),
 			WebEvent:         sink.Event,
 			DelegatedSession: swarm.delegated,
+			SessionActivity:  msessions.Touch,
 		}),
 	}
 	if *host != "" {

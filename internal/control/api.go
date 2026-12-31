@@ -145,7 +145,12 @@ type HeartbeatRequest struct {
 	// attestation; enters the controller-SIGNED member record otherwise.
 	WgRelaySignPub string `json:"wg_rsig_pub,omitempty"`
 	WgAttest2      []byte `json:"wg_attest2,omitempty"`
-	Sig            []byte `json:"sig"`
+	// V68 session-load evidence (wire-safe: OUTSIDE the base Binder —
+	// old controllers ignore it, the heartbeat signature still verifies;
+	// verified through the "msess" identity-key attestation here).
+	MeasurementSessions int    `json:"measurement_sessions,omitempty"`
+	MeasurementAttest   []byte `json:"measurement_attest,omitempty"`
+	Sig                 []byte `json:"sig"`
 }
 
 func (h HeartbeatRequest) Binder() string {
@@ -1101,6 +1106,20 @@ func (a *APIServer) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 		jsonResp(w, swarm.HeartbeatResult{OK: false, Reason: "wg_stun_endpoint must be host:port"})
 		return
 	}
+	// V68 Phase 1 (digest validation ordering): the loss-session payload's
+	// digest is verified HERE — BEFORE any member/telemetry mutation — and
+	// an unverified payload is dropped from the request entirely, so no
+	// downstream consumer (store, telemetry, snapshot) can ever act on
+	// unverified loss data. (The heartbeat's own signature gate below
+	// covers membership; this is the payload-integrity gate.)
+	if len(hb.LossSessions) > 0 {
+		if d := swarm.LossSessionsDigest(hb.LossSessions); d != hb.LossDigest {
+			hb.LossSessions = nil // fail-visible drop of the metadata only
+			a.mu.Lock()
+			a.appendAuditLocked("loss_meta_dropped", hb.NodeID, "early digest mismatch", 0)
+			a.mu.Unlock()
+		}
+	}
 	a.mu.Lock()
 	pol := a.epPolicy
 	a.mu.Unlock()
@@ -1246,19 +1265,23 @@ func (a *APIServer) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 	}
 	cur.CapacityDL = hb.CapacityDL
 	cur.CapacityUL = hb.CapacityUL
-	// V67 7.1: the REAL session-load evidence — armed measurement sessions
-	// reported by this heartbeat (the loss-session summary the daemon wires
-	// unconditionally; the report is digest-verified by the store). The
-	// count is bounded by the report limit (16 => "16+"); the timestamp is
-	// the heartbeat's own At so the qualification can age it.
-	armed := 0
-	for _, r := range hb.LossSessions {
-		if r.Armed && r.UUID != "" {
-			armed++
+	// V68 Phase 1 (mandate 6.3 + 3.5): the REAL session-load evidence —
+	// the daemon's measurement-session registry count, authenticated by
+	// its own "msess" identity-key attestation. The V67 loss-accounting
+	// derivation (armed records) is REMOVED: the digest of the loss
+	// payload is verified BEFORE any telemetry derived from it could be
+	// used, and session load no longer derives from it at all. An absent
+	// or invalid attestation leaves the previous value — its timestamp
+	// then ages out and the qualification honestly reports UNKNOWN.
+	if len(hb.MeasurementAttest) > 0 {
+		want := []byte(swarm.MeasurementSessionsBinder(hb.NodeID, hb.At, hb.MeasurementSessions))
+		if cur.PubKey != nil && ed25519.Verify(cur.PubKey, want, hb.MeasurementAttest) {
+			cur.ActiveSessions = hb.MeasurementSessions
+			cur.ActiveSessionsAt = hb.At
+		} else {
+			a.wgAttestRejected[hb.NodeID]++ // same fail-visible counter surface (substitution attempt)
 		}
 	}
-	cur.ActiveSessions = armed
-	cur.ActiveSessionsAt = hb.At
 	cur.LastSeen = time.Now()
 	if changed {
 		cur.Epoch++

@@ -1,0 +1,69 @@
+{
+  "Verdict": "PASS",
+  "Integrity": {
+    "ParseErrors": null,
+    "UnattributedPayload": 0,
+    "InvalidValues": null,
+    "UnclassifiedEvents": 0,
+    "Gaps": null,
+    "MissingFiles": null
+  },
+  "Sessions": [
+    {
+      "UUID": "a6a6ba47-5cf3-4214-9f70-ff3cc9500117",
+      "DLHosts": [
+        "vps0",
+        "vps2"
+      ],
+      "ULHosts": [
+        "vps0",
+        "vps2"
+      ],
+      "PerWorker": {
+        "w0": {
+          "Conns": 0,
+          "DL": 150000000,
+          "UL": 150000000,
+          "UDPEvents": 0,
+          "UDPBytes": 0,
+          "Intr": 63094784,
+          "IntrDL": 27508736,
+          "IntrUL": 35586048
+        },
+        "w2": {
+          "Conns": 0,
+          "DL": 150000000,
+          "UL": 175000000,
+          "UDPEvents": 0,
+          "UDPBytes": 0,
+          "Intr": 27246592,
+          "IntrDL": 26984448,
+          "IntrUL": 262144
+        }
+      },
+      "IntrBytes": {
+        "w0": 63094784,
+        "w2": 27246592
+      },
+      "DrainBytes": {},
+      "PostWithdrawNewFlows": 0
+    }
+  ],
+  "AttrDL": 105.69020027106822,
+  "AttrUL": 103.15084429696377,
+  "Client": {
+    "ResultID": "LAB-s02",
+    "DLBytes": 335407808,
+    "ULBytes": 349825728,
+    "ExitCode": 0,
+    "Persisted": false,
+    "PersistedMissing": false,
+    "PersistedInvalid": ""
+  },
+  "Reasons": [
+    "expected session a6a6ba47 found: distribution enforced on this session only, all other sessions reported (R6)",
+    "client exit=0 result=LAB-s02 persisted=false",
+    "attribution session a6a6ba47: node DL 354493184 vs client 335407808 = 105.7% (tolerance 95..110%); node UL 360848192 vs client 349825728 = 103.2% (tolerance 90..115%) - within tolerance",
+    "all-sessions done sums: dl=300000000 ul=325000000 across 1 session(s) (cross-session leakage check)"
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "Verdict": "FAILED",
+  "Integrity": {
+    "ParseErrors": null,
+    "UnattributedPayload": 0,
+    "InvalidValues": null,
+    "UnclassifiedEvents": 0,
+    "Gaps": null,
+    "MissingFiles": null
+  },
+  "Sessions": [
+    {
+      "UUID": "ee4a3b58-2d62-4b6f-bd2c-af5852f49707",
+      "DLHosts": [
+        "vps1"
+      ],
+      "ULHosts": null,
+      "PerWorker": {
+        "w0": {
+          "Conns": 0,
+          "DL": 0,
+          "UL": 0,
+          "UDPEvents": 0,
+          "UDPBytes": 0,
+          "Intr": 68686760,
+          "IntrDL": 25974641,
+          "IntrUL": 42712119
+        },
+        "w1": {
+          "Conns": 0,
+          "DL": 150000000,
+          "UL": 0,
+          "UDPEvents": 0,
+          "UDPBytes": 0,
+          "Intr": 26738688,
+          "IntrDL": 26738688,
+          "IntrUL": 0
+        }
+      },
+      "IntrBytes": {
+        "w0": 68686760,
+        "w1": 26738688
+      },
+      "DrainBytes": {},
+      "PostWithdrawNewFlows": 0
+    }
+  ],
+  "AttrDL": 103.65683506604002,
+  "AttrUL": 103.03152632415357,
+  "Client": {
+    "ResultID": "LAB-alt_b01",
+    "DLBytes": 195561951,
+    "ULBytes": 41455388,
+    "ExitCode": 0,
+    "Persisted": false,
+    "PersistedMissing": false,
+    "PersistedInvalid": ""
+  },
+  "Reasons": [
+    "expected session ee4a3b58 found: distribution enforced on this session only, all other sessions reported (R6)",
+    "client exit=0 result=LAB-alt_b01 persisted=false",
+    "session ee4a3b58: DL contributors 1 (\u003c2): [vps1]",
+    "session ee4a3b58: UL contributors 0 (\u003c2): []",
+    "attribution session ee4a3b58: node DL 202713329 vs client 195561951 = 103.7% (tolerance 95..110%); node UL 42712119 vs client 41455388 = 103.0% (tolerance 90..115%) - within tolerance",
+    "all-sessions done sums: dl=150000000 ul=0 across 1 session(s) (cross-session leakage check)"
+  ]
+}

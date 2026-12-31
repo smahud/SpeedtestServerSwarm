@@ -1,0 +1,23 @@
+{
+ "client": "edge",
+ "browser": "159.0.8154.112",
+ "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+ "requests": {
+  "GET speedtest.lumajangnetworks.my.id/download -> 200 from 203.0.113.1": 11,
+  "GET speedtest.lumajangnetworks.my.id/download -> failed: net::ERR_ABORTED": 6
+ },
+ "sockets": [
+  "wss://kudus.an-group.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws"
+ ],
+ "console": [],
+ "finished": true
+}

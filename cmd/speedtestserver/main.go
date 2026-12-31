@@ -638,6 +638,10 @@ func main() {
 	// V20: shared upload-session registry — the SAME instance feeds the
 	// native WS/TCP UPLOAD_STATS lane and the HTTP "?guid=" attribution.
 	uploadSessions := native.NewUploadSessionRegistry(0)
+	// V68 Phase 1: the REAL measurement-session registry (one instance,
+	// shared by the native + HTTP lanes; the agent reports its count in
+	// the heartbeat's "msess" attestation).
+	msessions := native.NewMeasurementSessions()
 	// V27 continuation (F04): the per-UUID download byte registry — the
 	// same bounded type, feeding the distribution guard census evidence.
 	downloadSessions := native.NewUploadSessionRegistry(0)
@@ -673,6 +677,8 @@ func main() {
 		LegacyAssetsDir:      legacyAssets,
 		UploadSessions:       uploadSessions,
 		DownloadSessions:     downloadSessions,
+		// V68: web-lane session activity feeds the shared registry.
+		SessionActivity: msessions.Touch,
 	})
 
 	// OoklaServer.ipTracking.* (defaults: 500 / 5 / 35 / 5 / 20000)
@@ -764,6 +770,10 @@ func main() {
 		WSFrameLimitBytes: wsFrameLimit,
 		UploadSessions:    uploadSessions,
 		DownloadSessions:  downloadSessions,
+		// V68 Phase 1: the REAL measurement-session registry — one
+		// instance shared by the native lanes and the HTTP lane (the
+		// handler's SessionActivity hook below feeds it the web GUIDs).
+		MeasurementSessions: msessions,
 		BindHost:          bindHost, // STS_BIND_HOST or the useIPv4/useIPv6 family wildcard (V20)
 		HTTPHandler:       handler,
 		TLSCert:           tlsConf,
@@ -1147,6 +1157,15 @@ func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string
 		// plane's cumulative byte counters) populates the heartbeat
 		// capacity fields (audit finding: previously never populated).
 		NativeStats: capacityStats.rates,
+		// V68 Phase 1: the REAL measurement-session count (the registry
+		// every lane touches) rides the heartbeat's "msess" attestation —
+		// replacing the V67 loss-accounting derivation.
+		NativeMeasurementSessions: func() int {
+			if srv := nativeSrvPtr.Load(); srv != nil {
+				return srv.MeasurementSessionsActive()
+			}
+			return 0
+		},
 		// V17 §5: bounded per-session loss accounting snapshots ride the
 		// SIGNED heartbeat as digest-covered metadata (controller
 		// aggregation; PLOSS holders query it — metadata only, never

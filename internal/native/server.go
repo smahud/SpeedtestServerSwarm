@@ -53,6 +53,11 @@ type Server struct {
 	// downloadSessions attributes DOWNLOAD bytes to run GUIDs (F04
 	// distribution-guard census + evidence; progressively counted).
 	downloadSessions *UploadSessionRegistry
+	// msessions is the V68 REAL measurement-session registry (session
+	// load = measurement activity per UUID, NOT loss-accounting records;
+	// see sessions.go). Shared with the HTTP lane via
+	// httpapi.Options.SessionActivity (same instance).
+	msessions *MeasurementSessions
 	// wsFrameLimit is the effective WS frame-size limit (default 5 MiB).
 	wsFrameLimit int
 
@@ -86,6 +91,12 @@ type Config struct {
 	// registry (single-node use); HTTP-attributed uploads need the SAME
 	// instance passed to the httpapi handler.
 	UploadSessions *UploadSessionRegistry
+	// MeasurementSessions (V68) is the REAL measurement-session
+	// activity registry (session-load evidence for the swarm heartbeat
+	// and the operator surface — see sessions.go). nil -> an internal
+	// default; the HTTP lane should get the SAME instance through
+	// httpapi.Options.SessionActivity so every lane feeds one registry.
+	MeasurementSessions *MeasurementSessions
 	// BindHost restricts binding to one local address (multi-homed hosts,
 	// lab loopback aliases). Empty = all interfaces (":port", unchanged).
 	BindHost string
@@ -315,6 +326,10 @@ func NewServer(cfg Config) (*Server, error) {
 	if s.downloadSessions == nil {
 		s.downloadSessions = NewUploadSessionRegistry(0)
 	}
+	s.msessions = cfg.MeasurementSessions
+	if s.msessions == nil {
+		s.msessions = NewMeasurementSessions()
+	}
 	s.guardConns = map[string]map[net.Conn]struct{}{}
 	s.guardHits = map[string]int{}
 	s.guardKilled = map[string]time.Time{}
@@ -324,7 +339,12 @@ func NewServer(cfg Config) (*Server, error) {
 }
 
 // emit sends a structured event to the metrics sink (no-op when unset).
-func (s *Server) emit(kind string, fields map[string]any) {
+func (s *Server) emit(kind string, fields map[string]any) {	// V68: payload events (dl_done/ul_done/*_interrupted, every lane)
+	// carry the session UUID — each one is activity for the REAL
+	// measurement-session registry (see sessions.go).
+	if uuid, ok := fields["uuid"].(string); ok {
+		s.msessions.Touch(uuid)
+	}
 	if s.sink != nil {
 		s.sink.Event(kind, fields)
 	}

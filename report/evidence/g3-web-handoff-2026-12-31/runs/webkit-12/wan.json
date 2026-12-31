@@ -1,0 +1,11 @@
+{
+ "drops": 85960,
+ "wh-cl\u003ewh-n1/tcp": 185106067,
+ "wh-cl\u003ewh-n2/tcp": 179266971,
+ "wh-n0\u003ewh-n1/tcp": 11666,
+ "wh-n1\u003ewh-cl/tcp": 179875148,
+ "wh-n1\u003ewh-n0/tcp": 17422,
+ "wh-n1\u003ewh-n2/tcp": 17752,
+ "wh-n2\u003ewh-cl/tcp": 169941926,
+ "wh-n2\u003ewh-n1/tcp": 12359
+}

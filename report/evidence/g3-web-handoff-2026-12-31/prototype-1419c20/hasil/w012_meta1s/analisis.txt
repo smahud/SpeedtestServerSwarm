@@ -1,0 +1,24 @@
+RUN w012_meta1s | Chromium 159.0.8154.112 | select manual | elapsed 37737
+     5 ('/download', 'GET', 200, 'VPS-0', 'http/1.1', 'done')
+     2 ('/download', 'GET', 200, 'VPS-0', 'http/1.1', 'net::ERR_ABORTED')
+     6 ('/download', 'GET', 200, 'VPS-1', 'h2', 'done')
+     2 ('/download', 'GET', 200, 'VPS-1', 'h2', 'net::ERR_ABORTED')
+     5 ('/download', 'GET', 200, 'VPS-2', 'http/1.1', 'done')
+     2 ('/download', 'GET', 200, 'VPS-2', 'http/1.1', 'net::ERR_ABORTED')
+    14 ('/download', 'GET', 307, 'VPS-1', 'h2', '→307')
+     7 ('/upload', 'OPTIONS', 200, 'VPS-0', 'http/1.1', 'done')
+    22 ('/upload', 'OPTIONS', 200, 'VPS-1', 'h2', 'done')
+     7 ('/upload', 'OPTIONS', 200, 'VPS-2', 'http/1.1', 'done')
+     5 ('/upload', 'POST', 200, 'VPS-0', 'http/1.1', 'done')
+     6 ('/upload', 'POST', 200, 'VPS-1', 'h2', 'done')
+     6 ('/upload', 'POST', 200, 'VPS-2', 'http/1.1', 'done')
+    14 ('/upload', 'POST', 307, 'VPS-1', 'h2', '→307')
+     5 ('/upload', 'POST', None, None, None, 'net::ERR_ABORTED')
+  vps1  DL=   154.6 MB (intr   21.4)  UL=   150.0 MB (intr   26.3)  handoff dl=14 ul=14 (ul body seen by target 0.0 MB) uuids=1
+  vps0  DL=   156.0 MB (intr    7.4)  UL=   150.0 MB (intr   22.2)  handoff dl=0 ul=0 (ul body seen by target 0.0 MB) uuids=1
+  vps2  DL=   129.2 MB (intr   30.3)  UL=   150.0 MB (intr   13.6)  handoff dl=0 ul=0 (ul body seen by target 0.0 MB) uuids=1
+  CLIENT RESULT: serverid=75239 selection=manual dl=274.2 Mbps ul=256.8 Mbps method=remote | dl servers [(75239, 479.9)] | ul servers [(75239, 479.8)] | save→HTTP 503
+  RECONCILE: DL nodes/client = 104.0%  UL nodes/client = 106.7%
+  same guid in result & nodes: True
+  console: 2 ["error: WebSocket connection to 'wss://speedtest.lumajangnetworks.my.id:8080/ws?' failed: Data frame received after close", "error: WebSocket connection to 'wss://speedtest.lumajangnetworks.my.id:8080/ws?' failed: Data frame received after close"]
+  NIC/WAN matrix (MB): {'client→VPS-0/tcp': 181.04, 'client→VPS-1/tcp': 190.98, 'client→VPS-2/tcp': 171.94, 'VPS-0→client/tcp': 168.36, 'VPS-0→VPS-1/tcp': 0.0, 'VPS-1→client/tcp': 187.72, 'VPS-1→VPS-0/tcp': 0.0, 'VPS-1→VPS-2/tcp': 0.0, 'VPS-2→client/tcp': 162.88, 'VPS-2→VPS-1/tcp': 0.0}

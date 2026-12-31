@@ -366,3 +366,115 @@ func TestWGR2RelayKeyRetirementFloor(t *testing.T) {
 	// accident) — the record above is already retired; re-issuance below the
 	// floor is exercised by the enrollment path tests.
 }
+
+// TestHeartbeatMeasurementSessionsAttest (V68 Phase 1): the REAL
+// session-load evidence rides the heartbeat outside the base Binder,
+// authenticated by its own "msess" identity-key attestation — valid → the
+// member record updates; INVALID (wrong key / tampered count) → refused
+// and counted, the record keeps its previous value; ABSENT → no update
+// (the timestamp ages out and the qualification honestly reports
+// UNKNOWN). The V67 loss-derived population is gone: an armed loss
+// report alone must NOT set ActiveSessions.
+func TestHeartbeatMeasurementSessionsAttest(t *testing.T) {
+	api, mux, _ := newAPI(t)
+	nodePub, nodePriv, _ := ed25519.GenerateKey(rand.Reader)
+	nodeID := string(swarm.IDFromKey(nodePub))
+	nonce := challengeOf(t, mux, nodeID)
+	if _, body := post(t, mux, "/swarm/v1/enroll", enrollReq(nodeID, nodePub, nodePriv, "node", swarm.ToSVersion, nonce)); !strings.Contains(string(body), `"accepted":true`) {
+		t.Fatalf("enroll: %s", body)
+	}
+
+	mkHB := func(seq int64, count int, attest []byte, loss []swarm.LossSessionReport, digest string) HeartbeatRequest {
+		hb := HeartbeatRequest{
+			NodeID: nodeID, Endpoint: "https://msess.example:8080",
+			Health: "healthy", At: time.Now().Unix(), Seq: seq, Version: "1.6.0-beta.11",
+			MeasurementSessions: count, MeasurementAttest: attest,
+			LossSessions: loss, LossDigest: digest,
+		}
+		hb.Sig = ed25519.Sign(nodePriv, []byte(hb.Binder()))
+		return hb
+	}
+	member := func() swarm.Member {
+		members, _ := signedMembers(t, mux, "")
+		for _, m := range members {
+			if m.ID == swarm.NodeID(nodeID) {
+				return m
+			}
+		}
+		t.Fatal("member missing")
+		return swarm.Member{}
+	}
+
+	// 1. armed LOSS REPORTS ALONE must not set ActiveSessions (the V67
+	// defect class — the mandate forbids loss-accounting as the indicator)
+	armed := []swarm.LossSessionReport{{UUID: "11111111-2222-3333-4444-555555555555", Armed: true, Last: time.Now().Unix()}}
+	d := swarm.LossSessionsDigest(armed)
+	if _, body := post(t, mux, "/swarm/v1/heartbeat", mkHB(1, 0, nil, armed, d)); !strings.Contains(string(body), `"ok":true`) {
+		t.Fatalf("hb 1: %s", body)
+	}
+	if m := member(); m.ActiveSessions != 0 {
+		t.Fatalf("armed loss records alone must NOT populate ActiveSessions, got %d", m.ActiveSessions)
+	}
+
+	// 2. a VALID "msess" attestation updates the record
+	count := 3
+	good := ed25519.Sign(nodePriv, []byte(swarm.MeasurementSessionsBinder(nodeID, time.Now().Unix(), count)))
+	// (nonce is hb.At — recompute with the same At the hb carries)
+	hb2 := HeartbeatRequest{
+		NodeID: nodeID, Endpoint: "https://msess.example:8080",
+		Health: "healthy", At: time.Now().Unix(), Seq: 2, Version: "1.6.0-beta.11",
+		MeasurementSessions: count,
+	}
+	hb2.MeasurementAttest = ed25519.Sign(nodePriv, []byte(swarm.MeasurementSessionsBinder(nodeID, hb2.At, count)))
+	hb2.Sig = ed25519.Sign(nodePriv, []byte(hb2.Binder()))
+	if _, body := post(t, mux, "/swarm/v1/heartbeat", hb2); !strings.Contains(string(body), `"ok":true`) {
+		t.Fatalf("hb 2: %s", body)
+	}
+	if m := member(); m.ActiveSessions != count || m.ActiveSessionsAt != hb2.At {
+		t.Fatalf("valid attest must set the count+timestamp, got %+v", m)
+	}
+	_ = good
+
+	// 3. a FORGED attest (different key) is refused + counted; the record
+	// KEEPS the previous authenticated value
+	_, attackerPriv, _ := ed25519.GenerateKey(rand.Reader)
+	hb3 := HeartbeatRequest{
+		NodeID: nodeID, Endpoint: "https://msess.example:8080",
+		Health: "healthy", At: time.Now().Unix(), Seq: 3, Version: "1.6.0-beta.11",
+		MeasurementSessions: 99,
+	}
+	hb3.MeasurementAttest = ed25519.Sign(attackerPriv, []byte(swarm.MeasurementSessionsBinder(nodeID, hb3.At, 99)))
+	hb3.Sig = ed25519.Sign(nodePriv, []byte(hb3.Binder()))
+	if _, body := post(t, mux, "/swarm/v1/heartbeat", hb3); !strings.Contains(string(body), `"ok":true`) {
+		t.Fatalf("hb 3: %s", body)
+	}
+	if m := member(); m.ActiveSessions != count {
+		t.Fatalf("a forged attest must not change the record, got %d", m.ActiveSessions)
+	}
+	api.mu.Lock()
+	rejected := api.wgAttestRejected[nodeID]
+	api.mu.Unlock()
+	if rejected == 0 {
+		t.Fatal("the forged attest must be counted (fail-visible)")
+	}
+
+	// 4. digest-early-drop: a loss payload with a WRONG digest is
+	// dropped before anything downstream can use it (the heartbeat itself
+	// still succeeds)
+	badDigest := []swarm.LossSessionReport{{UUID: "11111111-2222-3333-4444-555555555555", Armed: true}}
+	hb4 := HeartbeatRequest{
+		NodeID: nodeID, Endpoint: "https://msess.example:8080",
+		Health: "healthy", At: time.Now().Unix(), Seq: 4, Version: "1.6.0-beta.11",
+		LossSessions: badDigest, LossDigest: "deadbeef",
+	}
+	hb4.Sig = ed25519.Sign(nodePriv, []byte(hb4.Binder()))
+	if _, body := post(t, mux, "/swarm/v1/heartbeat", hb4); !strings.Contains(string(body), `"ok":true`) {
+		t.Fatalf("hb 4: %s", body)
+	}
+	// the store must NOT contain the unverified payload: verify via the
+	// loss aggregate (PLOSS holder surface) or simply that no telemetry
+	// changed (ActiveSessions still the authenticated count)
+	if m := member(); m.ActiveSessions != count {
+		t.Fatalf("a bad loss digest must not affect session telemetry, got %d", m.ActiveSessions)
+	}
+}

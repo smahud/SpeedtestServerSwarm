@@ -1,0 +1,59 @@
+{
+ "run": "edge-base-official",
+ "client": "edge",
+ "client_version": "159.0.8154.112",
+ "combination": "base",
+ "commit": "b39c64d3d5a2710e1fe0c8bfc0f873ceac739afe",
+ "rtt": "60ms",
+ "mbps_per_node": 100,
+ "class": "LAB",
+ "client_result": {
+  "server": "75239",
+  "selection": "manual",
+  "dl_mbps": 96.355,
+  "ul_mbps": 49.186,
+  "dl_bytes": 173250700,
+  "ul_bytes": 76670000,
+  "ul_protocol": null,
+  "uuid": "57b64bf4-5b1f-440b-b953-b78da5f3ec81"
+ },
+ "client_exit": 0,
+ "nodes": {
+  "VPS-0": {
+   "dl": 0,
+   "ul": 0,
+   "handoffs": 0
+  },
+  "VPS-1": {
+   "dl": 0,
+   "ul": 0,
+   "handoffs": 0
+  },
+  "VPS-2": {
+   "dl": 0,
+   "ul": 0,
+   "handoffs": 0
+  }
+ },
+ "wan_bytes": {
+  "client to VPS-1 (icmp)": 1728,
+  "client to VPS-1 (tcp)": 85172285,
+  "client to VPS-2 (tcp)": 4137,
+  "VPS-1 to client (tcp)": 185342840,
+  "VPS-1 to client (udp)": 4500,
+  "VPS-2 to client (tcp)": 4511
+ },
+ "wan_bytes_between_nodes": 0,
+ "dl_nodes": [],
+ "ul_nodes": [],
+ "evaluator": {
+  "verdict": "NOT_VERIFIED",
+  "reasons": [
+   "expected session UUID 57b64bf4-5b1f-440b-b953-b78da5f3ec81 not found in window (R6)",
+   "client exit=0 result=LAB-edge-base-official persisted=false",
+   "attribution session none: node DL 0 vs client 173250700 = 0.0% (tolerance 95..110%); node UL 0 vs client 76670000 = 0.0% (tolerance 90..115%) - OUT of tolerance"
+  ],
+  "attributed_dl_pct": 0,
+  "attributed_ul_pct": 0
+ }
+}

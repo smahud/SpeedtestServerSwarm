@@ -1,0 +1,5 @@
+{"at":1798654306314,"bytes":3503144,"event":"dl_interrupted","ip":"198.51.100.2","lane":"http","port":42103,"proto":"HTTP/3.0","ts":"2026-12-30T18:11:46.31400598Z","uuid":"887b7c39-d279-4736-a0c5-10dae8c0d344"}
+{"at":1798654306316,"bytes":3403798,"event":"dl_interrupted","ip":"198.51.100.2","lane":"http","port":42103,"proto":"HTTP/3.0","ts":"2026-12-30T18:11:46.316738284Z","uuid":"887b7c39-d279-4736-a0c5-10dae8c0d344"}
+{"at":1798654306321,"bytes":3448936,"event":"dl_interrupted","ip":"198.51.100.2","lane":"http","port":42103,"proto":"HTTP/3.0","ts":"2026-12-30T18:11:46.321087588Z","uuid":"887b7c39-d279-4736-a0c5-10dae8c0d344"}
+{"at":1798654306323,"bytes":7931272,"event":"dl_interrupted","ip":"198.51.100.2","lane":"http","port":42103,"proto":"HTTP/3.0","ts":"2026-12-30T18:11:46.323222429Z","uuid":"887b7c39-d279-4736-a0c5-10dae8c0d344"}
+{"at":1798654306323,"bytes":7858570,"event":"dl_interrupted","ip":"198.51.100.2","lane":"http","port":42103,"proto":"HTTP/3.0","ts":"2026-12-30T18:11:46.323619808Z","uuid":"887b7c39-d279-4736-a0c5-10dae8c0d344"}

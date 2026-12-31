@@ -1,0 +1,374 @@
+{
+ "app": {
+  "sdk": {
+   "commit": "b6ba2b05ea0c405913ffdb8982221159e4ea3b59",
+   "version": "3.1.3"
+  }
+ },
+ "serverid": 75239,
+ "testmethod": "wss,xhrs,xhrs",
+ "source": "speedtestnet-react",
+ "configs": {
+  "engine": "js",
+  "remoteDebugging": false,
+  "maxDisplayServers": 20,
+  "requestWebLocation": true,
+  "automaticStageProgression": false,
+  "eventSkipInterval": 2,
+  "shortTests": false,
+  "preferredServer": 0,
+  "latency": {
+   "maxServers": 10
+  },
+  "loadedLatency": {
+   "enabled": true
+  },
+  "jsEngine": {
+   "saveType": "speedtestnet-react",
+   "saveContentType": "application/json"
+  },
+  "connections": {
+   "selectionMethod": "auto",
+   "mode": "multi",
+   "isVpn": false
+  },
+  "stagesList": [
+   "latency",
+   "download",
+   "upload",
+   "save"
+  ],
+  "swf": {
+   "engine": "/engine.swf",
+   "express": "/expressInstall.swf"
+  },
+  "provider": {
+   "countryCode": "HK",
+   "ipAddress": "8.212.10.159",
+   "ispName": "Alibaba",
+   "providerName": "Alibaba",
+   "providerSource": 0,
+   "ispId": 111899,
+   "providerHash": "289fb67a4254a337d2bd26fdb08ae32b4066c642e0d4fcdff592c0e6"
+  },
+  "vpnDetected": false,
+  "serverList": [
+   {
+    "url": "http://speedtest.lumajangnetworks.my.id:8080/speedtest/upload.php",
+    "lat": "-8.1304",
+    "lon": "113.2240",
+    "distance": 2105,
+    "name": "Lumajang",
+    "country": "Indonesia",
+    "cc": "ID",
+    "sponsor": "LUMAJANG NETWORKS",
+    "id": 75239,
+    "preferred": 0,
+    "isp_id": "317967",
+    "httpsFunctional": 1,
+    "host": "speedtest.lumajangnetworks.my.id:8080",
+    "hostname": "speedtest.lumajangnetworks.my.id",
+    "port": 8080
+   },
+   {
+    "url": "http://kudus.an-group.my.id:8080/speedtest/upload.php",
+    "lat": "-6.8073",
+    "lon": "110.8414",
+    "distance": 2025,
+    "name": "Kudus",
+    "country": "Indonesia",
+    "cc": "ID",
+    "sponsor": "AN . NET",
+    "id": 16143,
+    "preferred": 0,
+    "isp_id": "316445",
+    "httpsFunctional": 1,
+    "host": "kudus.an-group.my.id:8080",
+    "hostname": "kudus.an-group.my.id",
+    "port": 8080
+   }
+  ],
+  "server": {
+   "selectionMethod": "manual"
+  },
+  "latencyProtocol": "ws",
+  "downloadProtocol": "xhr",
+  "uploadProtocol": "xhr",
+  "host": "speedtest.lumajangnetworks.my.id",
+  "port": 8080,
+  "serverVersion": "2.11.5",
+  "serverBuild": "2026-06-04.1737.7d0993d"
+ },
+ "ispName": "Alibaba",
+ "ping": 62,
+ "pings": [
+  62,
+  63,
+  63,
+  62,
+  62,
+  63,
+  65,
+  62,
+  62,
+  64
+ ],
+ "jitter": 1.111,
+ "latency": {
+  "connectionProtocol": "wss",
+  "tcp": {
+   "jitter": 1.111,
+   "rtt": {
+    "iqm": 62.5,
+    "mean": 62.8,
+    "median": 63,
+    "min": 62,
+    "max": 65
+   },
+   "count": 10,
+   "samples": [
+    62,
+    63,
+    63,
+    62,
+    62,
+    63,
+    65,
+    62,
+    62,
+    64
+   ]
+  }
+ },
+ "guid": "369a2b0e-df3b-4393-97c9-6669dd337e58",
+ "serverSelectionGuid": "5b4d4916-fcb5-4f96-838b-373825ebc8e4",
+ "serverSelectionMethod": "manual",
+ "uploadMeasurementMethod": "remote",
+ "upload": 234533,
+ "uploadSpeeds": {
+  "local": {
+   "combined": 27003946,
+   "average": 25137517.004790913,
+   "mst_66_20": 26520801.80952381,
+   "mst_66_30": 27003945.8,
+   "mst_75_30": 27202290.727272727,
+   "superspeed": 29314266.666666668
+  },
+  "remote": {
+   "combined": 29316648,
+   "average": 28748220.954426475,
+   "mst_66_20": 28920106.666666668,
+   "mst_66_30": 29316648.42105263,
+   "mst_75_30": 28912560.76190476,
+   "superspeed": 30281540.266666666
+  }
+ },
+ "download": 241502,
+ "downloadSpeeds": {
+  "local": {
+   "combined": 30187697,
+   "average": 29479749.268617023,
+   "mst_66_20": 30364845.435897436,
+   "mst_66_30": 30187697.2,
+   "mst_75_30": 30220142,
+   "superspeed": 33540042.933333334
+  }
+ },
+ "downloadLatency": {
+  "tcp": {
+   "jitter": 114.818,
+   "rtt": {
+    "iqm": 184.851,
+    "mean": 222.119,
+    "median": 178,
+    "min": 64,
+    "max": 1025
+   },
+   "count": 67,
+   "elapsed": 15115,
+   "timestamp": 9120
+  }
+ },
+ "uploadLatency": {
+  "tcp": {
+   "jitter": 209.769,
+   "rtt": {
+    "iqm": 204.509,
+    "mean": 280.358,
+    "median": 193,
+    "min": 63,
+    "max": 1156
+   },
+   "count": 53,
+   "elapsed": 16899,
+   "timestamp": 25879
+  }
+ },
+ "servers": {
+  "download": [
+   {
+    "id": 75239,
+    "hostname": "speedtest.lumajangnetworks.my.id:8080",
+    "port": 8080,
+    "serverVersion": "2.11.5",
+    "serverBuild": "2026-06-04.1737.7d0993d",
+    "bytes": 443375429,
+    "sponsor": "LUMAJANG NETWORKS",
+    "name": "Lumajang",
+    "latitude": "-8.1304",
+    "longitude": "113.2240"
+   }
+  ],
+  "upload": [
+   {
+    "id": 75239,
+    "hostname": "speedtest.lumajangnetworks.my.id:8080",
+    "port": 8080,
+    "serverVersion": "2.11.5",
+    "serverBuild": "2026-06-04.1737.7d0993d",
+    "bytes": 428319744,
+    "sponsor": "LUMAJANG NETWORKS",
+    "name": "Lumajang",
+    "latitude": "-8.1304",
+    "longitude": "113.2240"
+   }
+  ]
+ },
+ "connections": {
+  "download": [
+   {
+    "id": 4,
+    "protocol": "xhr",
+    "isSecure": true,
+    "serverId": 75239,
+    "hostname": "speedtest.lumajangnetworks.my.id",
+    "port": 8080,
+    "handlerType": "download",
+    "bytes": 97715130,
+    "openedAt": -342,
+    "readyAt": -2,
+    "closedAt": 15039,
+    "closedReason": "stopped"
+   },
+   {
+    "id": 5,
+    "protocol": "xhr",
+    "isSecure": true,
+    "serverId": 75239,
+    "hostname": "speedtest.lumajangnetworks.my.id",
+    "port": 8080,
+    "handlerType": "download",
+    "bytes": 102725202,
+    "openedAt": -340,
+    "readyAt": -1,
+    "closedAt": 15042,
+    "closedReason": "stopped"
+   },
+   {
+    "id": 6,
+    "protocol": "xhr",
+    "isSecure": true,
+    "serverId": 75239,
+    "hostname": "speedtest.lumajangnetworks.my.id",
+    "port": 8080,
+    "handlerType": "download",
+    "bytes": 66023552,
+    "openedAt": -340,
+    "readyAt": -1,
+    "closedAt": 15043,
+    "closedReason": "stopped"
+   },
+   {
+    "id": 7,
+    "protocol": "xhr",
+    "isSecure": true,
+    "serverId": 75239,
+    "hostname": "speedtest.lumajangnetworks.my.id",
+    "port": 8080,
+    "handlerType": "download",
+    "bytes": 76547787,
+    "openedAt": -340,
+    "readyAt": -1,
+    "closedAt": 15045,
+    "closedReason": "stopped"
+   },
+   {
+    "id": 9,
+    "protocol": "xhr",
+    "isSecure": true,
+    "serverId": 75239,
+    "hostname": "speedtest.lumajangnetworks.my.id",
+    "port": 8080,
+    "handlerType": "download",
+    "bytes": 38959168,
+    "openedAt": 1306,
+    "readyAt": 1822,
+    "closedAt": 15046,
+    "closedReason": "stopped"
+   },
+   {
+    "id": 10,
+    "protocol": "xhr",
+    "isSecure": true,
+    "serverId": 75239,
+    "hostname": "speedtest.lumajangnetworks.my.id",
+    "port": 8080,
+    "handlerType": "download",
+    "bytes": 61019566,
+    "openedAt": 1309,
+    "readyAt": 1827,
+    "closedAt": 15046,
+    "closedReason": "stopped"
+   }
+  ],
+  "selectionMethod": "auto",
+  "mode": "multi",
+  "isVpn": false
+ },
+ "hash": "c1d5269ca0f73312e55aca37b626a3cc",
+ "clientip": "198.51.100.2",
+ "serverSelection": {
+  "closestPingDetails": [
+   {
+    "externalIp": "198.51.100.2",
+    "server": 75239,
+    "jitter": 1.75,
+    "latency": 62,
+    "success": true,
+    "pings": [
+     63,
+     62,
+     63,
+     66,
+     64
+    ],
+    "version": {
+     "major": 2,
+     "minor": 11,
+     "patch": 5,
+     "build": "2026-06-04.1737.7d0993d"
+    }
+   },
+   {
+    "externalIp": "198.51.100.2",
+    "server": 16143,
+    "jitter": 1.25,
+    "latency": 62,
+    "success": true,
+    "pings": [
+     63,
+     62,
+     62,
+     65,
+     64
+    ],
+    "version": {
+     "major": 2,
+     "minor": 11,
+     "patch": 5,
+     "build": "2026-06-04.1737.7d0993d"
+    }
+   }
+  ]
+ }
+}

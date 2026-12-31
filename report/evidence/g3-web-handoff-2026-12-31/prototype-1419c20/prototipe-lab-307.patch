@@ -1,0 +1,724 @@
+diff --git a/cmd/labnode/main.go b/cmd/labnode/main.go
+new file mode 100644
+index 0000000..4aa2a98
+--- /dev/null
++++ b/cmd/labnode/main.go
+@@ -0,0 +1,300 @@
++// labnode — LAB ONLY harness around the repository's OWN native engine and
++// web lane. One process per "physical node", one loopback address each.
++package main
++
++import (
++	"context"
++	"crypto/tls"
++	"encoding/json"
++	"errors"
++	"flag"
++	"fmt"
++	"io"
++	"log"
++	"net"
++	"net/http"
++	"os"
++	"os/signal"
++	"strconv"
++	"strings"
++	"sync"
++	"sync/atomic"
++	"syscall"
++	"time"
++
++	"github.com/quic-go/quic-go"
++	"github.com/quic-go/quic-go/http3"
++	"github.com/smahud/SpeedtestServerSwarm/internal/httpapi"
++	"github.com/smahud/SpeedtestServerSwarm/internal/native"
++)
++
++type chanListener struct {
++	ch chan net.Conn
++	a  net.Addr
++}
++
++func (l *chanListener) Accept() (net.Conn, error) {
++	c, ok := <-l.ch
++	if !ok {
++		return nil, errors.New("closed")
++	}
++	return c, nil
++}
++func (l *chanListener) Close() error   { return nil }
++func (l *chanListener) Addr() net.Addr { return l.a }
++
++// policy "self:1,https://host:8080:2" -> smooth weighted round robin
++type target struct {
++	base   string
++	w, cur int
++}
++type policy struct {
++	mu sync.Mutex
++	t  []*target
++}
++
++func parsePolicy(s string) *policy {
++	if s == "" {
++		return nil
++	}
++	p := &policy{}
++	for _, part := range strings.Split(s, ",") {
++		i := strings.LastIndex(part, "=")
++		w, _ := strconv.Atoi(part[i+1:])
++		b := part[:i]
++		if b == "self" {
++			b = ""
++		}
++		p.t = append(p.t, &target{base: b, w: w})
++	}
++	return p
++}
++func (p *policy) next() string {
++	p.mu.Lock()
++	defer p.mu.Unlock()
++	tot := 0
++	var best *target
++	for _, t := range p.t {
++		if t.w <= 0 {
++			continue
++		}
++		t.cur += t.w
++		tot += t.w
++		if best == nil || t.cur > best.cur {
++			best = t
++		}
++	}
++	best.cur -= tot
++	return best.base
++}
++
++// bucket: shared per-node port capacity (bytes/s) per direction
++type bucket struct {
++	mu   sync.Mutex
++	rate float64
++	next time.Time
++}
++
++func (b *bucket) take(n int) {
++	if b == nil || b.rate <= 0 {
++		return
++	}
++	b.mu.Lock()
++	now := time.Now()
++	if b.next.Before(now) {
++		b.next = now
++	}
++	at := b.next
++	b.next = b.next.Add(time.Duration(float64(n) / b.rate * 1e9))
++	b.mu.Unlock()
++	if d := time.Until(at); d > 4*time.Millisecond { // small burst credit: sleep only when clearly ahead
++		time.Sleep(d)
++	}
++}
++
++func main() {
++	bind := flag.String("bind", "127.0.1.1", "")
++	cert := flag.String("cert", "", "")
++	key := flag.String("key", "", "")
++	metrics := flag.String("metrics", "", "")
++	dl := flag.String("dl", "", "DL policy: self=1,https://host:8080=1")
++	ul := flag.String("ul", "", "UL policy")
++	h2 := flag.Bool("h2", false, "offer ALPN h2 on the TLS lane")
++	h2win := flag.Int("h2win", 0, "HTTP/2 receive window per stream and connection (0 = Go default 1 MiB)")
++	cert2 := flag.String("cert2", "", "certificate for the other hostname (separate, so browsers do not coalesce onto the h2 connection)")
++	h2sni := flag.String("h2sni", "", "offer h2 and hand off ONLY on this hostname; other names of this node = plain HTTP/1.1 bulk lane")
++	h3 := flag.Bool("h3", false, "serve HTTP/3 on UDP 8080")
++	alt := flag.String("altsvc", "", "Alt-Svc value")
++	peers := flag.String("peers", "", "peer metadata endpoints host:port (UL byte counters)")
++	metaMs := flag.Int("meta-ms", 50, "peer counter refresh")
++	metaPort := flag.Int("meta", 18080, "")
++	mbps := flag.Float64("mbps", 0, "per-direction node port capacity")
++	h3limit := flag.Int64("h3-goaway-after", 0, "")
++	flag.Parse()
++	pair, err := tls.LoadX509KeyPair(*cert, *key)
++	if err != nil {
++		log.Fatal(err)
++	}
++	tc := &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS12}
++	if *h2 {
++		tc.NextProtos = []string{"h2", "http/1.1"}
++	}
++	sink, err := native.NewJSONLSink(*metrics, 1<<30)
++	if err != nil {
++		log.Fatal(err)
++	}
++	ups := native.NewUploadSessionRegistry(0)
++	out, in := &bucket{rate: *mbps * 1e6 / 8}, &bucket{rate: *mbps * 1e6 / 8}
++	if *mbps > 0 {
++		httpapi.LabShape(out.take, in.take)
++	}
++	dlp, ulp := parsePolicy(*dl), parsePolicy(*ul)
++	opts := &httpapi.Options{
++		AllowedDomains: []string{"*"}, Ports: []int{8080}, HasCustomCert: true,
++		CertNotAfter: time.Now().Add(60 * 24 * time.Hour), UploadSessions: ups,
++		ControlMux: http.NewServeMux(), AltSvc: *alt,
++		LaneEvent: func(k string, f map[string]any) { sink.Event(k, f) },
++	}
++	if dlp != nil || ulp != nil {
++		opts.Handoff = func(dir, guid string) string {
++			if dir == "dl" && dlp != nil {
++				return dlp.next()
++			}
++			if dir == "ul" && ulp != nil {
++				return ulp.next()
++			}
++			return ""
++		}
++	}
++	opts.HandoffHost = *h2sni
++	if *h2 && *h2sni != "" {
++		plain := tc.Clone()
++		plain.NextProtos = nil
++		if *cert2 != "" {
++			p2, err := tls.LoadX509KeyPair(*cert2, *key)
++			if err != nil {
++				log.Fatal(err)
++			}
++			plain.Certificates = []tls.Certificate{p2}
++		}
++		tc.GetConfigForClient = func(ch *tls.ClientHelloInfo) (*tls.Config, error) {
++			if ch.ServerName != *h2sni {
++				return plain, nil
++			}
++			return nil, nil
++		}
++	}
++	h := httpapi.New(opts)
++	mux := &httpapi.LabMux{Opts: opts, Version: httpapi.Version}
++	if *h2 {
++		ln := &chanListener{ch: make(chan net.Conn, 64), a: &net.TCPAddr{}}
++		var cm sync.Map
++		srv := &http.Server{Handler: mux, TLSConfig: &tls.Config{NextProtos: []string{"h2"}}, // Go standard library only
++			HTTP2: &http.HTTP2Config{MaxReceiveBufferPerStream: *h2win, MaxReceiveBufferPerConnection: max(*h2win, 65536)},
++			ConnState: func(c net.Conn, st http.ConnState) {
++				if st == http.StateClosed {
++					if d, ok := cm.LoadAndDelete(c); ok {
++						close(d.(chan struct{}))
++					}
++				}
++			}}
++		go srv.Serve(ln)
++		native.LabH2 = func(c *tls.Conn) {
++			done := make(chan struct{})
++			cm.Store(net.Conn(c), done)
++			ln.ch <- c
++			<-done
++		}
++	}
++
++	// ---- metadata-only peer counters (lab stand-in for POST /swarm/v1/peerloss)
++	go http.ListenAndServe(fmt.Sprintf("%s:%d", *bind, *metaPort), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		json.NewEncoder(w).Encode(ups.UploadBytes(r.URL.Query().Get("guid")))
++	}))
++	var remote func(string) (int64, bool)
++	if *peers != "" {
++		type ent struct{ v atomic.Int64 }
++		var mu sync.Mutex
++		tab := map[string]*ent{}
++		cl := &http.Client{Timeout: time.Second}
++		remote = func(uuid string) (int64, bool) {
++			mu.Lock()
++			e, ok := tab[uuid]
++			if !ok {
++				e = &ent{}
++				tab[uuid] = e
++				go func() {
++					for t0 := time.Now(); time.Since(t0) < 60*time.Second; time.Sleep(time.Duration(*metaMs) * time.Millisecond) {
++						var sum int64
++						for _, p := range strings.Split(*peers, ",") {
++							resp, err := cl.Get("http://" + p + "/?guid=" + uuid)
++							if err != nil {
++								continue
++							}
++							b, _ := io.ReadAll(resp.Body)
++							resp.Body.Close()
++							n, _ := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
++							sum += n
++						}
++						e.v.Store(sum)
++					}
++				}()
++			}
++			mu.Unlock()
++			return e.v.Load(), true
++		}
++	}
++	s, err := native.NewServer(native.Config{Ports: []int{8080}, UDPPorts: udpPorts(*h3), BindHost: *bind, TLSCert: tc, HTTPHandler: h, MetricsSink: sink, UploadSessions: ups, RemoteUploadLookup: remote})
++	if err != nil {
++		log.Fatal(err)
++	}
++	if *h3 {
++		tc3 := &tls.Config{Certificates: []tls.Certificate{pair}, NextProtos: []string{"h3"}}
++		uc, err := net.ListenPacket("udp", *bind+":8080")
++		if err != nil {
++			log.Fatal(err)
++		}
++		qc := &quic.Config{MaxIncomingStreams: 256, InitialStreamReceiveWindow: 4 << 20, MaxStreamReceiveWindow: 32 << 20, InitialConnectionReceiveWindow: 8 << 20, MaxConnectionReceiveWindow: 64 << 20}
++		ql, err := quic.ListenEarly(uc, http3.ConfigureTLSConfig(tc3), qc)
++		if err != nil {
++			log.Fatal(err)
++		}
++		go func() {
++			for {
++				c, err := ql.Accept(context.Background())
++				if err != nil {
++					log.Fatal(err)
++				}
++				go func() {
++					// one http3.Server per connection so that a graceful GOAWAY
++					// (RFC 9114 5.2, running requests finish) is per client session
++					var n atomic.Int64
++					s3 := &http3.Server{}
++					s3.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++						if *h3limit > 0 && r.Method != "OPTIONS" && (r.URL.Path == "/download" || r.URL.Path == "/upload") {
++							if n.Add(1) == *h3limit {
++								go s3.Shutdown(context.Background())
++							}
++						}
++						mux.ServeHTTP(w, r)
++					})
++					s3.ServeQUICConn(c)
++				}()
++			}
++		}()
++	}
++	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
++	defer stop()
++	log.Printf("labnode on %s:8080 dl=%q ul=%q h2=%v h3=%v alt=%q mbps=%v", *bind, *dl, *ul, *h2, *h3, *alt, *mbps)
++	if err := s.ListenAndServe(ctx); err != nil {
++		log.Fatal(err)
++	}
++}
++
++func udpPorts(h3 bool) []int {
++	if h3 {
++		return []int{18081} // lab: QUIC owns UDP 8080 (the product would demultiplex)
++	}
++	return nil
++}
++
+diff --git a/go.mod b/go.mod
+index e51fd03..347d5df 100755
+--- a/go.mod
++++ b/go.mod
+@@ -1,3 +1,13 @@
+ module github.com/smahud/SpeedtestServerSwarm
+ 
+-go 1.23
++go 1.26.0
++
++require github.com/quic-go/quic-go v0.67.0
++
++require (
++	github.com/quic-go/qpack v0.6.0 // indirect
++	golang.org/x/crypto v0.60.0 // indirect
++	golang.org/x/net v0.64.0 // indirect
++	golang.org/x/sys v0.50.0 // indirect
++	golang.org/x/text v0.44.0 // indirect
++)
+diff --git a/go.sum b/go.sum
+new file mode 100644
+index 0000000..3a92351
+--- /dev/null
++++ b/go.sum
+@@ -0,0 +1,20 @@
++github.com/quic-go/go-ossfuzz-seeds v0.1.0 h1:APacT+iIaNF6fd8AGEiN3bT/Jtkd2jz4v4TzM7MFjy0=
++github.com/quic-go/go-ossfuzz-seeds v0.1.0/go.mod h1:3IOHRbJIc+L6YKMwfDtJAM9Vj9k0YY4muhuyUYk5tbk=
++github.com/quic-go/qpack v0.6.0 h1:g7W+BMYynC1LbYLSqRt8PBg5Tgwxn214ZZR34VIOjz8=
++github.com/quic-go/qpack v0.6.0/go.mod h1:lUpLKChi8njB4ty2bFLX2x4gzDqXwUpaO1DP9qMDZII=
++github.com/quic-go/quic-go v0.67.0 h1:Hkbp3hI0oyGE3yAo/+HlqLNnxhoxwdW397waplyrXCQ=
++github.com/quic-go/quic-go v0.67.0/go.mod h1:EsGfq90HtWYx4/Spn8YTmFdqUXf0XeyR9nsm+Yz4/LU=
++github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
++github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
++go.uber.org/mock v0.5.2 h1:LbtPTcP8A5k9WPXj54PPPbjcI4Y6lhyOZXn+VS7wNko=
++go.uber.org/mock v0.5.2/go.mod h1:wLlUxC2vVTPTaE3UD51E0BGOAElKrILxhVSDYQLld5o=
++go.yaml.in/yaml/v3 v3.0.5 h1:N6y/pJk8buWs9NY5ERU2HSMfm+IuD/OtfdAnq6kESPw=
++go.yaml.in/yaml/v3 v3.0.5/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
++golang.org/x/crypto v0.60.0 h1:ZZMKc4TJTB73XU6H3cfAlI5bOWTnn47DUwAop52Vv/I=
++golang.org/x/crypto v0.60.0/go.mod h1:NhOHI5RBk/SM9yMD4GtHS6kNo+dnvAWYDXffMinM6+U=
++golang.org/x/net v0.64.0 h1:53ifrhEzp+ONK30skBCpjs0ucZyn/eIpWUhqQQjrFNM=
++golang.org/x/net v0.64.0/go.mod h1:gOcQcV4PHo2QhD63hJ2d6hB5KrznRWNqYXmFsfIVSWc=
++golang.org/x/sys v0.50.0 h1:dkKZEFTEKaLr1sjhs0WiKqoi8Jj5nHbS3Njmx1UoMJs=
++golang.org/x/sys v0.50.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=
++golang.org/x/text v0.44.0 h1:YItdp/mQNGnsmrgpcdA5yQ3bnRxCfo/Tj/iByGW9GGo=
++golang.org/x/text v0.44.0/go.mod h1:S4FR1waQ9LbjQTls97SyRjDaUUVkaM+cXwwuG/G+MwY=
+diff --git a/internal/httpapi/httpapi.go b/internal/httpapi/httpapi.go
+index 3a0be57..d48e63c 100644
+--- a/internal/httpapi/httpapi.go
++++ b/internal/httpapi/httpapi.go
+@@ -19,11 +19,14 @@ package httpapi
+ 
+ import (
+ 	"bufio"
++	"bytes"
+ 	"encoding/base64"
+ 	"encoding/json"
++	"io"
+ 	"net"
+ 	"net/http"
+ 	"regexp"
++	"strconv"
+ 	"strings"
+ 	"time"
+ )
+@@ -86,6 +89,11 @@ type Options struct {
+ 	// ControlMux serves the isolated /swarm/v1 management namespace
+ 	// (http.ServeMux from internal/control). Nil disables the namespace.
+ 	ControlMux *http.ServeMux
++	// LAB
++	Handoff   Handoff
++	HandoffHost string // LAB: hand off only requests addressed to this hostname
++	LaneEvent LaneEvent
++	AltSvc    string
+ }
+ 
+ // defaultPool mirrors the native 2 MiB deterministic printable pool.
+@@ -408,6 +416,14 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
+ 	// response that carries the security headers (2xx, the 404 and the
+ 	// 400), never to the minimal 500s (the 307 lane is gone — HEP-18).
+ 	cors := corsHeaders(req, domains)
++	if opts.Handoff != nil || opts.LaneEvent != nil {
++		if req.Header.Get("Origin") == "null" { // LAB: delegated request
++			cors = "Access-Control-Allow-Origin: null\r\nVary: Origin\r\n"
++		}
++	}
++	if v := opts.altNext(); v != "" {
++		cors += "Alt-Svc: " + v + "\r\n"
++	}
+ 	// V24 differential (2026-12-15, official 2.11.5.2 lab, U-14
+ 	// campaign): every OPTIONS preflight answer acknowledges the
+ 	// requested method and headers BEFORE the reflected Origin block.
+@@ -459,7 +475,30 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
+ 		// application/octet-stream. The DIRECT EDGE 307 handoff lane was
+ 		// REMOVED (F01 zero-relay mandate) — this endpoint always serves
+ 		// locally.
+-		serveDownloadEndpoint(c, req, method, pool, kk, cors)
++		if method == "GET" && opts.Handoff != nil && opts.handoffFor(req.Host) {
++			if base := opts.Handoff("dl", req.URL.Query().Get("guid")); base != "" {
++				redirect307(c, base+req.URL.RequestURI(), cors, "Keep-Alive")
++				labEv(opts, "handoff", req, c, 0, "dl")
++				return true
++			}
++		}
++		cc := &countConn{Conn: c}
++		serveDownloadEndpoint(cc, req, method, pool, kk, cors)
++		if method == "GET" {
++			want, _ := strconv.ParseInt(req.URL.Query().Get("size"), 10, 64)
++			got := cc.n - cc.head
++			if got > want {
++				got = want
++			}
++			if got >= want {
++				labEv(opts, "dl_done", req, c, got, "")
++			} else {
++				if got < 0 {
++					got = 0
++				}
++				labEv(opts, "dl_interrupted", req, c, got, "")
++			}
++		}
+ 	case path == "/upload-stats" && methodAllowed(method):
+ 		// Verified 2026-11-27 (production 2.11.5/2.11.7): 400 Bad Request,
+ 		// empty body — the web client measures uploads via the WebSocket
+@@ -467,7 +506,26 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
+ 		writeUploadStats400(c, cors)
+ 		return false
+ 	case isUploadRequest(path):
++		if method == "POST" && opts.Handoff != nil && opts.handoffFor(req.Host) {
++			if base := opts.Handoff("ul", req.URL.Query().Get("guid")); base != "" {
++				// HTTP/1.1: browsers read the answer only after the WHOLE body
++				// was written, so the body must be drained here (lab control).
++				n, _ := io.Copy(io.Discard, req.Body)
++				redirect307(c, base+req.URL.RequestURI(), cors, "Keep-Alive")
++				labEv(opts, "handoff", req, c, n, "ul")
++				return true
++			}
++		}
++		cr := &countBody{ReadCloser: req.Body}
++		req.Body = cr
+ 		keepAfter := serveUpload(c, req, method, opts.SlowUploadResponseMs, kk, cors, opts.UploadSessions)
++		if method == "POST" {
++			if cr.n >= req.ContentLength {
++				labEv(opts, "ul_done", req, c, cr.n, "")
++			} else {
++				labEv(opts, "ul_interrupted", req, c, cr.n, "")
++			}
++		}
+ 		// upload replies: the full-body path honors keep-alive (verified);
+ 		// the slow-upload early answer always closes (replyUpload rationale).
+ 		return keepAfter
+@@ -512,3 +570,43 @@ type UploadAttributer interface {
+ }
+ 
+ const indexBody = "<html><head><title>OoklaServer</title></head><body><h1>OoklaServer</h1><p>It worked!<br /></p></body></html>\n"
++
++// ---- LAB accounting helpers ----
++type countConn struct {
++	net.Conn
++	n, head int64
++}
++
++func (c *countConn) Write(b []byte) (int, error) {
++	if c.n == 0 {
++		if i := bytes.Index(b, []byte("\r\n\r\n")); i >= 0 {
++			c.head = int64(i + 4)
++		}
++	}
++	n, err := c.Conn.Write(b)
++	c.n += int64(n)
++	return n, err
++}
++
++type countBody struct {
++	io.ReadCloser
++	n int64
++}
++
++func (c *countBody) Read(p []byte) (int, error) {
++	n, err := c.ReadCloser.Read(p)
++	c.n += int64(n)
++	return n, err
++}
++
++func labEv(opts *Options, kind string, req *http.Request, c net.Conn, n int64, dir string) {
++	if opts.LaneEvent == nil {
++		return
++	}
++	ip, port := splitHP(c.RemoteAddr().String())
++	f := map[string]any{"uuid": req.URL.Query().Get("guid"), "ip": ip, "port": port, "bytes": n, "lane": "http", "proto": req.Proto, "at": time.Now().UnixMilli()}
++	if dir != "" {
++		f["dir"] = dir
++	}
++	opts.LaneEvent(kind, f)
++}
+diff --git a/internal/httpapi/lab_handoff.go b/internal/httpapi/lab_handoff.go
+new file mode 100644
+index 0000000..e2b7403
+--- /dev/null
++++ b/internal/httpapi/lab_handoff.go
+@@ -0,0 +1,167 @@
++package httpapi
++
++// LAB PROTOTYPE (not product code). Session handoff for the OFFICIAL WEB
++// CLIENT lane: the target F-Node answers a measurement request it wants a
++// peer to own with "307 Temporary Redirect"; the browser (Fetch standard)
++// then opens ITS OWN connection to the peer. No byte of measurement payload
++// crosses the target node. Metadata only.
++
++import (
++	"io"
++	"net/http"
++	"strconv"
++	"strings"
++	"sync"
++	"sync/atomic"
++	"time"
++)
++
++// Handoff returns the absolute base URL ("https://host:8080") of the peer
++// that must own this request, or "" when this node serves it itself.
++type Handoff func(dir, guid string) string
++
++// LaneEvent receives one per-request accounting record of the HTTP lane
++// (the product emits none today: dl_done/ul_done exist only on TCP and WS).
++type LaneEvent func(kind string, fields map[string]any)
++
++func redirect307(c io.Writer, loc, cors, conn string) {
++	io.WriteString(c, "HTTP/1.1 307 Temporary Redirect\r\nDate: "+utcDate()+"\r\nConnection: "+conn+"\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\n"+currentHSTS+"Content-Security-Policy: "+currentCSP+"\r\n"+cors+"Location: "+loc+"\r\nContent-Length: 0\r\n\r\n")
++}
++
++// LabMux is the SAME web lane for connections that negotiated HTTP/2 or
++// HTTP/3 (the product speaks HTTP/1.1 only on this lane today).
++type LabMux struct {
++	Opts    *Options
++	Version string
++	pool    []byte
++	once    sync.Once
++}
++
++func (m *LabMux) ServeHTTP(w http.ResponseWriter, r *http.Request) {
++	m.once.Do(func() { m.pool = defaultPool() })
++	h := w.Header()
++	h.Set("Cache-Control", "no-store")
++	if o := r.Header.Get("Origin"); o != "" {
++		h.Set("Access-Control-Allow-Origin", o)
++		h.Set("Vary", "Origin")
++	}
++	if v := m.Opts.altNext(); v != "" {
++		h.Set("Alt-Svc", v)
++	}
++	if r.Method == "OPTIONS" {
++		if r.Header.Get("Access-Control-Request-Method") != "" {
++			h.Set("Access-Control-Allow-Methods", "OPTIONS, GET, POST")
++		}
++		if v, ok := r.Header["Access-Control-Request-Headers"]; ok {
++			h.Set("Access-Control-Allow-Headers", strings.Join(v, ","))
++		}
++		w.WriteHeader(200)
++		return
++	}
++	guid := r.URL.Query().Get("guid")
++	host, port := splitHP(r.RemoteAddr)
++	switch r.URL.Path {
++	case "/hello", "/hi":
++		io.WriteString(w, "hello "+m.Version+"\n")
++	case "/getip":
++		io.WriteString(w, host+"\n")
++	case "/capabilities":
++		io.WriteString(w, "capabilities SERVER_HOST_AUTH UPLOAD_STATS\n")
++	case "/ping":
++		io.WriteString(w, "pong\n")
++	case "/download":
++		if m.Opts.Handoff != nil {
++			if base := m.Opts.Handoff("dl", guid); base != "" {
++				h.Set("Location", base+r.URL.RequestURI())
++				w.WriteHeader(307)
++				m.ev("handoff", guid, host, port, 0, "dl", r.Proto)
++				return
++			}
++		}
++		size, _ := strconv.ParseInt(r.URL.Query().Get("size"), 10, 64)
++		h.Set("Content-Type", "application/octet-stream")
++		h.Set("Content-Length", strconv.FormatInt(size, 10))
++		var n int64
++		for n < size {
++			k := size - n
++			if k > 64<<10 {
++				k = 64 << 10
++			}
++			labOut(int(k))
++			x, err := w.Write(m.pool[:k])
++			n += int64(x)
++			if err != nil {
++				break
++			}
++		}
++		if n >= size {
++			m.ev("dl_done", guid, host, port, n, "", r.Proto)
++		} else {
++			m.ev("dl_interrupted", guid, host, port, n, "", r.Proto)
++		}
++	case "/upload":
++		if m.Opts.Handoff != nil {
++			if base := m.Opts.Handoff("ul", guid); base != "" {
++				h.Set("Location", base+r.URL.RequestURI())
++				w.WriteHeader(307) // answered BEFORE the body: RFC 9113 §8.1 / RFC 9114 §4.1
++				m.ev("handoff", guid, host, port, 0, "ul", r.Proto)
++				return
++			}
++		}
++		n, err := io.Copy(io.Discard, &attrReader{r: r.Body, f: func(k int64) {
++			if m.Opts.UploadSessions != nil {
++				m.Opts.UploadSessions.AddUploadBytes(guid, k)
++			}
++		}})
++		if err != nil {
++			m.ev("ul_interrupted", guid, host, port, n, "", r.Proto)
++			return
++		}
++		m.ev("ul_done", guid, host, port, n, "", r.Proto)
++		h.Set("Content-Type", "text/plain; charset=UTF-8")
++		io.WriteString(w, "size="+strconv.FormatInt(n, 10)+"\n")
++	default:
++		w.WriteHeader(404)
++	}
++}
++
++func (m *LabMux) ev(kind, guid, ip string, port int, n int64, dir, proto string) {
++	if m.Opts.LaneEvent == nil {
++		return
++	}
++	f := map[string]any{"uuid": guid, "ip": ip, "port": port, "bytes": n, "lane": "http", "proto": proto, "at": time.Now().UnixMilli()}
++	if dir != "" {
++		f["dir"] = dir
++	}
++	m.Opts.LaneEvent(kind, f)
++}
++
++func splitHP(a string) (string, int) {
++	i := strings.LastIndex(a, ":")
++	if i < 0 {
++		return a, 0
++	}
++	p, _ := strconv.Atoi(a[i+1:])
++	return strings.Trim(a[:i], "[]"), p
++}
++
++
++// LabShape installs a per-node port capacity model (LAB only).
++var labOut, labIn = func(int) {}, func(int) {}
++
++func LabShape(out, in func(int)) { labOut, labIn = out, in }
++
++// altNext: LAB. "a|b|c" rotates the advertised Alt-Svc value per response.
++func (o *Options) altNext() string {
++	if o.AltSvc == "" {
++		return ""
++	}
++	p := strings.Split(o.AltSvc, "|")
++	return p[int(atomic.AddUint32(&altCtr, 1)-1)%len(p)]
++}
++
++var altCtr uint32
++
++func (o *Options) handoffFor(host string) bool {
++	return o.HandoffHost == "" || strings.HasPrefix(strings.ToLower(host), o.HandoffHost)
++}
+diff --git a/internal/httpapi/respond.go b/internal/httpapi/respond.go
+index 7f25fc1..a3071e7 100644
+--- a/internal/httpapi/respond.go
++++ b/internal/httpapi/respond.go
+@@ -321,7 +321,11 @@ type attrReader struct {
+ }
+ 
+ func (a *attrReader) Read(p []byte) (int, error) {
++	if len(p) > 64<<10 {
++		p = p[:64<<10]
++	}
+ 	n, err := a.r.Read(p)
++	labIn(n)
+ 	if n > 0 && a.f != nil {
+ 		a.f(int64(n))
+ 	}
+@@ -492,9 +496,10 @@ func serveDownloadEndpoint(c net.Conn, req *http.Request, method string, pool []
+ 	written := int64(0)
+ 	for written < size {
+ 		k := size - written
+-		if k > int64(len(pool)) {
+-			k = int64(len(pool))
++		if k > 64<<10 {
++			k = 64 << 10
+ 		}
++		labOut(int(k))
+ 		if _, err := c.Write(pool[:k]); err != nil {
+ 			return
+ 		}
+diff --git a/internal/native/mux.go b/internal/native/mux.go
+index 50dff38..a4c5ce3 100644
+--- a/internal/native/mux.go
++++ b/internal/native/mux.go
+@@ -177,6 +177,10 @@ func (s *Server) muxConn(c net.Conn) {
+ 			s.emit(EventTlsHand, map[string]any{"ip": remoteIP, "proto": tlsConn.ConnectionState().NegotiatedProtocol})
+ 		}
+ 		_ = tlsConn.SetDeadline(time.Time{})
++		if LabH2 != nil && tlsConn.ConnectionState().NegotiatedProtocol == "h2" {
++			LabH2(tlsConn) // LAB: same port, same certificate, HTTP/2 framing
++			return
++		}
+ 		// after TLS, the same multiplexer applies to the plaintext stream
+ 		s.muxPlain(tlsConn)
+ 		return
+@@ -540,3 +544,6 @@ func (s *Server) Close() {
+ 		close(s.closed)
+ 	}
+ }
++
++// LabH2, when set, owns TLS connections that negotiated ALPN "h2" (LAB).
++var LabH2 func(*tls.Conn)

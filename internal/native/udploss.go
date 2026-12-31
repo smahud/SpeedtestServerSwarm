@@ -10,6 +10,10 @@ import (
 
 // registerSession records a session UUID (from HI <uuid>) with its source IP.
 func (s *Server) registerSession(uuid string, remote net.Addr) {
+	// V68: a session REGISTERED is a measurement session CREATED — the
+	// real registry's earliest touch (the lanes keep touching it as
+	// payload/probes flow).
+	s.msessions.Touch(uuid)
 	ip := stripPort(remote.String())
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -384,6 +388,10 @@ func (s *Server) udpCount(seqStr, uuid, ip string) (count, dupes, maxSeq int64) 
 		return 0, 0, 0
 	}
 	s.mu.Unlock()
+	// V68: an armed loss probe flowing IS session activity — touch the
+	// REAL measurement-session registry (activity, not loss accounting,
+	// is what the registry records; see sessions.go).
+	s.msessions.Touch(sess.uuid)
 	sess.mu.Lock()
 	defer sess.mu.Unlock()
 	sess.count++

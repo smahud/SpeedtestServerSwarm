@@ -1,0 +1,9 @@
+{
+ "drops": 20635,
+ "wh-cl\u003ewh-n1/icmp": 1728,
+ "wh-cl\u003ewh-n1/tcp": 85172285,
+ "wh-cl\u003ewh-n2/tcp": 4137,
+ "wh-n1\u003ewh-cl/tcp": 185342840,
+ "wh-n1\u003ewh-cl/udp": 4500,
+ "wh-n2\u003ewh-cl/tcp": 4511
+}

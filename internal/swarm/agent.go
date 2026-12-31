@@ -175,6 +175,20 @@ type AgentConfig struct {
 	// nil keeps the heartbeat wire-compatible with older nodes.
 	NativeLossSummaries func() []LossSessionReport
 
+	// NativeMeasurementSessions (V68 Phase 1: the REAL session-load
+	// evidence — mandate 6.3/3.5 "ActiveSessions wajib menghitung
+	// measurement session yang benar-benar aktif") reports THIS node's
+	// count of measurement sessions with lane activity inside the
+	// active window (the native registry — see
+	// internal/native/sessions.go). It rides the heartbeat OUTSIDE the
+	// base Binder under its own identity-key attestation ("msess" —
+	// the V65 WGR3 pattern), so old controllers keep verifying the
+	// heartbeat unchanged (unknown fields drop) while new controllers
+	// get authenticated session-load telemetry. nil = not wired (the
+	// heartbeat carries no session evidence; the qualification treats
+	// that as UNKNOWN, never as zero).
+	NativeMeasurementSessions func() int
+
 	// NativeSessionSummary (V27 continuation, F04/C1 metadata-only
 	// coordination) reports THIS node's LIVE per-UUID server-side
 	// summary (loss counts + upload/download byte registries) to the
@@ -1050,6 +1064,14 @@ func (a *Agent) heartbeatOnce(ctx context.Context, client *http.Client) error {
 		// heartbeat) on mismatch.
 		hb.LossSessions = a.cfg.NativeLossSummaries()
 		hb.LossDigest = lossSessionsDigest(hb.LossSessions)
+	}
+	if a.cfg.NativeMeasurementSessions != nil {
+		// V68 Phase 1: the REAL session-load evidence, authenticated by
+		// its own identity-key attestation (NOT part of the base Binder —
+		// wire-compatible; a controller that does not know the field
+		// drops it silently while the heartbeat still verifies).
+		hb.MeasurementSessions = a.cfg.NativeMeasurementSessions()
+		hb.MeasurementAttest = ed25519.Sign(a.id.Priv, []byte(MeasurementSessionsBinder(string(a.id.NodeID()), hb.At, hb.MeasurementSessions)))
 	}
 	if a.cfg.TunnelTransport != nil {
 		// V61: advertise the overlay identity + self-observed endpoint so
@@ -2085,7 +2107,22 @@ type HeartbeatRequest struct {
 	// rides the heartbeat unsigned — the attest binds it to the identity.
 	WgRelaySignPub string `json:"wg_rsig_pub,omitempty"` // V65: ed25519 relay-sign pub (base64)
 	WgAttest2      []byte `json:"wg_attest2,omitempty"`  // V65: ed25519 over WGAttest2Binder()
-	Sig            []byte `json:"sig"`                   // over Binder()
+	// V68 session-load evidence (wire-safe: OUTSIDE the base Binder —
+	// an old controller's Binder() is unchanged, so the heartbeat
+	// signature still verifies; a NEW controller additionally verifies
+	// the attestation before trusting the count).
+	MeasurementSessions int    `json:"measurement_sessions,omitempty"`
+	MeasurementAttest   []byte `json:"measurement_attest,omitempty"` // ed25519 over MeasurementSessionsBinder()
+	Sig                 []byte `json:"sig"`                          // over Binder()
+}
+
+// MeasurementSessionsBinder is the canonical V68 "msess" attestation
+// message: the node's identity-key signature over its REAL active
+// measurement-session count. Nonce = fmtInt(hb.At) (skew-bounded, replay
+// window shared with the heartbeat). "|" is rejected in NodeID by the
+// controller, so the join is unambiguous.
+func MeasurementSessionsBinder(nodeID string, at int64, count int) string {
+	return strings.Join([]string{"msess", nodeID, fmtInt(at), fmtInt(int64(count))}, "|")
 }
 
 // WGAttestBinder is the canonical V62 WG-SEC-01 attestation message. "|"

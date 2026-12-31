@@ -108,6 +108,12 @@ type Options struct {
 	// redirect) reflected, and only on the payload paths. Nil keeps the
 	// official behavior: a null Origin is never reflected.
 	DelegatedSession func(guid string) bool
+	// SessionActivity (V68, optional, nil by default) receives the
+	// session GUID of every measurement/control request (?guid=) at
+	// ARRIVAL — the daemon wires it to its measurement-session registry
+	// so the swarm's session-load evidence reflects live web sessions,
+	// not only completed transfers. Nil keeps the lane unchanged.
+	SessionActivity func(guid string)
 }
 
 // defaultPool mirrors the native 2 MiB deterministic printable pool.
@@ -384,6 +390,19 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 	// runs here. REGISTERED DEVIATION vs 2.11.7 — revisit if the operator
 	// re-pins a >=2.11.7 reference or Host Tester (U-15) evidence requires.
 	path := normalizedPath(req)
+	// V68 (session lifecycle): a request carrying ?guid= on a measurement
+	// or control-path endpoint is measurement-session ACTIVITY — notify
+	// the daemon's real registry at arrival (the payload completion
+	// events touch it again through the metrics sink).
+	if opts.SessionActivity != nil {
+		switch {
+		case path == "/download", path == "/hello", path == "/hi", path == "/ping",
+			path == "/upload-stats", isUploadRequest(path):
+			if g := req.URL.Query().Get("guid"); g != "" {
+				opts.SessionActivity(g)
+			}
+		}
+	}
 	// 3. User-Agent required (empty value counts as present).
 	ua := req.Header.Get("User-Agent")
 	if _, ok := req.Header["User-Agent"]; !ok {

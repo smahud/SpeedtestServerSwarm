@@ -1,0 +1,41 @@
+{
+ "client": "firefox",
+ "browser": "155.0",
+ "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:155.0) Gecko/20100101 Firefox/155.0",
+ "requests": {
+  "GET speedtest.lumajangnetworks.my.id/download -> 307 from 203.0.113.1": 22,
+  "GET node1.lumajangnetworks.my.id/download -> 200 from 203.0.113.1": 7,
+  "GET kudus.an-group.my.id/download -> 200 from 203.0.113.2": 7,
+  "GET speedtest.yapsidarussalam.or.id/download -> 200 from 203.0.113.10": 7,
+  "GET kudus.an-group.my.id/download -> failed: NS_BINDING_ABORTED": 1,
+  "GET speedtest.yapsidarussalam.or.id/download -> failed: NS_BINDING_ABORTED": 2,
+  "GET node1.lumajangnetworks.my.id/download -> failed: NS_BINDING_ABORTED": 3,
+  "POST speedtest.lumajangnetworks.my.id/upload -> 307 from 203.0.113.1": 22,
+  "POST node1.lumajangnetworks.my.id/upload -> 200 from 203.0.113.1": 6,
+  "POST kudus.an-group.my.id/upload -> 200 from 203.0.113.2": 6,
+  "POST speedtest.yapsidarussalam.or.id/upload -> 200 from 203.0.113.10": 6,
+  "POST node1.lumajangnetworks.my.id/upload -> failed: NS_BINDING_ABORTED": 1,
+  "POST speedtest.yapsidarussalam.or.id/upload -> failed: NS_BINDING_ABORTED": 2,
+  "POST kudus.an-group.my.id/upload -> failed: NS_BINDING_ABORTED": 1,
+  "POST speedtest.lumajangnetworks.my.id/upload -> failed: NS_BINDING_ABORTED": 1
+ },
+ "sockets": [
+  "wss://kudus.an-group.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws"
+ ],
+ "console": [
+  "error: [JavaScript Error: \"Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at https://firebaseinstallations.googleapis.com/v1/projects/ookla-speedtest/installations. (Reason: CORS request did not succeed). Status code: (null).\"]",
+  "error: [JavaScript Error: \"Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at https://firebaseinstallations.googleapis.com/v1/projects/ookla-speedtest/installations. (Reason: CORS request did not succeed). Status code: (null).\"]",
+  "error: [JavaScript Error: \"Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at https://firebaseinstallations.googleapis.com/v1/projects/ookla-speedtest/installations. (Reason: CORS request did not succeed). Status code: (null).\"]",
+  "error: [JavaScript Error: \"Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at https://firebaseinstallations.googleapis.com/v1/projects/ookla-speedtest/installations. (Reason: CORS request did not succeed). Status code: (null).\"]",
+  "error: [JavaScript Error: \"Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at https://firebaseinstallations.googleapis.com/v1/projects/ookla-speedtest/installations. (Reason: CORS request did not succeed). Status code: (null).\"]",
+  "error: [JavaScript Error: \"Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at https://firebaseinstallations.googleapis.com/v1/projects/ookla-speedtest/installations. (Reason: CORS request did not succeed). Status code: (null).\"]"
+ ],
+ "finished": true
+}

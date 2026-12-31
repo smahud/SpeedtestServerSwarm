@@ -1,0 +1,16 @@
+{"event":"conn_open","ip":"198.51.100.2","port":34624,"ts":"2026-12-30T19:47:43.137197058Z"}
+{"event":"tls_handshake","ip":"198.51.100.2","proto":"","ts":"2026-12-30T19:47:43.199441249Z"}
+{"event":"conn_open","ip":"198.51.100.2","port":34634,"ts":"2026-12-30T19:47:44.437001183Z"}
+{"event":"tls_handshake","ip":"198.51.100.2","proto":"","ts":"2026-12-30T19:47:44.561802129Z"}
+{"bytes":25000000,"elapsed_ms":2822,"event":"dl_done","ip":"198.51.100.2","lane":"http","port":34624,"requested":25000000,"ts":"2026-12-30T19:47:46.022148596Z","uuid":"5859b2fa-0a71-4394-8bf9-4b8c56e00abe"}
+{"event":"conn_open","ip":"198.51.100.2","port":34648,"ts":"2026-12-30T19:47:48.708006636Z"}
+{"event":"tls_handshake","ip":"198.51.100.2","proto":"","ts":"2026-12-30T19:47:48.833336803Z"}
+{"bytes":25000000,"elapsed_ms":4723,"event":"dl_done","ip":"198.51.100.2","lane":"http","port":34634,"requested":25000000,"ts":"2026-12-30T19:47:49.285952595Z","uuid":"5859b2fa-0a71-4394-8bf9-4b8c56e00abe"}
+{"bytes":25000000,"elapsed_ms":3486,"event":"dl_done","ip":"198.51.100.2","lane":"http","port":34624,"requested":25000000,"ts":"2026-12-30T19:47:50.002480579Z","uuid":"5859b2fa-0a71-4394-8bf9-4b8c56e00abe"}
+{"bytes":25362598,"elapsed_ms":5057,"event":"dl_done","ip":"198.51.100.2","lane":"http","port":34648,"requested":25362598,"ts":"2026-12-30T19:47:53.891107578Z","uuid":"5859b2fa-0a71-4394-8bf9-4b8c56e00abe"}
+{"bytes":28087240,"elapsed_ms":3842,"event":"dl_done","ip":"198.51.100.2","lane":"http","port":34634,"requested":28087240,"ts":"2026-12-30T19:47:57.041843738Z","uuid":"5859b2fa-0a71-4394-8bf9-4b8c56e00abe"}
+{"bytes":24215552,"elapsed_ms":7551,"error":true,"event":"dl_interrupted","ip":"198.51.100.2","lane":"http","port":34624,"requested":26994550,"ts":"2026-12-30T19:47:58.001137304Z","uuid":"5859b2fa-0a71-4394-8bf9-4b8c56e00abe"}
+{"event":"conn_close","ip":"198.51.100.2","port":34624,"ts":"2026-12-30T19:47:58.001221824Z"}
+{"bytes":7028736,"elapsed_ms":669,"error":true,"event":"dl_interrupted","ip":"198.51.100.2","lane":"http","port":34648,"requested":27775426,"ts":"2026-12-30T19:47:58.002658814Z","uuid":"5859b2fa-0a71-4394-8bf9-4b8c56e00abe"}
+{"event":"conn_close","ip":"198.51.100.2","port":34648,"ts":"2026-12-30T19:47:58.00274414Z"}
+{"event":"conn_close","ip":"198.51.100.2","port":34634,"ts":"2026-12-30T19:48:15.958062343Z"}
