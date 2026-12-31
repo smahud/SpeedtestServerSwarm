@@ -1,0 +1,53 @@
+{
+ "client": "mobile",
+ "browser": "153.0.8010.12",
+ "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Mobile Safari/537.36",
+ "requests": {
+  "GET speedtest.lumajangnetworks.my.id/download -> 307 from 127.0.0.2": 34,
+  "GET node1.lumajangnetworks.my.id/download -> 200 from 127.0.0.2": 17,
+  "GET speedtest.yapsidarussalam.or.id/download -> 200 from 127.0.0.3": 17,
+  "GET speedtest.yapsidarussalam.or.id/download -> failed: net::ERR_ABORTED": 3,
+  "GET node1.lumajangnetworks.my.id/download -> failed: net::ERR_ABORTED": 3
+ },
+ "sockets": [
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws"
+ ],
+ "console": [],
+ "screens": [
+  {
+   "ms": 596,
+   "text": "Menu | English | Download | Sign In | Speedtest by Ookla | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | mobile.test-ad.body mobile.test-ad.extended-text | compare_your_speed.Compare Your Speed | compare_your_speed.DownloadMbps | compare_your_speed.Your Speed | compare_your_speed.Calculating | compare_your_speed.Something went wrong"
+  },
+  {
+   "ms": 2619,
+   "text": "download_started | Menu | English | Download | Sign In | Speedtest by Ookla | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | mobile.test-ad.body mobile.test-ad.extended-text | compare_your_speed.Compare Your Speed | compare_your_speed.DownloadMbps | compare_your_speed.Your Speed | compare_your_speed.Calculating | compare_your_speed.S"
+  },
+  {
+   "ms": 9802,
+   "text": "Menu | English | Download | Sign In | Speedtest by Ookla | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | mobile.test-ad.body mobile.test-ad.extended-text | compare_your_speed.Compare Your Speed | compare_your_speed.DownloadMbps | compare_your_speed.Your Speed | compare_your_speed.Calculating | compare_your_speed.Something went wrong"
+  },
+  {
+   "ms": 10318,
+   "text": "download_progress_50 | Menu | English | Download | Sign In | Speedtest by Ookla | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | mobile.test-ad.body mobile.test-ad.extended-text | compare_your_speed.Compare Your Speed | compare_your_speed.DownloadMbps | compare_your_speed.Your Speed | compare_your_speed.Calculating | compare_your_spe"
+  },
+  {
+   "ms": 16971,
+   "text": "Menu | English | Download | Sign In | Speedtest by Ookla | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | mobile.test-ad.body mobile.test-ad.extended-text | compare_your_speed.Compare Your Speed | compare_your_speed.DownloadMbps | compare_your_speed.Your Speed | compare_your_speed.Calculating | compare_your_speed.Something went wrong"
+  },
+  {
+   "ms": 17988,
+   "text": "test_final_progress | Menu | English | Download | Sign In | Speedtest by Ookla | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | mobile.test-ad.body mobile.test-ad.extended-text | compare_your_speed.Compare Your Speed | compare_your_speed.DownloadMbps | compare_your_speed.Your Speed | 3915 Mbps | compare_your_speed.Something went wron"
+  },
+  {
+   "ms": 18491,
+   "text": "test_final_progress | Menu | English | Download | Sign In | Speedtest by Ookla | Connections | Multi | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | mobile.test-ad.body mobile.test-ad.extended-text | compare_your_speed.Compare Your Speed | compare_your_speed.DownloadMbps | compare_your_speed.Your Speed | 3915 Mbps | compare_your_spe"
+  },
+  {
+   "ms": 24529,
+   "text": "Menu | English | Download | Sign In | Speedtest by Ookla | Connections | Multi | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | mobile.test-ad.body mobile.test-ad.extended-text | compare_your_speed.Compare Your Speed | compare_your_speed.DownloadMbps | compare_your_speed.Your Speed | 3915 Mbps | compare_your_speed.Something went wron"
+  }
+ ],
+ "finished": false
+}

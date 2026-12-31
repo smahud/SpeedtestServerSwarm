@@ -1,0 +1,59 @@
+{
+ "run": "firefox-01",
+ "client": "firefox",
+ "client_version": "155.0",
+ "combination": "01",
+ "commit": "bd64673e85e893d0a94c20e7ec897a683422d3cd-dirty",
+ "rtt": "loopback",
+ "mbps_per_node": 0,
+ "class": "LAB-LOOPBACK",
+ "client_result": {
+  "server": "75239",
+  "selection": "manual",
+  "dl_mbps": 1283.29,
+  "ul_mbps": 1337.882,
+  "dl_bytes": 2408575592,
+  "ul_bytes": 2500000000,
+  "ul_protocol": null,
+  "uuid": "ec124768-e02a-49ea-b96c-c6497395828c"
+ },
+ "client_exit": 0,
+ "nodes": {
+  "VPS-0": {
+   "dl": 1111192221,
+   "ul": 1271265885,
+   "handoffs": 0
+  },
+  "VPS-1": {
+   "dl": 1318764491,
+   "ul": 1262582368,
+   "handoffs": 126
+  },
+  "VPS-2": {
+   "dl": 0,
+   "ul": 0,
+   "handoffs": 0
+  }
+ },
+ "wan_bytes": {},
+ "wan_bytes_between_nodes": 0,
+ "dl_nodes": [
+  "VPS-0",
+  "VPS-1"
+ ],
+ "ul_nodes": [
+  "VPS-0",
+  "VPS-1"
+ ],
+ "evaluator": {
+  "verdict": "PASS",
+  "reasons": [
+   "expected session ec124768 found: distribution enforced on this session only, all other sessions reported (R6)",
+   "client exit=0 result=LAB-firefox-01 persisted=false",
+   "attribution session ec124768: node DL 2429956712 vs client 2408575592 = 100.9% (tolerance 95..110%); node UL 2533848253 vs client 2500000000 = 101.4% (tolerance 90..115%) - within tolerance",
+   "all-sessions done sums: dl=2023469672 ul=2500000000 across 1 session(s) (cross-session leakage check)"
+  ],
+  "attributed_dl_pct": 100.88770807405906,
+  "attributed_ul_pct": 101.35393012
+ }
+}

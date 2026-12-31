@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"net"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -152,6 +153,19 @@ func TestTuneUDPBuffers(t *testing.T) {
 	if err := tuneUDPBuffers(c); err != nil {
 		t.Fatalf("buffer tuning must be best-effort non-fatal, got: %v", err)
 	}
+	// V67 7.3 (effective-buffer readback): SO_RCVBUF/SO_SNDBUF are READ
+	// BACK after the set — the kernel reports the EFFECTIVE values
+	// (Linux doubles the requested SO_RCVBUF within the net.core limit
+	// and CLAMPS to rmem_max/wmem_max when the request exceeds it). The
+	// readback is recorded as the run's evidence; the assertion is the
+	// honest floor: the effective buffer must be at least the system
+	// default class (a clamp far below it would mean the tuning is
+	// silently useless).
+	rcv, snd := socketBuffers(t, c)
+	t.Logf("effective buffers: rcv=%d snd=%d (requested %d; kernel may double or clamp)", rcv, snd, udpLossBufferSize)
+	if rcv < 208*1024 || snd < 208*1024 {
+		t.Fatalf("effective buffers far below the system default class (rcv=%d snd=%d — the tuning is silently useless)", rcv, snd)
+	}
 	// the socket must remain fully functional after tuning (round-trip)
 	other, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.ParseIP("127.0.0.1")})
 	if err != nil {
@@ -172,4 +186,28 @@ func TestTuneUDPBuffers(t *testing.T) {
 	if err := tuneUDPBuffers(nil); err != nil {
 		t.Fatalf("nil conn must be a no-op, got %v", err)
 	}
+}
+
+// socketBuffers reads back the EFFECTIVE SO_RCVBUF/SO_SNDBUF of a UDP
+// socket (V67 7.3: verify-what-you-set evidence; Linux doubles the
+// requested value and clamps to net.core.{r,w}mem_max — the readback is
+// the truth, not the request).
+func socketBuffers(t *testing.T, c *net.UDPConn) (rcv, snd int) {
+	t.Helper()
+	rc, err := c.SyscallConn()
+	if err != nil {
+		t.Fatalf("syscall conn: %v", err)
+	}
+	var rerr, werr error
+	rc.Control(func(fd uintptr) {
+		rcv, rerr = syscall.GetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_RCVBUF)
+		snd, werr = syscall.GetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_SNDBUF)
+	})
+	if rerr != nil {
+		t.Fatalf("getsockopt rcv: %v", rerr)
+	}
+	if werr != nil {
+		t.Fatalf("getsockopt snd: %v", werr)
+	}
+	return rcv, snd
 }

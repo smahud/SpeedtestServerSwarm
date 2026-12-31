@@ -1,0 +1,59 @@
+{
+ "run": "edge-01",
+ "client": "edge",
+ "client_version": "153.0.8010.12",
+ "combination": "01",
+ "commit": "bd64673e85e893d0a94c20e7ec897a683422d3cd-dirty",
+ "rtt": "loopback",
+ "mbps_per_node": 0,
+ "class": "LAB-LOOPBACK",
+ "client_result": {
+  "server": "75239",
+  "selection": "manual",
+  "dl_mbps": 4256.909,
+  "ul_mbps": 506.735,
+  "dl_bytes": 7905548672,
+  "ul_bytes": 950010000,
+  "ul_protocol": null,
+  "uuid": "3ac38725-9e66-4838-8f0e-0063ba6985ab"
+ },
+ "client_exit": 0,
+ "nodes": {
+  "VPS-0": {
+   "dl": 3871011712,
+   "ul": 0,
+   "handoffs": 0
+  },
+  "VPS-1": {
+   "dl": 4077463040,
+   "ul": 950270000,
+   "handoffs": 39
+  },
+  "VPS-2": {
+   "dl": 0,
+   "ul": 0,
+   "handoffs": 0
+  }
+ },
+ "wan_bytes": {},
+ "wan_bytes_between_nodes": 0,
+ "dl_nodes": [
+  "VPS-0",
+  "VPS-1"
+ ],
+ "ul_nodes": [
+  "VPS-1"
+ ],
+ "evaluator": {
+  "verdict": "FAILED",
+  "reasons": [
+   "expected session 3ac38725 found: distribution enforced on this session only, all other sessions reported (R6)",
+   "client exit=0 result=LAB-edge-01 persisted=false",
+   "session 3ac38725: UL contributors 1 (<2): [vps1]",
+   "attribution session 3ac38725: node DL 7948474752 vs client 7905548672 = 100.5% (tolerance 95..110%); node UL 950270000 vs client 950010000 = 100.0% (tolerance 90..115%) - within tolerance",
+   "all-sessions done sums: dl=7350000000 ul=950270000 across 1 session(s) (cross-session leakage check)"
+  ],
+  "attributed_dl_pct": 100.5429867271836,
+  "attributed_ul_pct": 100.02736813296703
+ }
+}

@@ -133,9 +133,19 @@ run_one() {
     version=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["browser"])' "$d/client.json")
   fi
 
-  kill "${pids[@]}" 2>/dev/null || true
+  kill -9 "${pids[@]}" 2>/dev/null || true
   wait "${pids[@]}" 2>/dev/null || true
   pids=()
+  # the stub holds 127.0.0.1:8443 asynchronously after SIGTERM — wait for the
+  # port to actually free before the next run starts its own stub (a live
+  # leftover stub would serve the NEXT run's pages into THIS run's www.log)
+  for _ in $(seq 1 40); do
+    python3 -c "import socket,sys
+try:
+    s=socket.create_connection(('127.0.0.1',8443),0.3); s.close(); sys.exit(1)
+except Exception: sys.exit(0)" && break
+    sleep 0.5
+  done
   touch "$d"/vps{0,1,2}.jsonl
   # no WAN emulator on one machine: byte triad = client result + per-node
   # metrics (the third source of the canonical lab does not exist here)

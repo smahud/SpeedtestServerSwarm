@@ -1,0 +1,69 @@
+{
+  "Verdict": "PASS",
+  "Integrity": {
+    "ParseErrors": null,
+    "UnattributedPayload": 0,
+    "InvalidValues": null,
+    "UnclassifiedEvents": 0,
+    "Gaps": null,
+    "MissingFiles": null
+  },
+  "Sessions": [
+    {
+      "UUID": "ec124768-e02a-49ea-b96c-c6497395828c",
+      "DLHosts": [
+        "vps0",
+        "vps1"
+      ],
+      "ULHosts": [
+        "vps0",
+        "vps1"
+      ],
+      "PerWorker": {
+        "w0": {
+          "Conns": 0,
+          "DL": 878408349,
+          "UL": 1250000000,
+          "UDPEvents": 0,
+          "UDPBytes": 0,
+          "Intr": 254049757,
+          "IntrDL": 232783872,
+          "IntrUL": 21265885
+        },
+        "w1": {
+          "Conns": 0,
+          "DL": 1145061323,
+          "UL": 1250000000,
+          "UDPEvents": 0,
+          "UDPBytes": 0,
+          "Intr": 186285536,
+          "IntrDL": 173703168,
+          "IntrUL": 12582368
+        }
+      },
+      "IntrBytes": {
+        "w0": 254049757,
+        "w1": 186285536
+      },
+      "DrainBytes": {},
+      "PostWithdrawNewFlows": 0
+    }
+  ],
+  "AttrDL": 100.88770807405906,
+  "AttrUL": 101.35393012,
+  "Client": {
+    "ResultID": "LAB-firefox-01",
+    "DLBytes": 2408575592,
+    "ULBytes": 2500000000,
+    "ExitCode": 0,
+    "Persisted": false,
+    "PersistedMissing": false,
+    "PersistedInvalid": ""
+  },
+  "Reasons": [
+    "expected session ec124768 found: distribution enforced on this session only, all other sessions reported (R6)",
+    "client exit=0 result=LAB-firefox-01 persisted=false",
+    "attribution session ec124768: node DL 2429956712 vs client 2408575592 = 100.9% (tolerance 95..110%); node UL 2533848253 vs client 2500000000 = 101.4% (tolerance 90..115%) - within tolerance",
+    "all-sessions done sums: dl=2023469672 ul=2500000000 across 1 session(s) (cross-session leakage check)"
+  ]
+}

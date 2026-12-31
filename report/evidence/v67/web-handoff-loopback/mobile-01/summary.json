@@ -1,0 +1,36 @@
+{
+ "run": "mobile-01",
+ "client": "mobile",
+ "client_version": "153.0.8010.12",
+ "combination": "01",
+ "commit": "bd64673e85e893d0a94c20e7ec897a683422d3cd-dirty",
+ "rtt": "loopback",
+ "mbps_per_node": 0,
+ "class": "LAB-LOOPBACK",
+ "client_result": null,
+ "client_exit": 1,
+ "nodes": {
+  "VPS-0": {
+   "dl": 3549232598,
+   "ul": 0,
+   "handoffs": 0
+  },
+  "VPS-1": {
+   "dl": 3617341127,
+   "ul": 0,
+   "handoffs": 34
+  },
+  "VPS-2": {
+   "dl": 0,
+   "ul": 0,
+   "handoffs": 0
+  }
+ },
+ "wan_bytes": {},
+ "wan_bytes_between_nodes": 0,
+ "dl_nodes": [
+  "VPS-0",
+  "VPS-1"
+ ],
+ "ul_nodes": []
+}
