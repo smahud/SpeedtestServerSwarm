@@ -118,6 +118,50 @@ heartbeat capacity fields' REAL measured-throughput EWMA) is unchanged.
 fail-closed — only for a verified production fabric),
 `STS_GUEST_BOOTSTRAP`, `STS_EXTRA_ENDPOINT_PORTS` (controller).
 
+### V64 — C-3′ steering keys (default OFF; operator-only, not in the templates)
+
+Controller role (target-bound steering-lease scheduler; see
+[steerscheduler.go](../../internal/control/steerscheduler.go) and
+[c3-prime-node-controlled-steering.md](../architecture/c3-prime-node-controlled-steering.md)):
+
+- `STS_C3_ENABLED=1` — enable the C-3′ scheduler + the DNS-bound
+  target-identity keeper. Requires ALL of the following (fail-closed,
+  `CONFIG_INVALID` exit at startup on any gap).
+- `STS_C3_TARGET_HOSTNAME` — the OFFICIAL registered FQDN of the target
+  F-Node (e.g. `speedtest.lumajangnetworks.my.id`). An IP literal is
+  REFUSED: the whole point is the DNS-bound dynamic identity. Resolved
+  live (multi-vantage DNS + full-verification TLS probe) by the keeper;
+  leases re-bind automatically when the identity rotates.
+- `STS_C3_SERVER_ID` — the official Ookla Server ID recorded on every
+  lease (advisory, for the audit trail).
+- `STS_C3_TARGET_NODE_ID` — optional explicit target swarm NodeID
+  (default: matched from membership by endpoint hostname; if neither
+  matches, issuance refuses — an unaudited target is never served).
+- `STS_C3_WORKERS` — the worker NodeID allow-list (comma-separated).
+  REQUIRED when enabled: source-address serving authority is granted
+  per worker and NEVER implied by membership. The target node itself is
+  always excluded (it is the ingress and serves via its own localnode
+  path).
+- `STS_C3_TRANSPORT` — `fou-ipip` (default) | `vxlan` | `direct` — the
+  V61-proven kernel steering path class.
+- `STS_C3_IFACE` — the worker-side steering interface the lease
+  authorizes for the DNAT match (default `tunl0`; the VPS-2 LXC class
+  uses its vxlan device).
+- `STS_C3_LOCAL_PORT` — the worker daemon measurement port (default
+  8080).
+- `STS_C3_TTL_SEC` — steering-lease lifetime (60..86400; default 240).
+
+Node role (the worker-side C-3′ appliance; the agent wires it to the
+root-owned executor's typed `steerlink` op):
+
+- `STS_C3_LOCAL_IP` — the worker daemon's local serving address used as
+  the DNAT destination (default: auto-detected primary IPv4; must be an
+  address of the host — the executor fail-closes on foreign addresses).
+- `STS_C3_BACKEND` — `iptables` (default) | `nft` — the host's rule
+  backend (the VPS-2 LXC nat table is nft-only; V61 finding).
+
+Restart class: all `STS_C3_*` keys are read at startup (restart).
+
 ## 4. `OoklaServer.properties` — property support matrix (V19 Part 5.5)
 
 Every key of the official reference baseline, classified against the GO

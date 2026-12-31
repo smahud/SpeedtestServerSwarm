@@ -70,7 +70,8 @@ type Request struct {
 	Route        *RouteLink      `json:"route,omitempty"`         // routelink: V15 typed serving-VIP op
 	StatusQuery  json.RawMessage `json:"status_query,omitempty"`  // status_signed: the SIGNED status-query body (V50-S1)
 	StatusTarget *StatusTarget   `json:"status_target,omitempty"` // sign_status: what to mint a query for (V50-S1)
-	Lease        json.RawMessage `json:"lease,omitempty"`         // routelink add: the controller-SIGNED lease envelope (V50-S3)
+	Lease        json.RawMessage `json:"lease,omitempty"`         // routelink/steerlink add: the controller-SIGNED lease envelope (V50-S3)
+	Steer        *SteerLink      `json:"steer,omitempty"`         // steerlink: V64 typed C-3' DNAT-to-local op
 }
 
 // StatusTarget names the {target_node, task_id} a minted status query is
@@ -618,6 +619,8 @@ func (s *Server) handle(req Request) *Response {
 		return s.opSign(req.Sign)
 	case "routelink":
 		return s.opRouteLink(req.Route, req.Lease)
+	case "steerlink":
+		return s.opSteerLink(req.Steer, req.Lease)
 	default:
 		return &Response{OK: false, Error: "unknown op"}
 	}

@@ -151,6 +151,14 @@ func (c *Client) RouteApplyLease(r *RouteLink, rawLease []byte) (*Response, erro
 	return c.call(Request{Op: "routelink", Route: r, Lease: rawLease}, 20*time.Second)
 }
 
+// SteerApplyLease is the V64 C-3′ op: the typed DNAT-to-local request
+// plus the raw controller-SIGNED steering-lease envelope for the "add"
+// direction (the executor re-verifies it against its own pinned
+// controller signer — V50-S3 discipline).
+func (c *Client) SteerApplyLease(r *SteerLink, rawLease []byte) (*Response, error) {
+	return c.call(Request{Op: "steerlink", Steer: r, Lease: rawLease}, 25*time.Second)
+}
+
 // Sign asks a CONTROLLER-role executor to build, sign and seal a task with
 // the root-held administration signer (the daemon supplies only the target
 // parameters from its verified membership registry).

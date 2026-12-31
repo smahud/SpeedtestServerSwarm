@@ -1,0 +1,33 @@
+{
+ "tool": "v53-sanitize",
+ "scan_source": "/tmp/v64-secret-scan.json",
+ "files": {
+  "report/evidence/v53-watch/2026-12-31/config-sdk.json": {
+   "original_sha256": "f4cbc116fc36fafa9470be46808b8bb5585c6661067026fd836b8fe13b1d9f7a",
+   "sanitized_sha256": "c29306276e20a3065d185cd05f8f2a3058a4ed730add427ebe0a4fd3ba0f8ef0",
+   "redactions": {
+    "uaeg_secret": 0,
+    "jwt": 1,
+    "license_key": 0
+   }
+  },
+  "report/evidence/v53-watch/2026-12-31/cli-config.raw.json": {
+   "original_sha256": "287c8640338682d9acfbbc4621353d10612637e315f4ea62ae87d3ad4905b0a4",
+   "sanitized_sha256": "643d08dadfaa059a47ab3331ab10edd06488042e0624b0ed09c44cdda84f535c",
+   "redactions": {
+    "uaeg_secret": 0,
+    "jwt": 0,
+    "license_key": 1
+   }
+  },
+  "report/evidence/v53-watch/2026-12-31/cli-config.json": {
+   "original_sha256": "287c8640338682d9acfbbc4621353d10612637e315f4ea62ae87d3ad4905b0a4",
+   "sanitized_sha256": "643d08dadfaa059a47ab3331ab10edd06488042e0624b0ed09c44cdda84f535c",
+   "redactions": {
+    "uaeg_secret": 0,
+    "jwt": 0,
+    "license_key": 1
+   }
+  }
+ }
+}

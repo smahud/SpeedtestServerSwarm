@@ -299,6 +299,10 @@ type APIServer struct {
 	// ---- V15 route scheduler (routescheduler.go) ----
 	routeCfg RouteSchedulerConfig  // Enabled=false = scheduler off
 	routes   map[string]routeIssue // durable per-node lease records (routes.json)
+	// ---- V64 C-3' steer scheduler (steerscheduler.go) ----
+	steerCfg SteerSchedulerConfig  // Enabled=false = scheduler off
+	steers   map[string]steerIssue // durable per-worker steering records (c3_steers.json)
+	c3Target c3TargetState         // durable target identity (c3_target.json)
 }
 
 // EndpointPolicy (F29) restricts advertised node endpoints:
@@ -409,6 +413,7 @@ func NewAPIServerState(trust *swarm.Trust, signer ed25519.PrivateKey, terms, sta
 		roleGrants:       map[string]string{},
 		opsPending:       map[string]pendingOp{},
 		routes:           map[string]routeIssue{},
+		steers:           map[string]steerIssue{},
 		opsNext:          1,                   // OpID 0 is never issued (node high-water starts at 0)
 		epPolicy:         LabEndpointPolicy(), // library default; the daemon installs the strict policy
 		probeSem:         make(chan struct{}, 8),
@@ -444,6 +449,12 @@ func NewAPIServerState(trust *swarm.Trust, signer ed25519.PrivateKey, terms, sta
 			return nil, fmt.Errorf("control: %w", err)
 		}
 		if err := a.loadRoutes(); err != nil {
+			return nil, fmt.Errorf("control: %w", err)
+		}
+		if err := a.loadSteers(); err != nil {
+			return nil, fmt.Errorf("control: %w", err)
+		}
+		if err := a.loadC3Target(); err != nil {
 			return nil, fmt.Errorf("control: %w", err)
 		}
 		if err := a.loadClassifications(); err != nil {
@@ -1237,6 +1248,8 @@ func (a *APIServer) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 	// lease; eligibility lost => withdraw). Still inside the critical
 	// section: the decision reads the just-accepted member record.
 	a.scheduleRouteLocked(hb.NodeID, cur, now)
+	// V64: the C-3' steering scheduler on the same live-state decision.
+	a.scheduleSteerLocked(hb.NodeID, cur, now)
 	a.mu.Unlock()
 	// async external reachability probe (bounded, known member only) —
 	// role-aware (F18): a controller-only member runs no native
@@ -1453,6 +1466,8 @@ func (a *APIServer) handleLeave(w http.ResponseWriter, r *http.Request) {
 	// directive delivery path is gone below; leaving a record would make
 	// the durable state claim an issued lease for a dead member).
 	a.dropRouteLocked(lr.NodeID, "member left")
+	// V64: the leaving member's C-3' steering record is dropped likewise.
+	a.dropSteerLocked(lr.NodeID, "member left")
 	// P0-C: revocation stops admin-task delivery immediately; node-side
 	// task expiry bounds disconnected revocation latency (ToS §8).
 	a.revokeAdminTasksLocked(lr.NodeID)

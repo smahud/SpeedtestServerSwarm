@@ -1,0 +1,525 @@
+package control
+
+// steerscheduler.go — V64 Workstreams A+C: the controller-side C-3′
+// target-identity keeper and TARGET-BOUND steering-lease scheduler.
+//
+// Two cooperating pieces, both controller-authoritative:
+//
+//  1. The TARGET-IDENTITY KEEPER (Workstream A): periodically resolves the
+//     official target hostname from MULTIPLE vantage points (the host's
+//     own resolvers + independent public resolvers — split-horizon/
+//     poisoning disagreement fails CLOSED), probes the resolved address
+//     with a FULL-VERIFICATION TLS handshake, and re-signs the audited
+//     targetid.Record (monotonic rev, bounded life, nonce). The record is
+//     durable (c3_target.json) and every steering lease binds to its
+//     revision by sha256 digest. DNS is never trusted alone: an address
+//     that does not serve the target's TLS identity is never recorded as
+//     serving-eligible.
+//
+//  2. The STEERING SCHEDULER (Workstream C): on every accepted heartbeat,
+//     each OPERATOR-AUTHORIZED worker (explicit NodeID allow-list —
+//     source-address serving authority is granted per worker, never by
+//     membership alone; the TARGET itself is excluded — it IS the ingress)
+//     receives (or has refreshed) a signed SteeringLease bound to the
+//     fresh target identity; a worker that loses eligibility has its lease
+//     withdrawn; a target identity that goes stale/expired/unreachable
+//     withdraws EVERY lease (fail closed — a DNS-moved address is never
+//     served by the swarm).
+//
+// The scheduler never touches payload and never provisions the ingress
+// side (the target node's own per-connection steering stays host
+// configuration under the V61 recipe; UL inbound transit remains
+// research-only per the V63 reference lock).
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/smahud/SpeedtestServerSwarm/internal/routeplan"
+	"github.com/smahud/SpeedtestServerSwarm/internal/swarm"
+	"github.com/smahud/SpeedtestServerSwarm/internal/targetid"
+)
+
+// SteerSchedulerConfig is the operator-wired C-3′ scheduler policy.
+type SteerSchedulerConfig struct {
+	Enabled        bool
+	TargetHostname string   // the OFFICIAL registered FQDN (never an IP)
+	TargetServerID string   // official Ookla Server ID (recorded on every lease)
+	TargetNodeID   string   // optional explicit binding (else matched by endpoint)
+	Workers        []string // worker NodeID allow-list (empty = NO leases; fail closed)
+	Transport      string   // fou-ipip | vxlan | direct
+	Iface          string   // the steering iface the lease authorizes on the worker
+	LocalPort      int      // worker daemon measurement port
+	TTL            int64    // lease lifetime seconds
+}
+
+// steerIssue is the durable per-worker steering record (c3_steers.json).
+type steerIssue struct {
+	VIP       string `json:"vip"`
+	Rev       int64  `json:"rev"`
+	Weight    int    `json:"weight"`
+	IssuedAt  int64  `json:"issued_at"`
+	ExpiresAt int64  `json:"expires_at"`
+	Withdrawn bool   `json:"withdrawn,omitempty"`
+	TargetRev int64  `json:"target_rev"`
+	TargetSHA string `json:"target_sha256"`
+}
+
+const (
+	steersFile    = "c3_steers.json"
+	c3TargetFile  = "c3_target.json"
+	c3KeeperEvery = 30 * time.Second // keeper cadence (bounded by the record's own TTL window)
+)
+
+// c3TargetState is the durable keeper state.
+type c3TargetState struct {
+	Record   targetid.Record   `json:"record"`
+	Envelope targetid.Envelope `json:"envelope"`
+}
+
+// SetSteerScheduler installs the C-3′ scheduler policy (main.go env
+// wiring). All structural validation happens HERE — a malformed operator
+// configuration fails closed at startup, never at first issuance.
+func (a *APIServer) SetSteerScheduler(cfg SteerSchedulerConfig) error {
+	if !cfg.Enabled {
+		a.steerCfg = SteerSchedulerConfig{Enabled: false}
+		return nil
+	}
+	if err := targetid.ValidateHostname(cfg.TargetHostname); err != nil {
+		return fmt.Errorf("c3 scheduler: %w", err)
+	}
+	if !routeplan.ValidSteerTransport(cfg.Transport) {
+		return fmt.Errorf("c3 scheduler: STS_C3_TRANSPORT must be one of fou-ipip | vxlan | direct (got %q)", cfg.Transport)
+	}
+	if err := routeplan.ValidateIface(cfg.Iface); err != nil {
+		return fmt.Errorf("c3 scheduler: %w", err)
+	}
+	// the worker allow-list is REQUIRED when enabled: source-address
+	// serving authority is granted per worker and NEVER implied by
+	// membership (an empty list is the disabled state — refusing the
+	// combination keeps the config honest and loud).
+	if len(cfg.Workers) == 0 {
+		return fmt.Errorf("c3 scheduler: enabled with an empty worker allow-list (set the STS_C3_WORKERS NodeIDs; serving authority is per-worker)")
+	}
+	if cfg.LocalPort <= 0 {
+		cfg.LocalPort = 8080
+	}
+	if cfg.TTL <= 0 {
+		cfg.TTL = routeplan.FreshLeaseTTL
+	}
+	for i, w := range cfg.Workers {
+		cfg.Workers[i] = strings.TrimSpace(w)
+	}
+	a.steerCfg = cfg
+	return nil
+}
+
+// StartC3TargetKeeper runs the background target-identity refresh loop
+// (Workstream A): multi-vantage DNS resolution + full-verification TLS
+// probe + re-sign. Runs ONLY when the scheduler is enabled.
+func (a *APIServer) StartC3TargetKeeper(ctx context.Context) {
+	if !a.steerCfg.Enabled {
+		return
+	}
+	go func() {
+		// resolve the target NodeID once per keeper start (endpoint match)
+		t := time.NewTicker(c3KeeperEvery)
+		defer t.Stop()
+		a.refreshC3Target(ctx) // immediate first observation
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				a.refreshC3Target(ctx)
+			}
+		}
+	}()
+}
+
+// refreshC3Target performs ONE observation cycle outside the API lock
+// (network I/O never holds a.mu), then commits the signed record under
+// the lock. Observation failures keep the previous record (its own
+// freshness window bounds the staleness — and the scheduler withdraws
+// leases once it lapses: fail closed, never frozen open).
+func (a *APIServer) refreshC3Target(ctx context.Context) {
+	cfg := a.steerCfgCopy()
+	if !cfg.Enabled {
+		return
+	}
+	oc, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
+	obs, tlsID, err := targetid.Observe(oc, cfg.TargetHostname, 8080)
+	a.mu.Lock()
+	cur := a.c3Target
+	a.mu.Unlock()
+	now := time.Now().Unix()
+	if err != nil {
+		// honest observation failure: surface it; the record's own
+		// freshness/expiry gates drive the fail-closed withdrawal.
+		a.mu.Lock()
+		a.appendAuditLocked("c3_target_observe_failed", "", fmt.Sprintf("%v", err), 0)
+		a.mu.Unlock()
+		return
+	}
+	// Unchanged address + still-fresh + reachable + TLS intact: nothing to do
+	if cur.Record.Version == targetid.RecordVersion && cur.Record.IPv4 == obs.IPv4 &&
+		cur.Record.Reachable && tlsID != nil && cur.Record.TlsSHA256 == tlsID.SHA256 &&
+		!cur.Record.Expired(now) && cur.Record.DnsFresh(now) && !obs.SplitHorizon {
+		return
+	}
+	rev := cur.Record.Rev + 1
+	if cur.Record.Rev == 0 {
+		rev = 1
+	}
+	nodeID := a.resolveTargetNodeIDLocked(cfg)
+	rec := targetid.Record{
+		Version:         targetid.RecordVersion,
+		NetworkID:       a.networkID,
+		NodeID:          nodeID,
+		ServerID:        cfg.TargetServerID,
+		Hostname:        cfg.TargetHostname,
+		Port:            8080,
+		IPv4:            obs.IPv4,
+		DnsTTL:          obs.TTL,
+		DnsObservedAt:   obs.QueriedAt,
+		DnsResolvers:    obs.Resolvers,
+		DnsSplitHorizon: obs.SplitHorizon,
+		Reachable:       tlsID != nil,
+		Rev:             rev,
+		IssuedAt:        now,
+		ExpiresAt:       now + targetid.DefaultTTLWindow,
+		Nonce:           targetid.NewNonce(),
+		Note:            "c3 target keeper (multi-vantage dns + full-verify tls probe)",
+	}
+	if tlsID != nil {
+		rec.TlsSHA256 = tlsID.SHA256
+		rec.TlsNotAfter = tlsID.NotAfter
+		rec.TlsSANs = tlsID.SANs
+	}
+	env, err := targetid.SignRecord(a.signer, rec)
+	if err != nil {
+		a.mu.Lock()
+		a.appendAuditLocked("c3_target_sign_failed", "", err.Error(), 0)
+		a.mu.Unlock()
+		return
+	}
+	a.mu.Lock()
+	a.c3Target = c3TargetState{Record: rec, Envelope: env}
+	if err := a.saveC3TargetLocked(); err != nil {
+		a.c3Target = cur // rollback (the next cycle retries)
+		a.appendAuditLocked("c3_target_persist_failed", "", err.Error(), 0)
+	} else {
+		a.appendAuditLocked("c3_target_observed", rec.NodeID,
+			fmt.Sprintf("rev %d ip %s reachable=%v split=%v tls=%s", rec.Rev, rec.IPv4, rec.Reachable, rec.DnsSplitHorizon, rec.TlsSHA256[:12]), 0)
+	}
+	a.mu.Unlock()
+}
+
+// steerCfgCopy returns the scheduler config under the lock.
+func (a *APIServer) steerCfgCopy() SteerSchedulerConfig {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.steerCfg
+}
+
+// resolveTargetNodeIDLocked maps the target hostname to its swarm NodeID
+// (endpoint match in the registry; fall back to the configured explicit
+// binding). Empty when unresolvable — the scheduler then refuses to issue
+// (an unaudited target is never served).
+func (a *APIServer) resolveTargetNodeIDLocked(cfg SteerSchedulerConfig) string {
+	if cfg.TargetNodeID != "" {
+		return cfg.TargetNodeID
+	}
+	host := strings.ToLower(strings.TrimSpace(cfg.TargetHostname))
+	for id, m := range a.members {
+		if m.Endpoint == "" {
+			continue
+		}
+		u := strings.ToLower(m.Endpoint)
+		if strings.Contains(u, host+":") || strings.Contains(u, "@"+host+":") || strings.Contains(u, "//"+host) {
+			return id
+		}
+	}
+	return ""
+}
+
+// c3TargetEligibleLocked reports whether the current target record passes
+// the serving gate (fresh + consensus + reachable + valid TLS).
+func (a *APIServer) c3TargetEligibleLocked(now int64) (targetid.Record, error) {
+	rec := a.c3Target.Record
+	if rec.Version != targetid.RecordVersion {
+		return rec, fmt.Errorf("no audited target identity yet")
+	}
+	if err := rec.ServingEligible(now); err != nil {
+		return rec, err
+	}
+	if a.c3Target.Envelope.Payload == nil {
+		return rec, fmt.Errorf("target identity envelope missing")
+	}
+	return rec, nil
+}
+
+// steerWorkerEligible reports whether the member is an authorized C-3′
+// worker: on the operator allow-list, healthy, reachable, worker-capable,
+// and NOT the target itself (the target serves via its own localnode
+// path; a DNAT-to-local lease for it would be meaningless).
+func (a *APIServer) steerWorkerEligible(nodeID string, m swarm.Member, targetNodeID string) bool {
+	if !workerCapable(m.Role) || m.Health != "healthy" || !m.Reachable {
+		return false
+	}
+	if nodeID == targetNodeID {
+		return false
+	}
+	cfg := a.steerCfg
+	for _, w := range cfg.Workers {
+		if w == nodeID {
+			return true
+		}
+	}
+	return false
+}
+
+// scheduleSteerLocked runs INSIDE the heartbeat handler's critical
+// section: the per-worker C-3′ lease decision (the steer twin of
+// scheduleRouteLocked).
+func (a *APIServer) scheduleSteerLocked(nodeID string, m swarm.Member, now int64) {
+	cfg := a.steerCfg
+	if !cfg.Enabled || nodeID == "" {
+		return
+	}
+	// A pending NON-STEER directive is never superseded by this scheduler.
+	if p, ok := a.opsPending[nodeID]; ok {
+		if !swarm.SteerAction(p.Action) {
+			return
+		}
+	}
+	target, terr := a.c3TargetEligibleLocked(now)
+	issued, has := a.steers[nodeID]
+	eligible := terr == nil && a.steerWorkerEligible(nodeID, m, target.NodeID)
+	if !eligible {
+		if has && !issued.Withdrawn {
+			wopID := a.nextOpIDLocked()
+			d := swarm.MaintenanceDirective{
+				OpID: wopID, NodeID: nodeID, Action: swarm.ActionSteerWithdraw,
+				IssuedAt: now, ExpiresAt: now + swarm.DirectiveExpirySec,
+				Note: fmt.Sprintf("c3 lease withdrawn (auto: %v)", terr),
+			}
+			if err := a.queueDirectiveLocked(d); err != nil {
+				a.appendAuditLocked("steer_queue_failed", nodeID, swarm.ActionSteerWithdraw, d.OpID)
+				return
+			}
+			prevIssue := issued
+			issued.Withdrawn = true
+			a.steers[nodeID] = issued
+			if serr := a.saveSteersLocked(); serr != nil {
+				a.steers[nodeID] = prevIssue
+				a.appendAuditLocked("steer_state_persist_failed", nodeID, swarm.ActionSteerWithdraw, d.OpID)
+				return
+			}
+			a.appendAuditLocked("steer_withdrawn", nodeID, swarm.ActionSteerWithdraw, d.OpID)
+		}
+		return
+	}
+	// eligible: refresh when needed
+	weight := routeplan.NormalizeWeight(m.CapacityDL, m.CapacityUL)
+	needIssue := !has || issued.Withdrawn ||
+		issued.TargetSHA != target.Digest() || // target identity rotated → rebind
+		issued.VIP != target.IPv4
+	if !needIssue {
+		if issued.ExpiresAt-now < routeplan.RefreshWithin(cfg.TTL) {
+			needIssue = true
+		}
+		if abs64(int64(weight)-int64(issued.Weight)) >= 2 {
+			needIssue = true
+		}
+	}
+	if !needIssue {
+		return
+	}
+	rev := int64(1)
+	if has {
+		rev = issued.Rev + 1
+	}
+	lease := routeplan.SteeringLease{
+		Version:           routeplan.SteeringLeaseVersion,
+		NetworkID:         a.networkID,
+		NodeID:            nodeID,
+		TargetHostname:    target.Hostname,
+		TargetServerID:    target.ServerID,
+		TargetNodeID:      target.NodeID,
+		VIP:               target.IPv4,
+		TargetIdentityRev: target.Rev,
+		TargetIdentitySHA: target.Digest(),
+		TargetDnsTTL:      target.DnsTTL,
+		TargetDnsObserved: target.DnsObservedAt,
+		Transport:         cfg.Transport,
+		Iface:             cfg.Iface,
+		LocalPort:         cfg.LocalPort,
+		Rev:               rev,
+		Weight:            weight,
+		IssuedAt:          now,
+		ExpiresAt:         now + cfg.TTL,
+		Nonce:             routeplan.NewNonce(),
+		Note:              "auto: authorized healthy worker, target-fresh (capacity-weighted)",
+		WeightDL:          capacityTenths(m.CapacityDL),
+		WeightUL:          capacityTenths(m.CapacityUL),
+	}
+	env, err := routeplan.SignSteering(a.signer, lease)
+	if err != nil {
+		a.appendAuditLocked("steer_sign_failed", nodeID, fmt.Sprint("rev ", rev), 0)
+		return
+	}
+	opID := a.nextOpIDLocked()
+	d := swarm.MaintenanceDirective{
+		OpID: opID, NodeID: nodeID, Action: swarm.ActionSteerAnnounce,
+		IssuedAt: now, ExpiresAt: now + swarm.DirectiveExpirySec,
+		Note: "c3 steering lease (auto)", Route: &env,
+	}
+	if err := a.queueDirectiveLocked(d); err != nil {
+		a.appendAuditLocked("steer_queue_failed", nodeID, swarm.ActionSteerAnnounce, d.OpID)
+		return
+	}
+	prevIssue, hadIssue := a.steers[nodeID]
+	a.steers[nodeID] = steerIssue{
+		VIP: target.IPv4, Rev: rev, Weight: weight,
+		IssuedAt: now, ExpiresAt: lease.ExpiresAt,
+		TargetRev: target.Rev, TargetSHA: target.Digest(),
+	}
+	if serr := a.saveSteersLocked(); serr != nil {
+		if hadIssue {
+			a.steers[nodeID] = prevIssue
+		} else {
+			delete(a.steers, nodeID)
+		}
+		a.appendAuditLocked("steer_state_persist_failed", nodeID, swarm.ActionSteerAnnounce, d.OpID)
+		return
+	}
+	a.appendAuditLocked("steer_lease_issued", nodeID, swarm.ActionSteerAnnounce, d.OpID)
+}
+
+// dropSteerLocked removes the scheduler record on member leave/revocation.
+func (a *APIServer) dropSteerLocked(nodeID, reason string) {
+	if _, ok := a.steers[nodeID]; !ok {
+		return
+	}
+	delete(a.steers, nodeID)
+	if err := a.saveSteersLocked(); err == nil {
+		a.appendAuditLocked("steer_dropped", nodeID, reason, 0)
+	}
+}
+
+// loadSteers restores the durable scheduler state.
+func (a *APIServer) loadSteers() error {
+	b, err := os.ReadFile(filepath.Join(a.stateDir, steersFile))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("%s: %w", steersFile, err)
+	}
+	var m map[string]steerIssue
+	if err := json.Unmarshal(b, &m); err != nil {
+		return fmt.Errorf("corrupt %s: %w", steersFile, err)
+	}
+	stale := 0
+	for id := range m {
+		if _, ok := a.members[id]; !ok {
+			delete(m, id)
+			stale++
+		}
+	}
+	a.steers = m
+	if stale > 0 {
+		if err := a.saveSteersLocked(); err == nil {
+			a.appendAuditLocked("steer_stale_swept", "", fmt.Sprintf("%d stale c3 record(s) removed at load", stale), 0)
+		}
+	}
+	return nil
+}
+
+// loadC3Target restores the durable target-identity state.
+func (a *APIServer) loadC3Target() error {
+	b, err := os.ReadFile(filepath.Join(a.stateDir, c3TargetFile))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("%s: %w", c3TargetFile, err)
+	}
+	var st c3TargetState
+	if err := json.Unmarshal(b, &st); err != nil {
+		return fmt.Errorf("corrupt %s: %w", c3TargetFile, err)
+	}
+	a.c3Target = st
+	return nil
+}
+
+// saveSteersLocked persists the scheduler state atomically.
+func (a *APIServer) saveSteersLocked() error {
+	return a.saveStateFileLocked(steersFile, a.steers)
+}
+
+// saveC3TargetLocked persists the target-identity state atomically.
+func (a *APIServer) saveC3TargetLocked() error {
+	return a.saveStateFileLocked(c3TargetFile, a.c3Target)
+}
+
+// saveStateFileLocked is the shared atomic-state writer (0600, fsync
+// discipline handled by the durable package on callers' behalf where
+// transactional guarantees require it).
+func (a *APIServer) saveStateFileLocked(name string, v any) error {
+	if a.stateDir == "" {
+		return nil
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	tmp := filepath.Join(a.stateDir, name+".tmp")
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(a.stateDir, name))
+}
+
+// SteerSchedulerState is the operator diagnostic view (bearer-authed).
+func (a *APIServer) SteerSchedulerState() (map[string]steerIssue, targetid.Record) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := make(map[string]steerIssue, len(a.steers))
+	for k, v := range a.steers {
+		out[k] = v
+	}
+	return out, a.c3Target.Record
+}
+
+// C3TargetFingerprint returns a short operator-facing target summary
+// (never a secret; empty when unobserved).
+func (a *APIServer) C3TargetFingerprint() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	r := a.c3Target.Record
+	if r.Version == 0 {
+		return ""
+	}
+	elig := ""
+	if err := r.ServingEligible(time.Now().Unix()); err != nil {
+		elig = " INELIGIBLE(" + err.Error() + ")"
+	}
+	return fmt.Sprintf("%s#%s rev%d %s%s", r.Hostname, r.ServerID, r.Rev, r.IPv4, elig)
+}
+
+var (
+	_ = log.Printf
+	_ = sort.Strings
+	_ sync.Mutex
+)

@@ -205,6 +205,19 @@ type AgentConfig struct {
 	// withdrawn/announcer state); the daemon wires it to the metrics sink.
 	OnRouteEvent func(kind string, fields map[string]any)
 
+	// SteerApply (V64 Workstream C) applies or removes the C-3′
+	// DNAT-to-local steering rules through the local privileged path.
+	// Production wires it to the root-owned executor's typed "steerlink"
+	// op; nil = the node REFUSES steering directives (fail closed).
+	// The envelope is passed through so the root-owned executor can
+	// independently re-verify the controller-signed steering lease
+	// ("add" only — V50-S3 discipline).
+	SteerApply func(lease routeplan.SteeringLease, on bool, env *routeplan.LeaseEnvelope) error
+
+	// OnSteerEvent observes steering-lease lifecycle events (the same
+	// metrics-sink discipline as OnRouteEvent).
+	OnSteerEvent func(kind string, fields map[string]any)
+
 	// GuestBootstrap (F17, CONTRACT §0.3) is the LAST-RESORT verified
 	// recovery path: Guest Discovery worker URLs whose signed discovery
 	// document (verified against the same pinned anchor as snapshots) can
@@ -291,6 +304,10 @@ type Agent struct {
 	routeMu        sync.Mutex
 	routeLease     routeplan.LeaseRecord
 	lastRouteEvent string
+	// V64 C-3' steering-lease state (durable via stateDir/steer_lease.json;
+	// same routeMu discipline — the directive critical path holds a.mu).
+	steerLease     routeplan.SteeringLeaseRecord
+	lastSteerEvent string
 	// V17 §5 loss metadata: per-UUID peer aggregate cache (TTL-bounded;
 	// see lossmeta.go). lossMu guards only this map.
 	lossMu    sync.Mutex
@@ -354,6 +371,8 @@ func NewAgent(cfg AgentConfig) (*Agent, error) {
 	// V15: restore + RE-VERIFY the durable route lease (an expired or
 	// unverifiable lease is withdrawn BEFORE the node serves with it).
 	ag.loadRouteLeaseSafe()
+	// V64: same discipline for the C-3' steering lease.
+	ag.loadSteerLeaseSafe()
 	return ag, nil
 }
 
@@ -495,6 +514,13 @@ func (a *Agent) Run(ctx context.Context) {
 		// un-authorized announcement behind).
 		wg.Add(1)
 		go func() { defer wg.Done(); a.routeLeaseLoop(ctx) }()
+	}
+	if a.cfg.SteerApply != nil {
+		// V64: the same fail-closed expiry watch for the C-3' steering
+		// rules (an expired steer lease removes the DNAT — a controller
+		// outage never leaves un-authorized target serving behind).
+		wg.Add(1)
+		go func() { defer wg.Done(); a.steerLeaseLoop(ctx) }()
 	}
 	wg.Wait()
 }
@@ -1312,6 +1338,45 @@ func (a *Agent) applyDirectiveOp(env *Signed) {
 	// directive stays pending and the controller retries).
 	var prevRoute routeplan.LeaseRecord
 	var compensate func() // V16-04: kernel/announcement compensation on persist failure
+	// V64 C-3′ steer actions: the identical discipline with its own
+	// record + compensation (a failed persist UNDOES the DNAT).
+	var prevSteer routeplan.SteeringLeaseRecord
+	var steerCompensate func()
+	if SteerAction(d.Action) {
+		prevSteer = a.steerLease
+		rec, err := a.applySteerDirective(d)
+		if err != nil {
+			a.opHigh, a.appliedOp, a.draining = prevOpHigh, prevApplied, prevDraining
+			a.mu.Unlock()
+			a.setState(a.State(), fmt.Errorf("steer directive refused: %v", err))
+			return
+		}
+		a.setSteerLease(rec)
+		if d.Action == ActionSteerAnnounce {
+			steerCompensate = func() {
+				if a.cfg.SteerApply != nil {
+					if cerr := a.cfg.SteerApply(rec.Lease, false, nil); cerr != nil {
+						a.steerEvent("steer_compensate_error", map[string]any{"vip": rec.Lease.VIP, "error": cerr.Error()})
+					} else {
+						a.steerEvent("steer_compensated", map[string]any{"vip": rec.Lease.VIP, "phase": "announce-persist-failed"})
+					}
+				}
+			}
+		} else {
+			steerCompensate = func() {
+				prevEnv := prevSteer.Envelope
+				if prevSteer.Applied && !prevSteer.Lease.Expired(time.Now().Unix()) && TargetFresh(prevSteer.Lease, time.Now().Unix()) && a.cfg.SteerApply != nil {
+					if cerr := a.cfg.SteerApply(prevSteer.Lease, true, &prevEnv); cerr != nil {
+						a.steerEvent("steer_compensate_error", map[string]any{"vip": prevSteer.Lease.VIP, "error": cerr.Error()})
+					} else {
+						a.steerEvent("steer_compensated", map[string]any{"vip": prevSteer.Lease.VIP, "phase": "withdraw-persist-failed"})
+					}
+				} else if prevSteer.Applied {
+					a.steerEvent("steer_compensate_skipped", map[string]any{"vip": prevSteer.Lease.VIP, "reason": "prior lease no longer valid (fail-closed)"})
+				}
+			}
+		}
+	}
 	if RouteAction(d.Action) {
 		prevRoute = a.routeLease
 		rec, err := a.applyRouteDirective(d)
@@ -1377,10 +1442,16 @@ func (a *Agent) applyDirectiveOp(env *Signed) {
 		if compensate != nil {
 			compensate()
 		}
+		if steerCompensate != nil {
+			steerCompensate()
+		}
 		a.mu.Lock()
 		a.draining, a.opHigh, a.appliedOp = prevDraining, prevOpHigh, prevApplied
 		if RouteAction(d.Action) {
 			a.setRouteLease(prevRoute)
+		}
+		if SteerAction(d.Action) {
+			a.setSteerLease(prevSteer)
 		}
 		a.mu.Unlock()
 		// AUD-32: the listener already transitioned — compensate it
@@ -1413,6 +1484,20 @@ func (a *Agent) applyDirectiveOp(env *Signed) {
 			a.mu.Unlock()
 			a.setRouteLease(prevRoute)
 			a.setState(a.State(), fmt.Errorf("directive refused: durable route-lease write failed (OpID %d): %v", d.OpID, err))
+			return
+		}
+	}
+	// V64: the steering-lease state persists with the same guarantee.
+	if SteerAction(d.Action) {
+		if err := a.persistSteerLease(); err != nil {
+			if steerCompensate != nil {
+				steerCompensate()
+			}
+			a.mu.Lock()
+			a.draining, a.opHigh, a.appliedOp = prevDraining, prevOpHigh, prevApplied
+			a.mu.Unlock()
+			a.setSteerLease(prevSteer)
+			a.setState(a.State(), fmt.Errorf("directive refused: durable steer-lease write failed (OpID %d): %v", d.OpID, err))
 			return
 		}
 	}

@@ -1,0 +1,14 @@
+note: cli-config: no multi-server keys (pin holds)
+note: cli-artifact: 1.3.0 still newest (200, tarball sha256 e0ab79b62393c1d8950ac35cbf49385544b7bc515b6d2c354475dbccca055a7d; set STS_WATCH_CLI_SHA256 to pin)
+note: cli-artifact: 1.3.1 -> HTTP 403 = S3 key absent = NOT PUBLISHED (correct URL format; H-V49-08 vantage-block class retired by the V60 fix)
+note: cli-artifact: 1.4.0 -> HTTP 403 = S3 key absent = NOT PUBLISHED (correct URL format; H-V49-08 vantage-block class retired by the V60 fix)
+note: cli-artifact: 2.0.0 -> HTTP 403 = S3 key absent = NOT PUBLISHED (correct URL format; H-V49-08 vantage-block class retired by the V60 fix)
+note: cli-artifact: 3.6.0 -> HTTP 403 = S3 key absent = NOT PUBLISHED (correct URL format; H-V49-08 vantage-block class retired by the V60 fix)
+note: web-bundle: app bundle https://r.cdnst.net/assets/index-CdAqUtCa.js (sha256 3d1f6c24452be1841184e91f506c73d2430fc2138d4df1f9954631b69725939d)
+note: web-bundle: engine commit b6ba2b05 present in the app bundle — UNCHANGED_VERIFIED
+note: web-bundle: 'connectionStrategies' machinery present (3 hits — known standing state since V52; not an activation signal by itself)
+note: config-sdk: no referral-bearing fields (13-field pin holds)
+note: ooklaserver: STS_WATCH_OOKLA_SHA256 unset — recording sha256 only (set the pin to enable the alarm)
+note: ooklaserver: sha256=ce180aa3ed9b3c099713cf37ea2ded48c1f799f47c534ab732e21cea61598159
+V53 WATCH: quiet (alarms=0, infra_failures=0; evidence in /home/z/my-project/report/evidence/v53-watch/2026-12-31)
+RC=0

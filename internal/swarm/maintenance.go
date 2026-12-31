@@ -42,6 +42,16 @@ const (
 	// the "no generic remote execution surface" invariant.
 	ActionRouteAnnounce = "route_announce" // apply the signed route lease (announce the serving VIP)
 	ActionRouteWithdraw = "route_withdraw" // remove the serving VIP (controller-revoked)
+
+	// V64 Workstream C (C-3′ productionization): the steering actions
+	// authorize a WORKER's DNAT-to-local serving of TARGET-destined
+	// measurement connections (routeplan.SteeringLease in the Route
+	// envelope field). Same closed typed set, same envelope discipline —
+	// signature, worker binding, expiry, OpID replay guard, durable-
+	// before-ack; and the same "no generic remote execution surface"
+	// invariant (the executor op is separately typed and lease-gated).
+	ActionSteerAnnounce = "steer_announce" // apply the signed C-3' steering lease (DNAT-to-local)
+	ActionSteerWithdraw = "steer_withdraw" // remove the C-3' DNAT steering (controller-revoked)
 )
 
 // DirectiveExpiry is how long a queued directive stays deliverable. A node
@@ -71,12 +81,19 @@ type MaintenanceDirective struct {
 func ValidMaintenanceAction(action string) bool {
 	return action == ActionDrain || action == ActionResume ||
 		action == ActionRestart || action == ActionRepair ||
-		action == ActionRouteAnnounce || action == ActionRouteWithdraw
+		action == ActionRouteAnnounce || action == ActionRouteWithdraw ||
+		action == ActionSteerAnnounce || action == ActionSteerWithdraw
 }
 
 // RouteAction reports whether the directive is one of the V15 route actions.
 func RouteAction(action string) bool {
 	return action == ActionRouteAnnounce || action == ActionRouteWithdraw
+}
+
+// SteerAction reports whether the directive is one of the V64 C-3'
+// steering actions.
+func SteerAction(action string) bool {
+	return action == ActionSteerAnnounce || action == ActionSteerWithdraw
 }
 
 // DirectiveExpired reports whether the directive is past its expiry bound

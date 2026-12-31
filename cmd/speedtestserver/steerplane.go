@@ -1,0 +1,173 @@
+package main
+
+// steerplane.go — V64 Workstream C: daemon-side C-3′ wiring.
+//
+// Controller side (role=controller): STS_C3_ENABLED=1 turns on the
+// TARGET-BOUND steering-lease scheduler plus the target-identity keeper
+// (internal/control/steerscheduler.go). The target is configured by its
+// OFFICIAL HOSTNAME — never an IP literal: the keeper resolves it live
+// (multi-vantage DNS + full-verification TLS probe) and the workers
+// receive leases bound to the audited identity revision. Configuration is
+// validated at startup — malformed config fails closed with exit 78.
+//
+// Node side (role=node): the steer applier wires the agent's steering
+// state machine to the root-owned executor's typed "steerlink" op (the
+// P0 security model — the least-privilege daemon never performs
+// privileged netfilter operations itself). The DNAT destination is the
+// daemon's OWN local serving address (STS_C3_LOCAL_IP, default
+// auto-detected primary IPv4) and the backend is per-host (STS_C3_BACKEND
+// = iptables | nft; the VPS-2 LXC class is nft-only).
+
+import (
+	"encoding/json"
+	"fmt"
+	"log"
+	"net"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/smahud/SpeedtestServerSwarm/internal/executor"
+	"github.com/smahud/SpeedtestServerSwarm/internal/routeplan"
+)
+
+// steerSchedulerConfigFromEnv resolves the controller-side C-3′ scheduler
+// policy. The TARGET IS A HOSTNAME (Part 5.4 V64: the target is identified
+// by its official identity, resolved dynamically — an IP literal is
+// refused, the exact anti-pattern the reference addendum bans).
+func steerSchedulerConfigFromEnv() (workers []string, transport, iface, hostname, serverID, targetNodeID string, localPort int, ttl int64, enabled bool, err error) {
+	if strings.TrimSpace(os.Getenv("STS_C3_ENABLED")) != "1" {
+		return nil, "", "", "", "", "", 0, 0, false, nil
+	}
+	hostname = strings.ToLower(strings.TrimSpace(os.Getenv("STS_C3_TARGET_HOSTNAME")))
+	if hostname == "" {
+		return nil, "", "", "", "", "", 0, 0, false, fmt.Errorf("STS_C3_ENABLED=1 requires STS_C3_TARGET_HOSTNAME (the official registered FQDN of the target F-Node; never an IP literal)")
+	}
+	if net.ParseIP(hostname) != nil {
+		return nil, "", "", "", "", "", 0, 0, false, fmt.Errorf("STS_C3_TARGET_HOSTNAME must be the registered FQDN (got the IP literal %q — dynamic DNS-bound identity is the whole point)", hostname)
+	}
+	serverID = strings.TrimSpace(os.Getenv("STS_C3_SERVER_ID"))
+	targetNodeID = strings.TrimSpace(os.Getenv("STS_C3_TARGET_NODE_ID"))
+	transport = strings.TrimSpace(os.Getenv("STS_C3_TRANSPORT"))
+	if transport == "" {
+		transport = routeplan.TransportFouIPIP
+	}
+	if !routeplan.ValidSteerTransport(transport) {
+		return nil, "", "", "", "", "", 0, 0, false, fmt.Errorf("STS_C3_TRANSPORT must be fou-ipip | vxlan | direct (got %q)", transport)
+	}
+	iface = strings.TrimSpace(os.Getenv("STS_C3_IFACE"))
+	if iface == "" {
+		iface = "tunl0"
+	}
+	localPort = 8080
+	if v := strings.TrimSpace(os.Getenv("STS_C3_LOCAL_PORT")); v != "" {
+		n, perr := strconv.Atoi(v)
+		if perr != nil || n < 1 || n > 65535 {
+			return nil, "", "", "", "", "", 0, 0, false, fmt.Errorf("STS_C3_LOCAL_PORT must be 1..65535 (got %q)", v)
+		}
+		localPort = n
+	}
+	ttl = routeplan.FreshLeaseTTL
+	if v := strings.TrimSpace(os.Getenv("STS_C3_TTL_SEC")); v != "" {
+		n, perr := strconv.ParseInt(v, 10, 64)
+		if perr != nil || n < 60 || n > 86400 {
+			return nil, "", "", "", "", "", 0, 0, false, fmt.Errorf("STS_C3_TTL_SEC must be 60..86400 seconds (got %q)", v)
+		}
+		ttl = n
+	}
+	for _, w := range strings.Split(os.Getenv("STS_C3_WORKERS"), ",") {
+		if w = strings.TrimSpace(w); w != "" {
+			workers = append(workers, w)
+		}
+	}
+	if len(workers) == 0 {
+		return nil, "", "", "", "", "", 0, 0, false, fmt.Errorf("STS_C3_ENABLED=1 requires STS_C3_WORKERS (the worker NodeID allow-list; source-address serving authority is per-worker, never implied by membership — empty is fail-closed)")
+	}
+	return workers, transport, iface, hostname, serverID, targetNodeID, localPort, ttl, true, nil
+}
+
+// steerLocalServingIP resolves the DNAT destination: the operator-pinned
+// STS_C3_LOCAL_IP, or the daemon's auto-detected primary IPv4 (the
+// address its own serving sockets answer on).
+func steerLocalServingIP() (string, error) {
+	if v := strings.TrimSpace(os.Getenv("STS_C3_LOCAL_IP")); v != "" {
+		ip := net.ParseIP(v)
+		if ip == nil || ip.To4() == nil {
+			return "", fmt.Errorf("STS_C3_LOCAL_IP is not an IPv4 address: %q", v)
+		}
+		return ip.To4().String(), nil
+	}
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return "", err
+	}
+	var fallback string
+	for _, ifc := range ifaces {
+		if ifc.Flags&net.FlagLoopback != 0 || ifc.Flags&net.FlagUp == 0 {
+			continue
+		}
+		addrs, err := ifc.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, a := range addrs {
+			if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && !n.IP.IsLoopback() {
+				return n.IP.String(), nil
+			}
+			if n, ok := a.(*net.IPNet); ok && n.IP.To4() == nil && fallback == "" {
+				// keep the first non-loopback v6 as a last report only
+				_ = n
+			}
+		}
+	}
+	return "", fmt.Errorf("no non-loopback IPv4 serving address found (set STS_C3_LOCAL_IP explicitly)")
+}
+
+// buildSteerApplier returns the worker's C-3′ applier wired to the
+// root-owned executor typed "steerlink" op.
+func buildSteerApplier() (func(lease routeplan.SteeringLease, on bool, env *routeplan.LeaseEnvelope) error, string) {
+	sock := strings.TrimSpace(os.Getenv("STS_EXECUTOR_SOCKET"))
+	if sock == "" {
+		return nil, "none"
+	}
+	localIP, err := steerLocalServingIP()
+	if err != nil {
+		log.Printf("WARNING: C-3' steer applier not wired: %v (steering directives will be refused)", err)
+		return nil, "no-local-ip"
+	}
+	backend := strings.TrimSpace(os.Getenv("STS_C3_BACKEND"))
+	if backend == "" {
+		backend = executor.SteerBackendIPTables
+	}
+	cli := executor.NewClient(sock)
+	return func(lease routeplan.SteeringLease, on bool, env *routeplan.LeaseEnvelope) error {
+		action := "del"
+		if on {
+			action = "add"
+		}
+		req := &executor.SteerLink{
+			Action:    action,
+			VIP:       lease.VIP,
+			Iface:     lease.Iface,
+			LocalIP:   localIP,
+			LocalPort: lease.LocalPort,
+			Backend:   backend,
+		}
+		var rawLease []byte
+		if on && env != nil {
+			b, err := json.Marshal(env)
+			if err != nil {
+				return fmt.Errorf("executor steerlink: lease marshal: %w", err)
+			}
+			rawLease = b
+		}
+		resp, err := cli.SteerApplyLease(req, rawLease)
+		if err != nil {
+			return err
+		}
+		if !resp.OK {
+			return fmt.Errorf("executor steerlink: %s", resp.Error)
+		}
+		return nil
+	}, "executor"
+}

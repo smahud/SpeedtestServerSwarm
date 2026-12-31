@@ -340,6 +340,24 @@ func main() {
 			}
 			log.Printf("route scheduler: ENABLED — serving VIP %s on %s, lease TTL %ds (automatic eligibility, capacity-weighted, fail-closed)", rVIP, rIface, rTTL)
 		}
+		// V64 Workstream C: the C-3' TARGET-BOUND steering scheduler +
+		// the DNS-bound target-identity keeper (hostname-configured,
+		// multi-vantage resolution, fail-closed startup validation).
+		if c3Workers, c3Transport, c3Iface, c3Host, c3SID, c3TNode, c3Port, c3TTL, c3Enabled, c3err := steerSchedulerConfigFromEnv(); c3err != nil {
+			log.Printf("CONFIG_INVALID: c3 steer scheduler: %v", c3err)
+			os.Exit(exitConfigInvalid)
+		} else if c3Enabled {
+			if serr := ctrl.SetSteerScheduler(control.SteerSchedulerConfig{
+				Enabled: true, TargetHostname: c3Host, TargetServerID: c3SID,
+				TargetNodeID: c3TNode, Workers: c3Workers, Transport: c3Transport,
+				Iface: c3Iface, LocalPort: c3Port, TTL: c3TTL,
+			}); serr != nil {
+				log.Printf("CONFIG_INVALID: c3 steer scheduler: %v", serr)
+				os.Exit(exitConfigInvalid)
+			}
+			ctrl.StartC3TargetKeeper(context.Background()) // daemon-lifetime keeper
+			log.Printf("c3 steer scheduler: ENABLED — target %s (transport %s, iface %s, port %d, lease TTL %ds, %d authorized worker(s)); target identity kept fresh by DNS+TLS observation", c3Host, c3Transport, c3Iface, c3Port, c3TTL, len(c3Workers))
+		}
 		// F29: production endpoint admission policy — STRICT by default
 		// (public addresses, port 8080 only, plus explicitly configured
 		// optional advertised ports). The single loud lab allowance is
@@ -1068,6 +1086,17 @@ func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string
 	if routeAnnouncer != "" {
 		log.Printf("route agent: fabric announcer %s (lease metadata only; never payload)", routeAnnouncer)
 	}
+	// V64 Workstream C: the C-3' steer applier (executor typed op; the
+	// worker's own local serving address + per-host backend).
+	steerApply, steerMode := buildSteerApplier()
+	switch steerMode {
+	case "executor":
+		log.Printf("c3 steer agent: applier=executor (root-owned typed steerlink op)")
+	case "no-local-ip":
+		// buildSteerApplier already logged the WARNING
+	default:
+		log.Printf("c3 steer agent: no steer applier configured (steering directives will be refused; set STS_EXECUTOR_SOCKET)")
+	}
 	agent, err := swarm.NewAgent(swarm.AgentConfig{
 		MasterAPI:  masterAPI,
 		Role:       "node",
@@ -1080,6 +1109,11 @@ func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string
 		RouteAnnouncer: routeAnnouncer,
 		OnRouteEvent: func(kind string, fields map[string]any) {
 			log.Printf("route: %s %v", kind, fields)
+		},
+		// V64 Workstream C: the C-3' steering appliance wiring.
+		SteerApply: steerApply,
+		OnSteerEvent: func(kind string, fields map[string]any) {
+			log.Printf("c3steer: %s %v", kind, fields)
 		},
 		// F17: last-resort verified locator recovery through Guest
 		// Discovery (optional; empty = pure no-CF operation).

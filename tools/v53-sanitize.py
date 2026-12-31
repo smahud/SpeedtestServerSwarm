@@ -12,7 +12,7 @@ MANIFEST = SCAN.rsplit(".", 1)[0] + "_SANITIZATION_MANIFEST.json"
 
 RX_UAEG = re.compile(rb"uaeg_[A-Za-z0-9_\-]{20,}")
 RX_JWT = re.compile(rb"eyJ[A-Za-z0-9_\-]{15,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}")
-RX_LIC = re.compile(rb"(\"licenseKey\"\s*:\s*\")[^\"]{8,}(\"")
+RX_LIC = re.compile(rb"(\"licenseKey\"\s*:\s*\")[^\"]{8,}(\")")
 
 def sha(p):
     return hashlib.sha256(open(p, "rb").read()).hexdigest()
