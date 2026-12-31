@@ -797,6 +797,20 @@ func (m *peerManager) PeerEndpointByNode(nodeID string) string {
 	return ""
 }
 
+// PeerTunnelIPByNode resolves a member's overlay tunnel IP by node ID (the
+// authenticated in-tunnel RPC destination; nil when unknown). V63: the
+// relay-view fetch rides the tunnel instead of the public HTTP surface.
+func (m *peerManager) PeerTunnelIPByNode(nodeID string) net.IP {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, st := range m.peers {
+		if st.spec.NodeID == nodeID {
+			return st.spec.TunnelIP
+		}
+	}
+	return nil
+}
+
 // RelayViewFreshByNode reports whether a relay peer's fetched view is still
 // within the TTL (no refetch needed).
 func (m *peerManager) RelayViewFreshByNode(nodeID string) bool {

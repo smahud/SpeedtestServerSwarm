@@ -16,10 +16,11 @@ import (
 // relay-capable member by the measured RTT of both legs and picks the best.
 // RTT(A,R) comes from THIS node's authenticated in-tunnel RPC EWMA (the
 // actual coordination path — never ICMP). RTT(R,B) comes from the relay's
-// advertised per-peer view (fetched lazily, TTL-bounded, authenticated
-// app-level). Unknown legs carry a small uncertainty penalty so known-good
-// paths win, but a never-measured relay is still selectable (the handshake
-// itself measures it from then on).
+// advertised per-peer view (fetched lazily, TTL-bounded, over the SAME
+// authenticated in-tunnel RPC — V63: never plain HTTP; the server stamps
+// issued_at and stale views are refused). Unknown legs carry a small
+// uncertainty penalty so known-good paths win, but a never-measured relay
+// is still selectable (the handshake itself measures it from then on).
 //
 // Selection is per-DESTINATION (not one global relay), re-selected only on
 // FAILURE (a working relay is never replaced for a small RTT delta —

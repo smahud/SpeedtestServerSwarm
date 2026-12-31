@@ -459,7 +459,17 @@ func replyUpload(c net.Conn, n int64, kind string, cors string) {
 // safety deviation: the production daemon streams its 10 GiB default on
 // unparsable sizes, which this implementation refuses to do); a size
 // above the cap answers the minimal 500 (same deviation).
-func serveDownloadEndpoint(c net.Conn, req *http.Request, method string, pool []byte, kk string, cors string) {
+//
+// V63 (2026-12-31 live finding): the official web engine tags every XHR
+// download request with the session GUID (?guid=<uuid>) exactly like the
+// upload lane. When sessions is non-nil and the guid is present and
+// UUID-shaped, the bytes ACTUALLY written are attributed to that run
+// GUID in the per-session DOWNLOAD registry (the same registry the
+// NetGauge TCP and WS lanes feed). Purely additive observability: the
+// response is byte-identical with or without a guid (the guid-400 parity
+// shape is upload-family-specific per the V24 differential), and a
+// mid-stream write error still attributes what was actually served.
+func serveDownloadEndpoint(c net.Conn, req *http.Request, method string, pool []byte, kk string, cors string, sessions DownloadAttributer) {
 	sizeRaw := strings.TrimSpace(req.URL.Query().Get("size"))
 	var size int64
 	if isDigitsUpTo(sizeRaw, 15) {
@@ -489,6 +499,14 @@ func serveDownloadEndpoint(c net.Conn, req *http.Request, method string, pool []
 	if method != "GET" || size == 0 {
 		return
 	}
+	attribute := func(n int64) {
+		if sessions == nil || n <= 0 {
+			return
+		}
+		if guid := strings.TrimSpace(req.URL.Query().Get("guid")); guid != "" && isUUIDShape(guid) {
+			sessions.AddBytes(guid, n)
+		}
+	}
 	written := int64(0)
 	for written < size {
 		k := size - written
@@ -496,10 +514,12 @@ func serveDownloadEndpoint(c net.Conn, req *http.Request, method string, pool []
 			k = int64(len(pool))
 		}
 		if _, err := c.Write(pool[:k]); err != nil {
+			attribute(written) // interrupted: what actually went out still counts
 			return
 		}
 		written += k
 	}
+	attribute(written)
 }
 
 // isDigitsUpTo reports whether s is 1..max decimal digits (the verified

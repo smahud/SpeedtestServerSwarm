@@ -83,6 +83,17 @@ type Options struct {
 	// web client's remote upload measurement lane). nil disables
 	// attribution.
 	UploadSessions UploadAttributer
+	// DownloadSessions (optional, V63): attributes GET /download bytes
+	// tagged "?guid=<uuid>" to the native per-run-GUID DOWNLOAD registry.
+	// The official web engine tags every XHR download request with the
+	// session GUID (verified live 2026-12-31: GET /download?nocache=…&
+	// size=N&guid=<session-uuid>), exactly like the upload lane — but the
+	// reference daemon keeps no per-session server accounting, so this is
+	// PURELY additive product observability (the reply bytes, status and
+	// timing are unchanged; a missing or malformed guid never alters the
+	// response — the guid-400 parity shape is upload-family-specific per
+	// the V24 differential). nil disables attribution.
+	DownloadSessions DownloadAttributer
 	// ControlMux serves the isolated /swarm/v1 management namespace
 	// (http.ServeMux from internal/control). Nil disables the namespace.
 	ControlMux *http.ServeMux
@@ -459,7 +470,7 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 		// application/octet-stream. The DIRECT EDGE 307 handoff lane was
 		// REMOVED (F01 zero-relay mandate) — this endpoint always serves
 		// locally.
-		serveDownloadEndpoint(c, req, method, pool, kk, cors)
+		serveDownloadEndpoint(c, req, method, pool, kk, cors, opts.DownloadSessions)
 	case path == "/upload-stats" && methodAllowed(method):
 		// Verified 2026-11-27 (production 2.11.5/2.11.7): 400 Bad Request,
 		// empty body — the web client measures uploads via the WebSocket
@@ -509,6 +520,14 @@ func isWsUpgrade(req *http.Request, path string) bool {
 // by native.UploadSessionRegistry; feeds the UPLOAD_STATS {"b"} counter).
 type UploadAttributer interface {
 	AddUploadBytes(guid string, n int64)
+}
+
+// DownloadAttributer attributes served download bytes to a run GUID
+// (implemented by native.UploadSessionRegistry.AddBytes — the same registry
+// the NetGauge TCP lane and the WS lane feed; V63 closes the last blind
+// lane, the web XHR GET /download path).
+type DownloadAttributer interface {
+	AddBytes(guid string, n int64)
 }
 
 const indexBody = "<html><head><title>OoklaServer</title></head><body><h1>OoklaServer</h1><p>It worked!<br /></p></body></html>\n"

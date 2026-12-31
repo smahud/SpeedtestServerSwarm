@@ -348,7 +348,7 @@ func (s *Subsystem) healthLoop(ctx context.Context) {
 		s.pm.pruneIdleKeepalives()
 		s.warmColdPeers(ctx)
 		s.probeInUseRelays(ctx)
-		s.refreshRelayViews()
+		s.refreshRelayViews(ctx)
 	}
 }
 
@@ -463,11 +463,20 @@ func (s *Subsystem) pingDone(key string) {
 }
 
 // refreshRelayViews lazily fetches relay-capable peers' advertised RTT views
-// (their per-peer EWMA + frame load) over their PUBLIC status surface — the
-// RTT(R,B) leg of the mandate's Path RTT = RTT(A,R) + RTT(R,B) selection.
+// (their per-peer EWMA + frame load) over the AUTHENTICATED IN-TUNNEL RPC —
+// the RTT(R,B) leg of the mandate's Path RTT = RTT(A,R) + RTT(R,B) selection.
+// V63 (V62-audit finding 2): the fetch previously rode plain HTTP on the
+// peer's public status surface with no authentication — an on-path attacker
+// could poison the relay-selection inputs (RTT views, load fractions) and
+// enumerate fleet topology. It now rides the WireGuard tunnel itself
+// (authenticated by construction: tunnel-IP↔pubkey binding from the signed
+// snapshot; responses are caller-matched, so replays cannot land), the
+// server stamps issued_at and the client refuses stale views, and there is
+// NO plain-HTTP fallback (a relay without a fresh handshake is already
+// ineligible and unmeasured legs score honestly via rttUnknownPen).
 // Bounded: one fetch per relay peer per relayViewEvery, 3s timeout, only
 // for peers whose view is stale. Controller-independent (peer-to-peer).
-func (s *Subsystem) refreshRelayViews() {
+func (s *Subsystem) refreshRelayViews(ctx context.Context) {
 	for _, st := range s.pm.Stats() {
 		if !s.pm.PeerRelayCapByNode(st.NodeID) {
 			continue
@@ -475,30 +484,25 @@ func (s *Subsystem) refreshRelayViews() {
 		if s.pm.RelayViewFreshByNode(st.NodeID) {
 			continue
 		}
-		ep := s.pm.PeerEndpointByNode(st.NodeID)
-		if ep == "" {
+		key := "rv:" + st.NodeID
+		if s.pingInFlight(key) {
 			continue
 		}
-		go func(nodeID, endpoint string) {
-			c := http.Client{Timeout: 3 * time.Second}
-			resp, err := c.Get("http://" + endpoint + "/swarm/v1/wireguard")
+		go func(nodeID, key string) {
+			defer s.pingDone(key)
+			ip := s.pm.PeerTunnelIPByNode(nodeID)
+			if ip == nil {
+				return
+			}
+			pingJitter()
+			cctx, cancel := context.WithTimeout(ctx, relayProbeTimeout)
+			defer cancel()
+			_, body, err := s.rpc.Call(cctx, ip, http.MethodGet, "/swarm/v1/wireguard", nil)
 			if err != nil {
 				return
 			}
-			defer resp.Body.Close()
-			if resp.StatusCode != 200 {
-				return
-			}
-			var doc struct {
-				Peers []struct {
-					NodeID  string  `json:"node_id"`
-					RTTEwma float64 `json:"rtt_ewma_ms"`
-				} `json:"peers"`
-				Relay *struct {
-					Load float64 `json:"load_fraction"`
-				} `json:"relay"`
-			}
-			if err := json.NewDecoder(resp.Body).Decode(&doc); err != nil {
+			doc, ok := decodeRelayView(body, time.Now())
+			if !ok {
 				return
 			}
 			byName := map[string]float64{}
@@ -510,8 +514,37 @@ func (s *Subsystem) refreshRelayViews() {
 			// map node IDs back to pub keys (the view is keyed by name on
 			// the wire; we resolve names through our own peer table)
 			s.pm.ApplyRelayViewByName(nodeID, byName, doc.Relay)
-		}(st.NodeID, ep)
+		}(st.NodeID, key)
 	}
+}
+
+// relayViewDoc is the subset of the peer status document a relay view is
+// built from (IssuedAt added V63 for end-to-end freshness).
+type relayViewDoc struct {
+	IssuedAt int64 `json:"issued_at"`
+	Peers    []struct {
+		NodeID  string  `json:"node_id"`
+		RTTEwma float64 `json:"rtt_ewma_ms"`
+	} `json:"peers"`
+	Relay *struct {
+		Load float64 `json:"load_fraction"`
+	} `json:"relay"`
+}
+
+// decodeRelayView parses one peer's status document and reports whether the
+// view is fresh enough to apply. A server-issued issued_at older than the
+// view TTL is refused (V63 freshness); a ZERO issued_at comes from an older
+// peer binary and is accepted, falling back to the client-side apply-time
+// freshness bound (rolling-upgrade compatibility).
+func decodeRelayView(body []byte, now time.Time) (*relayViewDoc, bool) {
+	var d relayViewDoc
+	if err := json.Unmarshal(body, &d); err != nil {
+		return nil, false
+	}
+	if d.IssuedAt > 0 && now.Unix()-d.IssuedAt > int64(relayViewTTL/time.Second) {
+		return nil, false
+	}
+	return &d, true
 }
 
 // Status is the full observability document (no private key material ever).
@@ -523,6 +556,7 @@ type Status struct {
 	RelayCapable bool             `json:"relay_capable"`
 	PeerCount    int              `json:"peer_count"`
 	Peers        []peerStats      `json:"peers"`
+	IssuedAt     int64            `json:"issued_at"` // V63: server-issued freshness for relay-view consumers
 	STUN         *stunObservation `json:"stun,omitempty"`
 	STUNErr      string           `json:"stun_err,omitempty"`
 	Relay        *relayStatus     `json:"relay,omitempty"`
@@ -560,6 +594,7 @@ func (s *Subsystem) Status() Status {
 		NodeID:       s.cfg.NodeID,
 		PubB64:       s.km.PubBase64(),
 		RelayCapable: s.cfg.RelayCapable,
+		IssuedAt:     time.Now().Unix(),
 	}
 	if ip := s.SelfIP(); ip != nil {
 		st.SelfIP = ip.String()

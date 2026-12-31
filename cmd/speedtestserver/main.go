@@ -650,6 +650,7 @@ func main() {
 		ControlMux:           ctrlSurface,
 		LegacyAssetsDir:      legacyAssets,
 		UploadSessions:       uploadSessions,
+		DownloadSessions:     downloadSessions,
 	})
 
 	// OoklaServer.ipTracking.* (defaults: 500 / 5 / 35 / 5 / 20000)

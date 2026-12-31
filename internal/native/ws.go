@@ -124,7 +124,7 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 		if err := c.SetDeadline(time.Now().Add(time.Duration(s.cfg.MaxConnectionSeconds) * time.Second)); err != nil {
 			return
 		}
-		payload, opcode, err := readWSFrame(c, s.wsFrameLimit)
+		payload, opcode, fin, err := readWSFrame(c, s.wsFrameLimit)
 		if err != nil {
 			if err == errFrameTooBig {
 				// verified: payload > frameSizeLimitBytes -> no reply, no close
@@ -134,7 +134,12 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 			}
 			return
 		}
-		_ = opcode
+		if opcode == 0x8 {
+			// Close frame: the reference answers close 1000 whatever the
+			// client's code was, then ends the connection (2026-12-31).
+			_ = writeWSClose(c, 1000)
+			return
+		}
 		if len(payload) == 0 {
 			continue
 		}
@@ -144,14 +149,34 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 		// one-command-per-frame rule so the random payload is never parsed
 		// as a command line. The web client's WS upload lane sends exactly
 		// these frames (binary payload, no newline).
+		//
+		// One message, one answer (2026-12-31 differential): browsers split
+		// large messages into several frames, and the reference counts all of
+		// them, whatever they contain, up to the one with FIN. The frame size
+		// limit applies to each frame, not to the message.
 		if bytes.HasPrefix(payload, rawUploadFramePrefix) {
 			n := int64(len(payload))
+			for !fin && err == nil {
+				_ = c.SetDeadline(time.Now().Add(time.Duration(s.cfg.MaxConnectionSeconds) * time.Second))
+				payload, _, fin, err = readWSFrame(c, s.wsFrameLimit)
+				n += int64(len(payload))
+			}
 			ip, sport := connAttribution(c)
 			s.uploadSessions.AddUploadBytes(cs.uuid, n)
-			s.emit(EventUpload, map[string]any{
+			ev := map[string]any{
 				"ip": ip, "port": sport, "uuid": cs.uuid,
 				"bytes": n, "lane": "ws-raw-frame",
-			})
+			}
+			if err != nil {
+				ev["error"] = true
+				s.emit(EventUlInterrupted, ev)
+				if err == errFrameTooBig {
+					s.emit(EventWsOversize, map[string]any{"ip": remoteIP, "limit": s.wsFrameLimit})
+					resetConn(c)
+				}
+				return
+			}
+			s.emit(EventUpload, ev)
 			if err := writeWSFrame(c, []byte(fmt.Sprintf("OK %d %d\n", n, time.Now().UnixMilli()))); err != nil {
 				return
 			}
@@ -318,13 +343,12 @@ var errFrameTooBig = fmt.Errorf("websocket frame too big")
 // 10 KB/300 KB/1 MB single frames).
 const wsSingleFrameMax = 16 << 20
 
-func readWSFrame(c net.Conn, limit int) (payload []byte, opcode byte, err error) {
+func readWSFrame(c net.Conn, limit int) (payload []byte, opcode byte, fin bool, err error) {
 	var hdr [2]byte
 	if _, err := io.ReadFull(c, hdr[:]); err != nil {
-		return nil, 0, err
+		return nil, 0, false, err
 	}
-	fin := hdr[0]&0x80 != 0
-	_ = fin
+	fin = hdr[0]&0x80 != 0
 	op := hdr[0] & 0x0f
 	masked := hdr[1]&0x80 != 0
 	plen := int64(hdr[1] & 0x7f)
@@ -332,13 +356,13 @@ func readWSFrame(c net.Conn, limit int) (payload []byte, opcode byte, err error)
 	case 126:
 		var ext [2]byte
 		if _, err := io.ReadFull(c, ext[:]); err != nil {
-			return nil, 0, err
+			return nil, 0, false, err
 		}
 		plen = int64(binary.BigEndian.Uint16(ext[:]))
 	case 127:
 		var ext [8]byte
 		if _, err := io.ReadFull(c, ext[:]); err != nil {
-			return nil, 0, err
+			return nil, 0, false, err
 		}
 		plen = int64(binary.BigEndian.Uint64(ext[:]))
 	}
@@ -350,18 +374,18 @@ func readWSFrame(c net.Conn, limit int) (payload []byte, opcode byte, err error)
 	// >= 2^63 are protocol garbage: reject them exactly like an oversized
 	// frame (RST, no reply) instead of allocating.
 	if plen < 0 || plen > int64(limit) {
-		return nil, 0, errFrameTooBig
+		return nil, 0, false, errFrameTooBig
 	}
 	var mask [4]byte
 	if masked {
 		if _, err := io.ReadFull(c, mask[:]); err != nil {
-			return nil, 0, err
+			return nil, 0, false, err
 		}
 	}
 	buf := make([]byte, plen)
 	if plen > 0 {
 		if _, err := io.ReadFull(c, buf); err != nil {
-			return nil, 0, err
+			return nil, 0, false, err
 		}
 	}
 	if masked {
@@ -369,7 +393,7 @@ func readWSFrame(c net.Conn, limit int) (payload []byte, opcode byte, err error)
 			buf[i] ^= mask[i%4]
 		}
 	}
-	return buf, op, nil
+	return buf, op, fin, nil
 }
 
 func writeWSFrame(c net.Conn, data []byte) error {
