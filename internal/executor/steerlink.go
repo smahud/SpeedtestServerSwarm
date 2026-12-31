@@ -230,7 +230,15 @@ func iptablesRuleArgv(op, proto string, req *SteerLink) []string {
 
 // steerIPTables manages the two PREROUTING DNAT rules (tcp + udp) with
 // check-then-add semantics and absent-as-success deletes.
+//
+// V65-4.7 transactionality: the add direction is ALL-OR-NOTHING — when
+// the second protocol's rule fails, the FIRST protocol's freshly-added
+// rule is rolled back (journaled) so a failed request leaves the kernel in
+// its prior state; the delete direction verifies ABSENCE after the
+// operation (an exit code alone never proves the rule is gone — the
+// failed delete class is fail-visible, not benign-by-code).
 func (s *Server) steerIPTables(req *SteerLink) error {
+	applied := []string{}
 	for _, proto := range []string{"tcp", "udp"} {
 		start := time.Now()
 		if req.Action == "add" {
@@ -248,29 +256,65 @@ func (s *Server) steerIPTables(req *SteerLink) error {
 			out, code, err := s.steerRun(append([]string{iptablesBinary()}, iptablesRuleArgv("-A", proto, req)...))
 			s.journalSteer(req, proto, "iptables", req.Action, code, time.Since(start).Milliseconds(), out)
 			if err != nil {
+				// V65-4.7: roll back every rule this request already added
+				s.rollbackSteerIPTables(req, applied)
 				return fmt.Errorf("iptables add (%s) %s: %s", proto, req.VIP, strings.TrimSpace(out))
 			}
+			applied = append(applied, proto)
 		} else {
 			out, code, err := s.steerRun(append([]string{iptablesBinary()}, iptablesRuleArgv("-D", proto, req)...))
-			benign := err != nil && steerDelIdempotent(code, out)
 			s.journalSteer(req, proto, "iptables", req.Action, code, time.Since(start).Milliseconds(), out)
-			if err != nil && !benign {
-				return fmt.Errorf("iptables del (%s) %s: %s", proto, req.VIP, strings.TrimSpace(out))
+			if err != nil {
+				// absent is success; anything else must be VERIFIED: a delete
+				// that reports failure while the rule is actually still
+				// present is a real failure (fail-visible), never assumed
+				// benign from the exit code alone.
+				if !steerDelAbsent(code, out) {
+					if s.steerIPTablesRulePresent(req, proto) {
+						return fmt.Errorf("iptables del (%s) %s failed and the rule REMAINS: %s", proto, req.VIP, strings.TrimSpace(out))
+					}
+					s.journalSteer(req, proto, "iptables", "verified-absent", code, time.Since(start).Milliseconds(), out)
+				}
+			} else if s.steerIPTablesRulePresent(req, proto) {
+				// exit 0 but the rule is somehow still there — verify, never
+				// trust the exit code (state mismatch is fail-visible).
+				return fmt.Errorf("iptables del (%s) %s reported success but the rule is still present", proto, req.VIP)
 			}
 		}
 	}
 	return nil
 }
 
-// steerDelIdempotent reports the benign delete cases: rule absent
-// ("Bad rule" — iptables exit 1) or exit 2 on locked/permissionless hosts
-// where the daemon/test appliers run unprivileged (the iproute2
-// convergence class; a REAL host failure surfaces as a different code).
-func steerDelIdempotent(code int, out string) bool {
+// rollbackSteerIPTables removes rules freshly added by THIS request
+// (V65-4.7: partial application is repaired measurably — journaled,
+// best-effort, and any rollback failure is surfaced in the journal).
+func (s *Server) rollbackSteerIPTables(req *SteerLink, protos []string) {
+	for _, proto := range protos {
+		start := time.Now()
+		out, code, err := s.steerRun(append([]string{iptablesBinary()}, iptablesRuleArgv("-D", proto, req)...))
+		s.journalSteer(req, proto, "iptables", "rollback", code, time.Since(start).Milliseconds(), out)
+		if err != nil && !steerDelAbsent(code, out) {
+			s.journalSteer(req, proto, "iptables", "rollback-failed", code, time.Since(start).Milliseconds(), out)
+		}
+	}
+}
+
+// steerIPTablesRulePresent checks whether the DNAT rule for one protocol
+// exists right now (the post-condition probe).
+func (s *Server) steerIPTablesRulePresent(req *SteerLink, proto string) bool {
+	_, code, _ := s.steerRun(append([]string{iptablesBinary()}, iptablesRuleArgv("-C", proto, req)...))
+	return code == 0
+}
+
+// steerDelAbsent reports the clearly-benign "rule did not exist" delete
+// outcomes (iptables "Bad rule" wording). Everything else — including the
+// historical exit-2 class, which V65-4.7 demotes from blind-benign to
+// VERIFY-BY-PROBE — is handled by the caller via a presence check (no exit
+// code is success without observing the actual kernel state).
+func steerDelAbsent(code int, out string) bool {
 	low := strings.ToLower(out)
 	return strings.Contains(low, "bad rule") ||
-		strings.Contains(low, "does a matching rule exist") ||
-		code == 2
+		strings.Contains(low, "does a matching rule exist")
 }
 
 // ---------------------------------------------------------------------------
@@ -278,10 +322,13 @@ func steerDelIdempotent(code int, out string) bool {
 
 // steerNft manages the marked `ip nat PREROUTING` rules. Adds are
 // present-checked via a chain listing; deletes are handle-exact (parse
-// the handles of rules carrying OUR marker, then delete each).
+// the handles of rules carrying OUR marker, then delete each). V65-4.7:
+// the add direction is ALL-OR-NOTHING — a second-lane failure rolls back
+// the first lane's freshly-added rule (journaled, handle-exact).
 func (s *Server) steerNft(req *SteerLink) error {
 	marker := fmt.Sprintf("%s %s", steerCommentPrefix, req.VIP)
 	start := time.Now()
+	applied := []string{}
 	for _, proto := range []string{"tcp", "udp"} {
 		spec := fmt.Sprintf("iifname %q ip daddr %s %s dport %d dnat to %s",
 			req.Iface, req.VIP, proto, req.LocalPort,
@@ -300,8 +347,11 @@ func (s *Server) steerNft(req *SteerLink) error {
 			out, code, err := s.steerRun(argv)
 			s.journalSteer(req, proto, "nft", req.Action, code, time.Since(start).Milliseconds(), out)
 			if err != nil {
+				// V65-4.7: roll back every rule this request already added
+				s.rollbackSteerNft(req, marker, applied)
 				return fmt.Errorf("nft add (%s) %s: %s", proto, req.VIP, strings.TrimSpace(out))
 			}
+			applied = append(applied, proto)
 		} else {
 			handles, err := s.nftRuleHandles(marker)
 			if err != nil {
@@ -322,6 +372,26 @@ func (s *Server) steerNft(req *SteerLink) error {
 		}
 	}
 	return nil
+}
+
+// rollbackSteerNft removes the rules freshly added by THIS request
+// (V65-4.7: handle-exact, journaled, best-effort).
+func (s *Server) rollbackSteerNft(req *SteerLink, marker string, protos []string) {
+	if len(protos) == 0 {
+		return
+	}
+	handles, err := s.nftRuleHandles(marker)
+	if err != nil {
+		s.journalSteer(req, protos[0], "nft", "rollback-list-failed", 1, 0, err.Error())
+		return
+	}
+	for _, h := range handles {
+		out, code, err := s.steerRun([]string{nftBinary(), "delete", "rule", "ip", "nat", "PREROUTING", "handle", strconv.FormatInt(h, 10)})
+		s.journalSteer(req, protos[0], "nft", "rollback", code, 0, out)
+		if err != nil {
+			s.journalSteer(req, protos[0], "nft", "rollback-failed", code, 0, out)
+		}
+	}
 }
 
 // nftRulePresent reports whether a rule carrying BOTH our marker comment

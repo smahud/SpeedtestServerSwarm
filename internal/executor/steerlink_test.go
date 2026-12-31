@@ -38,6 +38,16 @@ with open(log, "a") as f: f.write(" ".join(argv) + "\n")
 present = set()
 if os.path.exists(state):
     present = set(l for l in open(state).read().splitlines() if l)
+# simulated failure knobs (transactionality regressions): fail the -A/-D
+# for ONE protocol while leaving the rule untouched (kernel-state honest)
+fail_op = os.environ.get("STEER_FAIL_OP", ""); fail_proto = os.environ.get("STEER_FAIL_PROTO", "")
+if fail_op and fail_proto and os.environ.get("STEER_KIND") != "nft":
+    joined = " ".join(argv)
+    if (" -A " in joined or " -D " in joined) and " -p " + fail_proto + " " in joined:
+        want_op = "-A" if fail_op == "add" else "-D"
+        if want_op in joined:
+            print("iptables: simulated %s failure for %s" % (fail_op, fail_proto), file=sys.stderr)
+            sys.exit(4)
 if os.environ.get("STEER_KIND") == "nft":
     sub = argv[0]
     if sub == "-a":  # -a list chain ip nat PREROUTING
@@ -328,6 +338,78 @@ func TestSteerLinkIPTablesIdempotencyAndArgv(t *testing.T) {
 	}
 	if !tcp || !udp {
 		t.Fatalf("both tcp and udp lanes must be steered (tcp=%v udp=%v)", tcp, udp)
+	}
+}
+
+func TestSteerLinkIPTablesAddIsTransactional(t *testing.T) {
+	// V65-4.7: when the SECOND protocol's add fails, the FIRST protocol's
+	// freshly-added rule is rolled back — a failed request leaves the
+	// kernel in its prior state (verified against the stub's rule state,
+	// which is the simulated kernel).
+	f, priv, c, stub, _ := steerFixture(t, "iptables")
+	localIP := localIPv4(t)
+	env := signedSteerLease(t, *priv, "net-test00000001", string(f.nodeID), nil)
+	raw, _ := json.Marshal(env)
+	statePath := stub + ".state"
+
+	// udp add fails (exit 4, rule untouched): tcp add must be rolled back
+	t.Setenv("STEER_FAIL_OP", "add")
+	t.Setenv("STEER_FAIL_PROTO", "udp")
+	resp, err := c.SteerApplyLease(steerReq("add", "iptables", localIP), raw)
+	if err == nil && resp.OK {
+		t.Fatal("a failed second-lane add must surface an error")
+	}
+	b, rerr := os.ReadFile(statePath)
+	if rerr != nil && !os.IsNotExist(rerr) {
+		t.Fatal(rerr)
+	}
+	if strings.Contains(string(b), "-p tcp") {
+		t.Fatalf("partial application: the tcp rule SURVIVED a failed request (state %q)", string(b))
+	}
+	if strings.Contains(string(b), "-p udp") {
+		t.Fatalf("the failed udp rule must never exist (state %q)", string(b))
+	}
+
+	// clear the failure: the same add now succeeds end-to-end
+	t.Setenv("STEER_FAIL_OP", "")
+	t.Setenv("STEER_FAIL_PROTO", "")
+	if resp, err := c.SteerApplyLease(steerReq("add", "iptables", localIP), raw); err != nil || !resp.OK {
+		t.Fatalf("clean add after rollback: %v %+v", err, resp)
+	}
+	b2, _ := os.ReadFile(statePath)
+	if !strings.Contains(string(b2), "-p tcp") || !strings.Contains(string(b2), "-p udp") {
+		t.Fatalf("clean add must leave both lanes (state %q)", string(b2))
+	}
+}
+
+func TestSteerLinkIPTablesDelFailureIsFailVisible(t *testing.T) {
+	// V65-4.7: a delete that reports failure while the rule REMAINS is a
+	// REAL failure (the historical exit-2 blind-benign class is demoted to
+	// verify-by-probe) — never reported as success.
+	f, priv, c, stub, _ := steerFixture(t, "iptables")
+	localIP := localIPv4(t)
+	env := signedSteerLease(t, *priv, "net-test00000001", string(f.nodeID), nil)
+	raw, _ := json.Marshal(env)
+	statePath := stub + ".state"
+
+	if resp, err := c.SteerApplyLease(steerReq("add", "iptables", localIP), raw); err != nil || !resp.OK {
+		t.Fatalf("add: %v %+v", err, resp)
+	}
+
+	// udp del fails (exit 4, rule REMAINS): the op must be fail-visible
+	t.Setenv("STEER_FAIL_OP", "del")
+	t.Setenv("STEER_FAIL_PROTO", "udp")
+	resp, err := c.SteerApplyLease(steerReq("del", "iptables", localIP), nil)
+	if err == nil && resp.OK {
+		t.Fatal("a delete whose rule REMAINS must fail visibly, not pass by exit code")
+	}
+	// the tcp lane was deleted; the udp lane remains (operator/agent retries)
+	b, _ := os.ReadFile(statePath)
+	if strings.Contains(string(b), "-p tcp") {
+		t.Fatalf("tcp lane must have been deleted (state %q)", string(b))
+	}
+	if !strings.Contains(string(b), "-p udp") {
+		t.Fatalf("udp lane must remain for retry (state %q)", string(b))
 	}
 }
 
