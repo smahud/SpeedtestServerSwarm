@@ -67,6 +67,14 @@ Conclusion (scoped to CLI 1.3.0.102, hosts-file multi-A): multi-A is an **availa
 - The web-handoff mechanism remains UNWIRED in the product daemon (hooks nil by default — deliberate: wiring is K2–K5 gated; the labnode is the reference implementation).
 - No fleet node was touched; no PASS_REAL claimed; evaluator untouched.
 
-## F. Deliverables
+## F. CI verification (post-push)
+
+| Commit | CI run | Result |
+|---|---|---|
+| `3ebb687` / `c9434dd` / `bd64673` / `a5cff5a` (pushed together as `f819b85..a5cff5a`) | **53026675567 on `a5cff5a`** | **ALL JOBS GREEN (verified 2027-01-01): build-test SUCCESS · scale-lab SUCCESS (WG matrix) · v53-dsr-lab SUCCESS** |
+
+Local pre-push regression: gofmt clean · `go build ./...` clean · `go test ./...` 18/18 packages PASS · `-race` PASS on control/native/httpapi.
+
+## G. Deliverables
 
 `V67_EXECUTION.md` (this file), `V67_PROTOCOL_DISCOVERY.md`, `V67_DL_BREAKTHROUGH.md`, `V67_UL_BREAKTHROUGH.md`, `V67_WORKER_QUALIFICATION.md`, `V67_WGR3_SECURITY_CORRECTION.md`, `V67_OFFICIAL_CLIENT_TESTING.md`, `V67_REQUIREMENT_TRACEABILITY.md`, evidence in `report/evidence/v67/` (web-handoff-loopback/, official-cli/), updated register `docs/research/v67-protocol-research-register.md`, CURRENT_STATE checkpoint.
