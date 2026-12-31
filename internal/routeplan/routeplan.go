@@ -251,6 +251,28 @@ func NormalizeWeight(capDL, capUL float64) int {
 	return w
 }
 
+// NormalizeWeightDL maps a node's measured DOWNLOAD capacity (Mbps) to a
+// bounded serving weight for DIRECTION-SPECIFIC serving authority (V65-8.2:
+// the scheduler is direction-aware — a C-3′ steering lease authorizes DL
+// serving, so its weight follows the node's measured DL capacity, not the
+// weaker-direction bound of the bidirectional V15 route lease). Same
+// conservative floor/cap policy as NormalizeWeight: unknown/zero capacity
+// maps to the minimum weight; 10 Mbps per step, capped at MaxWeightBounded.
+func NormalizeWeightDL(capDL float64) int {
+	c := capDL
+	if c <= 0 {
+		return MinWeight
+	}
+	w := int(c/10.0) + 1 // 10 Mbps per step; >=1 always
+	if w < MinWeight {
+		w = MinWeight
+	}
+	if w > MaxWeightBounded {
+		w = MaxWeightBounded
+	}
+	return w
+}
+
 // NewNonce returns a fresh 16-hex lease nonce.
 func NewNonce() string {
 	b := make([]byte, 8)

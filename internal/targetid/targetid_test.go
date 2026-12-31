@@ -70,6 +70,7 @@ func testRecord() Record {
 		DnsTTL:        300,
 		DnsObservedAt: time.Now().Unix(),
 		DnsResolvers:  []string{"1.1.1.1:53", "8.8.8.8:53"},
+		DnsQuorum:     true, // V65-4.5C: two independent public vantages agreed
 		Reachable:     true,
 		Rev:           1,
 		IssuedAt:      time.Now().Unix(),
@@ -153,9 +154,11 @@ func TestRecordDigestBinding(t *testing.T) {
 
 func TestTTLWindowClamping(t *testing.T) {
 	r := testRecord()
+	// V65-4.5C: an authoritative 1-second TTL is honored EXACTLY (window 1s),
+	// never padded to a 60s floor that outlives the DNS truth.
 	r.DnsTTL = 1
-	if r.TTLWindow() != MinTTLWindow {
-		t.Fatalf("ttl=1 must clamp to MinTTLWindow, got %d", r.TTLWindow())
+	if r.TTLWindow() != 1 {
+		t.Fatalf("ttl=1 must yield window 1 (authoritative TTL honored), got %d", r.TTLWindow())
 	}
 	r.DnsTTL = 0
 	if r.TTLWindow() != DefaultTTLWindow {
@@ -178,11 +181,14 @@ func TestServingEligibleGates(t *testing.T) {
 		t.Fatalf("healthy record not eligible: %v", err)
 	}
 	cases := map[string]func(*Record){
-		"expired record": func(x *Record) { x.ExpiresAt = now - 3600 },
-		"stale dns":      func(x *Record) { x.DnsObservedAt = now - 7200 },
-		"split horizon":  func(x *Record) { x.DnsSplitHorizon = true },
-		"unreachable":    func(x *Record) { x.Reachable = false },
-		"expired tls":    func(x *Record) { x.TlsNotAfter = now - 86400 },
+		"expired record":  func(x *Record) { x.ExpiresAt = now - 3600 },
+		"stale dns":        func(x *Record) { x.DnsObservedAt = now - 7200 },
+		"split horizon":    func(x *Record) { x.DnsSplitHorizon = true },
+		"quorum not met":   func(x *Record) { x.DnsQuorum = false },
+		"server id empty":  func(x *Record) { x.ServerID = "" },
+		"server id junk":   func(x *Record) { x.ServerID = "not-numeric" },
+		"unreachable":      func(x *Record) { x.Reachable = false },
+		"expired tls":      func(x *Record) { x.TlsNotAfter = now - 86400 },
 	}
 	for name, mutate := range cases {
 		x := testRecord()
@@ -258,6 +264,169 @@ func TestQueryAVantageDown(t *testing.T) {
 	}
 }
 
+// startCraftyDNS runs a fake vantage that transforms each query's response
+// with mutate before answering (forging malformed/mismatched responses).
+func startCraftyDNS(t *testing.T, mutate func(q []byte) []byte) string {
+	t.Helper()
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { pc.Close() })
+	go func() {
+		buf := make([]byte, 1500)
+		for {
+			n, from, err := pc.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			_, _ = pc.WriteTo(mutate(append([]byte(nil), buf[:n]...)), from)
+		}
+	}()
+	return pc.LocalAddr().String()
+}
+
+func TestQueryARejectsMismatchedTxID(t *testing.T) {
+	addr := startCraftyDNS(t, func(q []byte) []byte {
+		r := dnsAAnswer(q, net.IPv4(198, 51, 100, 7), 300)
+		r[1] ^= 0x01 // different transaction id
+		return r
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if _, _, err := queryA(ctx, addr, "kudus.an-group.my.id"); err == nil {
+		t.Fatal("mismatched transaction id must be rejected")
+	}
+}
+
+func TestQueryARejectsWrongQuestion(t *testing.T) {
+	addr := startCraftyDNS(t, func(q []byte) []byte {
+		r := dnsAAnswer(q, net.IPv4(198, 51, 100, 7), 300)
+		// corrupt one byte of the echoed question section (the label)
+		r[13] ^= 0x01
+		return r
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if _, _, err := queryA(ctx, addr, "kudus.an-group.my.id"); err == nil {
+		t.Fatal("question-section mismatch must be rejected")
+	}
+}
+
+func TestQueryARejectsForeignOwner(t *testing.T) {
+	addr := startCraftyDNS(t, func(q []byte) []byte {
+		// answer whose OWNER is a different name ("evil.example")
+		resp := append([]byte(nil), q[:2]...)
+		resp = append(resp, 0x81, 0x80)
+		resp = append(resp, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00)
+		resp = append(resp, q[12:]...)
+		resp = append(resp, 0x04, 'e', 'v', 'i', 'l', 0x07, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 0x00)
+		resp = append(resp, 0x00, 0x01)                 // A
+		resp = append(resp, 0x00, 0x01)                 // IN
+		resp = append(resp, 0x00, 0x00, 0x01, 0x2c)     // ttl 300
+		resp = append(resp, 0x00, 0x04)                 // rdlength
+		resp = append(resp, 198, 51, 100, 7)
+		return resp
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if _, _, err := queryA(ctx, addr, "kudus.an-group.my.id"); err == nil {
+		t.Fatal("A record owned by a foreign name must be rejected")
+	}
+}
+
+func TestQueryARejectsRCODEError(t *testing.T) {
+	addr := startCraftyDNS(t, func(q []byte) []byte {
+		r := dnsAAnswer(q, net.IPv4(198, 51, 100, 7), 300)
+		r[3] = 0x03 // NXDOMAIN
+		r[7] = 0x00 // an=0 to match the header
+		return r
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if _, _, err := queryA(ctx, addr, "kudus.an-group.my.id"); err == nil {
+		t.Fatal("RCODE error must be rejected")
+	}
+}
+
+func TestQueryAFollowsCNAMEChain(t *testing.T) {
+	// The answer carries CNAME kudus.an-group.my.id -> alias.example, then
+	// an A record owned by alias.example: one message, standard resolver
+	// shape. TTL must be the MINIMUM across the traversed records.
+	addr := startCraftyDNS(t, func(q []byte) []byte {
+		resp := append([]byte(nil), q[:2]...)
+		resp = append(resp, 0x81, 0x80)
+		resp = append(resp, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00)
+		resp = append(resp, q[12:]...) // question verbatim
+		// CNAME record for the queried name
+		resp = append(resp, 0xC0, 0x0C)
+		resp = append(resp, 0x00, 0x05)             // CNAME
+		resp = append(resp, 0x00, 0x01)             // IN
+		resp = append(resp, 0x00, 0x00, 0x00, 0x1e) // ttl 30
+		resp = append(resp, 0x00, 0x0f)             // rdlength 15
+		resp = append(resp, 0x05, 'a', 'l', 'i', 'a', 's', 0x07, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 0x00)
+		// A record owned by alias.example
+		resp = append(resp, 0x05, 'a', 'l', 'i', 'a', 's', 0x07, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 0x00)
+		resp = append(resp, 0x00, 0x01)             // A
+		resp = append(resp, 0x00, 0x01)             // IN
+		resp = append(resp, 0x00, 0x00, 0x01, 0x2c) // ttl 300
+		resp = append(resp, 0x00, 0x04)
+		resp = append(resp, 198, 51, 100, 9)
+		return resp
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	ip, ttl, err := queryA(ctx, addr, "kudus.an-group.my.id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ip != "198.51.100.9" {
+		t.Fatalf("cname chain not followed: ip %s", ip)
+	}
+	if ttl != 30 {
+		t.Fatalf("chain ttl must be the minimum across records, got %d", ttl)
+	}
+}
+
+func TestQueryAFollowsCNAMEAcrossMessages(t *testing.T) {
+	// First message: CNAME only (no A). Second query for the target
+	// returns the A. The vantage must follow.
+	addr := startCraftyDNS(t, func(q []byte) []byte {
+		// decode the question name from the query to see which name is asked
+		name, _, err := skipName(q, 12)
+		if err != nil || name == "" {
+			return dnsAAnswer(q, net.IPv4(198, 51, 100, 7), 300)
+		}
+		if strings.EqualFold(name, "alias.example") {
+			return dnsAAnswer(q, net.IPv4(198, 51, 100, 8), 300)
+		}
+		// answer the first name with a bare CNAME to alias.example
+		resp := append([]byte(nil), q[:2]...)
+		resp = append(resp, 0x81, 0x80)
+		resp = append(resp, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00)
+		resp = append(resp, q[12:]...)
+		resp = append(resp, 0xC0, 0x0C)
+		resp = append(resp, 0x00, 0x05)
+		resp = append(resp, 0x00, 0x01)
+		resp = append(resp, 0x00, 0x00, 0x00, 0x3c)
+		resp = append(resp, 0x00, 0x0f)
+		resp = append(resp, 0x05, 'a', 'l', 'i', 'a', 's', 0x07, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 0x00)
+		return resp
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	ip, ttl, err := queryA(ctx, addr, "kudus.an-group.my.id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ip != "198.51.100.8" {
+		t.Fatalf("cross-message cname not followed: ip %s", ip)
+	}
+	if ttl != 60 {
+		t.Fatalf("expected chain minimum ttl 60, got %d", ttl)
+	}
+}
+
 func TestResolveConsensus(t *testing.T) {
 	a := startFakeDNS(t, net.IPv4(198, 51, 100, 7), 300)
 	b := startFakeDNS(t, net.IPv4(198, 51, 100, 7), 60)
@@ -288,6 +457,37 @@ func TestResolveConsensus(t *testing.T) {
 	// test environment; the two injected public vantages MUST be in consensus.
 	if len(obs.Resolvers) < 2 {
 		t.Fatalf("expected >=2 consensus resolvers, got %v", obs.Resolvers)
+	}
+	if !obs.Quorum {
+		t.Fatalf("two agreeing independent public vantages must meet quorum (resolvers %v)", obs.Resolvers)
+	}
+}
+
+func TestResolveQuorumNotMetFailsClosed(t *testing.T) {
+	// V65-4.5C: ONE answering vantage is never quorum — the observation
+	// stands but a record built from it is NOT serving-eligible.
+	a := startFakeDNS(t, net.IPv4(198, 51, 100, 7), 300)
+	oldRead := readFileEtcResolv
+	oldPub := PublicResolvers
+	readFileEtcResolv = func() ([]byte, error) { return nil, fmt.Errorf("no resolv.conf") }
+	PublicResolvers = []string{a}
+	t.Cleanup(func() {
+		readFileEtcResolv = oldRead
+		PublicResolvers = oldPub
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	obs, err := Resolve(ctx, "kudus.an-group.my.id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if obs.Quorum {
+		t.Fatal("a single answering vantage must never meet quorum")
+	}
+	rec := testRecord()
+	rec.DnsQuorum = obs.Quorum
+	if err := rec.ServingEligible(time.Now().Unix()); err == nil {
+		t.Fatal("below-quorum observation must fail the serving gate")
 	}
 }
 

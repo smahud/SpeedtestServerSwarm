@@ -35,6 +35,15 @@ import (
 // policy. The TARGET IS A HOSTNAME (Part 5.4 V64: the target is identified
 // by its official identity, resolved dynamically — an IP literal is
 // refused, the exact anti-pattern the reference addendum bans).
+//
+// V65-4.3/4.5A/4.6:
+//   - STS_C3_SERVER_ID is REQUIRED (an official target without its Ookla
+//     Server ID is unaudited and fails closed);
+//   - STS_C3_TRANSPORT has NO DEFAULT (the V64 silent fou-ipip default is
+//     REMOVED — tunnel transports are research-only non-production paths
+//     and an explicit operator choice is required to arm any of them);
+//   - STS_C3_WORKERS is an OPTIONAL operator override (the default is
+//     dynamic registry eligibility — no manual per-node lists).
 func steerSchedulerConfigFromEnv() (workers []string, transport, iface, hostname, serverID, targetNodeID string, localPort int, ttl int64, enabled bool, err error) {
 	if strings.TrimSpace(os.Getenv("STS_C3_ENABLED")) != "1" {
 		return nil, "", "", "", "", "", 0, 0, false, nil
@@ -47,17 +56,23 @@ func steerSchedulerConfigFromEnv() (workers []string, transport, iface, hostname
 		return nil, "", "", "", "", "", 0, 0, false, fmt.Errorf("STS_C3_TARGET_HOSTNAME must be the registered FQDN (got the IP literal %q — dynamic DNS-bound identity is the whole point)", hostname)
 	}
 	serverID = strings.TrimSpace(os.Getenv("STS_C3_SERVER_ID"))
+	if serverID == "" {
+		return nil, "", "", "", "", "", 0, 0, false, fmt.Errorf("STS_C3_ENABLED=1 requires STS_C3_SERVER_ID (the official Ookla Server ID of the target; an unaudited target is never served)")
+	}
 	targetNodeID = strings.TrimSpace(os.Getenv("STS_C3_TARGET_NODE_ID"))
 	transport = strings.TrimSpace(os.Getenv("STS_C3_TRANSPORT"))
 	if transport == "" {
-		transport = routeplan.TransportFouIPIP
+		return nil, "", "", "", "", "", 0, 0, false, fmt.Errorf("STS_C3_ENABLED=1 requires STS_C3_TRANSPORT (fou-ipip | vxlan | direct — explicit operator choice; the V64 silent fou-ipip default was removed: tunnel transports are research-only non-production paths, never a default)")
 	}
 	if !routeplan.ValidSteerTransport(transport) {
 		return nil, "", "", "", "", "", 0, 0, false, fmt.Errorf("STS_C3_TRANSPORT must be fou-ipip | vxlan | direct (got %q)", transport)
 	}
+	if transport != routeplan.TransportDirect {
+		log.Printf("WARNING: C-3' transport %q is a RESEARCH-ONLY non-production path (V65-4.3: the target ingress remains a transit for steered packets; the zero-relay final form requires a native client-side mechanism that is not yet proven)", transport)
+	}
 	iface = strings.TrimSpace(os.Getenv("STS_C3_IFACE"))
 	if iface == "" {
-		iface = "tunl0"
+		return nil, "", "", "", "", "", 0, 0, false, fmt.Errorf("STS_C3_ENABLED=1 requires STS_C3_IFACE (the worker-side steering interface for transport %q — no silent default)", transport)
 	}
 	localPort = 8080
 	if v := strings.TrimSpace(os.Getenv("STS_C3_LOCAL_PORT")); v != "" {
@@ -80,9 +95,9 @@ func steerSchedulerConfigFromEnv() (workers []string, transport, iface, hostname
 			workers = append(workers, w)
 		}
 	}
-	if len(workers) == 0 {
-		return nil, "", "", "", "", "", 0, 0, false, fmt.Errorf("STS_C3_ENABLED=1 requires STS_C3_WORKERS (the worker NodeID allow-list; source-address serving authority is per-worker, never implied by membership — empty is fail-closed)")
-	}
+	// STS_C3_WORKERS unset/empty = the V65 default: DYNAMIC registry
+	// eligibility (healthy + reachable + worker-capable + not the target);
+	// an explicit list RESTRICTS serving authority to the listed NodeIDs.
 	return workers, transport, iface, hostname, serverID, targetNodeID, localPort, ttl, true, nil
 }
 

@@ -33,9 +33,11 @@ package control
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -52,10 +54,10 @@ import (
 type SteerSchedulerConfig struct {
 	Enabled        bool
 	TargetHostname string   // the OFFICIAL registered FQDN (never an IP)
-	TargetServerID string   // official Ookla Server ID (recorded on every lease)
+	TargetServerID string   // official Ookla Server ID (REQUIRED: serving-eligible records carry it)
 	TargetNodeID   string   // optional explicit binding (else matched by endpoint)
-	Workers        []string // worker NodeID allow-list (empty = NO leases; fail closed)
-	Transport      string   // fou-ipip | vxlan | direct
+	Workers        []string // OPTIONAL operator override: explicit worker NodeID allow-list. Empty (default) = dynamic eligibility from the controller-SIGNED registry (V65-4.6: taxonomy + capability + health + reachability; no manual per-node lists)
+	Transport      string   // fou-ipip | vxlan | direct (NO default: explicit operator choice, research-only paths)
 	Iface          string   // the steering iface the lease authorizes on the worker
 	LocalPort      int      // worker daemon measurement port
 	TTL            int64    // lease lifetime seconds
@@ -96,19 +98,29 @@ func (a *APIServer) SetSteerScheduler(cfg SteerSchedulerConfig) error {
 	if err := targetid.ValidateHostname(cfg.TargetHostname); err != nil {
 		return fmt.Errorf("c3 scheduler: %w", err)
 	}
+	// V65-4.5A: an OFFICIAL target without its Ookla Server ID is never a
+	// valid steering target — serving-eligible records REQUIRE it, so the
+	// config refusing it early keeps the keeper from issuing records that
+	// can never pass their own gate.
+	if cfg.TargetServerID == "" {
+		return fmt.Errorf("c3 scheduler: STS_C3_SERVER_ID is required (the official Ookla Server ID of the target F-Node; empty = unaudited target, fail closed)")
+	}
+	for _, c := range cfg.TargetServerID {
+		if c < '0' || c > '9' {
+			return fmt.Errorf("c3 scheduler: STS_C3_SERVER_ID must be the numeric Ookla Server ID (got %q)", cfg.TargetServerID)
+		}
+	}
 	if !routeplan.ValidSteerTransport(cfg.Transport) {
-		return fmt.Errorf("c3 scheduler: STS_C3_TRANSPORT must be one of fou-ipip | vxlan | direct (got %q)", cfg.Transport)
+		return fmt.Errorf("c3 scheduler: STS_C3_TRANSPORT must be one of fou-ipip | vxlan | direct (got %q; no default — an explicit operator choice; tunnel transports are research-only non-production paths)", cfg.Transport)
 	}
 	if err := routeplan.ValidateIface(cfg.Iface); err != nil {
 		return fmt.Errorf("c3 scheduler: %w", err)
 	}
-	// the worker allow-list is REQUIRED when enabled: source-address
-	// serving authority is granted per worker and NEVER implied by
-	// membership (an empty list is the disabled state — refusing the
-	// combination keeps the config honest and loud).
-	if len(cfg.Workers) == 0 {
-		return fmt.Errorf("c3 scheduler: enabled with an empty worker allow-list (set the STS_C3_WORKERS NodeIDs; serving authority is per-worker)")
-	}
+	// STS_C3_WORKERS is an OPTIONAL operator override. V65-4.6/8.1: the
+	// DEFAULT (empty) is dynamic eligibility from the controller-SIGNED
+	// registry (member + worker-capable + healthy + reachable + not the
+	// target); an explicit list RESTRICTS serving authority to exactly the
+	// listed NodeIDs — never expands it beyond eligibility.
 	if cfg.LocalPort <= 0 {
 		cfg.LocalPort = 8080
 	}
@@ -119,30 +131,60 @@ func (a *APIServer) SetSteerScheduler(cfg SteerSchedulerConfig) error {
 		cfg.Workers[i] = strings.TrimSpace(w)
 	}
 	a.steerCfg = cfg
+	// V65-4.5E: re-verify any persisted target identity NOW that the config
+	// is known (signature, network binding, target binding, serving gates)
+	// — deserialized JSON alone is never trusted; a stale/rolled-back
+	// record is discarded and re-observed by the keeper.
+	a.revalidateC3TargetLocked(cfg)
 	return nil
 }
 
 // StartC3TargetKeeper runs the background target-identity refresh loop
 // (Workstream A): multi-vantage DNS resolution + full-verification TLS
-// probe + re-sign. Runs ONLY when the scheduler is enabled.
+// probe + re-sign. Runs ONLY when the scheduler is enabled. The cadence is
+// ADAPTIVE (V65-4.5C): the record's DNS-freshness window is the observed
+// authoritative TTL — a short-TTL target is re-observed at window/3 (floor
+// 1s, cap 30s) so a fresh record is always available for heartbeats; when
+// the keeper cannot keep up, the record lapses and leases withdraw (fail
+// closed, never padded).
 func (a *APIServer) StartC3TargetKeeper(ctx context.Context) {
 	if !a.steerCfg.Enabled {
 		return
 	}
 	go func() {
-		// resolve the target NodeID once per keeper start (endpoint match)
-		t := time.NewTicker(c3KeeperEvery)
-		defer t.Stop()
 		a.refreshC3Target(ctx) // immediate first observation
 		for {
+			next := a.c3KeeperInterval()
+			t := time.NewTimer(next)
 			select {
 			case <-ctx.Done():
+				t.Stop()
 				return
 			case <-t.C:
 				a.refreshC3Target(ctx)
 			}
 		}
 	}()
+}
+
+// c3KeeperInterval derives the next observation interval from the committed
+// record's DNS-freshness window: TTL/3 clamped to [1s, 30s]. No record yet
+// (or an unusable TTL) keeps the historical 30s cadence.
+func (a *APIServer) c3KeeperInterval() time.Duration {
+	a.mu.Lock()
+	r := a.c3Target.Record
+	a.mu.Unlock()
+	if r.Version == 0 {
+		return c3KeeperEvery
+	}
+	third := time.Duration(r.TTLWindow()/3) * time.Second
+	if third < time.Second {
+		third = time.Second
+	}
+	if third > c3KeeperEvery {
+		third = c3KeeperEvery
+	}
+	return third
 }
 
 // refreshC3Target performs ONE observation cycle outside the API lock
@@ -181,10 +223,12 @@ func (a *APIServer) commitC3Target(cfg SteerSchedulerConfig, obs *targetid.Obser
 		a.mu.Unlock()
 		return
 	}
-	// Unchanged address + still-fresh + reachable + TLS intact: nothing to do
+	// Unchanged address + still-fresh + reachable + TLS intact + quorum
+	// state unchanged: nothing to do
 	if cur.Record.Version == targetid.RecordVersion && cur.Record.IPv4 == obs.IPv4 &&
 		cur.Record.Reachable && tlsID != nil && cur.Record.TlsSHA256 == tlsID.SHA256 &&
-		!cur.Record.Expired(now) && cur.Record.DnsFresh(now) && !obs.SplitHorizon {
+		!cur.Record.Expired(now) && cur.Record.DnsFresh(now) &&
+		cur.Record.DnsQuorum == obs.Quorum && !obs.SplitHorizon {
 		return
 	}
 	rev := cur.Record.Rev + 1
@@ -209,13 +253,19 @@ func (a *APIServer) commitC3Target(cfg SteerSchedulerConfig, obs *targetid.Obser
 		DnsObservedAt:   obs.QueriedAt,
 		DnsResolvers:    obs.Resolvers,
 		DnsSplitHorizon: obs.SplitHorizon,
+		DnsQuorum:       obs.Quorum,
 		Reachable:       tlsID != nil,
 		Rev:             rev,
 		IssuedAt:        now,
-		ExpiresAt:       now + targetid.DefaultTTLWindow,
+		ExpiresAt:       now + 0, // set below: the record's own TTL window
 		Nonce:           targetid.NewNonce(),
 		Note:            "c3 target keeper (multi-vantage dns + full-verify tls probe)",
 	}
+	// V65-4.5C: the signed life never outlives the DNS observation by a
+	// synthetic margin — it is exactly the record's effective TTL window
+	// (observed TTL honored, clamped [1s..3600]; unusable TTL → 300s
+	// conservative default). No freshness tolerance is added on top.
+	rec.ExpiresAt = now + rec.TTLWindow()
 	if tlsID != nil {
 		rec.TlsSHA256 = tlsID.SHA256
 		rec.TlsNotAfter = tlsID.NotAfter
@@ -248,9 +298,12 @@ func (a *APIServer) steerCfgCopy() SteerSchedulerConfig {
 }
 
 // resolveTargetNodeIDLocked maps the target hostname to its swarm NodeID
-// (endpoint match in the registry; fall back to the configured explicit
-// binding). Empty when unresolvable — the scheduler then refuses to issue
-// (an unaudited target is never served).
+// by EXACT endpoint-host equality (V65-4.5B: the member endpoint is PARSED
+// and its hostname compared EXACTLY — substring/Contains matching let any
+// member whose endpoint merely CONTAINS the target hostname as a suffix
+// (e.g. "not" + target-host) steal the target binding). Fall back to the
+// configured explicit binding. Empty when unresolvable — the scheduler
+// then refuses to issue (an unaudited target is never served).
 func (a *APIServer) resolveTargetNodeIDLocked(cfg SteerSchedulerConfig) string {
 	if cfg.TargetNodeID != "" {
 		return cfg.TargetNodeID
@@ -260,12 +313,60 @@ func (a *APIServer) resolveTargetNodeIDLocked(cfg SteerSchedulerConfig) string {
 		if m.Endpoint == "" {
 			continue
 		}
-		u := strings.ToLower(m.Endpoint)
-		if strings.Contains(u, host+":") || strings.Contains(u, "@"+host+":") || strings.Contains(u, "//"+host) {
+		u, err := url.Parse(strings.TrimSpace(m.Endpoint))
+		if err != nil || u.Hostname() == "" {
+			continue
+		}
+		if strings.ToLower(u.Hostname()) == host {
 			return id
 		}
 	}
 	return ""
+}
+
+// revalidateC3TargetLocked re-verifies a PERSISTED target-identity record
+// before the scheduler will ever rely on it (V65-4.5E): signature against
+// the controller's own signer, network binding, version, the configured
+// target triple (hostname + server id), and the serving gate. A record
+// that fails ANY leg is DISCARDED (the keeper re-observes from scratch) —
+// deserialized JSON is never trusted, and rollback to an older record is
+// rejected by its own expired/stale gates.
+func (a *APIServer) revalidateC3TargetLocked(cfg SteerSchedulerConfig) {
+	if a.c3Target.Envelope.Payload == nil && a.c3Target.Record.Version == 0 {
+		return // nothing persisted
+	}
+	rec := a.c3Target.Record
+	reject := func(reason string) {
+		a.c3Target = c3TargetState{}
+		a.appendAuditLocked("c3_target_rejected", rec.NodeID, "persisted record failed re-verification: "+reason, 0)
+	}
+	if rec.Version != targetid.RecordVersion {
+		reject(fmt.Sprintf("version %d", rec.Version))
+		return
+	}
+	if rec.Hostname != strings.ToLower(strings.TrimSpace(cfg.TargetHostname)) {
+		reject("hostname does not match the configured target")
+		return
+	}
+	if rec.ServerID != cfg.TargetServerID {
+		reject("server id does not match the configured target")
+		return
+	}
+	if err := rec.BoundTo(a.networkID); err != nil {
+		reject("network binding")
+		return
+	}
+	got, err := targetid.VerifyRecord(a.signer.Public().(ed25519.PublicKey), a.c3Target.Envelope)
+	if err != nil || got.Digest() != rec.Digest() {
+		reject("signature verification")
+		return
+	}
+	if err := rec.ServingEligible(time.Now().Unix()); err != nil {
+		// Honest note: an expired/stale-but-well-signed record is dropped
+		// for re-observation rather than kept usable (fail closed).
+		reject("serving gate: " + err.Error())
+		return
+	}
 }
 
 // c3TargetEligibleLocked reports whether the current target record passes
@@ -285,9 +386,13 @@ func (a *APIServer) c3TargetEligibleLocked(now int64) (targetid.Record, error) {
 }
 
 // steerWorkerEligible reports whether the member is an authorized C-3′
-// worker: on the operator allow-list, healthy, reachable, worker-capable,
-// and NOT the target itself (the target serves via its own localnode
-// path; a DNAT-to-local lease for it would be meaningless).
+// worker. V65-4.6/8.1: the DEFAULT is dynamic eligibility from the
+// controller-SIGNED registry — a member record that is worker-capable,
+// healthy, externally reachable and NOT the target itself. An explicit
+// operator allow-list (STS_C3_WORKERS) RESTRICTS the set (never expands
+// it): a listed node still has to pass every eligibility leg. A node that
+// cannot serve a client directly is never a worker merely for being a
+// Swarm member.
 func (a *APIServer) steerWorkerEligible(nodeID string, m swarm.Member, targetNodeID string) bool {
 	if !workerCapable(m.Role) || m.Health != "healthy" || !m.Reachable {
 		return false
@@ -295,7 +400,13 @@ func (a *APIServer) steerWorkerEligible(nodeID string, m swarm.Member, targetNod
 	if nodeID == targetNodeID {
 		return false
 	}
+	if _, ok := a.members[nodeID]; !ok {
+		return false // not a registry member (an allow-listed ghost is never eligible)
+	}
 	cfg := a.steerCfg
+	if len(cfg.Workers) == 0 {
+		return true // dynamic: every eligible registry member is a worker
+	}
 	for _, w := range cfg.Workers {
 		if w == nodeID {
 			return true
@@ -345,8 +456,10 @@ func (a *APIServer) scheduleSteerLocked(nodeID string, m swarm.Member, now int64
 		}
 		return
 	}
-	// eligible: refresh when needed
-	weight := routeplan.NormalizeWeight(m.CapacityDL, m.CapacityUL)
+	// eligible: refresh when needed (V65-8.2: the steering lease is a DL
+	// serving authority — the weight follows the node's measured DOWNLOAD
+	// capacity; the signed WeightDL/WeightUL fields keep both raw values)
+	weight := routeplan.NormalizeWeightDL(m.CapacityDL)
 	needIssue := !has || issued.Withdrawn ||
 		issued.TargetSHA != target.Digest() || // target identity rotated → rebind
 		issued.VIP != target.IPv4
