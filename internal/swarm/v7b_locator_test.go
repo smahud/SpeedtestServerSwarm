@@ -302,8 +302,8 @@ func TestV7bInboundGossipUpdatesAgentLocator(t *testing.T) {
 	if !strings.Contains(string(b), srvB.URL) {
 		t.Fatalf("master_locator.json does not hold the announced URL: %s", b)
 	}
-	if agent.State() != "enrolled" {
-		t.Fatalf("agent state=%s after ingress adoption (want enrolled)", agent.State())
+	if agent.State() != "enrolled" && agent.State() != "pending" {
+		t.Fatalf("agent state=%s after ingress adoption (want enrolled or pending-relocation)", agent.State())
 	}
 	// the node follows the new locator: it re-enrolls/hearbeats at B
 	deadline := time.Now().Add(8 * time.Second)
@@ -315,6 +315,15 @@ func TestV7bInboundGossipUpdatesAgentLocator(t *testing.T) {
 	}
 	if _, ok := memberOf(membersDoc(t, srvB.URL), agent.NodeID()); !ok {
 		t.Fatal("node never re-enrolled at the relocated controller through the ingress-learned locator")
+	}
+	// State assertion belongs AFTER re-enrollment completes: locator adoption
+	// legitimately flips the agent to pending (master moved) and enrollment at
+	// the new URL completes asynchronously — asserting "enrolled" immediately
+	// after adoption raced on a loaded CI runner (run 52881612265, test-side
+	// ordering bug; the code under test is correct — re-enrollment, asserted
+	// below, is the actual completion signal).
+	if agent.State() != "enrolled" {
+		t.Fatalf("agent state=%s after re-enrollment at the relocated controller (want enrolled)", agent.State())
 	}
 	_ = nodeSrv
 	t.Logf("inbound-gossip ingress: active locator adopted in %v, node re-enrolled at new URL", dur)
