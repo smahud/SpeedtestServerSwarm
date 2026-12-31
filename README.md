@@ -558,6 +558,24 @@ per-flow ECMP. No node ever forwards another node's payload.
 | `STS_ROUTE_DIRECT` | node | LAB ONLY direct netlink applier (production uses the root-owned executor `routelink` op) |
 | `STS_DATAPLANE_MODE` | both | honest label `zero-relay` vs `intermediate` (§29.2 of the V15 mandate: the V8 path stays labeled INTERMEDIATE) |
 
+### C-3′ research machinery (V64/V65 — default OFF, research-only)
+
+The C-3′ target-bound steering machinery (target identity keeper + worker
+steering leases) is RESEARCH TOOLING, not a production data plane: the
+ingress side remains a transit for steered packets, which the zero-relay
+final form does not accept. It is default OFF fleet-wide and every key is
+fail-closed. V65 tightened the operator surface:
+
+| Key | Role | Meaning |
+|---|---|---|
+| `STS_C3_ENABLED` | controller | `1` enables the C-3′ scheduler + target-identity keeper (default OFF) |
+| `STS_C3_TARGET_HOSTNAME` | controller | the OFFICIAL registered FQDN of the target F-Node (REQUIRED when enabled; an IP literal is refused — DNS-bound identity is the whole point) |
+| `STS_C3_SERVER_ID` | controller | the official Ookla Server ID (REQUIRED when enabled — V65: an official target without its Server ID is unaudited, fail closed) |
+| `STS_C3_TRANSPORT` | controller | `fou-ipip` \| `vxlan` \| `direct` — NO DEFAULT (V65 removed the V64 silent fou-ipip default; tunnel transports are research-only non-production paths and require an explicit operator choice) |
+| `STS_C3_IFACE` | controller | the worker-side steering interface (REQUIRED when enabled — no silent default) |
+| `STS_C3_WORKERS` | controller | OPTIONAL operator restriction: explicit worker NodeID allow-list. Empty (the default) = dynamic eligibility from the controller-SIGNED registry (healthy + reachable + worker-capable + not the target) — V65: no manual per-node lists required |
+| `STS_C3_LOCAL_PORT` / `STS_C3_TTL_SEC` / `STS_C3_LOCAL_IP` / `STS_C3_BACKEND` / `STS_C3_TARGET_NODE_ID` | controller/node | as in V64 (measurement port 8080, lease TTL, DNAT destination pin, iptables/nft backend, explicit target NodeID binding) |
+
 
 | Key | Role | Meaning |
 |---|---|---|

@@ -394,6 +394,28 @@ decision, never adopted silently); no silent change to the
 single-controller authority model; preserve working V8 until a tested
 replacement passes the acceptance protocol above.
 
+**[V65 status update, 2026-12-31 — safety closure of the C-3′ machinery.]**
+The V64 C-3′ research machinery stays DEFAULT OFF, and V65 tightened it:
+`STS_C3_TRANSPORT` and `STS_C3_IFACE` have NO silent default (the former
+fou-ipip default is REMOVED — tunnel transports are research-only
+non-production paths requiring an explicit operator choice, and the
+ingress remains a transit for steered packets, which the zero-relay
+final form does not accept); `STS_C3_SERVER_ID` is REQUIRED (an official
+target without its Ookla Server ID is unaudited, fail closed);
+`STS_C3_WORKERS` is now an OPTIONAL operator RESTRICTION (the default is
+dynamic eligibility from the controller-SIGNED registry — healthy +
+reachable + worker-capable + not the target; no manual per-node lists);
+target-identity records enforce resolver QUORUM (≥2 agreeing vantages
+incl. one independent public resolver), full DNS response validation
+(transaction id, question match, owner name, type/class, RCODE, CNAME
+chains), the AUTHORITATIVE TTL honored exactly (no padded 60 s floor, no
+synthetic expiry margins), re-verification of every persisted record at
+config time (signature, network/target binding, serving gates —
+deserialized JSON alone is never trusted), exact endpoint-host binding
+(the substring match class is removed), and worker leases weight by
+measured DOWNLOAD capacity (direction-aware scheduling). All
+lab/unit-proven only; the G3 acceptance state is unchanged.
+
 ## 1. Product and roles
 
 One Go product (`speedtestserver`), one binary, production membership is mandatory:
@@ -461,6 +483,27 @@ a future release-vehicle item.
   them to a binder would break every deployed binary's signature); the
   hardening option (binder inclusion under a rolling-upgrade plan) is
   recorded as an open item.
+- **V65 WGR3 — the asymmetric relay-sign identity (2026-12-31,
+  IMPLEMENTED + lab-proven):** every node additionally holds a durable
+  ED25519 relay-SIGN keypair (`wg_relayid.json`, 0600, atomic, separate
+  seed; the private half never leaves the node, never logged or
+  transmitted). The public half (`wg_rsig_pub`) travels ONLY inside
+  controller-signed member records, carried by heartbeat/enrollment with
+  its OWN versioned "wg2" identity-key attestation — an unattested or
+  misbound key is dropped and counted, never silently accepted. Relay
+  frames migrate from the WGR2 shared-HMAC model (every member held
+  every other member's relay key — any member could forge another's
+  relay identity) to per-origin ed25519 signatures ("WGR3" wire format);
+  freshness window and per-source nonce replay rings remain, and BOTH
+  formats are accepted during the rolling upgrade (the sender picks WGR3
+  only toward peers whose signed record publishes `wg_rsig_pub`).
+  Verification state is a lock-free copy-on-write snapshot per node
+  (never a peer-manager callback from the engine's send path — that lock
+  inversion deadlocks Reconcile/refreshStats; found live in the full
+  suite and fixed by design). Evidence: unit + pipeline + a REAL
+  two-engine relay session over exclusively WGR3 frames
+  (`TestTunnelWGR3RelayFallback`); fleet PASS_REAL awaits the next signed
+  release vehicle.
 
 ## 4. Membership, P2P, self-healing
 

@@ -137,17 +137,44 @@ completes (or when engine roaming shows a plain endpoint — both raise
 `wg_peer_direct_restored`). Loop prevention: a relay never forwards into
 another relay route (single hop only).
 
-The relay sees only opaque encrypted datagrams inside AUTHENTICATED
-`"WGR2" | srcPub | dstPub | ts | nonce | HMAC | wg datagram` frames
-(WG-SEC-02/03): the header's public keys are CLAIMS until the sender's
-controller-issued relay key (`wg_rkey`, signed into the member snapshot)
-verifies the HMAC; freshness (±90 s window) and a per-source nonce replay
-ring bound replays. The cache update — the WG-SEC-03 defect class — is
-therefore authenticated BY CONSTRUCTION. The relay holds no WireGuard
-private key and can never decrypt; it forwards only between
-controller-authorized peers, with per-source (600/min) and global
-(4800/min) frame budgets and bounded TTL caches. Idle peers emit zero
-datagrams; active paths keep 25 s keepalives (NAT-warm).
+The relay sees only opaque encrypted datagrams inside AUTHENTICATED relay
+frames (WG-SEC-02/03): the header's public keys are CLAIMS until the
+sender's key material — signed into the member snapshot — verifies the
+frame; freshness (±90 s window) and a per-source nonce replay ring bound
+replays. The cache update — the WG-SEC-03 defect class — is therefore
+authenticated BY CONSTRUCTION. The relay holds no WireGuard private key
+and can never decrypt; it forwards only between controller-authorized
+peers, with per-source (600/min) and global (4800/min) frame budgets and
+bounded TTL caches. Idle peers emit zero datagrams; active paths keep 25 s
+keepalives (NAT-warm).
+
+**WGR3 — the V65 asymmetric relay identity (Workstream C).** The V62
+`"WGR2" | srcPub | dstPub | ts | nonce | HMAC[32] | datagram` frame keyed
+with the sender's controller-issued `wg_rkey` has one structural weakness:
+every member HOLDS every other member's relay key (they ride the same
+signed snapshot), so ANY member can forge frames in another member's
+name. WGR3 replaces the shared-secret proof with a per-origin ED25519
+signature:
+
+`"WGR3" | srcPub | dstPub | ts | nonce | sig[64] | wg datagram`
+
+The relay-sign keypair is generated LOCALLY per node
+(`wg_relayid.json`, 0600, separate seed from the WireGuard identity);
+the private half never leaves the node and signs every outbound frame;
+the public half (`wg_rsig_pub`) is heartbeat-carried with its own
+versioned "wg2" identity-key attestation and rides ONLY the
+controller-SIGNED member record. Verification is ed25519 against that
+record; freshness window and nonce replay ring REMAIN (a signature does
+not stop replay). Rolling upgrade: BOTH formats are accepted on the wire
+during the transition; the sender picks WGR3 only when the DESTINATION
+peer's record publishes `wg_rsig_pub` (a node that publishes one
+necessarily runs WGR3-capable code), else falls back to WGR2. `wg_rkey`
+removal is a future version-floor decision. The verification snapshot on
+each node is a LOCK-FREE copy-on-write map (never a peer-manager
+callback from the engine's send path — a lock inversion there deadlocks
+`Reconcile`/`refreshStats`; found live, fixed by design). A test-level
+proof: `TestTunnelWGR3RelayFallback` runs the full two-engine relay
+session over exclusively WGR3 frames.
 
 ## 7. Installer and lifecycle
 
