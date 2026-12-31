@@ -2,7 +2,16 @@
 
 Session V64 (2026-12-31): master prompt V64 (C-3′ real-fleet
 productionization, DNS-bound target identity, native upload
-breakthrough). Baseline `3352bf9` → this session's tree.
+breakthrough). Baseline `3352bf9` → final tree.
+
+**CI closure:** `e5f5b07` (main machinery) run `52937897119` 3/3 SUCCESS;
+`7f5a9f7` (keeper race fix) run `52938190541` failed on the two
+documented loaded-runner classes — the v7b locator test-side mid-transition
+assertion (fixed test-side with a bounded state wait, same discipline as
+`cae2636`) and the dsr-lab C01 single-observation loss-coherence outlier
+(the V62-documented runner class; ALL lab floors/rollbacks/combinations
+PASSED on that run); **final `19100a6` run `52939675687` 3/3 SUCCESS**
+(build-test + v53-dsr-lab + scale-lab).
 
 ## Workstream A — target identity (mandate PART 5)
 
