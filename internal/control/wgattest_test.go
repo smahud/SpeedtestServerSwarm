@@ -1,9 +1,12 @@
 package control
 
 import (
-	"testing"
-
 	"crypto/ed25519"
+	"crypto/rand"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
 
 	"github.com/smahud/SpeedtestServerSwarm/internal/swarm"
 )
@@ -117,5 +120,158 @@ func TestNewWGRelayKey(t *testing.T) {
 			t.Fatal("duplicate relay key issued")
 		}
 		seen[k] = true
+	}
+}
+
+// TestHeartbeatWGR3RelaySignAcceptance (V65 WGR3): the relay-SIGN public key
+// enters the controller-SIGNED member record ONLY with a valid "wg2"
+// attestation over a wg1-verified wg_pub; a tampered attestation drops the
+// relay-sign key while the heartbeat itself (and wg_pub) stand.
+func TestHeartbeatWGR3RelaySignAcceptance(t *testing.T) {
+	_, mux, _ := newAPI(t)
+	nodePub, nodePriv, _ := ed25519.GenerateKey(rand.Reader)
+	nodeID := string(swarm.IDFromKey(nodePub))
+	nonce := challengeOf(t, mux, nodeID)
+
+	enroll := enrollReq(nodeID, nodePub, nodePriv, "node", swarm.ToSVersion, nonce)
+	if _, body := post(t, mux, "/swarm/v1/enroll", enroll); !strings.Contains(string(body), `"accepted":true`) {
+		t.Fatalf("enroll: %s", body)
+	}
+
+	wgPub := "FRONF7pwbrYPX8i8yo8vlAHMqmqUiNwrTKrCxbFp2NU="
+	rsig := "UpA2j97hIHp62+rRB159NjD8kDGKokoe2CImf+fS9F0="
+	stun := "203.0.113.9:8080"
+
+	mkHB := func(seq int64, rsigValue string, attest2 []byte) HeartbeatRequest {
+		hb := HeartbeatRequest{
+			NodeID: nodeID, Endpoint: "https://wgr3.example:8080",
+			Health: "healthy", At: time.Now().Unix(), Seq: seq, Version: "1.6.0-beta.11",
+			WgPub: wgPub, WgSTUNEndpoint: stun,
+			WgRelaySignPub: rsigValue, WgAttest2: attest2,
+		}
+		hb.WgAttest = ed25519.Sign(nodePriv, []byte(swarm.WGAttestBinder(nodeID, wgPub, stun, fmt.Sprint(hb.At))))
+		hb.Sig = ed25519.Sign(nodePriv, []byte(hb.Binder()))
+		return hb
+	}
+
+	// 1. valid wg1 + valid wg2 → the record carries BOTH keys
+	at := fmt.Sprint(time.Now().Unix())
+	good2 := ed25519.Sign(nodePriv, []byte(swarm.WGAttest2Binder(nodeID, wgPub, rsig, stun, at)))
+	hb := mkHB(1, rsig, good2)
+	if _, body := post(t, mux, "/swarm/v1/heartbeat", hb); !strings.Contains(string(body), `"ok":true`) {
+		t.Fatalf("valid wgr3 heartbeat rejected: %s", body)
+	}
+	members, _ := signedMembers(t, mux, "")
+	found := false
+	for _, m := range members {
+		if m.ID == swarm.NodeID(nodeID) {
+			found = true
+			if m.WgRelaySignPub != rsig {
+				t.Fatalf("attested relay-sign key not recorded: %+v", m)
+			}
+			if m.WgPub != wgPub {
+				t.Fatalf("wg_pub lost: %+v", m)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("member not found in signed members")
+	}
+
+	// 2. tampered wg2 (a signature over a DIFFERENT relay-sign key — the
+	// substitution class): the relay-sign key is DROPPED; wg_pub stands
+	rsigOther := "U/QvtIzqyagRFT19e+M3NEGAnfBDpmK7SpYLl1z8zIA="
+	hb2 := mkHB(2, rsigOther, good2) // attest over rsig, field says rsigOther
+	if _, body := post(t, mux, "/swarm/v1/heartbeat", hb2); !strings.Contains(string(body), `"ok":true`) {
+		t.Fatalf("heartbeat itself must stand: %s", body)
+	}
+	members2, _ := signedMembers(t, mux, "")
+	for _, m := range members2 {
+		if m.ID == swarm.NodeID(nodeID) {
+			if m.WgRelaySignPub == rsigOther {
+				t.Fatal("a substituted relay-sign key must NEVER enter the record")
+			}
+			if m.WgPub != wgPub {
+				t.Fatalf("wg_pub must survive a bad wg2: %+v", m)
+			}
+		}
+	}
+
+	// 3. no attestation at all: dropped as well
+	hb3 := mkHB(3, rsigOther, nil)
+	if _, body := post(t, mux, "/swarm/v1/heartbeat", hb3); !strings.Contains(string(body), `"ok":true`) {
+		t.Fatalf("heartbeat must stand: %s", body)
+	}
+	members3, _ := signedMembers(t, mux, "")
+	for _, m := range members3 {
+		if m.ID == swarm.NodeID(nodeID) && m.WgRelaySignPub == rsigOther {
+			t.Fatal("an unattested relay-sign key must never enter the record")
+		}
+	}
+}
+
+// TestWGAttest2Verify (V65 WGR3): the versioned "wg2" attestation — the
+// wg1 binder plus the relay-SIGN public key. Valid signatures verify;
+// substitution (a signature over a DIFFERENT relay-sign key), a foreign
+// signer, a tampered wg_pub, and cross-nonce replay all fail; rotation by
+// the SAME identity verifies.
+func TestWGAttest2Verify(t *testing.T) {
+	ident, err := swarm.NewIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	nodeID := string(ident.NodeID())
+	pub := ident.Priv.Public().(ed25519.PublicKey)
+	nonce := "1700000000"
+	wgPub := "FRONF7pwbrYPX8i8yo8vlAHMqmqUiNwrTKrCxbFp2NU="
+	stun := "203.0.113.9:8080"
+
+	rsig1 := "rSig1ExAmPl3rSig1ExAmPl3rSig1ExAmPl3rSig1Ex="
+	rsig2 := "rSig2ExAmPl3rSig2ExAmPl3rSig2ExAmPl3rSig2Ex="
+
+	sign2 := func(wgPub, rsig, wgSTUN string) []byte {
+		b := swarm.WGAttest2Binder(nodeID, wgPub, rsig, wgSTUN, nonce)
+		return ed25519.Sign(ident.Priv, []byte(b))
+	}
+
+	// valid attestation verifies
+	if !verifyWGAttest2(nodeID, wgPub, rsig1, stun, nonce, sign2(wgPub, rsig1, stun), pub) {
+		t.Fatal("valid wg2 attestation must verify")
+	}
+	// ROTATION: the same identity signs a DIFFERENT relay-sign key — accepted
+	if !verifyWGAttest2(nodeID, wgPub, rsig2, stun, nonce, sign2(wgPub, rsig2, stun), pub) {
+		t.Fatal("rotated relay-sign key signed by the same identity must verify")
+	}
+	// SUBSTITUTION: the claim says rsig1 but the signature covers rsig2
+	if verifyWGAttest2(nodeID, wgPub, rsig1, stun, nonce, sign2(wgPub, rsig2, stun), pub) {
+		t.Fatal("mismatched wg2 attestation must fail")
+	}
+	// a tampered wg_pub fails (the relay-sign key binds to the overlay identity)
+	if verifyWGAttest2(nodeID, "vGPubXExAmPl3vGPubXExAmPl3vGPubXExAmPl3vGPubX=", rsig1, stun, nonce, sign2(wgPub, rsig1, stun), pub) {
+		t.Fatal("tampered wg_pub must fail the wg2 attestation")
+	}
+	// a foreign signer fails
+	_, attackerPriv, _ := ed25519.GenerateKey(nil)
+	attackSig := ed25519.Sign(attackerPriv, []byte(swarm.WGAttest2Binder(nodeID, wgPub, rsig1, stun, nonce)))
+	if verifyWGAttest2(nodeID, wgPub, rsig1, stun, nonce, attackSig, pub) {
+		t.Fatal("attacker-signed wg2 attestation must fail")
+	}
+	// cross-nonce replay fails
+	if verifyWGAttest2(nodeID, wgPub, rsig1, stun, "1700000300", sign2(wgPub, rsig1, stun), pub) {
+		t.Fatal("wg2 attestation bound to a different nonce must fail")
+	}
+	// empty signature fails
+	if verifyWGAttest2(nodeID, wgPub, rsig1, stun, nonce, nil, pub) {
+		t.Fatal("empty wg2 signature must fail")
+	}
+	// shape gate: the relay-sign pub must be base64 32 bytes
+	if validWgRelaySignPub(rsig1) == false {
+		t.Fatal("a base64 32-byte relay-sign pub must validate")
+	}
+	if validWgRelaySignPub("not-base64!!") {
+		t.Fatal("garbage relay-sign pub must fail the shape gate")
+	}
+	if validWgRelaySignPub("c2hvcnQ=") {
+		t.Fatal("wrong-length relay-sign pub must fail the shape gate")
 	}
 }

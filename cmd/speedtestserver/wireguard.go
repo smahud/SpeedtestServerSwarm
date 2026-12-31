@@ -135,6 +135,13 @@ func wgSpecsFromMembers(members []swarm.Member, selfID swarm.NodeID) (specs []wg
 		if rk, err := base64.StdEncoding.DecodeString(m.WgRelayKey); err == nil && len(rk) == 32 {
 			copy(spec.RelayKey[:], rk)
 		}
+		// V65 WGR3 (Workstream C): the member's relay-SIGN public key (nil =
+		// pre-V65 binary or heartbeat not yet carried; WGR2 applies toward it).
+		if m.WgRelaySignPub != "" {
+			if sp, err := wgtunnel.ParseRelaySignPubBase64(m.WgRelaySignPub); err == nil {
+				spec.RelaySignPub = sp
+			}
+		}
 		seen := map[string]bool{}
 		addCandidate := func(c string) {
 			if c == "" || seen[c] || len(seen) >= 4 {

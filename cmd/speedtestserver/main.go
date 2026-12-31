@@ -438,7 +438,11 @@ func main() {
 			if wgSub != nil {
 				wgPubSelf = wgSub.SelfPubB64()
 			}
-			if err := ctrl.RegisterSelf(id.NodeID(), firstNonEmpty(advertise, masterAPI), daemonVersion, encPub, wgPubSelf, geo); err != nil {
+			wgRelaySignSelf := ""
+			if wgSub != nil {
+				wgRelaySignSelf = wgSub.RelaySignPubB64() // V65 WGR3: the controller+node's relay-SIGN identity rides its own signed record
+			}
+			if err := ctrl.RegisterSelfWGR3(id.NodeID(), firstNonEmpty(advertise, masterAPI), daemonVersion, encPub, wgPubSelf, wgRelaySignSelf, geo); err != nil {
 				log.Printf("CONFIG_INVALID: register self: %v", err)
 				os.Exit(exitConfigInvalid)
 			}

@@ -1,6 +1,7 @@
 package wgtunnel
 
 import (
+	"crypto/ed25519"
 	"net"
 	"sync"
 	"sync/atomic"
@@ -43,6 +44,26 @@ type udpDemux struct {
 	selfRelayKey [32]byte
 	haveSelfKey  bool
 
+	// V65 WGR3 (Workstream C): per-origin ASYMMETRIC relay identity.
+	//
+	// The relay-SIGN public keys live in a LOCK-FREE copy-on-write snapshot
+	// (atomic pointer, swapped whole on every Reconcile from the
+	// controller-SIGNED member records). This is deliberately NOT a
+	// callback into the peer manager: the send-side lookup runs on the
+	// WIREGUARD ENGINE's send goroutine, and the peer manager holds its
+	// own mutex across engine IpcSet calls (Reconcile/refreshStats) — a
+	// callback there is a lock inversion that deadlocks the engine
+	// (found by TestTunnelRelayFallback under the full suite; fixed by
+	// design, not by narrowing a race window). The snapshot map is the
+	// ONLY source for both the inbound verification and the outbound
+	// format choice; a key absent from the SIGNED records never
+	// verifies, and a peer absent from it keeps receiving WGR2.
+	signPubs atomic.Pointer[map[[KeyLen]byte]ed25519.PublicKey]
+	// this node's OWN relay-sign keypair (private signs outbound WGR3
+	// frames; it never leaves the node).
+	selfRelaySignPriv ed25519.PrivateKey
+	haveSelfSignKey   bool
+
 	// per-source relay-frame nonce replay cache (bounded rings; a replayed
 	// nonce inside the freshness window is dropped — WG-SEC-03)
 	nonceMu  sync.Mutex
@@ -53,6 +74,7 @@ type udpDemux struct {
 	nWG        atomic.Int64
 	nSTUN      atomic.Int64
 	nRelayIn   atomic.Int64
+	nRelay3In  atomic.Int64 // V65 WGR3 frames verified+accepted (format split)
 	nRelayFwd  atomic.Int64
 	nRelayDrop atomic.Int64
 	nNoSock    atomic.Int64
@@ -160,6 +182,26 @@ func (d *udpDemux) Intercept(b []byte, addr *net.UDPAddr) bool {
 		default: // overflow: drop rather than block the native read loop
 		}
 		return true
+	case IsRelay3Frame(b):
+		// V65 WGR3: per-origin ed25519 signature verification (identical
+		// pipeline discipline: the header's keys are CLAIMS until the
+		// SIGNATURE verifies against the SIGNED-record public key; an
+		// unverified frame never reaches the engine, the relay forwarder,
+		// or ANY cache).
+		d.nRelayIn.Add(1)
+		d.nRelay3In.Add(1)
+		srcPub, ok := relay3FrameSrc(b)
+		if !ok {
+			d.nRelayDrop.Add(1)
+			return true // structurally invalid: consumed, never native
+		}
+		srcSignPub, haveSignPub := d.relaySignFor(srcPub)
+		f, ok := DecodeRelay3Frame(b, srcSignPub, time.Now())
+		if !ok || !haveSignPub || d.nonceReplayed(f.src, f.nonce) {
+			d.nRelayDrop.Add(1)
+			return true // unauthenticated/stale/replayed: dropped
+		}
+		return d.relayFrameDeliver(f, b, addr)
 	case IsRelayFrame(b):
 		d.nRelayIn.Add(1)
 		// V62 WG-SEC-02: the header's public keys are CLAIMS until the
@@ -182,25 +224,7 @@ func (d *udpDemux) Intercept(b []byte, addr *net.UDPAddr) bool {
 			d.nRelayDrop.Add(1)
 			return true // unauthenticated/stale/replayed: dropped
 		}
-		if f.dst == d.selfPub {
-			// Addressed to THIS node: unwrap and feed the engine with a
-			// relay-route endpoint so every reply for this peer also goes
-			// back through the relay (symmetric, stateless relay mode).
-			cp := append([]byte(nil), f.datagram...)
-			select {
-			case d.wgCh <- inPacket{data: cp, addr: addr, ep: relayEndpoint{addr: addr, dstPub: f.src}}:
-			case <-d.wgClosed:
-			default:
-			}
-			return true
-		}
-		if d.relay != nil {
-			frame := append([]byte(nil), b...)
-			d.relay.forward(f, frame, addr)
-		} else {
-			d.nRelayDrop.Add(1)
-		}
-		return true
+		return d.relayFrameDeliver(f, b, addr)
 	case IsSTUNMessage(b):
 		d.nSTUN.Add(1)
 		if d.stun != nil {
@@ -210,6 +234,51 @@ func (d *udpDemux) Intercept(b []byte, addr *net.UDPAddr) bool {
 	default:
 		return false // OoklaServer native lane — untouched
 	}
+}
+
+// setRelaySignPubs swaps the ENTIRE relay-SIGN public-key snapshot (whole-map
+// copy-on-write under the atomic pointer; called by Reconcile from the
+// controller-SIGNED member specs — plus this node's own key).
+func (d *udpDemux) setRelaySignPubs(m map[[KeyLen]byte]ed25519.PublicKey) {
+	d.signPubs.Store(&m)
+}
+
+// relaySignFor resolves a member's relay-SIGN public key from the snapshot
+// (LOCK-FREE read — safe on both the native read path and the engine's
+// send path). ok=false when the member has published none.
+func (d *udpDemux) relaySignFor(pub [KeyLen]byte) (ed25519.PublicKey, bool) {
+	if m := d.signPubs.Load(); m != nil {
+		if p, ok := (*m)[pub]; ok {
+			return p, true
+		}
+	}
+	return nil, false
+}
+
+// relayFrameDeliver routes ONE fully verified relay frame (WGR2 or WGR3 —
+// the format is irrelevant past verification): addressed to THIS node →
+// unwrap and feed the engine with a relay-route endpoint; else → hand to
+// the relay forwarder (or drop when this node is not relay-capable).
+func (d *udpDemux) relayFrameDeliver(f relayFrame, raw []byte, addr *net.UDPAddr) bool {
+	if f.dst == d.selfPub {
+		// Addressed to THIS node: unwrap and feed the engine with a
+		// relay-route endpoint so every reply for this peer also goes
+		// back through the relay (symmetric, stateless relay mode).
+		cp := append([]byte(nil), f.datagram...)
+		select {
+		case d.wgCh <- inPacket{data: cp, addr: addr, ep: relayEndpoint{addr: addr, dstPub: f.src}}:
+		case <-d.wgClosed:
+		default:
+		}
+		return true
+	}
+	if d.relay != nil {
+		frame := append([]byte(nil), raw...)
+		d.relay.forward(f, frame, addr)
+	} else {
+		d.nRelayDrop.Add(1)
+	}
+	return true
 }
 
 // send writes one datagram out through the shared native socket. Used by the

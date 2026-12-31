@@ -75,6 +75,16 @@ type Member struct {
 	// relay frames (HMAC); it is NOT the WireGuard private key and cannot
 	// decrypt anything. Empty = not yet issued (older controller).
 	WgRelayKey string `json:"wg_rkey,omitempty"`
+	// V65 WGR3 (Workstream C): the member's ED25519 relay-SIGN public key
+	// (base64, 32 bytes; generated LOCALLY by the node — the private half
+	// never leaves it; carried here heartbeat-by-heartbeat and distributed
+	// ONLY inside this controller-signed record). It verifies the member's
+	// WGR3 relay frames; possession of the private half is proven by every
+	// validly-signed frame. Replaces the WGR2 trust model where every
+	// member held every other member's HMAC key (any member could forge
+	// another member's relay identity). Empty = pre-V65 binary (the
+	// rolling-upgrade window: WGR2 still applies toward/from it).
+	WgRelaySignPub string `json:"wg_rsig_pub,omitempty"`
 }
 
 // ShortFingerprint returns the first 8 hex chars of the fingerprint for

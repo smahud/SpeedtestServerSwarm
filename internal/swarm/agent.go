@@ -247,6 +247,9 @@ type AgentConfig struct {
 type TunnelTransport interface {
 	// SelfPubB64 returns this node's WireGuard public key ("" = none).
 	SelfPubB64() string
+	// RelaySignPubB64 returns this node's WGR3 relay-SIGN public key
+	// ("" = none / overlay absent). V65 Workstream C.
+	RelaySignPubB64() string
 	// STUNObserved returns the self-observed mapped UDP endpoint
 	// ("ip:port"; "" when not yet observed).
 	STUNObserved() string
@@ -964,6 +967,12 @@ func (a *Agent) enrollOnce(ctx context.Context, client *http.Client, target stri
 		// requires it from the attest-floor version onward; below the floor
 		// the legacy unsigned wire contract keeps rolling upgrades working).
 		enrollReq.WgAttest = a.signWGAttest(enrollReq.WgPub, "", "n:"+enrollReq.ChallengeNonce)
+		// V65 WGR3 (Workstream C): the relay-SIGN public key with its own
+		// versioned "wg2" attestation (see the heartbeat comment).
+		enrollReq.WgRelaySignPub = a.cfg.TunnelTransport.RelaySignPubB64()
+		if enrollReq.WgRelaySignPub != "" {
+			enrollReq.WgAttest2 = a.signWGAttest2(enrollReq.WgPub, enrollReq.WgRelaySignPub, "", "n:"+enrollReq.ChallengeNonce)
+		}
 	}
 	reqBody, _ := json.Marshal(enrollReq)
 	body, err := a.postJSON(ctx, client, target, "/swarm/v1/enroll", reqBody)
@@ -1044,6 +1053,16 @@ func (a *Agent) heartbeatOnce(ctx context.Context, client *http.Client) error {
 		hb.WgPub = a.cfg.TunnelTransport.SelfPubB64()
 		hb.WgSTUNEndpoint = a.cfg.TunnelTransport.STUNObserved()
 		hb.WgAttest = a.signWGAttest(hb.WgPub, hb.WgSTUNEndpoint, fmtInt(hb.At))
+		// V65 WGR3 (Workstream C): the relay-SIGN public key + its own
+		// versioned "wg2" attestation. The "wg1" attestation above stays
+		// EXACTLY as it was (an old controller keeps verifying wg_pub with
+		// it — rolling-upgrade safe); "wg2" additionally binds the
+		// relay-sign key so a substituted wg_rsig_pub cannot ride the
+		// heartbeat into the controller-signed record.
+		hb.WgRelaySignPub = a.cfg.TunnelTransport.RelaySignPubB64()
+		if hb.WgRelaySignPub != "" {
+			hb.WgAttest2 = a.signWGAttest2(hb.WgPub, hb.WgRelaySignPub, hb.WgSTUNEndpoint, fmtInt(hb.At))
+		}
 	}
 	hb.Sig = ed25519.Sign(a.id.Priv, []byte(hb.Binder()))
 	if a.cfg.OnHeartbeat != nil {
@@ -2014,6 +2033,14 @@ type EnrollRequest struct {
 	// old controllers keep verifying enrollments — rolling upgrade safe).
 	WgPub    string `json:"wg_pub,omitempty"`
 	WgAttest []byte `json:"wg_attest,omitempty"`
+	// V65 WGR3 (Workstream C): the relay-SIGN public key + "wg2"
+	// attestation. UNSIGNED field on the wire (the same rolling-upgrade
+	// constraint as wg_pub — adding it to the enrollment binder would
+	// break every deployed binary's signature); the attest binds it to
+	// the node identity and controllers at/above this version refuse a
+	// mismatched pair.
+	WgRelaySignPub string `json:"wg_rsig_pub,omitempty"`
+	WgAttest2      []byte `json:"wg_attest2,omitempty"`
 }
 
 // HeartbeatRequest is the signed liveness update (F05). AppliedOp (F28)
@@ -2045,7 +2072,12 @@ type HeartbeatRequest struct {
 	WgPub          string `json:"wg_pub,omitempty"`           // this node's WireGuard public key (base64)
 	WgSTUNEndpoint string `json:"wg_stun_endpoint,omitempty"` // self-observed mapped UDP endpoint "ip:port" (advisory)
 	WgAttest       []byte `json:"wg_attest,omitempty"`        // V62: ed25519 over WGAttestBinder()
-	Sig            []byte `json:"sig"`                        // over Binder()
+	// V65 WGR3 (Workstream C): the node's relay-SIGN public key (base64)
+	// with its "wg2" attestation (ed25519 over WGAttest2Binder). The field
+	// rides the heartbeat unsigned — the attest binds it to the identity.
+	WgRelaySignPub string `json:"wg_rsig_pub,omitempty"` // V65: ed25519 relay-sign pub (base64)
+	WgAttest2      []byte `json:"wg_attest2,omitempty"`  // V65: ed25519 over WGAttest2Binder()
+	Sig            []byte `json:"sig"`                   // over Binder()
 }
 
 // WGAttestBinder is the canonical V62 WG-SEC-01 attestation message. "|"
@@ -2059,6 +2091,13 @@ func WGAttestBinder(nodeID, wgPub, wgSTUNEndpoint, nonce string) string {
 	return strings.Join([]string{"wg1", nodeID, wgPub, wgSTUNEndpoint, nonce}, "|")
 }
 
+// WGAttest2Binder is the canonical V65 WGR3 attestation message ("wg2" —
+// the wg1 attestation is UNCHANGED so old controllers keep verifying; this
+// binder additionally covers the relay-SIGN public key). Same "|" rules.
+func WGAttest2Binder(nodeID, wgPub, wgRelaySignPub, wgSTUNEndpoint, nonce string) string {
+	return strings.Join([]string{"wg2", nodeID, wgPub, wgRelaySignPub, wgSTUNEndpoint, nonce}, "|")
+}
+
 // signWGAttest produces the identity-key signature over the versioned
 // attestation (WG-SEC-01: a substituted wg_pub cannot produce it; rotation
 // by the SAME identity is a fresh, valid signature).
@@ -2067,6 +2106,16 @@ func (a *Agent) signWGAttest(wgPub, wgSTUN, nonce string) []byte {
 		return nil
 	}
 	return ed25519.Sign(a.id.Priv, []byte(WGAttestBinder(string(a.id.NodeID()), wgPub, wgSTUN, nonce)))
+}
+
+// signWGAttest2 produces the identity-key signature over the V65 "wg2"
+// attestation (a substituted wg_rsig_pub cannot produce it; rotation by
+// the SAME identity is a fresh, valid signature).
+func (a *Agent) signWGAttest2(wgPub, wgRelaySignPub, wgSTUN, nonce string) []byte {
+	if a == nil || a.id == nil {
+		return nil
+	}
+	return ed25519.Sign(a.id.Priv, []byte(WGAttest2Binder(string(a.id.NodeID()), wgPub, wgRelaySignPub, wgSTUN, nonce)))
 }
 
 // LossSessionReport is one session's loss accounting as reported by one

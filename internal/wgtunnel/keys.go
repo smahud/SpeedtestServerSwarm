@@ -52,6 +52,7 @@
 package wgtunnel
 
 import (
+	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
@@ -126,6 +127,89 @@ func ParsePubBase64(s string) ([KeyLen]byte, error) {
 	}
 	copy(out[:], raw)
 	return out, nil
+}
+
+// ---------------------------------------------------------------------------
+// WGR3 relay-sign identity (V65 Workstream C): a per-node ED25519 keypair
+// whose private half signs relay frames (replacing the WGR2 shared
+// controller-issued HMAC keys — any member could forge another member's
+// frames because every member held every key). Separate file, separate
+// seed, same durable discipline as the WireGuard identity: generated
+// locally on first run, 0600, atomic write, private half never logged or
+// transmitted; the public half rides ONLY the controller-SIGNED member
+// record. Key rotation never changes the NodeID.
+
+// relaySignKeyFile is the durable WGR3 relay-sign identity.
+const relaySignKeyFile = "wg_relayid.json"
+
+// RelaySignKeys is the node's ed25519 relay-sign keypair.
+type RelaySignKeys struct {
+	Priv ed25519.PrivateKey
+	Pub  ed25519.PublicKey
+}
+
+// relaySignKeyFileForm is the on-disk JSON form (0600, atomic).
+type relaySignKeyFileForm struct {
+	PrivB64 string `json:"priv"`
+	PubB64  string `json:"pub"`
+	Version int    `json:"v"`
+}
+
+// LoadOrCreateRelaySignKeys restores the durable relay-sign keypair from
+// stateDir/wg_relayid.json or generates + persists a fresh one on first
+// run. Fail-closed on a wrong file mode, corrupt JSON, or bad key material
+// — a node NEVER silently mints a second identity over an existing one.
+func LoadOrCreateRelaySignKeys(stateDir string) (RelaySignKeys, error) {
+	path := filepath.Join(stateDir, relaySignKeyFile)
+	if b, err := os.ReadFile(path); err == nil {
+		var f relaySignKeyFileForm
+		if err := json.Unmarshal(b, &f); err != nil {
+			return RelaySignKeys{}, fmt.Errorf("wgtunnel: corrupt %s: %w", path, err)
+		}
+		priv, err := base64.StdEncoding.DecodeString(strings.TrimSpace(f.PrivB64))
+		if err != nil || len(priv) != ed25519.PrivateKeySize {
+			return RelaySignKeys{}, fmt.Errorf("wgtunnel: bad key material in %s", path)
+		}
+		if st, serr := os.Stat(path); serr == nil && st.Mode().Perm()&0o077 != 0 {
+			return RelaySignKeys{}, fmt.Errorf("wgtunnel: %s must be 0600 (got %v)", path, st.Mode().Perm())
+		}
+		k := RelaySignKeys{Priv: ed25519.PrivateKey(priv)}
+		// Re-derive the public half (never trust a stored copy for identity).
+		k.Pub = k.Priv.Public().(ed25519.PublicKey)
+		return k, nil
+	} else if !os.IsNotExist(err) {
+		return RelaySignKeys{}, fmt.Errorf("wgtunnel: read %s: %w", path, err)
+	}
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return RelaySignKeys{}, err
+	}
+	if err := os.MkdirAll(stateDir, 0o700); err != nil {
+		return RelaySignKeys{}, fmt.Errorf("wgtunnel: state dir: %w", err)
+	}
+	form := relaySignKeyFileForm{PrivB64: base64.StdEncoding.EncodeToString(priv), PubB64: base64.StdEncoding.EncodeToString(pub), Version: 1}
+	b, err := json.Marshal(form)
+	if err != nil {
+		return RelaySignKeys{}, err
+	}
+	if err := durable.WriteFileAtomic(path, b, 0o600); err != nil {
+		return RelaySignKeys{}, fmt.Errorf("wgtunnel: persist relay-sign key: %w", err)
+	}
+	return RelaySignKeys{Priv: priv, Pub: pub}, nil
+}
+
+// RelaySignPubBase64 returns the relay-sign public half (safe to publish
+// into the controller-SIGNED member record and to log).
+func (k RelaySignKeys) RelaySignPubBase64() string { return base64.StdEncoding.EncodeToString(k.Pub) }
+
+// ParseRelaySignPubBase64 decodes a member's relay-sign public key
+// (base64, 32 bytes).
+func ParseRelaySignPubBase64(s string) (ed25519.PublicKey, error) {
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(s))
+	if err != nil || len(raw) != ed25519.PublicKeySize {
+		return nil, fmt.Errorf("wgtunnel: bad relay-sign public key (want 32-byte base64)")
+	}
+	return ed25519.PublicKey(raw), nil
 }
 
 // wgKeyFileForm is the on-disk JSON form (private key base64 — 0600 file,

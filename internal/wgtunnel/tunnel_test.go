@@ -457,3 +457,87 @@ func TestLifecycleCloseIsGraceful(t *testing.T) {
 	other.WriteToUDP([]byte("LOSS 3 4 00000000-0000-0000-0000-000000000000"), n.addr)
 	waitFor(t, 3*time.Second, "native packet still falls through after close", func() bool { return n.nativeSeen.Load() == 2 })
 }
+
+// TestTunnelWGR3RelayFallback (V65 Workstream C): the relay-fallback
+// scenario with EVERY member publishing its relay-SIGN key — all relay
+// frames on the wire are WGR3 (per-origin ed25519 signatures; no member
+// can forge another's relay identity), and the real two-engine session
+// completes through signature-verified frames only. Mirrors the WGR2
+// test above exactly (only RelaySignPub is added to every spec).
+func TestTunnelWGR3RelayFallback(t *testing.T) {
+	a := startTestNode(t, "n-a", false, false, 150*time.Millisecond)
+	b := startTestNode(t, "n-b", false, false, 150*time.Millisecond)
+	r := startTestNode(t, "n-r", true, true, 150*time.Millisecond) // controller-shaped relay
+
+	aSpec := a.selfSpec("100.100.0.1")
+	bSpec := b.selfSpec("100.100.0.2")
+	rSpec := r.selfSpec("100.100.0.3")
+	aSpec.RelaySignPub = a.sub.rsKM.Pub
+	bSpec.RelaySignPub = b.sub.rsKM.Pub
+	rSpec.RelaySignPub = r.sub.rsKM.Pub
+	aSpec.RelayKey = relayKeyFor("n-a")
+	bSpec.RelayKey = relayKeyFor("n-b")
+	rSpec.RelayKey = relayKeyFor("n-r")
+	a.sub.SetSelfIP(aSpec.TunnelIP)
+	b.sub.SetSelfIP(bSpec.TunnelIP)
+	r.sub.SetSelfIP(rSpec.TunnelIP)
+
+	rWithEp := rSpec
+	rWithEp.Candidates = []string{r.addr.String()}
+	rWithEp.RelayCap = true
+	rWithEp.HTTPPEndpoint = "https://r.example:8080"
+
+	bForA := bSpec
+	bForA.HTTPPEndpoint = "https://b.example:8080"
+	aForB := aSpec
+	aForB.HTTPPEndpoint = "https://a.example:8080"
+
+	a.sub.Reconcile([]PeerSpec{bForA, rWithEp}, relayKeyFor("n-a"))
+	b.sub.Reconcile([]PeerSpec{aForB, rWithEp}, relayKeyFor("n-b"))
+	r.sub.Reconcile([]PeerSpec{aSpec, bSpec}, relayKeyFor("n-r"))
+
+	ctx, cancel := context.WithTimeout(context.Background(), 75*time.Second)
+	defer cancel()
+	var body []byte
+	var err error
+	deadline := time.Now().Add(60 * time.Second)
+	for time.Now().Before(deadline) {
+		body, err = a.sub.TunnelCall(ctx, "https://b.example:8080", "/swarm/v1/echo", []byte("via-wgr3"))
+		if err == nil {
+			break
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	if err != nil {
+		stA, _ := json.MarshalIndent(a.sub.Status(), "", " ")
+		stR, _ := json.MarshalIndent(r.sub.Status(), "", " ")
+		t.Fatalf("WGR3 relay-fallback RPC failed: %v\n=== A ===\n%s\n=== R ===\n%s", err, stA, stR)
+	}
+	if !bytes.Contains(body, []byte("via-wgr3")) {
+		t.Fatalf("relay echo mismatch: %s", body)
+	}
+	// the relay actually forwarded SIGNED frames
+	st := r.sub.Status()
+	if st.Relay == nil || st.Relay.Forwarded == 0 {
+		t.Fatalf("relay forwarded nothing: %+v", st.Relay)
+	}
+	// WGR3 was the wire format: the destination and the relay both accepted
+	// signature-verified WGR3 frames (any WGR2 fallback would leave the
+	// counter at zero — every spec here publishes a relay-sign key, so the
+	// send side never falls back).
+	if b.sub.demux.nRelay3In.Load() == 0 {
+		t.Fatal("B never accepted a WGR3 frame (the asymmetric path was not exercised)")
+	}
+	if r.sub.demux.nRelay3In.Load() == 0 {
+		t.Fatal("the relay never accepted a WGR3 frame for forwarding")
+	}
+	// A's peer for B is in relay mode
+	waitFor(t, 5*time.Second, "a engages relay mode for b", func() bool {
+		for _, p := range a.sub.Status().Peers {
+			if p.NodeID == "n-b" && p.Mode == "relay" && p.Connected {
+				return true
+			}
+		}
+		return false
+	})
+}

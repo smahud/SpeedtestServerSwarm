@@ -85,6 +85,13 @@ type Enrollment struct {
 	// ("wg1" versioned; nonce = the enrollment challenge). Required for
 	// the overlay fields to enter the signed member record.
 	WgAttest []byte `json:"wg_attest,omitempty"`
+	// V65 WGR3 (Workstream C): the relay-SIGN public key + "wg2"
+	// attestation (identity-key signature over swarm.WGAttest2Binder,
+	// nonce = the enrollment challenge). The field enters the SIGNED
+	// member record only with a valid attestation; otherwise it is
+	// dropped and counted (substitution never silently succeeds).
+	WgRelaySignPub string `json:"wg_rsig_pub,omitempty"`
+	WgAttest2      []byte `json:"wg_attest2,omitempty"`
 }
 
 // Binder is the canonical enrollment proof message. Every field stored by
@@ -133,7 +140,12 @@ type HeartbeatRequest struct {
 	// ("wg1"; nonce = this heartbeat's At — already skew-verified). The
 	// overlay fields are dropped without it when verification fails.
 	WgAttest []byte `json:"wg_attest,omitempty"`
-	Sig      []byte `json:"sig"`
+	// V65 WGR3 (Workstream C): the node's relay-SIGN public key + "wg2"
+	// attestation (nonce = this heartbeat's At). Dropped without a valid
+	// attestation; enters the controller-SIGNED member record otherwise.
+	WgRelaySignPub string `json:"wg_rsig_pub,omitempty"`
+	WgAttest2      []byte `json:"wg_attest2,omitempty"`
+	Sig            []byte `json:"sig"`
 }
 
 func (h HeartbeatRequest) Binder() string {
@@ -538,6 +550,22 @@ func (a *APIServer) SetWireguardStatus(st func() any) {
 }
 
 func (a *APIServer) RegisterSelf(id swarm.NodeID, endpoint, version, encPub, wgPub string, geo map[string]string) error {
+	return a.registerSelfRelaySign(id, endpoint, version, encPub, wgPub, "", geo)
+}
+
+// RegisterSelfWGR3 is the V65 WGR3-aware self-registration (the controller+
+// node registers its overlay identity AND its relay-SIGN public key —
+// both carried in the controller-SIGNED member record every peer
+// reconciles from; wgRelaySignPub "" = overlay absent / pre-V65).
+func (a *APIServer) RegisterSelfWGR3(id swarm.NodeID, endpoint, version, encPub, wgPub, wgRelaySignPub string, geo map[string]string) error {
+	return a.registerSelfRelaySign(id, endpoint, version, encPub, wgPub, wgRelaySignPub, geo)
+}
+
+// registerSelfRelaySign is the V65 WGR3-aware self-registration: the
+// controller+node additionally registers its own relay-SIGN public key
+// (from the daemon's wgtunnel identity) so peers can verify its WGR3
+// frames and prefer WGR3 toward it ("" = pre-V65 / overlay absent).
+func (a *APIServer) registerSelfRelaySign(id swarm.NodeID, endpoint, version, encPub, wgPub, wgRelaySignPub string, geo map[string]string) error {
 	a.mu.Lock()
 	a.selfID = string(id)
 	a.mu.Unlock()
@@ -558,6 +586,9 @@ func (a *APIServer) RegisterSelf(id swarm.NodeID, endpoint, version, encPub, wgP
 		// durable allocator as every member.
 		m.WgPub = wgPub
 		m.WgRelay = wgPub != ""
+		if wgPub != "" && wgRelaySignPub != "" {
+			m.WgRelaySignPub = wgRelaySignPub // V65 WGR3: the local relay-sign identity rides the same signed record
+		}
 		if m.WgIP == "" && wgPub != "" && a.wgAlloc != nil {
 			if ip, err := a.wgAlloc.Allocate(string(id)); err == nil {
 				m.WgIP = ip
@@ -939,8 +970,20 @@ func (a *APIServer) handleEnroll(w http.ResponseWriter, r *http.Request) {
 			a.wgAttestRejected[e.NodeID]++
 		}
 	}
+	// V65 WGR3 (Workstream C): the relay-SIGN public key requires its own
+	// valid "wg2" attestation over the SAME verified wg_pub.
+	if e.WgRelaySignPub != "" {
+		if e.WgPub == "" || !validWgRelaySignPub(e.WgRelaySignPub) ||
+			!verifyWGAttest2(e.NodeID, e.WgPub, e.WgRelaySignPub, "", "n:"+e.ChallengeNonce, e.WgAttest2, e.PubKey) {
+			e.WgRelaySignPub = "" // substitution/misbound: refused, recorded honestly
+			a.wgAttestRejected[e.NodeID]++
+		}
+	}
 	if e.WgPub != "" {
 		member.WgPub = e.WgPub
+		if e.WgRelaySignPub != "" {
+			member.WgRelaySignPub = e.WgRelaySignPub
+		}
 		member.WgRelay = true // V62: every authorized overlay member advertises relay capability
 		if cur, ok := a.members[e.NodeID]; ok {
 			if cur.WgIP != "" {
@@ -1118,6 +1161,20 @@ func (a *APIServer) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 		hb.WgSTUNEndpoint = ""
 		a.wgAttestRejected[hb.NodeID]++
 	}
+	// V65 WGR3 (Workstream C): the relay-SIGN public key enters the record
+	// ONLY with a valid "wg2" identity-key attestation over the SAME
+	// verified wg_pub — a substituted/misbound key is dropped and counted
+	// (never silently accepted; legitimate rotation by the same identity
+	// is a fresh valid attestation). Requires wg_pub to have survived the
+	// wg1 gate above (a node without overlay authorization publishes no
+	// relay identity either).
+	if hb.WgRelaySignPub != "" {
+		if hb.WgPub == "" || !validWgRelaySignPub(hb.WgRelaySignPub) ||
+			!verifyWGAttest2(hb.NodeID, hb.WgPub, hb.WgRelaySignPub, hb.WgSTUNEndpoint, strconv.FormatInt(hb.At, 10), hb.WgAttest2, cur.PubKey) {
+			hb.WgRelaySignPub = ""
+			a.wgAttestRejected[hb.NodeID]++
+		}
+	}
 	// V61: overlay field updates ride the same transactional path — a
 	// changed wg_pub (rotation) or a first tunnel-IP allocation advances
 	// the record epoch/revision so every peer re-reconciles from the
@@ -1134,6 +1191,10 @@ func (a *APIServer) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 	}
 	if hb.WgPub != "" && cur.WgRelayKey == "" {
 		cur.WgRelayKey = newWGRelayKey() // V62 WG-SEC-02: issue at first authorized overlay presence
+		wgChanged = true
+	}
+	if hb.WgRelaySignPub != "" && hb.WgRelaySignPub != cur.WgRelaySignPub {
+		cur.WgRelaySignPub = hb.WgRelaySignPub // V65 WGR3: attested rotation/first publish
 		wgChanged = true
 	}
 	if hb.WgPub != "" && cur.WgIP == "" && a.wgAlloc != nil {
@@ -1761,6 +1822,28 @@ func verifyWGAttest(nodeID, wgPub, wgSTUNEndpoint, nonce string, sig []byte, mem
 		return false
 	}
 	binder := swarm.WGAttestBinder(nodeID, wgPub, wgSTUNEndpoint, nonce)
+	return ed25519.Verify(ed25519.PublicKey(memberPub), []byte(binder), sig)
+}
+
+// validWgRelaySignPub (V65 WGR3) validates the wire shape of the relay-SIGN
+// public key: base64, exactly 32 bytes (an ed25519 public key).
+func validWgRelaySignPub(s string) bool {
+	if s == "" || len(s) > 64 {
+		return false
+	}
+	raw, err := base64.StdEncoding.DecodeString(s)
+	return err == nil && len(raw) == ed25519.PublicKeySize
+}
+
+// verifyWGAttest2 (V65 WGR3) checks the node-identity signature over the
+// versioned "wg2" attestation — the wg1 binder UNCHANGED plus the relay-SIGN
+// public key. A substituted wg_rsig_pub signed by any other key fails here;
+// empty sig = false (the field is only accepted WITH a valid attestation).
+func verifyWGAttest2(nodeID, wgPub, wgRelaySignPub, wgSTUNEndpoint, nonce string, sig []byte, memberPub []byte) bool {
+	if len(sig) != ed25519.SignatureSize || len(memberPub) != ed25519.PublicKeySize {
+		return false
+	}
+	binder := swarm.WGAttest2Binder(nodeID, wgPub, wgRelaySignPub, wgSTUNEndpoint, nonce)
 	return ed25519.Verify(ed25519.PublicKey(memberPub), []byte(binder), sig)
 }
 

@@ -1,6 +1,7 @@
 package wgtunnel
 
 import (
+	"crypto/ed25519"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -52,6 +53,13 @@ type Subsystem struct {
 	relay  *relaySvc
 	alloc  *allocator
 
+	// V65 WGR3 (Workstream C): the node's ED25519 relay-SIGN identity
+	// (separate file/seed; the PRIVATE half signs outbound WGR3 frames
+	// and never leaves this process; the public half is heartbeat-carried
+	// into the controller-SIGNED member record).
+	rsKM  RelaySignKeys
+	rsSet bool
+
 	selfIPMu sync.Mutex
 	selfIP   net.IP
 
@@ -88,7 +96,15 @@ func New(cfg Config) (*Subsystem, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Subsystem{cfg: cfg, km: km, closed: make(chan struct{}), epMap: map[string]epTarget{}}
+	// V65 WGR3 (Workstream C): load-or-create the relay-sign identity
+	// (fail-closed on a corrupt/mis-mode file — the same discipline as the
+	// WireGuard identity; the node never mints a second identity over an
+	// existing one).
+	rsKM, err := LoadOrCreateRelaySignKeys(cfg.StateDir)
+	if err != nil {
+		return nil, err
+	}
+	s := &Subsystem{cfg: cfg, km: km, rsKM: rsKM, rsSet: true, closed: make(chan struct{}), epMap: map[string]epTarget{}}
 	// Updatable STUN rotation WITHOUT a new .env contract: an operator may
 	// drop wg_stun.json {"servers":["host:port",...]} into the state dir
 	// (0600); absent/corrupt/empty falls back to the built-in defaults
@@ -146,6 +162,14 @@ func (s *Subsystem) Start(ctx context.Context) error {
 	s.router = newTunnelRouter(nil) // ownIP set on first snapshot (SetSelfIP)
 	s.rpc = newTunnelRPC(s.tun, s.router, s.cfg.Handler, s.onActive)
 	s.pm = newPeerManager(s.dev, s.bind, k.Pub, s.cfg.NodeID, s.cfg.Events)
+
+	// V65 WGR3 (Workstream C): install THIS node's relay-sign identity —
+	// the demux signs outbound frames with the private half (the public
+	// half enters the lock-free verification snapshot below, at Reconcile).
+	if s.rsSet {
+		s.demux.selfRelaySignPriv = s.rsKM.Priv
+		s.demux.haveSelfSignKey = true
+	}
 
 	if s.cfg.RelayCapable {
 		s.relay = newRelaySvc(s.demux, k.Pub)
@@ -261,10 +285,36 @@ func (s *Subsystem) Reconcile(specs []PeerSpec, selfRelayKey ...[32]byte) {
 		s.demux.selfRelayKey = key
 		s.demux.haveSelfKey = key != ([32]byte{})
 		s.demux.relayKeys = s.pm.relayKeyFor
+		// V65 WGR3: swap the WHOLE relay-SIGN verification snapshot from
+		// the controller-SIGNED specs (plus this node's own key — the
+		// lock-free copy-on-write map; see demux.go for why this is not a
+		// peer-manager callback). A peer absent from the SIGNED records
+		// never verifies; a peer without a published key keeps WGR2.
+		signMap := map[[KeyLen]byte]ed25519.PublicKey{}
+		for _, sp := range specs {
+			if sp.RelaySignPub != nil {
+				signMap[sp.Pub] = sp.RelaySignPub
+			}
+		}
+		if s.rsSet {
+			signMap[s.km.Keys().Pub] = s.rsKM.Pub
+		}
+		s.demux.setRelaySignPubs(signMap)
 	}
 	if s.relay != nil {
 		s.relay.setAuthorized(s.pm.authorizedPubs())
 	}
+}
+
+// RelaySignPubB64 returns THIS node's WGR3 relay-sign public key (base64)
+// for the agent's heartbeat/enrollment fields — the controller-SIGNED
+// member record carries it to every peer. Empty when the overlay is absent
+// (the heartbeat then simply does not publish the field).
+func (s *Subsystem) RelaySignPubB64() string {
+	if s == nil || !s.rsSet {
+		return ""
+	}
+	return s.rsKM.RelaySignPubBase64()
 }
 
 // Ready is the swarm.TunnelTransport name for TunnelReady. NIL-SAFE.

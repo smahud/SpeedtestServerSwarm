@@ -173,10 +173,17 @@ func (b *sharedBind) receive(packets [][]byte, sizes []int, eps []conn.Endpoint)
 }
 
 // Send writes one or more WireGuard datagrams to ep. A relayEndpoint wraps
-// each datagram in an AUTHENTICATED "WGR2" frame (WG-SEC-02: signed with
-// THIS node's controller-issued relay key; receivers and relays verify
-// before any processing) addressed to the real peer; a plain endpoint sends
-// the datagram as-is (direct P2P — the preferred path).
+// each datagram in an AUTHENTICATED relay frame addressed to the real peer;
+// a plain endpoint sends the datagram as-is (direct P2P — the preferred
+// path).
+//
+// V65 WGR3 (Workstream C): when THIS node holds its ed25519 relay-sign key
+// AND the DESTINATION peer's controller-signed record publishes a
+// relay-sign public key, the datagram travels in a SIGNED "WGR3" frame
+// (per-origin asymmetric identity — no member can forge another member's
+// frames). Otherwise it falls back to the V62 "WGR2" HMAC frame (rolling
+// upgrade); with neither key authorized, relay frames cannot be
+// authenticated at all and are dropped rather than sent unverifiable.
 func (b *sharedBind) Send(bufs [][]byte, ep conn.Endpoint) error {
 	te, ok := ep.(tunnelEndpoint)
 	if !ok {
@@ -188,6 +195,18 @@ func (b *sharedBind) Send(bufs [][]byte, ep conn.Endpoint) error {
 	}
 	for _, buf := range bufs {
 		if re, isRelay := te.(relayEndpoint); isRelay {
+			// WGR3 when this node signs AND the DESTINATION peer published a
+			// relay-sign key (its presence in the SIGNED snapshot is the
+			// peer's WGR3 capability signal). LOCK-FREE snapshot read —
+			// this runs on the engine's send goroutine, where a peer-
+			// manager callback would be a lock inversion (see demux.go).
+			if _, peerHas := b.demux.relaySignFor(re.dstPub); b.demux.haveSelfSignKey && peerHas {
+				frame := EncodeRelay3Frame(b.selfPub, re.dstPub, b.demux.selfRelaySignPriv, time.Now(), nextRelayNonce(), buf)
+				if err := b.demux.send(frame, addr); err != nil {
+					return err
+				}
+				continue
+			}
 			if !b.demux.haveSelfKey {
 				// no relay key authorized yet (old controller or fresh
 				// snapshot pending): relay frames cannot be signed —

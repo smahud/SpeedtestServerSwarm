@@ -1,6 +1,7 @@
 package wgtunnel
 
 import (
+	"crypto/ed25519"
 	"fmt"
 	"net"
 	"strings"
@@ -26,6 +27,12 @@ type PeerSpec struct {
 	// has no relay key yet (older controller); its frames are unverifiable
 	// and relay-mode operation degrades to direct-only.
 	RelayKey [32]byte
+	// V65 WGR3 (Workstream C): the member's ED25519 relay-SIGN public key
+	// (from the SIGNED snapshot, field wg_rsig_pub) — verifies its WGR3
+	// frames. Nil = the member has not published one (pre-V65 binary or
+	// not yet heartbeat-carried); its WGR2 frames still verify, and the
+	// send side falls back to WGR2 toward it (rolling upgrade).
+	RelaySignPub ed25519.PublicKey
 }
 
 // peerState is the reconciler's live view of one configured peer.

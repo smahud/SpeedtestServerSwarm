@@ -1,6 +1,7 @@
 package wgtunnel
 
 import (
+	"crypto/ed25519"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/binary"
@@ -200,5 +201,106 @@ func DecodeRelayFrame(b []byte, srcKey [32]byte, now time.Time) (f relayFrame, o
 		return f, false
 	}
 	f.datagram = b[relayHeaderLen:]
+	return f, true
+}
+
+// WGR3 frame (V65 Workstream C, the V63 WG-SEC design): the asymmetric
+// replacement for the WGR2 HMAC. The WGR2 per-member relay keys are
+// controller-issued and carried in the controller-SIGNED snapshot — but
+// every member HOLDS every other member's key, so ANY member can forge
+// frames in another member's name (the V65-4.8 finding). WGR3 replaces the
+// shared-secret proof with a per-origin ED25519 SIGNATURE whose private
+// half never leaves the originating node:
+//
+//	"WGR3" | srcPub[32] | dstPub[32] | tsSec[8] | nonce[8] | sig[64] | <wg datagram>
+//
+// sig = ed25519(self relay-sign private key) over the whole frame minus the
+// signature itself (magic + src + dst + ts + nonce + datagram). The public
+// half rides the controller-SIGNED member record (wg_rsig_pub, additive
+// omitempty — same by-construction safety as wg_pub). FRESHNESS window and
+// the per-source nonce replay ring REMAIN (a signature does not stop
+// replay). The header is printable ASCII ('W','G','R','3'): byte0 0x57
+// keeps the disjointness from WireGuard (1..4), STUN and the Ookla ASCII
+// lane — and from the WGR2 magic itself (byte 3 differs).
+//
+// Rolling upgrade: BOTH formats are accepted on the wire during the
+// transition; the SENDER picks WGR3 only when the DESTINATION peer's
+// record carries wg_rsig_pub (a node that publishes one necessarily
+// understands it), else falls back to WGR2. wg_rkey is removed at a future
+// version floor (operator decision).
+const (
+	relay3Magic       = "WGR3"
+	relay3HdrFixed    = 4 + 32 + 32 + 8 + 8 // magic|src|dst|ts|nonce
+	relay3SigLen      = 64                  // ed25519
+	relay3HeaderLen   = relay3HdrFixed + relay3SigLen
+	relay3MaxFrameLen = relay3HeaderLen + relayMaxDatagram
+)
+
+// IsRelay3Frame reports whether b is a structurally valid WGR3 frame.
+func IsRelay3Frame(b []byte) bool {
+	return len(b) >= relay3HeaderLen && len(b) <= relay3MaxFrameLen && string(b[:4]) == relay3Magic
+}
+
+// EncodeRelay3Frame builds one SIGNED relay frame.
+//   - srcPub: the sender (this node) — its relay-sign private key signs.
+//   - dstPub: the final destination peer.
+//   - signPriv: the SENDER's ed25519 relay-sign private key (local only).
+//   - now / nonce: freshness + replay defense (same discipline as WGR2).
+func EncodeRelay3Frame(srcPub, dstPub [KeyLen]byte, signPriv ed25519.PrivateKey, now time.Time, nonce uint64, wgDatagram []byte) []byte {
+	if len(wgDatagram) > relayMaxDatagram {
+		wgDatagram = wgDatagram[:relayMaxDatagram] // never in practice (MTU-bounded)
+	}
+	out := make([]byte, 0, relay3HeaderLen+len(wgDatagram))
+	out = append(out, relay3Magic...)
+	out = append(out, srcPub[:]...)
+	out = append(out, dstPub[:]...)
+	var ts [8]byte
+	binary.BigEndian.PutUint64(ts[:], uint64(now.Unix()))
+	out = append(out, ts[:]...)
+	var nc [8]byte
+	binary.BigEndian.PutUint64(nc[:], nonce)
+	out = append(out, nc[:]...)
+	sig := ed25519.Sign(signPriv, append(out, wgDatagram...))
+	out = append(out, sig...)
+	return append(out, wgDatagram...)
+}
+
+// relay3FrameSrc extracts the CLAIMED source public key without
+// verification (same rule as WGR2: the claim selects the verification key
+// and is never trusted for routing, cache updates or engine delivery).
+func relay3FrameSrc(b []byte) (src [KeyLen]byte, ok bool) {
+	if !IsRelay3Frame(b) {
+		return src, false
+	}
+	copy(src[:], b[4:36])
+	return src, true
+}
+
+// DecodeRelay3Frame parses and VERIFIES one WGR3 frame (source ed25519
+// relay-sign public key needed, from the controller-SIGNED member record).
+// The returned datagram aliases the input buffer (no copy). Freshness is
+// pre-filtered before any crypto; a wrong/absent key fails the signature
+// check.
+func DecodeRelay3Frame(b []byte, signPub ed25519.PublicKey, now time.Time) (f relayFrame, ok bool) {
+	if !IsRelay3Frame(b) {
+		return f, false
+	}
+	if len(signPub) != ed25519.PublicKeySize {
+		return f, false
+	}
+	copy(f.src[:], b[4:36])
+	copy(f.dst[:], b[36:68])
+	f.ts = time.Unix(int64(binary.BigEndian.Uint64(b[68:76])), 0)
+	f.nonce = binary.BigEndian.Uint64(b[76:84])
+	if d := now.Sub(f.ts); d > relayFreshWindow || d < -relayFreshWindow {
+		return f, false
+	}
+	signed := make([]byte, 0, len(b)-relay3SigLen)
+	signed = append(signed, b[:relay3HdrFixed]...)
+	signed = append(signed, b[relay3HeaderLen:]...)
+	if !ed25519.Verify(signPub, signed, b[relay3HdrFixed:relay3HeaderLen]) {
+		return f, false
+	}
+	f.datagram = b[relay3HeaderLen:]
 	return f, true
 }

@@ -2,6 +2,8 @@ package wgtunnel
 
 import (
 	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/binary"
 	"net"
 	"testing"
@@ -98,6 +100,67 @@ func TestRelayFrameRoundtrip(t *testing.T) {
 	tampered[len(tampered)-1] ^= 0x01
 	if _, ok := DecodeRelayFrame(tampered, key, time.Now()); ok {
 		t.Fatal("tampered datagram must fail HMAC verification")
+	}
+}
+
+func TestRelay3FrameRoundtripAndTamper(t *testing.T) {
+	var dst, src [KeyLen]byte
+	for i := range dst {
+		dst[i] = byte(i)
+		src[i] = byte(255 - i)
+	}
+	inner := make([]byte, 96)
+	inner[0] = 1
+	// V65 WGR3: the sender's ED25519 relay-sign keypair (the private half
+	// signs; the public half rides the controller-signed member record).
+	signPub, signPriv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Add(-2 * time.Second)
+	frame := EncodeRelay3Frame(src, dst, signPriv, now, 0x11223344, inner)
+	if !IsRelay3Frame(frame) {
+		t.Fatal("encoded WGR3 frame not classified")
+	}
+	if IsRelayFrame(frame) {
+		t.Fatal("WGR3 frame must NOT match the WGR2 classifier (magic disjointness)")
+	}
+	if IsWireGuardDatagram(frame) {
+		t.Fatal("WGR3 frame must never look like WireGuard (byte0 'W')")
+	}
+	f, ok := DecodeRelay3Frame(frame, signPub, time.Now())
+	if !ok || f.src != src || f.dst != dst || f.nonce != 0x11223344 || !bytes.Equal(f.datagram, inner) {
+		t.Fatal("roundtrip mismatch")
+	}
+	// wrong public key (a DIFFERENT member's key) must fail
+	otherPub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := DecodeRelay3Frame(frame, otherPub, time.Now()); ok {
+		t.Fatal("wrong relay-sign public key must fail signature verification")
+	}
+	// stale frame must fail the freshness pre-filter
+	if _, ok := DecodeRelay3Frame(frame, signPub, now.Add(10*time.Minute)); ok {
+		t.Fatal("stale WGR3 frame must be rejected")
+	}
+	// tampered datagram must fail
+	tampered := append([]byte(nil), frame...)
+	tampered[len(tampered)-1] ^= 0x01
+	if _, ok := DecodeRelay3Frame(tampered, signPub, time.Now()); ok {
+		t.Fatal("tampered datagram must fail the signature")
+	}
+	// tampered header (dst pubkey) must fail
+	tamperedHdr := append([]byte(nil), frame...)
+	tamperedHdr[36] ^= 0x01
+	if _, ok := DecodeRelay3Frame(tamperedHdr, signPub, time.Now()); ok {
+		t.Fatal("tampered header must fail the signature")
+	}
+	// tampered signature itself must fail
+	tamperedSig := append([]byte(nil), frame...)
+	tamperedSig[relay3HdrFixed] ^= 0x01
+	if _, ok := DecodeRelay3Frame(tamperedSig, signPub, time.Now()); ok {
+		t.Fatal("tampered signature must fail")
 	}
 }
 
