@@ -93,4 +93,11 @@
 
 ## I. Push record
 
-Committed on main and pushed with the operator's disposable PAT. SHA and CI status: see the commit table appended after push (the next agent verifies CI green on the exact SHA — see `docs/research/v66-protocol-research-register.md` watch items).
+| Item | Value |
+|---|---|
+| Commit | `3715aa9d7495a86271931feb48b1c014bf18ffcb` on main ("feat(v66): C12 root-cause fix + infra P0 closure + WGR3 security closure + scale root-cause") |
+| Pushed | main only (operator standing instruction; disposable PAT) |
+| CI run on the exact SHA | **52995657340 — ALL JOBS GREEN** (verified 2027-01-01): `build-test` success · `scale-lab` success (WG matrix incl. the 100-node row) · `v53-dsr-lab` success (**the C12 regression gate that failed V65 is restored green**) |
+| Local pre-push regression | gofmt clean · `go build ./...` clean · `go test ./...` full PASS · `-race` PASS on native/executor/control/swarm(targeted)/targetid/wgtunnel(targeted) |
+
+The V65-era pending item "CI #975 verification" is now moot (superseded by this verified run on the V66 SHA). Watch items for the next agent live in `docs/research/v66-protocol-research-register.md` §E.
