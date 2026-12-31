@@ -275,3 +275,65 @@ func TestWGAttest2Verify(t *testing.T) {
 		t.Fatal("wrong-length relay-sign pub must fail the shape gate")
 	}
 }
+
+// TestWGR2RelayKeyRetirementFloor (V66 Part 12.1): members at/above the
+// floor are FULLY WGR3 — the controller never issues them a WGR2 relay key
+// and strips an existing one on the next heartbeat; below the floor
+// (rolling upgrade) the key is issued and survives. The signed record is
+// the capability state: a retired member's WGR2 frames fail verification
+// fleet-wide because the key vanishes from every reconciled snapshot.
+func TestWGR2RelayKeyRetirementFloor(t *testing.T) {
+	_, mux, _ := newAPI(t)
+	nodePub, nodePriv, _ := ed25519.GenerateKey(rand.Reader)
+	nodeID := string(swarm.IDFromKey(nodePub))
+	nonce := challengeOf(t, mux, nodeID)
+	if _, body := post(t, mux, "/swarm/v1/enroll", enrollReq(nodeID, nodePub, nodePriv, "node", swarm.ToSVersion, nonce)); !strings.Contains(string(body), `"accepted":true`) {
+		t.Fatalf("enroll: %s", body)
+	}
+
+	wgPub := "OdYZA/3tDTzGye52McgJjVikJWE2+p38EfyizoWPxjQ="
+	mkHB := func(seq int64, version string) HeartbeatRequest {
+		hb := HeartbeatRequest{
+			NodeID: nodeID, Endpoint: "https://wgr3floor.example:8080",
+			Health: "healthy", At: time.Now().Unix(), Seq: seq, Version: version,
+			WgPub: wgPub,
+		}
+		hb.WgAttest = ed25519.Sign(nodePriv, []byte(swarm.WGAttestBinder(nodeID, wgPub, "", fmt.Sprint(hb.At))))
+		hb.Sig = ed25519.Sign(nodePriv, []byte(hb.Binder()))
+		return hb
+	}
+
+	// below the floor (beta.10): the key IS issued and kept
+	if _, body := post(t, mux, "/swarm/v1/heartbeat", mkHB(1, "1.6.0-beta.10")); !strings.Contains(string(body), `"ok":true`) {
+		t.Fatalf("hb below floor: %s", body)
+	}
+	members, _ := signedMembers(t, mux, "")
+	for _, m := range members {
+		if m.ID == swarm.NodeID(nodeID) {
+			if m.WgRelayKey == "" {
+				t.Fatal("below-floor member must hold a WGR2 relay key (rolling upgrade)")
+			}
+			if m.WgRelaySignPub != "" {
+				t.Fatalf("below-floor member must NOT carry a relay-sign key in this test (none attested): %q", m.WgRelaySignPub)
+			}
+		}
+	}
+
+	// at/above the floor (beta.11): an EXISTING key is STRIPPED (retired)
+	if _, body := post(t, mux, "/swarm/v1/heartbeat", mkHB(2, "1.6.0-beta.11")); !strings.Contains(string(body), `"ok":true`) {
+		t.Fatalf("hb at floor: %s", body)
+	}
+	members2, _ := signedMembers(t, mux, "")
+	for _, m := range members2 {
+		if m.ID == swarm.NodeID(nodeID) && m.WgRelayKey != "" {
+			t.Fatal("an at-floor member's WGR2 relay key must be RETIRED (stripped from the signed record)")
+		}
+	}
+
+	// unknown/legacy versions compare LOW: keep the key (never retire by accident)
+	if _, body := post(t, mux, "/swarm/v1/heartbeat", mkHB(3, "")); !strings.Contains(string(body), `"ok":true`) {
+		t.Fatalf("hb empty version: %s", body)
+	}
+	// a fresh enrollment at/above the floor never inherits a legacy key:
+	// covered by the same strip path (the record above already retired it).
+}

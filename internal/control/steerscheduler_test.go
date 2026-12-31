@@ -308,10 +308,38 @@ func TestResolveTargetNodeIDByEndpoint(t *testing.T) {
 	if got := a.resolveTargetNodeIDLocked(cfg); got != "n-real-target" {
 		t.Fatalf("endpoint match failed: %q", got)
 	}
+	// V66 P0-02: an explicit binding is VALIDATED, never trusted — it must
+	// name a real, unrevoked member whose endpoint advertises the target
+	// hostname.
+	a.mu.Lock()
+	a.members["n-explicit"] = swarm.Member{
+		ID: "n-explicit", Role: "node",
+		Endpoint: "https://speedtest.lumajangnetworks.my.id:8080",
+	}
+	a.mu.Unlock()
 	cfg.TargetNodeID = "n-explicit"
 	if got := a.resolveTargetNodeIDLocked(cfg); got != "n-explicit" {
 		t.Fatalf("explicit binding ignored: %q", got)
 	}
+	// an explicit binding that names a GHOST (not a member) never resolves
+	cfg.TargetNodeID = "n-ghost"
+	if got := a.resolveTargetNodeIDLocked(cfg); got != "" {
+		t.Fatalf("a ghost explicit binding must never resolve, got %q", got)
+	}
+	// an explicit binding that names a member whose endpoint does NOT
+	// advertise the target hostname never resolves (membership alone is
+	// not authority to represent the F-Node)
+	a.mu.Lock()
+	a.members["n-wrong-endpoint"] = swarm.Member{
+		ID: "n-wrong-endpoint", Role: "node",
+		Endpoint: "https://other.example:8080",
+	}
+	a.mu.Unlock()
+	cfg.TargetNodeID = "n-wrong-endpoint"
+	if got := a.resolveTargetNodeIDLocked(cfg); got != "" {
+		t.Fatalf("a mismatched explicit binding must never resolve, got %q", got)
+	}
+	cfg.TargetNodeID = "n-explicit"
 	// unknown hostname with NO explicit binding → empty (refuse to issue)
 	cfg.TargetHostname = "unknown.example"
 	cfg.TargetNodeID = ""
@@ -328,6 +356,7 @@ func TestResolveTargetNodeIDByEndpoint(t *testing.T) {
 		Endpoint: "https://notspeedtest.lumajangnetworks.my.id:8080",
 	}
 	delete(a.members, "n-real-target")
+	delete(a.members, "n-explicit") // only the thief (and no exact match) remains
 	a.mu.Unlock()
 	if got := a.resolveTargetNodeIDLocked(cfg); got != "" {
 		t.Fatalf("substring endpoint must not match the target binding, got %q", got)
@@ -456,19 +485,39 @@ func TestC3TargetKeeperCommitRotation(t *testing.T) {
 func TestSteerSchedulerDynamicEligibilityDefault(t *testing.T) {
 	// V65-4.6: an EMPTY worker list (the default) = dynamic eligibility from
 	// the controller-SIGNED registry — a healthy, reachable, worker-capable
-	// member receives a lease with NO manual list.
+	// member receives a lease with NO manual list. V66 P0-04: "online" is
+	// no longer sufficient — the member must carry FRESH capability
+	// evidence (measured capacity + recent heartbeat).
 	a, signer := steerTestSetup(t, nil)
 	injectC3Target(t, a, signer, "45.126.249.250")
 	a.mu.Lock()
-	a.members["n-dyn"] = swarm.Member{ID: "n-dyn", Endpoint: "https://dyn.example:8080", Role: "node", Health: "healthy", Reachable: true}
+	a.members["n-dyn"] = swarm.Member{ID: "n-dyn", Endpoint: "https://dyn.example:8080", Role: "node", Health: "healthy", Reachable: true,
+		CapacityDL: 100, CapacityUL: 40, LastSeen: time.Now()}
+	a.members["n-bare"] = swarm.Member{ID: "n-bare", Endpoint: "https://bare.example:8080", Role: "node", Health: "healthy", Reachable: true}
+	a.members["n-stale"] = swarm.Member{ID: "n-stale", Endpoint: "https://stale.example:8080", Role: "node", Health: "healthy", Reachable: true,
+		CapacityDL: 100, CapacityUL: 40, LastSeen: time.Now().Add(-time.Hour)}
 	a.mu.Unlock()
-	a.scheduleSteerLocked("n-dyn", swarm.Member{ID: "n-dyn", Role: "node", Health: "healthy", Reachable: true}, time.Now().Unix())
+	a.scheduleSteerLocked("n-dyn", swarm.Member{ID: "n-dyn", Role: "node", Health: "healthy", Reachable: true,
+		CapacityDL: 100, CapacityUL: 40, LastSeen: time.Now()}, time.Now().Unix())
 	if _, ok := pendingSteer(a, "n-dyn"); !ok {
-		t.Fatal("dynamic (registry) eligibility must issue a lease to a healthy reachable member")
+		t.Fatal("dynamic (registry) eligibility must issue a lease to a healthy reachable member with fresh capability evidence")
+	}
+	// V66 P0-04: merely ONLINE (no measured capacity evidence) is NOT
+	// qualified — "online" never suffices on its own.
+	a.scheduleSteerLocked("n-bare", swarm.Member{ID: "n-bare", Role: "node", Health: "healthy", Reachable: true}, time.Now().Unix())
+	if _, ok := pendingSteer(a, "n-bare"); ok {
+		t.Fatal("a member with no measured capacity evidence must never receive a steer lease (V66 P0-04: online != qualified)")
+	}
+	// V66 P0-04: STALE evidence (last heartbeat an hour ago) never
+	// qualifies a worker either.
+	a.scheduleSteerLocked("n-stale", swarm.Member{ID: "n-stale", Role: "node", Health: "healthy", Reachable: true,
+		CapacityDL: 100, CapacityUL: 40, LastSeen: time.Now().Add(-time.Hour)}, time.Now().Unix())
+	if _, ok := pendingSteer(a, "n-stale"); ok {
+		t.Fatal("a member with stale capability evidence must never receive a steer lease (V66 P0-04: evidence must be fresh)")
 	}
 	// a node NOT in the registry (ghost) is never eligible — the explicit
 	// allow-list can only RESTRICT, never conjure authority
-	a.scheduleSteerLocked("n-ghost", swarm.Member{ID: "n-ghost", Role: "node", Health: "healthy", Reachable: true}, time.Now().Unix())
+	a.scheduleSteerLocked("n-ghost", swarm.Member{ID: "n-ghost", Role: "node", Health: "healthy", Reachable: true, CapacityDL: 100, LastSeen: time.Now()}, time.Now().Unix())
 	if _, ok := pendingSteer(a, "n-ghost"); ok {
 		t.Fatal("a non-registry node must never receive a steer lease")
 	}

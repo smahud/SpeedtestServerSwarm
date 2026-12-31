@@ -1,0 +1,156 @@
+[1/7] preparing controller state (daemon starts after the baseline)
+[2/7] starting 100 node daemons (real processes, real sockets; controller still down)
+[3/7] starting controller (enrollment + heartbeats + gossip begin)
+      convergence watch (target <= 120s for 100 members)
+      converged in 6.1s (p50 5333ms p95 6061ms p99 6064ms)
+      wg-overlay: verifying overlay peer tables + handshakes (target <= 120s for 100 members)
+      wg-overlay diag 127.100.1.1: running=true peer_count=99 peers=99 connected=94 (want peers=99)
+      wg-overlay diag 127.100.1.2: running=true peer_count=99 peers=99 connected=82 (want peers=99)
+      wg-overlay diag 127.100.1.3: fetch-error Get "http://127.100.1.3:8080/swarm/v1/wireguard": dial tcp 127.100.1.3:8080: connect: connection refused
+      wg-overlay diag 127.100.1.4: running=true peer_count=99 peers=99 connected=86 (want peers=99)
+      wg-overlay diag 127.100.1.5: running=true peer_count=99 peers=99 connected=83 (want peers=99)
+      wg-overlay diag 127.100.1.6: fetch-error Get "http://127.100.1.6:8080/swarm/v1/wireguard": dial tcp 127.100.1.6:8080: connect: connection refused
+      wg-overlay diag 127.100.1.7: running=true peer_count=99 peers=99 connected=85 (want peers=99)
+      wg-overlay diag 127.100.1.8: running=true peer_count=99 peers=99 connected=83 (want peers=99)
+      wg-overlay diag 127.100.1.9: fetch-error Get "http://127.100.1.9:8080/swarm/v1/wireguard": dial tcp 127.100.1.9:8080: connect: connection refused
+      wg-overlay diag 127.100.1.10: running=true peer_count=99 peers=99 connected=81 (want peers=99)
+      wg-overlay diag 127.100.1.11: fetch-error Get "http://127.100.1.11:8080/swarm/v1/wireguard": dial tcp 127.100.1.11:8080: connect: connection refused
+      wg-overlay diag 127.100.1.12: running=true peer_count=99 peers=99 connected=83 (want peers=99)
+      wg-overlay diag 127.100.1.13: running=true peer_count=99 peers=99 connected=82 (want peers=99)
+      wg-overlay diag 127.100.1.14: running=true peer_count=99 peers=99 connected=83 (want peers=99)
+      wg-overlay diag 127.100.1.15: fetch-error Get "http://127.100.1.15:8080/swarm/v1/wireguard": dial tcp 127.100.1.15:8080: connect: connection refused
+      wg-overlay diag 127.100.1.16: running=true peer_count=99 peers=99 connected=84 (want peers=99)
+      wg-overlay diag 127.100.1.17: fetch-error Get "http://127.100.1.17:8080/swarm/v1/wireguard": dial tcp 127.100.1.17:8080: connect: connection refused
+      wg-overlay diag 127.100.1.18: running=true peer_count=99 peers=99 connected=87 (want peers=99)
+      wg-overlay diag 127.100.1.19: running=true peer_count=99 peers=99 connected=79 (want peers=99)
+      wg-overlay diag 127.100.1.20: running=true peer_count=99 peers=99 connected=86 (want peers=99)
+      wg-overlay diag 127.100.1.21: running=true peer_count=99 peers=99 connected=85 (want peers=99)
+      wg-overlay diag 127.100.1.22: running=true peer_count=99 peers=99 connected=83 (want peers=99)
+      wg-overlay diag 127.100.1.23: fetch-error Get "http://127.100.1.23:8080/swarm/v1/wireguard": dial tcp 127.100.1.23:8080: connect: connection refused
+      wg-overlay diag 127.100.1.24: running=true peer_count=99 peers=99 connected=82 (want peers=99)
+      wg-overlay diag 127.100.1.25: running=true peer_count=99 peers=99 connected=86 (want peers=99)
+      wg-overlay diag 127.100.1.26: running=true peer_count=99 peers=99 connected=84 (want peers=99)
+      wg-overlay diag 127.100.1.27: running=true peer_count=99 peers=99 connected=81 (want peers=99)
+      wg-overlay diag 127.100.1.28: fetch-error Get "http://127.100.1.28:8080/swarm/v1/wireguard": dial tcp 127.100.1.28:8080: connect: connection refused
+      wg-overlay diag 127.100.1.29: running=true peer_count=99 peers=99 connected=86 (want peers=99)
+      wg-overlay diag 127.100.1.30: fetch-error Get "http://127.100.1.30:8080/swarm/v1/wireguard": dial tcp 127.100.1.30:8080: connect: connection refused
+      wg-overlay diag 127.100.1.31: running=true peer_count=99 peers=99 connected=82 (want peers=99)
+      wg-overlay diag 127.100.1.32: fetch-error Get "http://127.100.1.32:8080/swarm/v1/wireguard": dial tcp 127.100.1.32:8080: connect: connection refused
+      wg-overlay diag 127.100.1.33: fetch-error Get "http://127.100.1.33:8080/swarm/v1/wireguard": dial tcp 127.100.1.33:8080: connect: connection refused
+      wg-overlay diag 127.100.1.34: fetch-error Get "http://127.100.1.34:8080/swarm/v1/wireguard": dial tcp 127.100.1.34:8080: connect: connection refused
+      wg-overlay diag 127.100.1.35: fetch-error Get "http://127.100.1.35:8080/swarm/v1/wireguard": dial tcp 127.100.1.35:8080: connect: connection refused
+      wg-overlay diag 127.100.1.36: fetch-error Get "http://127.100.1.36:8080/swarm/v1/wireguard": dial tcp 127.100.1.36:8080: connect: connection refused
+      wg-overlay diag 127.100.1.37: running=true peer_count=99 peers=99 connected=82 (want peers=99)
+      wg-overlay diag 127.100.1.38: fetch-error Get "http://127.100.1.38:8080/swarm/v1/wireguard": dial tcp 127.100.1.38:8080: connect: connection refused
+      wg-overlay diag 127.100.1.39: running=true peer_count=99 peers=99 connected=80 (want peers=99)
+      wg-overlay diag 127.100.1.40: running=true peer_count=99 peers=99 connected=80 (want peers=99)
+      wg-overlay diag 127.100.1.41: running=true peer_count=99 peers=99 connected=85 (want peers=99)
+      wg-overlay diag 127.100.1.42: fetch-error Get "http://127.100.1.42:8080/swarm/v1/wireguard": dial tcp 127.100.1.42:8080: connect: connection refused
+      wg-overlay diag 127.100.1.43: fetch-error Get "http://127.100.1.43:8080/swarm/v1/wireguard": dial tcp 127.100.1.43:8080: connect: connection refused
+      wg-overlay diag 127.100.1.44: running=true peer_count=99 peers=99 connected=80 (want peers=99)
+      wg-overlay diag 127.100.1.45: running=true peer_count=99 peers=99 connected=84 (want peers=99)
+      wg-overlay diag 127.100.1.46: running=true peer_count=99 peers=99 connected=80 (want peers=99)
+      wg-overlay diag 127.100.1.47: running=true peer_count=99 peers=99 connected=88 (want peers=99)
+      wg-overlay diag 127.100.1.48: fetch-error Get "http://127.100.1.48:8080/swarm/v1/wireguard": dial tcp 127.100.1.48:8080: connect: connection refused
+      wg-overlay diag 127.100.1.49: fetch-error Get "http://127.100.1.49:8080/swarm/v1/wireguard": dial tcp 127.100.1.49:8080: connect: connection refused
+      wg-overlay diag 127.100.1.50: running=true peer_count=99 peers=99 connected=85 (want peers=99)
+      wg-overlay diag 127.100.1.51: running=true peer_count=99 peers=99 connected=81 (want peers=99)
+      wg-overlay diag 127.100.1.52: fetch-error Get "http://127.100.1.52:8080/swarm/v1/wireguard": dial tcp 127.100.1.52:8080: connect: connection refused
+      wg-overlay diag 127.100.1.53: running=true peer_count=99 peers=99 connected=82 (want peers=99)
+      wg-overlay diag 127.100.1.54: running=true peer_count=99 peers=99 connected=81 (want peers=99)
+      wg-overlay diag 127.100.1.55: running=true peer_count=99 peers=99 connected=82 (want peers=99)
+      wg-overlay diag 127.100.1.56: fetch-error Get "http://127.100.1.56:8080/swarm/v1/wireguard": dial tcp 127.100.1.56:8080: connect: connection refused
+      wg-overlay diag 127.100.1.57: running=true peer_count=99 peers=99 connected=81 (want peers=99)
+      wg-overlay diag 127.100.1.58: running=true peer_count=99 peers=99 connected=80 (want peers=99)
+      wg-overlay diag 127.100.1.59: running=true peer_count=99 peers=99 connected=81 (want peers=99)
+      wg-overlay diag 127.100.1.60: running=true peer_count=99 peers=99 connected=80 (want peers=99)
+      wg-overlay diag 127.100.1.61: fetch-error Get "http://127.100.1.61:8080/swarm/v1/wireguard": dial tcp 127.100.1.61:8080: connect: connection refused
+      wg-overlay diag 127.100.1.62: running=true peer_count=99 peers=99 connected=81 (want peers=99)
+      wg-overlay diag 127.100.1.63: running=true peer_count=99 peers=99 connected=81 (want peers=99)
+      wg-overlay diag 127.100.1.64: fetch-error Get "http://127.100.1.64:8080/swarm/v1/wireguard": dial tcp 127.100.1.64:8080: connect: connection refused
+      wg-overlay diag 127.100.1.65: running=true peer_count=99 peers=99 connected=80 (want peers=99)
+      wg-overlay diag 127.100.1.66: running=true peer_count=99 peers=99 connected=80 (want peers=99)
+      wg-overlay diag 127.100.1.67: running=true peer_count=99 peers=99 connected=80 (want peers=99)
+      wg-overlay diag 127.100.1.68: running=true peer_count=99 peers=99 connected=79 (want peers=99)
+      wg-overlay diag 127.100.1.69: running=true peer_count=99 peers=99 connected=83 (want peers=99)
+      wg-overlay diag 127.100.1.70: running=true peer_count=99 peers=99 connected=82 (want peers=99)
+      wg-overlay diag 127.100.1.71: running=true peer_count=99 peers=99 connected=82 (want peers=99)
+      wg-overlay diag 127.100.1.72: running=true peer_count=99 peers=99 connected=81 (want peers=99)
+      wg-overlay diag 127.100.1.73: fetch-error Get "http://127.100.1.73:8080/swarm/v1/wireguard": dial tcp 127.100.1.73:8080: connect: connection refused
+      wg-overlay diag 127.100.1.74: running=true peer_count=99 peers=99 connected=83 (want peers=99)
+      wg-overlay diag 127.100.1.75: running=true peer_count=99 peers=99 connected=80 (want peers=99)
+      wg-overlay diag 127.100.1.76: fetch-error Get "http://127.100.1.76:8080/swarm/v1/wireguard": dial tcp 127.100.1.76:8080: connect: connection refused
+      wg-overlay diag 127.100.1.77: running=true peer_count=99 peers=99 connected=82 (want peers=99)
+      wg-overlay diag 127.100.1.78: fetch-error Get "http://127.100.1.78:8080/swarm/v1/wireguard": dial tcp 127.100.1.78:8080: connect: connection refused
+      wg-overlay diag 127.100.1.79: running=true peer_count=99 peers=99 connected=84 (want peers=99)
+      wg-overlay diag 127.100.1.80: running=true peer_count=99 peers=99 connected=82 (want peers=99)
+      wg-overlay diag 127.100.1.81: running=true peer_count=99 peers=99 connected=79 (want peers=99)
+      wg-overlay diag 127.100.1.82: running=true peer_count=99 peers=99 connected=82 (want peers=99)
+      wg-overlay diag 127.100.1.83: fetch-error Get "http://127.100.1.83:8080/swarm/v1/wireguard": dial tcp 127.100.1.83:8080: connect: connection refused
+      wg-overlay diag 127.100.1.84: running=true peer_count=99 peers=99 connected=80 (want peers=99)
+      wg-overlay diag 127.100.1.85: running=true peer_count=99 peers=99 connected=80 (want peers=99)
+      wg-overlay diag 127.100.1.86: running=true peer_count=99 peers=99 connected=80 (want peers=99)
+      wg-overlay diag 127.100.1.87: running=true peer_count=99 peers=99 connected=83 (want peers=99)
+      wg-overlay diag 127.100.1.88: running=true peer_count=99 peers=99 connected=81 (want peers=99)
+      wg-overlay diag 127.100.1.89: running=true peer_count=99 peers=99 connected=82 (want peers=99)
+      wg-overlay diag 127.100.1.90: running=true peer_count=99 peers=99 connected=80 (want peers=99)
+      wg-overlay diag 127.100.1.91: fetch-error Get "http://127.100.1.91:8080/swarm/v1/wireguard": dial tcp 127.100.1.91:8080: connect: connection refused
+      wg-overlay diag 127.100.1.92: fetch-error Get "http://127.100.1.92:8080/swarm/v1/wireguard": dial tcp 127.100.1.92:8080: connect: connection refused
+      wg-overlay diag 127.100.1.93: running=true peer_count=99 peers=99 connected=81 (want peers=99)
+      wg-overlay diag 127.100.1.94: running=true peer_count=99 peers=99 connected=81 (want peers=99)
+      wg-overlay diag 127.100.1.95: fetch-error Get "http://127.100.1.95:8080/swarm/v1/wireguard": dial tcp 127.100.1.95:8080: connect: connection refused
+      wg-overlay diag 127.100.1.96: running=true peer_count=99 peers=99 connected=80 (want peers=99)
+      wg-overlay diag 127.100.1.97: running=true peer_count=99 peers=99 connected=81 (want peers=99)
+      wg-overlay diag 127.100.1.98: running=true peer_count=99 peers=99 connected=81 (want peers=99)
+      wg-overlay diag 127.100.1.99: running=true peer_count=99 peers=99 connected=81 (want peers=99)
+      wg-overlay diag 127.100.1.100: running=true peer_count=99 peers=99 connected=80 (want peers=99)
+      wg-overlay: converged=false in 0.0s (connected fraction 0.83)
+      wg-overlay: CONVERGENCE INCOMPLETE
+[5/7] resource metrics
+      RSS total 5633840 KB (avg 56338, max 94920), state disk 18627 KB
+[6/7] native DOWNLOAD: interleaved baseline/swarm rounds (controller down/up)
+      baseline 41070.6 Mbps vs swarm 18522.0 Mbps (Mbps delta 54.9%); server CPU 0.105 vs 0.122 ms/MB (overhead 16.3%)
+[7/7] controller outage + recovery (target <= 300s)
+      recovery: 99/100 nodes enrolled after 300.4s (target met: false)
+[8/8] controller locator migration + force re-announce (target <= 120s)
+      locator migration: 30/100 nodes applied; controller ack coverage 30/100; 120.3s (target met: false)
+[x] 1000-identity enroll + snapshot/apply stress (in-process)
+{
+  "nodes": 100,
+  "wg_overlay": true,
+  "wg_converged": false,
+  "wg_convergence_sec": 0,
+  "wg_connected_fraction": 0.8298701298701306,
+  "wg_target_met_120s": false,
+  "convergence_sec": 6.064565438,
+  "conv_p50_ms": 5332.872326000001,
+  "conv_p95_ms": 6060.95453,
+  "conv_p99_ms": 6064.178195,
+  "conv_target_met_120s": true,
+  "recovery_sec": 300.411693993,
+  "recovery_target_met_300s": false,
+  "locator_migration_sec": 120.326776398,
+  "locator_applied_nodes": 30,
+  "locator_target_met_120s": false,
+  "rss_avg_kb": 56338,
+  "rss_max_kb": 94920,
+  "rss_total_kb": 5633840,
+  "state_disk_kb": 18627,
+  "download_baseline_mbps": 41070.624768,
+  "download_swarm_mbps": 18522.046464,
+  "throughput_regression_pct": 54.90196078431373,
+  "baseline_server_cpu_ms_per_mb": 0.10495410367170627,
+  "swarm_server_cpu_ms_per_mb": 0.12209302325581395,
+  "server_cpu_overhead_pct": 16.32991849248485,
+  "regression_ok_le_5pct": false,
+  "stress_1000_identities": {
+    "enroll_p50_ms": 3.565487,
+    "apply_p50_ms": 4.333523,
+    "apply_p95_ms": 4.541269,
+    "apply_p99_ms": 4.699064,
+    "members": 1000,
+    "envelope_kb": 349
+  },
+  "env": "c-6b366aa1-1463cd94-67c9eb0ed94d go-scalelab"
+}
+SCALE LAB: TARGET(S) MISSED

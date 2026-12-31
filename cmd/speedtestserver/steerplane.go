@@ -44,9 +44,22 @@ import (
 //     and an explicit operator choice is required to arm any of them);
 //   - STS_C3_WORKERS is an OPTIONAL operator override (the default is
 //     dynamic registry eligibility — no manual per-node lists).
+//
+// V66 P0-05 (production transport enforcement): EVERY C-3′ transport is
+// RESEARCH-ONLY today — the ingress side remains a transit for steered
+// packets, which the zero-relay final form does not accept, and tunnel
+// transports additionally violate the production posture outright. A
+// WARNING is not enough: production runtimes now REFUSE to start the
+// scheduler without the explicit research acknowledgment
+// STS_C3_RESEARCH=1 (CONFIG_INVALID, exit 78). The lab (tests/v53) and
+// other controlled research harnesses set it deliberately; a production
+// .env that carries STS_C3_* without the acknowledgment fails closed.
 func steerSchedulerConfigFromEnv() (workers []string, transport, iface, hostname, serverID, targetNodeID string, localPort int, ttl int64, enabled bool, err error) {
 	if strings.TrimSpace(os.Getenv("STS_C3_ENABLED")) != "1" {
 		return nil, "", "", "", "", "", 0, 0, false, nil
+	}
+	if strings.TrimSpace(os.Getenv("STS_C3_RESEARCH")) != "1" {
+		return nil, "", "", "", "", "", 0, 0, false, fmt.Errorf("STS_C3_ENABLED=1 requires STS_C3_RESEARCH=1: every C-3' transport (fou-ipip | vxlan | direct) is a RESEARCH-ONLY mechanism (the ingress remains a transit for steered packets — not the zero-relay production form). Production runtimes refuse this configuration outright; set STS_C3_RESEARCH=1 only in the authorized research/lab posture")
 	}
 	hostname = strings.ToLower(strings.TrimSpace(os.Getenv("STS_C3_TARGET_HOSTNAME")))
 	if hostname == "" {
@@ -99,6 +112,48 @@ func steerSchedulerConfigFromEnv() (workers []string, transport, iface, hostname
 	// eligibility (healthy + reachable + worker-capable + not the target);
 	// an explicit list RESTRICTS serving authority to the listed NodeIDs.
 	return workers, transport, iface, hostname, serverID, targetNodeID, localPort, ttl, true, nil
+}
+
+// buildSteerReconciler wires the daemon's restart reconciliation (V66
+// P0-06) to the root-owned executor's typed "steerreconcile" op: at every
+// daemon start, every MARKED C-3′ rule that backs no LIVE (re-verified
+// durable) lease is deleted — crash-window leftovers never outlive the
+// durable state, and FOREIGN unmarked rules are never touched. nil = no
+// privileged path (nothing to reconcile; the honest research posture).
+func buildSteerReconciler() func(live []routeplan.SteeringLease) error {
+	sock := strings.TrimSpace(os.Getenv("STS_EXECUTOR_SOCKET"))
+	if sock == "" {
+		return nil
+	}
+	localIP, err := steerLocalServingIP()
+	if err != nil {
+		log.Printf("WARNING: C-3' steer reconciliation not wired: %v (stale marked rules, if any, stay)", err)
+		return nil
+	}
+	backend := strings.TrimSpace(os.Getenv("STS_C3_BACKEND"))
+	if backend == "" {
+		backend = executor.SteerBackendIPTables
+	}
+	cli := executor.NewClient(sock)
+	return func(live []routeplan.SteeringLease) error {
+		keep := make([]executor.SteerLive, 0, len(live))
+		for _, l := range live {
+			keep = append(keep, executor.SteerLive{
+				VIP: l.VIP, Iface: l.Iface, LocalIP: localIP, LocalPort: l.LocalPort,
+			})
+		}
+		resp, err := cli.SteerReconcile(&executor.SteerReconcile{Backend: backend, Live: keep})
+		if err != nil {
+			return err
+		}
+		if !resp.OK {
+			return fmt.Errorf("executor steerreconcile: %s", resp.Error)
+		}
+		if resp.Removed > 0 {
+			log.Printf("c3 steer agent: startup reconciliation removed %d stale marked rule(s)", resp.Removed)
+		}
+		return nil
+	}
 }
 
 // steerLocalServingIP resolves the DNAT destination: the operator-pinned

@@ -1093,9 +1093,13 @@ func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string
 	// V64 Workstream C: the C-3' steer applier (executor typed op; the
 	// worker's own local serving address + per-host backend).
 	steerApply, steerMode := buildSteerApplier()
+	steerReconcile := buildSteerReconciler()
 	switch steerMode {
 	case "executor":
 		log.Printf("c3 steer agent: applier=executor (root-owned typed steerlink op)")
+		if steerReconcile != nil {
+			log.Printf("c3 steer agent: startup reconciliation wired (steerreconcile op; stale marked rules are swept at every restart)")
+		}
 	case "no-local-ip":
 		// buildSteerApplier already logged the WARNING
 	default:
@@ -1115,7 +1119,10 @@ func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string
 			log.Printf("route: %s %v", kind, fields)
 		},
 		// V64 Workstream C: the C-3' steering appliance wiring.
-		SteerApply: steerApply,
+		// V66 P0-06: SteerReconcile sweeps MARKED rules that back no live
+		// lease at every daemon restart (crash-window leftovers).
+		SteerApply:     steerApply,
+		SteerReconcile: steerReconcile,
 		OnSteerEvent: func(kind string, fields map[string]any) {
 			log.Printf("c3steer: %s %v", kind, fields)
 		},

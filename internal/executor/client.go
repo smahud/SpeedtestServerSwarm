@@ -159,6 +159,14 @@ func (c *Client) SteerApplyLease(r *SteerLink, rawLease []byte) (*Response, erro
 	return c.call(Request{Op: "steerlink", Steer: r, Lease: rawLease}, 25*time.Second)
 }
 
+// SteerReconcile is the V66 P0-06 op: restart reconciliation — every
+// MARKED C-3′ rule not in the live keep-set is deleted (stale rule
+// removal with rule ownership: foreign unmarked rules are never
+// touched). Delete-only: it grants no privilege.
+func (c *Client) SteerReconcile(r *SteerReconcile) (*Response, error) {
+	return c.call(Request{Op: "steerreconcile", SteerRec: r}, 30*time.Second)
+}
+
 // Sign asks a CONTROLLER-role executor to build, sign and seal a task with
 // the root-held administration signer (the daemon supplies only the target
 // parameters from its verified membership registry).

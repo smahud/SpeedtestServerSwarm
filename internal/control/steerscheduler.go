@@ -116,6 +116,24 @@ func (a *APIServer) SetSteerScheduler(cfg SteerSchedulerConfig) error {
 	if err := routeplan.ValidateIface(cfg.Iface); err != nil {
 		return fmt.Errorf("c3 scheduler: %w", err)
 	}
+	// V66 P0-02: an EXPLICIT TargetNodeID is a BINDING CLAIM, never trusted
+	// by configuration alone — it must resolve to a live registry member
+	// whose advertised endpoint hostname EQUALS the configured target
+	// hostname (the exact-match rule). Swarm membership alone never
+	// authorizes representing an F-Node; a NodeID that names another
+	// member (or a ghost) is a misconfiguration, fail closed at startup.
+	if cfg.TargetNodeID != "" {
+		m, ok := a.members[cfg.TargetNodeID]
+		if !ok {
+			return fmt.Errorf("c3 scheduler: STS_C3_TARGET_NODE_ID %q is not a registry member (an explicit binding must name the member that advertises %q)", cfg.TargetNodeID, cfg.TargetHostname)
+		}
+		if m.Health == "revoked" {
+			return fmt.Errorf("c3 scheduler: STS_C3_TARGET_NODE_ID %q names a REVOKED member", cfg.TargetNodeID)
+		}
+		if err := endpointHostMatches(m.Endpoint, cfg.TargetHostname); err != nil {
+			return fmt.Errorf("c3 scheduler: STS_C3_TARGET_NODE_ID binding mismatch: member %q advertises endpoint %q: %v", cfg.TargetNodeID, m.Endpoint, err)
+		}
+	}
 	// STS_C3_WORKERS is an OPTIONAL operator override. V65-4.6/8.1: the
 	// DEFAULT (empty) is dynamic eligibility from the controller-SIGNED
 	// registry (member + worker-capable + healthy + reachable + not the
@@ -224,11 +242,12 @@ func (a *APIServer) commitC3Target(cfg SteerSchedulerConfig, obs *targetid.Obser
 		return
 	}
 	// Unchanged address + still-fresh + reachable + TLS intact + quorum
-	// state unchanged: nothing to do
+	// and multi-address state unchanged: nothing to do
 	if cur.Record.Version == targetid.RecordVersion && cur.Record.IPv4 == obs.IPv4 &&
 		cur.Record.Reachable && tlsID != nil && cur.Record.TlsSHA256 == tlsID.SHA256 &&
 		!cur.Record.Expired(now) && cur.Record.DnsFresh(now) &&
-		cur.Record.DnsQuorum == obs.Quorum && !obs.SplitHorizon {
+		cur.Record.DnsQuorum == obs.Quorum && !obs.SplitHorizon &&
+		cur.Record.DnsMultiA == obs.MultiA {
 		return
 	}
 	rev := cur.Record.Rev + 1
@@ -254,6 +273,8 @@ func (a *APIServer) commitC3Target(cfg SteerSchedulerConfig, obs *targetid.Obser
 		DnsResolvers:    obs.Resolvers,
 		DnsSplitHorizon: obs.SplitHorizon,
 		DnsQuorum:       obs.Quorum,
+		DnsMultiA:       obs.MultiA,
+		DnsAllIPv4:      obs.AllIPv4,
 		Reachable:       tlsID != nil,
 		Rev:             rev,
 		IssuedAt:        now,
@@ -285,7 +306,7 @@ func (a *APIServer) commitC3Target(cfg SteerSchedulerConfig, obs *targetid.Obser
 		a.appendAuditLocked("c3_target_persist_failed", "", err.Error(), 0)
 	} else {
 		a.appendAuditLocked("c3_target_observed", rec.NodeID,
-			fmt.Sprintf("rev %d ip %s reachable=%v split=%v tls=%s", rec.Rev, rec.IPv4, rec.Reachable, rec.DnsSplitHorizon, rec.TlsSHA256[:12]), 0)
+			fmt.Sprintf("rev %d ip %s reachable=%v split=%v multiA=%v tls=%s", rec.Rev, rec.IPv4, rec.Reachable, rec.DnsSplitHorizon, rec.DnsMultiA, rec.TlsSHA256[:12]), 0)
 	}
 	a.mu.Unlock()
 }
@@ -302,10 +323,20 @@ func (a *APIServer) steerCfgCopy() SteerSchedulerConfig {
 // and its hostname compared EXACTLY — substring/Contains matching let any
 // member whose endpoint merely CONTAINS the target hostname as a suffix
 // (e.g. "not" + target-host) steal the target binding). Fall back to the
-// configured explicit binding. Empty when unresolvable — the scheduler
-// then refuses to issue (an unaudited target is never served).
+// configured explicit binding — WHICH IS RE-VALIDATED HERE (V66 P0-02:
+// the member must still exist, be unrevoked, and advertise the target
+// hostname; the startup check is not assumed to still hold at resolution
+// time). Empty when unresolvable — the scheduler then refuses to issue
+// (an unaudited target is never served).
 func (a *APIServer) resolveTargetNodeIDLocked(cfg SteerSchedulerConfig) string {
 	if cfg.TargetNodeID != "" {
+		m, ok := a.members[cfg.TargetNodeID]
+		if !ok || m.Health == "revoked" {
+			return "" // ghost/revoked explicit binding: never resolved (fail closed)
+		}
+		if endpointHostMatches(m.Endpoint, cfg.TargetHostname) != nil {
+			return "" // binding no longer matches the member's endpoint
+		}
 		return cfg.TargetNodeID
 	}
 	host := strings.ToLower(strings.TrimSpace(cfg.TargetHostname))
@@ -322,6 +353,22 @@ func (a *APIServer) resolveTargetNodeIDLocked(cfg SteerSchedulerConfig) string {
 		}
 	}
 	return ""
+}
+
+// endpointHostMatches checks that a member's advertised endpoint's host is
+// EXACTLY the given target hostname (the V65-4.5B rule, factored out for the
+// V66 P0-02 explicit-binding validation).
+func endpointHostMatches(endpoint, targetHostname string) error {
+	u, err := url.Parse(strings.TrimSpace(endpoint))
+	if err != nil || u.Hostname() == "" {
+		return fmt.Errorf("unparseable endpoint")
+	}
+	got := strings.ToLower(u.Hostname())
+	want := strings.ToLower(strings.TrimSpace(targetHostname))
+	if got != want {
+		return fmt.Errorf("endpoint host %q does not equal the target hostname %q", got, want)
+	}
+	return nil
 }
 
 // revalidateC3TargetLocked re-verifies a PERSISTED target-identity record
@@ -385,36 +432,6 @@ func (a *APIServer) c3TargetEligibleLocked(now int64) (targetid.Record, error) {
 	return rec, nil
 }
 
-// steerWorkerEligible reports whether the member is an authorized C-3′
-// worker. V65-4.6/8.1: the DEFAULT is dynamic eligibility from the
-// controller-SIGNED registry — a member record that is worker-capable,
-// healthy, externally reachable and NOT the target itself. An explicit
-// operator allow-list (STS_C3_WORKERS) RESTRICTS the set (never expands
-// it): a listed node still has to pass every eligibility leg. A node that
-// cannot serve a client directly is never a worker merely for being a
-// Swarm member.
-func (a *APIServer) steerWorkerEligible(nodeID string, m swarm.Member, targetNodeID string) bool {
-	if !workerCapable(m.Role) || m.Health != "healthy" || !m.Reachable {
-		return false
-	}
-	if nodeID == targetNodeID {
-		return false
-	}
-	if _, ok := a.members[nodeID]; !ok {
-		return false // not a registry member (an allow-listed ghost is never eligible)
-	}
-	cfg := a.steerCfg
-	if len(cfg.Workers) == 0 {
-		return true // dynamic: every eligible registry member is a worker
-	}
-	for _, w := range cfg.Workers {
-		if w == nodeID {
-			return true
-		}
-	}
-	return false
-}
-
 // scheduleSteerLocked runs INSIDE the heartbeat handler's critical
 // section: the per-worker C-3′ lease decision (the steer twin of
 // scheduleRouteLocked).
@@ -431,14 +448,21 @@ func (a *APIServer) scheduleSteerLocked(nodeID string, m swarm.Member, now int64
 	}
 	target, terr := a.c3TargetEligibleLocked(now)
 	issued, has := a.steers[nodeID]
-	eligible := terr == nil && a.steerWorkerEligible(nodeID, m, target.NodeID)
+	qualified, qualFail := a.steerWorkerQualifiedDLLocked(now, target, nodeID, m)
+	eligible := terr == nil && qualified
 	if !eligible {
 		if has && !issued.Withdrawn {
+			reason := fmt.Sprintf("%v", terr)
+			if terr == nil {
+				reason = "worker qualification failed: " + strings.Join(qualFail, "; ")
+			} else if len(qualFail) > 0 {
+				reason = fmt.Sprintf("%v; worker qualification failed: %s", terr, strings.Join(qualFail, "; "))
+			}
 			wopID := a.nextOpIDLocked()
 			d := swarm.MaintenanceDirective{
 				OpID: wopID, NodeID: nodeID, Action: swarm.ActionSteerWithdraw,
 				IssuedAt: now, ExpiresAt: now + swarm.DirectiveExpirySec,
-				Note: fmt.Sprintf("c3 lease withdrawn (auto: %v)", terr),
+				Note: fmt.Sprintf("c3 lease withdrawn (auto: %s)", reason),
 			}
 			if err := a.queueDirectiveLocked(d); err != nil {
 				a.appendAuditLocked("steer_queue_failed", nodeID, swarm.ActionSteerWithdraw, d.OpID)

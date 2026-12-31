@@ -215,6 +215,11 @@ func (s *Server) isLocalAddress(ip string) bool {
 
 // iptablesRuleArgv builds the full argv for one iptables rule operation
 // (op ∈ {"-A","-C","-D"}), every element derived from validated fields.
+// V66 P0-06 (rule ownership): every rule carries the SAME `-m comment`
+// marker the nft backend uses ("sts-c3 <vip>") — an untagged iptables rule
+// could never be attributed to this executor, which is exactly what
+// restart reconciliation needs to identify OUR stale rules while a
+// FOREIGN rule in the same chain is untouchable.
 func iptablesRuleArgv(op, proto string, req *SteerLink) []string {
 	to := net.ParseIP(strings.TrimSpace(req.LocalIP)).String() + ":" + strconv.Itoa(req.LocalPort)
 	return []string{
@@ -223,6 +228,7 @@ func iptablesRuleArgv(op, proto string, req *SteerLink) []string {
 		"-d", req.VIP,
 		"-p", proto,
 		"--dport", strconv.Itoa(req.LocalPort),
+		"-m", "comment", "--comment", steerCommentPrefix + " " + req.VIP,
 		"-j", "DNAT",
 		"--to-destination", to,
 	}
@@ -477,3 +483,293 @@ var (
 		return "nft"
 	}
 )
+
+// ---------------------------------------------------------------------------
+// V66 P0-06 — steerreconcile: restart reconciliation + stale rule removal
+// + rule ownership.
+
+// SteerLive is one LIVE lease entry of a reconciliation keep-set: the
+// (vip, iface, local port, local ip) tuple a rule must match to stay.
+type SteerLive struct {
+	VIP       string `json:"vip"`
+	Iface     string `json:"iface"`
+	LocalIP   string `json:"local_ip"`
+	LocalPort int    `json:"local_port"`
+}
+
+// SteerReconcile is the typed restart-reconciliation request: every
+// MARKED rule (comment "sts-c3 …") in nat PREROUTING that does not match
+// ANY live entry is deleted; UNMARKED (foreign) rules are NEVER touched
+// (rule ownership). This is the crash-window cleanup class — rules that
+// exist in the kernel without a backing durable lease (an executor or
+// daemon death between "add" and the durable persist, or a lease that
+// rotated to a new VIP) — and the operator/daemon-driven repair after an
+// executor restart. The direction is DELETE-ONLY: it grants no privilege
+// and stays available while acceptance is disabled (V16-06 precedent).
+type SteerReconcile struct {
+	Backend string      `json:"backend"` // "iptables" | "nft"
+	Live    []SteerLive `json:"live"`    // the keep-set (may be empty)
+}
+
+func (r SteerReconcile) valid() error {
+	if r.Backend != SteerBackendIPTables && r.Backend != SteerBackendNft {
+		return fmt.Errorf("steer reconcile: unknown backend %q (closed set: iptables | nft)", r.Backend)
+	}
+	if len(r.Live) > 512 {
+		return fmt.Errorf("steer reconcile: live set too large (%d)", len(r.Live))
+	}
+	for i, l := range r.Live {
+		if err := routeplan.ValidateVIP(l.VIP, 32); err != nil {
+			return fmt.Errorf("steer reconcile: live[%d] vip: %w", i, err)
+		}
+		if ip := net.ParseIP(strings.TrimSpace(l.VIP)); ip != nil && ip.To4().IsPrivate() {
+			return fmt.Errorf("steer reconcile: live[%d] vip %q is private", i, l.VIP)
+		}
+		if err := routeplan.ValidateIface(l.Iface); err != nil {
+			return fmt.Errorf("steer reconcile: live[%d]: %w", i, err)
+		}
+		lip := net.ParseIP(strings.TrimSpace(l.LocalIP))
+		if lip == nil || lip.To4() == nil || lip.To4().IsLoopback() {
+			return fmt.Errorf("steer reconcile: live[%d] local ip %q invalid", i, l.LocalIP)
+		}
+		if l.LocalPort < 1 || l.LocalPort > 65535 {
+			return fmt.Errorf("steer reconcile: live[%d] port %d out of bounds", i, l.LocalPort)
+		}
+	}
+	return nil
+}
+
+// opSteerReconcile runs the reconciliation (delete-only cleanup direction).
+func (s *Server) opSteerReconcile(req *SteerReconcile) *Response {
+	if req == nil {
+		return &Response{OK: false, Error: "steer reconcile: empty request"}
+	}
+	if err := req.valid(); err != nil {
+		s.journal("steerreconcile_rejected", map[string]any{"reason": err.Error()})
+		return &Response{OK: false, Error: err.Error()}
+	}
+	if reason, dis := s.disabledReason(); dis {
+		s.journal("steerreconcile_while_disabled", map[string]any{"reason": reason})
+	}
+	var removed int
+	var err error
+	switch req.Backend {
+	case SteerBackendIPTables:
+		removed, err = s.steerReconcileIPTables(req)
+	case SteerBackendNft:
+		removed, err = s.steerReconcileNft(req)
+	}
+	if err != nil {
+		return &Response{OK: false, Error: err.Error()}
+	}
+	s.journal("steerreconcile", map[string]any{
+		"backend": req.Backend, "live": len(req.Live), "removed": removed,
+	})
+	return &Response{OK: true, Removed: removed}
+}
+
+// steerReconcileIPTables lists nat PREROUTING, deletes every MARKED rule
+// not in the live set, and never touches anything unmarked.
+func (s *Server) steerReconcileIPTables(req *SteerReconcile) (int, error) {
+	out, _, err := s.steerRun([]string{iptablesBinary(), "-t", "nat", "-S", "PREROUTING"})
+	if err != nil {
+		return 0, fmt.Errorf("iptables -S PREROUTING: %s", strings.TrimSpace(out))
+	}
+	removed := 0
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "-A ") {
+			continue
+		}
+		toks := splitShellLine(line)
+		// find our marker: -m comment --comment sts-c3 <vip>
+		marked, vip := steerLineMarker(toks)
+		if !marked {
+			continue // FOREIGN rule — never touched (ownership)
+		}
+		live := false
+		for _, l := range req.Live {
+			if l.VIP == vip && l.Iface == steerLineFlag(toks, "-i") &&
+				strconv.Itoa(l.LocalPort) == steerLineFlag(toks, "--dport") &&
+				l.LocalIP+":"+strconv.Itoa(l.LocalPort) == steerLineFlag(toks, "--to-destination") {
+				live = true
+				break
+			}
+		}
+		if live {
+			continue
+		}
+		// stale OUR rule: delete by EXACT spec (the -S line minus the
+		// "-A PREROUTING" prefix — check-then-delete for idempotency)
+		argv := append([]string{iptablesBinary(), "-t", "nat", "-D", "PREROUTING"}, toks[2:]...)
+		dout, dcode, derr := s.steerRun(argv)
+		s.journal("steerreconcile_del", map[string]any{
+			"backend": "iptables", "vip": vip, "exit": dcode, "out": strings.TrimSpace(dout),
+		})
+		if derr != nil && !steerDelAbsent(dcode, dout) {
+			return removed, fmt.Errorf("iptables reconcile delete %s: %s", vip, strings.TrimSpace(dout))
+		}
+		removed++
+	}
+	return removed, nil
+}
+
+// steerReconcileNft lists the marked PREROUTING rules and deletes
+// (handle-exact) every one not in the live set.
+func (s *Server) steerReconcileNft(req *SteerReconcile) (int, error) {
+	out, _, err := s.steerRun([]string{nftBinary(), "-a", "list", "chain", "ip", "nat", "PREROUTING"})
+	if err != nil {
+		return 0, fmt.Errorf("nft list chain: %s", strings.TrimSpace(out))
+	}
+	removed := 0
+	for _, line := range strings.Split(out, "\n") {
+		if !strings.Contains(line, steerCommentPrefix) {
+			continue // FOREIGN rule — never touched (ownership)
+		}
+		toks := splitShellLine(line)
+		// the handle: "# handle N"
+		hIdx := -1
+		for i, t := range toks {
+			if t == "handle" && i > 0 && toks[i-1] == "#" {
+				hIdx = i
+				break
+			}
+		}
+		if hIdx < 0 || hIdx+1 >= len(toks) {
+			continue
+		}
+		h, herr := strconv.ParseInt(toks[hIdx+1], 10, 64)
+		if herr != nil {
+			continue
+		}
+		vip := steerNftLineVIP(line)
+		if vip == "" {
+			continue
+		}
+		live := false
+		for _, l := range req.Live {
+			if l.VIP == vip && l.Iface == steerNftLineIface(line) &&
+				strconv.Itoa(l.LocalPort) == steerNftLineField(line, "dport") &&
+				l.LocalIP+":"+strconv.Itoa(l.LocalPort) == steerNftLineField(line, "dnat to") {
+				live = true
+				break
+			}
+		}
+		if live {
+			continue
+		}
+		dout, dcode, derr := s.steerRun([]string{nftBinary(), "delete", "rule", "ip", "nat", "PREROUTING", "handle", strconv.FormatInt(h, 10)})
+		s.journal("steerreconcile_del", map[string]any{
+			"backend": "nft", "vip": vip, "handle": h, "exit": dcode, "out": strings.TrimSpace(dout),
+		})
+		if derr != nil {
+			return removed, fmt.Errorf("nft reconcile delete handle %d: %s", h, strings.TrimSpace(dout))
+		}
+		removed++
+	}
+	return removed, nil
+}
+
+// splitShellLine splits a line into tokens honoring double quotes
+// (iptables -S prints `--comment "sts-c3 1.2.3.4"`; the comment value
+// itself contains a space).
+func splitShellLine(line string) []string {
+	var toks []string
+	var cur strings.Builder
+	inQ := false
+	for _, r := range line {
+		switch {
+		case r == '"':
+			inQ = !inQ
+		case r == ' ' && !inQ:
+			if cur.Len() > 0 {
+				toks = append(toks, cur.String())
+				cur.Reset()
+			}
+		default:
+			cur.WriteRune(r)
+		}
+	}
+	if cur.Len() > 0 {
+		toks = append(toks, cur.String())
+	}
+	return toks
+}
+
+// steerLineMarker reports whether the token stream carries our comment
+// marker and returns the VIP it names ("sts-c3 <vip>"). The comment value
+// itself contains a space and may arrive as one token (quoted -S output)
+// or several (unquoted), so tokens are joined until the next flag.
+func steerLineMarker(toks []string) (bool, string) {
+	for i := 0; i+2 < len(toks); i++ {
+		if toks[i] == "-m" && toks[i+1] == "comment" && toks[i+2] == "--comment" {
+			var parts []string
+			for j := i + 3; j < len(toks) && !strings.HasPrefix(toks[j], "-"); j++ {
+				parts = append(parts, toks[j])
+			}
+			v := strings.Join(parts, " ")
+			if strings.HasPrefix(v, steerCommentPrefix+" ") {
+				return true, strings.TrimPrefix(v, steerCommentPrefix+" ")
+			}
+			return false, ""
+		}
+	}
+	return false, ""
+}
+
+// steerLineFlag returns the value following flag ("-i", "--dport", …).
+func steerLineFlag(toks []string, flag string) string {
+	for i := 0; i+1 < len(toks); i++ {
+		if toks[i] == flag {
+			return toks[i+1]
+		}
+	}
+	return ""
+}
+
+// steerNftLineVIP extracts the VIP from a marked nft listing line
+// (comment "sts-c3 <vip>").
+func steerNftLineVIP(line string) string {
+	i := strings.Index(line, "comment")
+	if i < 0 {
+		return ""
+	}
+	rest := strings.TrimSpace(line[i+len("comment"):])
+	rest = strings.TrimPrefix(rest, "\"")
+	if j := strings.Index(rest, "\""); j >= 0 {
+		rest = rest[:j]
+	}
+	if strings.HasPrefix(rest, steerCommentPrefix+" ") {
+		return strings.TrimPrefix(rest, steerCommentPrefix+" ")
+	}
+	return ""
+}
+
+// steerNftLineIface extracts iifname "x" from a marked nft line.
+func steerNftLineIface(line string) string {
+	i := strings.Index(line, "iifname")
+	if i < 0 {
+		return ""
+	}
+	rest := strings.TrimSpace(line[i+len("iifname"):])
+	rest = strings.TrimPrefix(rest, "\"")
+	if j := strings.Index(rest, "\""); j >= 0 {
+		return rest[:j]
+	}
+	return ""
+}
+
+// steerNftLineField extracts the value after a keyword ("dport",
+// "dnat to") from a marked nft line.
+func steerNftLineField(line, kw string) string {
+	i := strings.Index(line, kw)
+	if i < 0 {
+		return ""
+	}
+	rest := line[i+len(kw):]
+	f := strings.Fields(rest)
+	if len(f) == 0 {
+		return ""
+	}
+	return f[0]
+}

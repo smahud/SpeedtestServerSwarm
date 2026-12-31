@@ -182,13 +182,13 @@ func TestServingEligibleGates(t *testing.T) {
 	}
 	cases := map[string]func(*Record){
 		"expired record":  func(x *Record) { x.ExpiresAt = now - 3600 },
-		"stale dns":        func(x *Record) { x.DnsObservedAt = now - 7200 },
-		"split horizon":    func(x *Record) { x.DnsSplitHorizon = true },
-		"quorum not met":   func(x *Record) { x.DnsQuorum = false },
-		"server id empty":  func(x *Record) { x.ServerID = "" },
-		"server id junk":   func(x *Record) { x.ServerID = "not-numeric" },
-		"unreachable":      func(x *Record) { x.Reachable = false },
-		"expired tls":      func(x *Record) { x.TlsNotAfter = now - 86400 },
+		"stale dns":       func(x *Record) { x.DnsObservedAt = now - 7200 },
+		"split horizon":   func(x *Record) { x.DnsSplitHorizon = true },
+		"quorum not met":  func(x *Record) { x.DnsQuorum = false },
+		"server id empty": func(x *Record) { x.ServerID = "" },
+		"server id junk":  func(x *Record) { x.ServerID = "not-numeric" },
+		"unreachable":     func(x *Record) { x.Reachable = false },
+		"expired tls":     func(x *Record) { x.TlsNotAfter = now - 86400 },
 	}
 	for name, mutate := range cases {
 		x := testRecord()
@@ -247,8 +247,8 @@ func TestQueryAParsesTTLAndCompression(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ip != "198.51.100.7" {
-		t.Fatalf("wrong ip: %s", ip)
+	if len(ip) != 1 || ip[0] != "198.51.100.7" {
+		t.Fatalf("wrong ip set: %v", ip)
 	}
 	if ttl != 300 {
 		t.Fatalf("wrong ttl: %d", ttl)
@@ -321,10 +321,10 @@ func TestQueryARejectsForeignOwner(t *testing.T) {
 		resp = append(resp, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00)
 		resp = append(resp, q[12:]...)
 		resp = append(resp, 0x04, 'e', 'v', 'i', 'l', 0x07, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 0x00)
-		resp = append(resp, 0x00, 0x01)                 // A
-		resp = append(resp, 0x00, 0x01)                 // IN
-		resp = append(resp, 0x00, 0x00, 0x01, 0x2c)     // ttl 300
-		resp = append(resp, 0x00, 0x04)                 // rdlength
+		resp = append(resp, 0x00, 0x01)             // A
+		resp = append(resp, 0x00, 0x01)             // IN
+		resp = append(resp, 0x00, 0x00, 0x01, 0x2c) // ttl 300
+		resp = append(resp, 0x00, 0x04)             // rdlength
 		resp = append(resp, 198, 51, 100, 7)
 		return resp
 	})
@@ -380,8 +380,8 @@ func TestQueryAFollowsCNAMEChain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ip != "198.51.100.9" {
-		t.Fatalf("cname chain not followed: ip %s", ip)
+	if len(ip) != 1 || ip[0] != "198.51.100.9" {
+		t.Fatalf("cname chain not followed: ip %v", ip)
 	}
 	if ttl != 30 {
 		t.Fatalf("chain ttl must be the minimum across records, got %d", ttl)
@@ -419,11 +419,153 @@ func TestQueryAFollowsCNAMEAcrossMessages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ip != "198.51.100.8" {
-		t.Fatalf("cross-message cname not followed: ip %s", ip)
+	if len(ip) != 1 || ip[0] != "198.51.100.8" {
+		t.Fatalf("cross-message cname not followed: ip %v", ip)
 	}
 	if ttl != 60 {
 		t.Fatalf("expected chain minimum ttl 60, got %d", ttl)
+	}
+}
+
+// --- V66 P0-03: multi-address (round-robin) handling ---
+
+// dnsMultiAAnswer builds a response carrying MULTIPLE A records for the
+// queried name (a round-robin zone's normal shape).
+func dnsMultiAAnswer(q []byte, ips []net.IP, ttl uint32) []byte {
+	resp := append([]byte(nil), q[:2]...)
+	resp = append(resp, 0x81, 0x80)
+	resp = append(resp, 0x00, 0x01, byte(len(ips)>>8), byte(len(ips)), 0x00, 0x00, 0x00, 0x00)
+	resp = append(resp, q[12:]...) // echo question verbatim
+	var ttlb [4]byte
+	binary.BigEndian.PutUint32(ttlb[:], ttl)
+	for _, ip := range ips {
+		resp = append(resp, 0xC0, 0x0C) // owner: pointer to the question name
+		resp = append(resp, 0x00, 0x01) // A
+		resp = append(resp, 0x00, 0x01) // IN
+		resp = append(resp, ttlb[:]...)
+		resp = append(resp, 0x00, 0x04)
+		resp = append(resp, ip.To4()...)
+	}
+	return resp
+}
+
+func TestQueryACollectsAllARecords(t *testing.T) {
+	// A round-robin zone answer: TWO A records for the name. queryA must
+	// return the COMPLETE set in answer order (V66 P0-03: comparing only
+	// the first record per vantage false-positives split-horizon).
+	addr := startCraftyDNS(t, func(q []byte) []byte {
+		return dnsMultiAAnswer(q, []net.IP{net.IPv4(198, 51, 100, 7), net.IPv4(203, 0, 113, 14)}, 120)
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	ips, ttl, err := queryA(ctx, addr, "kudus.an-group.my.id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ips) != 2 || ips[0] != "198.51.100.7" || ips[1] != "203.0.113.14" {
+		t.Fatalf("multi-A answer must return the full set in order, got %v", ips)
+	}
+	if ttl != 120 {
+		t.Fatalf("wrong ttl: %d", ttl)
+	}
+}
+
+func TestQueryADedupesRepeatedARecord(t *testing.T) {
+	// Some resolvers repeat the same A record; the set semantics must dedup.
+	addr := startCraftyDNS(t, func(q []byte) []byte {
+		return dnsMultiAAnswer(q, []net.IP{net.IPv4(198, 51, 100, 7), net.IPv4(198, 51, 100, 7)}, 300)
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	ips, _, err := queryA(ctx, addr, "kudus.an-group.my.id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ips) != 1 || ips[0] != "198.51.100.7" {
+		t.Fatalf("duplicated A record must dedup, got %v", ips)
+	}
+}
+
+func TestResolveMultiARoundRobinNotSplitHorizon(t *testing.T) {
+	// Two vantages return the SAME two-address set in DIFFERENT order (a
+	// round-robined zone). V64/V65 compared only the first record per
+	// vantage and false-positived this as split-horizon; V66 P0-03 compares
+	// SETS: no split-horizon, MultiA recorded, quorum still met.
+	a := startCraftyDNS(t, func(q []byte) []byte {
+		return dnsMultiAAnswer(q, []net.IP{net.IPv4(198, 51, 100, 7), net.IPv4(203, 0, 113, 14)}, 300)
+	})
+	b := startCraftyDNS(t, func(q []byte) []byte {
+		return dnsMultiAAnswer(q, []net.IP{net.IPv4(203, 0, 113, 14), net.IPv4(198, 51, 100, 7)}, 60)
+	})
+	oldRead := readFileEtcResolv
+	oldPub := PublicResolvers
+	readFileEtcResolv = func() ([]byte, error) { return nil, fmt.Errorf("no resolv.conf") }
+	PublicResolvers = []string{a, b}
+	t.Cleanup(func() {
+		readFileEtcResolv = oldRead
+		PublicResolvers = oldPub
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	obs, err := Resolve(ctx, "kudus.an-group.my.id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if obs.SplitHorizon {
+		t.Fatal("same address set in different order must NOT be split-horizon")
+	}
+	if !obs.MultiA {
+		t.Fatal("two distinct addresses must set MultiA")
+	}
+	if !obs.Quorum {
+		t.Fatal("two agreeing public vantages must meet quorum")
+	}
+	if len(obs.AllIPv4) != 2 || obs.AllIPv4[0] != "198.51.100.7" || obs.AllIPv4[1] != "203.0.113.14" {
+		t.Fatalf("AllIPv4 must be the sorted union, got %v", obs.AllIPv4)
+	}
+	if obs.IPv4 != "198.51.100.7" {
+		t.Fatalf("IPv4 must be the first vantage's first address, got %s", obs.IPv4)
+	}
+	if obs.TTL != 60 { // minimum across vantages
+		t.Fatalf("expected min ttl 60, got %d", obs.TTL)
+	}
+	// the record built from a MultiA observation fails the serving gate
+	rec := testRecord()
+	rec.DnsMultiA = obs.MultiA
+	rec.DnsAllIPv4 = obs.AllIPv4
+	if err := rec.ServingEligible(time.Now().Unix()); err == nil {
+		t.Fatal("MultiA record must never be serving-eligible (client pins one resolver-chosen address)")
+	}
+}
+
+func TestResolveMultiADifferentSetsIsSplitHorizon(t *testing.T) {
+	// Vantage disagreement over the SET (not just the order) is still
+	// split-horizon: {7,14} vs {7,99}.
+	a := startCraftyDNS(t, func(q []byte) []byte {
+		return dnsMultiAAnswer(q, []net.IP{net.IPv4(198, 51, 100, 7), net.IPv4(203, 0, 113, 14)}, 300)
+	})
+	b := startCraftyDNS(t, func(q []byte) []byte {
+		return dnsMultiAAnswer(q, []net.IP{net.IPv4(198, 51, 100, 7), net.IPv4(203, 0, 113, 99)}, 300)
+	})
+	oldRead := readFileEtcResolv
+	oldPub := PublicResolvers
+	readFileEtcResolv = func() ([]byte, error) { return nil, fmt.Errorf("no resolv.conf") }
+	PublicResolvers = []string{a, b}
+	t.Cleanup(func() {
+		readFileEtcResolv = oldRead
+		PublicResolvers = oldPub
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	obs, err := Resolve(ctx, "kudus.an-group.my.id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !obs.SplitHorizon {
+		t.Fatal("different address SETS across vantages must record split-horizon")
+	}
+	if obs.Quorum {
+		t.Fatal("split-horizon must void quorum")
 	}
 }
 

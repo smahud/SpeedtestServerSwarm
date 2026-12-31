@@ -243,7 +243,35 @@ func peerPort(addr net.Addr) int {
 	return 0
 }
 
-// ServeUDP answers UDP loss datagrams on one socket (upstream parity):
+// udpLossBufferSize is the deep loss-socket queue budget (V66 P0-6.3:
+// the "UDP socket queue" root-cause class). The official client derives
+// its packetLoss figure from the LOSS/RECV round-trip on this socket;
+// under heavy serving load the kernel defaults (~212 KB) drop both loss
+// datagrams and RECV replies in the socket queues — measured as 21%
+// "packet loss" by the official CLI on the busiest lab combination
+// while every datagram the daemon handled was accounted perfectly. 4 MiB
+// absorbs the burst without touching the protocol, the replies or the
+// accounting (bounded, best-effort — the OS may clamp it further).
+const udpLossBufferSize = 4 << 20
+
+// tuneUDPBuffers deepens ONE UDP loss socket's queues. Best-effort by
+// design: a host that clamps rmem_max/wmem_max keeps its own bound and
+// the error is surfaced to the caller for a one-line log — serving
+// continues with the system defaults (never fatal).
+func tuneUDPBuffers(c *net.UDPConn) error {
+	if c == nil {
+		return nil
+	}
+	if err := c.SetReadBuffer(udpLossBufferSize); err != nil {
+		return fmt.Errorf("read buffer: %w", err)
+	}
+	if err := c.SetWriteBuffer(udpLossBufferSize); err != nil {
+		return fmt.Errorf("write buffer: %w", err)
+	}
+	return nil
+}
+
+// ServeUDP answers UDP loss datagrams on one socket (upstream parity)://
 //
 //	"LOSS <timer> <seq> <uuid>"                -> counted, no reply
 //	"LOSS <timer> <seq> <uuid> <clientTimer>"  -> "RECV <seq> <clientTimer> [<count> <seq> <dupes>]\n"

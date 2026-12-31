@@ -104,6 +104,8 @@ type Record struct {
 	DnsResolvers    []string `json:"dns_resolvers"`   // resolvers that returned the address
 	DnsSplitHorizon bool     `json:"dns_split_horizon,omitempty"`
 	DnsQuorum       bool     `json:"dns_quorum,omitempty"`
+	DnsMultiA       bool     `json:"dns_multi_a,omitempty"`  // V66 P0-03: the name carries >1 address
+	DnsAllIPv4      []string `json:"dns_all_ipv4,omitempty"` // V66 P0-03: the complete consensus set (sorted)
 	Reachable       bool     `json:"reachable"`
 	Rev             int64    `json:"rev"`        // per-target monotonic record revision
 	IssuedAt        int64    `json:"issued_at"`  // unix seconds
@@ -213,9 +215,11 @@ func (r Record) Expired(now int64) bool {
 
 // ServingEligible is the closed serving gate over the identity itself:
 // unexpired, DNS-fresh, resolver-consensus (no split-horizon flag AND
-// quorum met), official Server ID present, and a passing reachability+TLS
-// probe. A target identity that fails ANY leg is not eligible to back a
-// steering lease, no matter who signed it.
+// quorum met), single-address (V66 P0-03: a MultiA name is never served —
+// the official client pins ONE resolver-chosen address this controller
+// cannot predict), official Server ID present, and a passing
+// reachability+TLS probe. A target identity that fails ANY leg is not
+// eligible to back a steering lease, no matter who signed it.
 func (r Record) ServingEligible(now int64) error {
 	if r.Expired(now) {
 		return fmt.Errorf("target identity: expired (expires_at %d)", r.ExpiresAt)
@@ -228,6 +232,9 @@ func (r Record) ServingEligible(now int64) error {
 	}
 	if !r.DnsQuorum {
 		return fmt.Errorf("target identity: resolver quorum not met (need >=2 agreeing vantages incl. one independent public resolver); serving refused")
+	}
+	if r.DnsMultiA {
+		return fmt.Errorf("target identity: name carries multiple addresses %v (MultiA); the client pins one resolver-chosen address the controller cannot predict; serving refused", r.DnsAllIPv4)
 	}
 	if r.ServerID == "" {
 		return fmt.Errorf("target identity: official Ookla Server ID missing; serving refused (V65-4.5A)")
@@ -351,9 +358,11 @@ func ValidateHostname(h string) error {
 type Observation struct {
 	Hostname     string
 	IPv4         string
+	AllIPv4      []string // V66 P0-03: the COMPLETE address set seen for the name (sorted)
 	TTL          int      // minimum TTL across answers, chain hops and vantages (seconds)
 	Resolvers    []string // resolvers that returned IPv4
-	SplitHorizon bool     // vantages disagreed on the address
+	SplitHorizon bool     // vantages disagreed on the ADDRESS SET
+	MultiA       bool     // the name legitimately carries MORE THAN ONE address (V66 P0-03)
 	Quorum       bool     // >=2 agreeing vantages incl. >=1 independent public resolver (V65-4.5C)
 	QueriedAt    int64
 }
@@ -369,6 +378,16 @@ type Observation struct {
 // least one of them is an independent public resolver — one host's own
 // resolver path is never independent network vantage, and below quorum the
 // observation is not serving-eligible (fail closed, never padded).
+//
+// V66 P0-03 (multi-address handling): each vantage's answer is the FULL
+// address SET (a legitimately round-robined zone returns the same set in
+// different orders — comparing only the first record per vantage, as V64/
+// V65 did, FALSE-POSITIVED split-horizon on such zones). Consensus is now
+// SET equality across vantages. A consensus set with more than one
+// address is recorded as MultiA: the official client pins ONE address (the
+// resolver's first) that this controller cannot predict, so a MultiA name
+// is NEVER serving-eligible (fail closed, honestly recorded — the operator
+// moves the target to a single-address zone or pins the address).
 func Resolve(ctx context.Context, hostname string) (*Observation, error) {
 	if err := ValidateHostname(hostname); err != nil {
 		return nil, err
@@ -390,39 +409,67 @@ func Resolve(ctx context.Context, hostname string) (*Observation, error) {
 	}
 	type answer struct {
 		server string
-		ip     string
+		ips    []string
 		ttl    int
 	}
 	var answers []answer
 	var lastErr error
 	for _, s := range servers {
-		ip, ttl, err := queryA(ctx, s, hostname)
+		ips, ttl, err := queryA(ctx, s, hostname)
 		if err != nil {
 			lastErr = err
 			continue
 		}
-		answers = append(answers, answer{server: s, ip: ip, ttl: ttl})
+		answers = append(answers, answer{server: s, ips: ips, ttl: ttl})
 	}
 	if len(answers) == 0 {
 		return nil, fmt.Errorf("target identity: no resolver answered for %q (last: %v)", hostname, lastErr)
 	}
 	obs := &Observation{Hostname: hostname, QueriedAt: time.Now().Unix()}
-	set := map[string]bool{}
+	// consensus over the address SET each vantage returned (canonical:
+	// dedup + sorted)
+	key := func(ips []string) string {
+		seen := map[string]bool{}
+		var out []string
+		for _, ip := range ips {
+			if !seen[ip] {
+				seen[ip] = true
+				out = append(out, ip)
+			}
+		}
+		sort.Strings(out)
+		return strings.Join(out, ",")
+	}
+	setKey := ""
+	union := map[string]bool{}
 	publicAgree := false
 	for _, a := range answers {
-		set[a.ip] = true
+		k := key(a.ips)
+		if setKey == "" {
+			setKey = k
+		} else if k != setKey {
+			obs.SplitHorizon = true // vantages returned DIFFERENT sets
+		}
+		for _, ip := range a.ips {
+			union[ip] = true
+		}
 		if publicSet[a.server] {
 			publicAgree = true
 		}
-		if obs.IPv4 == "" {
-			obs.IPv4, obs.TTL = a.ip, a.ttl
-			continue
-		}
-		if a.ttl < obs.TTL {
+		if a.ttl > 0 && (obs.TTL == 0 || a.ttl < obs.TTL) {
 			obs.TTL = a.ttl
 		}
 	}
-	obs.SplitHorizon = len(set) > 1
+	// the record's IPv4: the first address of the FIRST vantage's answer
+	// (the client pin-first behavior mirrors the same resolver order; a
+	// single-address consensus is deterministic, a multi-address one is
+	// marked MultiA and never served).
+	obs.IPv4 = answers[0].ips[0]
+	for ip := range union {
+		obs.AllIPv4 = append(obs.AllIPv4, ip)
+	}
+	sort.Strings(obs.AllIPv4)
+	obs.MultiA = len(union) > 1
 	obs.Quorum = len(answers) >= 2 && publicAgree && !obs.SplitHorizon
 	var rs []string
 	for _, a := range answers {
@@ -456,32 +503,36 @@ func systemResolvers() []string {
 
 // queryA performs ONE raw UDP DNS A query against server (host:port),
 // following CNAME referrals (bounded) inside the same vantage, and
-// returns the final A record and the MINIMUM TTL across the traversed
-// chain. Bounded by ctx.
-func queryA(ctx context.Context, server, hostname string) (string, int, error) {
+// returns the FINAL hop's COMPLETE address set (V66 P0-03: every A record
+// of the terminal name — a round-robined zone's set, not just the first
+// record) and the MINIMUM TTL across the traversed chain. Bounded by ctx.
+func queryA(ctx context.Context, server, hostname string) ([]string, int, error) {
 	name := hostname
 	minTTL := 0
 	for hop := 0; hop < 5; hop++ { // CNAME chain bound (RFC 1035 resolver loop guard)
-		ip, ttl, cname, err := queryAOnce(ctx, server, name)
+		ips, ttl, cname, err := queryAOnce(ctx, server, name)
 		if err != nil {
-			return "", 0, err
+			return nil, 0, err
 		}
 		if minTTL == 0 || (ttl > 0 && ttl < minTTL) {
 			minTTL = ttl
 		}
+		if len(ips) > 0 {
+			return ips, minTTL, nil
+		}
 		if cname == "" {
-			return ip, minTTL, nil
+			return nil, minTTL, fmt.Errorf("dns: no A record at chain end for %q", hostname)
 		}
 		if err := ValidateHostname(cname); err != nil {
-			return "", 0, fmt.Errorf("dns: cname target %q: %v", cname, err)
+			return nil, 0, fmt.Errorf("dns: cname target %q: %v", cname, err)
 		}
 		name = cname
 	}
-	return "", 0, fmt.Errorf("dns: cname chain too deep for %q", hostname)
+	return nil, 0, fmt.Errorf("dns: cname chain too deep for %q", hostname)
 }
 
 // queryAOnce performs ONE exchange and returns the parsed answer.
-func queryAOnce(ctx context.Context, server, hostname string) (ip string, ttl int, cname string, err error) {
+func queryAOnce(ctx context.Context, server, hostname string) (ips []string, ttl int, cname string, err error) {
 	deadline, ok := ctx.Deadline()
 	if !ok {
 		deadline = time.Now().Add(3 * time.Second)
@@ -495,17 +546,17 @@ func queryAOnce(ctx context.Context, server, hostname string) (ip string, ttl in
 		conn, err = d.DialContext(ctx, "udp", server)
 	}
 	if err != nil {
-		return "", 0, "", err
+		return nil, 0, "", err
 	}
 	defer conn.Close()
 	_ = conn.SetDeadline(deadline)
 	if _, err := conn.Write(q); err != nil {
-		return "", 0, "", err
+		return nil, 0, "", err
 	}
 	buf := make([]byte, 1500)
 	n, rerr := conn.Read(buf)
 	if rerr != nil {
-		return "", 0, "", rerr
+		return nil, 0, "", rerr
 	}
 	return parseA(buf[:n], q, hostname)
 }
@@ -541,59 +592,60 @@ func buildQuery(hostname string) []byte {
 //     its CLASS is IN, and its RDLENGTH is exactly 4;
 //   - CNAME answers' owner must equal the queried name and their target
 //     must be a well-formed name.
-func parseA(resp []byte, query []byte, hostname string) (ip string, ttl int, cname string, err error) {
+func parseA(resp []byte, query []byte, hostname string) (ips []string, ttl int, cname string, err error) {
 	if len(resp) < 12 {
-		return "", 0, "", fmt.Errorf("dns: short response")
+		return nil, 0, "", fmt.Errorf("dns: short response")
 	}
 	// transaction id must match the outstanding query
 	if resp[0] != query[0] || resp[1] != query[1] {
-		return "", 0, "", fmt.Errorf("dns: transaction id mismatch")
+		return nil, 0, "", fmt.Errorf("dns: transaction id mismatch")
 	}
 	// header flags: QR=1, opcode=0, RCODE=0
 	if resp[2]&0x80 == 0 {
-		return "", 0, "", fmt.Errorf("dns: not a response (QR=0)")
+		return nil, 0, "", fmt.Errorf("dns: not a response (QR=0)")
 	}
 	if resp[2]&0x78 != 0 {
-		return "", 0, "", fmt.Errorf("dns: unsupported opcode")
+		return nil, 0, "", fmt.Errorf("dns: unsupported opcode")
 	}
 	if resp[3]&0x0F != 0 {
-		return "", 0, "", fmt.Errorf("dns: rcode %d (server failure)", resp[3]&0x0F)
+		return nil, 0, "", fmt.Errorf("dns: rcode %d (server failure)", resp[3]&0x0F)
 	}
 	qd := int(resp[4])<<8 | int(resp[5])
 	an := int(resp[6])<<8 | int(resp[7])
 	if qd != 1 {
-		return "", 0, "", fmt.Errorf("dns: qdcount %d (want 1)", qd)
+		return nil, 0, "", fmt.Errorf("dns: qdcount %d (want 1)", qd)
 	}
 	if an == 0 {
-		return "", 0, "", fmt.Errorf("dns: zero answers")
+		return nil, 0, "", fmt.Errorf("dns: zero answers")
 	}
 	// the question section must be byte-identical to the query's own
 	qEnd := 12
 	_, o, perr := skipName(resp, qEnd)
 	if perr != nil {
-		return "", 0, "", perr
+		return nil, 0, "", perr
 	}
 	qEnd = o + 4
 	if qEnd > len(resp) {
-		return "", 0, "", fmt.Errorf("dns: question overruns")
+		return nil, 0, "", fmt.Errorf("dns: question overruns")
 	}
 	if !bytesEqual(resp[12:qEnd], query[12:qEnd]) {
-		return "", 0, "", fmt.Errorf("dns: question section mismatch")
+		return nil, 0, "", fmt.Errorf("dns: question section mismatch")
 	}
 	wantName := strings.ToLower(hostname)
 	curName := wantName // the name the next accepted record must be owned by
 	var lastCNAME string
 	off := qEnd
-	var foundIP string
+	found := []string{} // V66 P0-03: EVERY A record of the terminal name
+	seen := map[string]bool{}
 	minSeen := 0 // minimum TTL across every accepted record in the chain
 	for i := 0; i < an && off < len(resp); i++ {
 		owner, o, perr := skipName(resp, off)
 		if perr != nil {
-			return "", 0, "", perr
+			return nil, 0, "", perr
 		}
 		off = o
 		if off+10 > len(resp) {
-			return "", 0, "", fmt.Errorf("dns: answer header overruns")
+			return nil, 0, "", fmt.Errorf("dns: answer header overruns")
 		}
 		typ := int(resp[off])<<8 | int(resp[off+1])
 		class := int(resp[off+2])<<8 | int(resp[off+3])
@@ -601,20 +653,20 @@ func parseA(resp []byte, query []byte, hostname string) (ip string, ttl int, cna
 		rdlen := int(resp[off+8])<<8 | int(resp[off+9])
 		off += 10
 		if off+rdlen > len(resp) {
-			return "", 0, "", fmt.Errorf("dns: rdata overruns")
+			return nil, 0, "", fmt.Errorf("dns: rdata overruns")
 		}
 		ownerLower := strings.ToLower(owner)
 		switch typ {
 		case 5: // CNAME
 			if ownerLower != curName {
-				return "", 0, "", fmt.Errorf("dns: cname owner %q does not match %q", owner, curName)
+				return nil, 0, "", fmt.Errorf("dns: cname owner %q does not match %q", owner, curName)
 			}
 			target, o2, perr := skipName(resp, off)
 			if perr != nil || o2 != off+rdlen {
-				return "", 0, "", fmt.Errorf("dns: cname rdata malformed")
+				return nil, 0, "", fmt.Errorf("dns: cname rdata malformed")
 			}
 			if target == "" {
-				return "", 0, "", fmt.Errorf("dns: cname target empty")
+				return nil, 0, "", fmt.Errorf("dns: cname target empty")
 			}
 			if minSeen == 0 || (ttl > 0 && ttl < minSeen) {
 				minSeen = ttl
@@ -623,33 +675,35 @@ func parseA(resp []byte, query []byte, hostname string) (ip string, ttl int, cna
 			curName = lastCNAME
 		case 1: // A
 			if class != 1 {
-				return "", 0, "", fmt.Errorf("dns: A record class %d (want IN)", class)
+				return nil, 0, "", fmt.Errorf("dns: A record class %d (want IN)", class)
 			}
 			if rdlen != 4 {
-				return "", 0, "", fmt.Errorf("dns: A record rdlength %d (want 4)", rdlen)
+				return nil, 0, "", fmt.Errorf("dns: A record rdlength %d (want 4)", rdlen)
 			}
 			if ownerLower != curName {
-				return "", 0, "", fmt.Errorf("dns: A record owner %q does not match %q", owner, curName)
+				return nil, 0, "", fmt.Errorf("dns: A record owner %q does not match %q", owner, curName)
 			}
 			if minSeen == 0 || (ttl > 0 && ttl < minSeen) {
 				minSeen = ttl
 			}
-			if foundIP == "" {
-				foundIP = net.IP(resp[off : off+4]).String()
+			ip := net.IP(resp[off : off+4]).String()
+			if !seen[ip] {
+				seen[ip] = true
+				found = append(found, ip)
 			}
 		}
 		off += rdlen
 	}
-	if foundIP != "" {
-		return foundIP, minSeen, "", nil
+	if len(found) > 0 {
+		return found, minSeen, "", nil
 	}
 	if lastCNAME != "" {
 		// CNAME present but no A in this message: follow the chain with a
 		// fresh query for the target (bounded by queryA's hop loop); the
 		// traversed CNAME TTL participates in the chain minimum.
-		return "", minSeen, lastCNAME, nil
+		return nil, minSeen, lastCNAME, nil
 	}
-	return "", 0, "", fmt.Errorf("dns: no A record in answers")
+	return nil, 0, "", fmt.Errorf("dns: no A record in answers")
 }
 
 // bytesEqual is the bounded helper for the question-section comparison.

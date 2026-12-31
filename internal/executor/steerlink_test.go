@@ -66,18 +66,23 @@ if os.environ.get("STEER_KIND") == "nft":
         open(state, "w").write("\n".join(present))
         sys.exit(0)
     if sub == "delete":
-        # argv: delete rule ip nat PREROUTING handle N
-        h = argv[-1]
-        keep = set()
-        for rule in present:
-            if not rule.endswith("# del " + h):
-                keep.add(rule)
-        open(state, "w").write("\n".join(keep))
+        # argv: delete rule ip nat PREROUTING handle N — handles are the
+        # sorted-position ids the -a listing assigns (40+i)
+        h = int(argv[-1])
+        rules = sorted(present)
+        idx = h - 40
+        if 0 <= idx < len(rules):
+            present.discard(rules[idx])
+            open(state, "w").write("\n".join(present))
         sys.exit(0)
     sys.exit(0)
 # iptables semantics
 op = argv[2]
 key = " ".join(argv[3:])
+if op == "-S":
+    for rule in sorted(present):
+        print("-A " + rule)
+    sys.exit(0)
 if op == "-C":
     sys.exit(0 if key in present else 1)
 if op == "-A":
@@ -497,3 +502,184 @@ func TestSteerLinkLeaseNetworkBinding(t *testing.T) {
 
 var _ = fmt.Sprintf
 var _ = hex.EncodeToString
+
+// --- V66 P0-06: ownership marker + restart reconciliation ---
+
+func TestSteerLinkIPTablesRulesCarryOwnershipMarker(t *testing.T) {
+	// V66 P0-06 (rule ownership): every iptables rule the executor adds
+	// carries the `sts-c3 <vip>` comment — the marker reconcile relies on
+	// to tell OUR stale rules from a FOREIGN rule in the same chain.
+	f, priv, c, _, log := steerFixture(t, "iptables")
+	localIP := localIPv4(t)
+	env := signedSteerLease(t, *priv, "net-test00000001", string(f.nodeID), nil)
+	raw, _ := json.Marshal(env)
+	if resp, err := c.SteerApplyLease(steerReq("add", "iptables", localIP), raw); err != nil || !resp.OK {
+		t.Fatalf("add: %v %+v", err, resp)
+	}
+	b, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adds := 0
+	for _, ln := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		if !strings.Contains(ln, " -A ") {
+			continue
+		}
+		adds++
+		if !strings.Contains(ln, "-m comment --comment sts-c3 45.126.249.250 ") {
+			t.Fatalf("added rule must carry the ownership marker: %q", ln)
+		}
+	}
+	if adds == 0 {
+		t.Fatal("no add invocations logged")
+	}
+}
+
+func seedIptablesState(t *testing.T, statePath string, lines ...string) {
+	t.Helper()
+	var cur []string
+	if b, err := os.ReadFile(statePath); err == nil {
+		cur = strings.Split(strings.TrimSpace(string(b)), "\n")
+		if strings.TrimSpace(string(b)) == "" {
+			cur = nil
+		}
+	}
+	cur = append(cur, lines...)
+	if err := os.WriteFile(statePath, []byte(strings.Join(cur, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSteerReconcileIPTablesRemovesStaleKeepsLiveAndForeign(t *testing.T) {
+	// V66 P0-06 (restart reconciliation + stale rule removal + rule
+	// ownership): after an add, the kernel state holds the LIVE rules for
+	// VIP 45.126.249.250. A crash-window STALE rule for a DIFFERENT vip and
+	// a FOREIGN (untagged) DNAT rule are seeded next to them. Reconcile
+	// with the live keep-set {45.126.249.250} must remove ONLY the stale
+	// MARKED rule — the live pair stays, the foreign rule is untouched.
+	f, priv, c, stub, _ := steerFixture(t, "iptables")
+	localIP := localIPv4(t)
+	statePath := stub + ".state"
+	env := signedSteerLease(t, *priv, "net-test00000001", string(f.nodeID), nil)
+	raw, _ := json.Marshal(env)
+	if resp, err := c.SteerApplyLease(steerReq("add", "iptables", localIP), raw); err != nil || !resp.OK {
+		t.Fatalf("add: %v %+v", err, resp)
+	}
+	// a STALE marked rule from a crashed rotate (vip 203.0.113.99) and a
+	// FOREIGN untagged DNAT rule owned by someone else
+	seedIptablesState(t, statePath,
+		"PREROUTING -i tunl0 -d 203.0.113.99 -p tcp --dport 8080 -m comment --comment sts-c3 203.0.113.99 -j DNAT --to-destination "+localIP+":8080",
+		"PREROUTING -i tunl0 -d 198.51.100.1 -p tcp --dport 8080 -j DNAT --to-destination "+localIP+":8080",
+	)
+	live := []SteerLive{{VIP: "45.126.249.250", Iface: "tunl0", LocalIP: localIP, LocalPort: 8080}}
+	resp, err := c.SteerReconcile(&SteerReconcile{Backend: "iptables", Live: live})
+	if err != nil || !resp.OK {
+		t.Fatalf("reconcile: %v %+v", err, resp)
+	}
+	if resp.Removed != 1 {
+		t.Fatalf("exactly the stale MARKED rule must be removed, got %d", resp.Removed)
+	}
+	b, _ := os.ReadFile(statePath)
+	got := string(b)
+	if strings.Contains(got, "203.0.113.99") {
+		t.Fatalf("stale marked rule must be removed (state %q)", got)
+	}
+	if !strings.Contains(got, "45.126.249.250") {
+		t.Fatalf("live rule must survive reconciliation (state %q)", got)
+	}
+	if !strings.Contains(got, "198.51.100.1") {
+		t.Fatalf("FOREIGN untagged rule must NEVER be touched (state %q)", got)
+	}
+	// idempotent: re-running the same reconcile removes nothing further
+	resp2, err := c.SteerReconcile(&SteerReconcile{Backend: "iptables", Live: live})
+	if err != nil || !resp2.OK || resp2.Removed != 0 {
+		t.Fatalf("reconcile must be idempotent: %v %+v", err, resp2)
+	}
+	// empty keep-set (full withdrawal): every MARKED rule goes, the
+	// foreign rule STILL stays
+	resp3, err := c.SteerReconcile(&SteerReconcile{Backend: "iptables"})
+	if err != nil || !resp3.OK {
+		t.Fatalf("reconcile empty: %v %+v", err, resp3)
+	}
+	if resp3.Removed != 2 {
+		t.Fatalf("both live lanes must go with an empty keep-set, got %d", resp3.Removed)
+	}
+	b3, _ := os.ReadFile(statePath)
+	if !strings.Contains(string(b3), "198.51.100.1") {
+		t.Fatalf("foreign rule must survive even a full withdrawal (state %q)", string(b3))
+	}
+}
+
+func TestSteerReconcileNftRemovesStaleKeepsLiveAndForeign(t *testing.T) {
+	// Same semantics on the nft backend: handle-exact delete of MARKED
+	// stale rules only.
+	f, priv, c, stub, _ := steerFixture(t, "nft")
+	localIP := localIPv4(t)
+	statePath := stub + ".state"
+	_ = statePath
+	env := signedSteerLease(t, *priv, "net-test00000001", string(f.nodeID), nil)
+	raw, _ := json.Marshal(env)
+	if resp, err := c.SteerApplyLease(steerReq("add", "nft", localIP), raw); err != nil || !resp.OK {
+		t.Fatalf("add: %v %+v", err, resp)
+	}
+	marker := fmt.Sprintf("comment %q", "sts-c3 203.0.113.99")
+	seedIptablesState(t, statePath,
+		"iifname \"tunl0\" ip daddr 203.0.113.99 tcp dport 8080 dnat to "+localIP+":8080 "+marker,
+		"iifname \"tunl0\" ip daddr 198.51.100.1 tcp dport 8080 dnat to "+localIP+":8080",
+	)
+	live := []SteerLive{{VIP: "45.126.249.250", Iface: "tunl0", LocalIP: localIP, LocalPort: 8080}}
+	resp, err := c.SteerReconcile(&SteerReconcile{Backend: "nft", Live: live})
+	if err != nil || !resp.OK {
+		t.Fatalf("reconcile: %v %+v", err, resp)
+	}
+	if resp.Removed != 1 {
+		t.Fatalf("exactly the stale MARKED nft rule must be removed, got %d", resp.Removed)
+	}
+	b, _ := os.ReadFile(statePath)
+	if strings.Contains(string(b), "203.0.113.99") {
+		t.Fatalf("stale marked nft rule must be removed (state %q)", string(b))
+	}
+	if !strings.Contains(string(b), "45.126.249.250") {
+		t.Fatalf("live nft rules must survive (state %q)", string(b))
+	}
+	if !strings.Contains(string(b), "198.51.100.1") {
+		t.Fatalf("FOREIGN untagged nft rule must never be touched (state %q)", string(b))
+	}
+}
+
+func TestSteerReconcileValidationFailsClosed(t *testing.T) {
+	_, _, c, _, _ := steerFixture(t, "iptables")
+	cases := []SteerReconcile{
+		{Backend: "ipset"}, // unknown backend
+		{Backend: "iptables", Live: []SteerLive{{VIP: "10.0.0.1", Iface: "tunl0", LocalIP: "10.1.1.1", LocalPort: 8080}}},        // private vip
+		{Backend: "iptables", Live: []SteerLive{{VIP: "45.126.249.250", Iface: "tunl0", LocalIP: "127.0.0.1", LocalPort: 8080}}}, // loopback local
+
+	}
+	for i, r := range cases {
+		if resp, err := c.SteerReconcile(&r); err == nil && resp.OK {
+			t.Fatalf("case %d must fail closed", i)
+		}
+	}
+}
+
+func TestSteerReconcileRunsWhileDisabled(t *testing.T) {
+	// The reconcile direction is delete-only cleanup: it stays available
+	// while acceptance is disabled (same class as "del" — V16-06).
+	f, priv, c, _, _ := steerFixture(t, "iptables")
+	localIP := localIPv4(t)
+	env := signedSteerLease(t, *priv, "net-test00000001", string(f.nodeID), nil)
+	raw, _ := json.Marshal(env)
+	if resp, err := c.SteerApplyLease(steerReq("add", "iptables", localIP), raw); err != nil || !resp.OK {
+		t.Fatalf("add: %v %+v", err, resp)
+	}
+	if err := c.DisableRequest("maintenance window"); err != nil {
+		t.Fatalf("disable: %v", err)
+	}
+	resp, err := c.SteerReconcile(&SteerReconcile{Backend: "iptables"})
+	if err != nil || !resp.OK {
+		t.Fatalf("reconcile must run while disabled (cleanup direction): %v %+v", err, resp)
+	}
+	if resp.Removed != 2 {
+		t.Fatalf("empty keep-set must remove both marked lanes, got %d", resp.Removed)
+	}
+}

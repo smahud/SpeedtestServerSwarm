@@ -214,6 +214,14 @@ type AgentConfig struct {
 	// ("add" only — V50-S3 discipline).
 	SteerApply func(lease routeplan.SteeringLease, on bool, env *routeplan.LeaseEnvelope) error
 
+	// SteerReconcile (V66 P0-06) runs the executor's restart
+	// reconciliation at daemon startup with the LIVE keep-set (the
+	// re-verified durable leases): every MARKED C-3′ rule that backs
+	// nothing in the keep-set is deleted — crash-window leftovers can
+	// never outlive the durable state, and FOREIGN unmarked rules are
+	// never touched. nil = no privileged path (nothing to reconcile).
+	SteerReconcile func(live []routeplan.SteeringLease) error
+
 	// OnSteerEvent observes steering-lease lifecycle events (the same
 	// metrics-sink discipline as OnRouteEvent).
 	OnSteerEvent func(kind string, fields map[string]any)

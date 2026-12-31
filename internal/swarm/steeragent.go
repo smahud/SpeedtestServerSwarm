@@ -57,20 +57,36 @@ const (
 )
 
 // TargetFresh reports whether the lease's target-identity observation is
-// still inside its DNS freshness window (the targetid freshness gate,
-// mirrored lease-side: DnsTTL clamped, with the same skew allowance).
+// still inside its DNS freshness window — the EXACT targetid semantics
+// (V66 P0-01: worker and controller now share one freshness definition).
+//
+// V66 corrections to the V64/V65 worker-side gate (the audit finding):
+//   - the AUTHORITATIVE TTL is honored EXACTLY when shorter — the old
+//     60-second floor let a 1-second-TTL zone stay "fresh" for a minute
+//     (padded by the additional skew allowance up to ~360 s: an address
+//     DNS may already have moved was still being served);
+//   - the DNS freshness window is NOT extended by the lease clock-skew
+//     allowance: LeaseSkewSec exists for lease EXPIRY comparison drift,
+//     never to stretch a DNS observation beyond its own TTL — a signed
+//     lease or record must not resurrect an expired address;
+//   - a future-dated observation (clock badly ahead) is rejected, not
+//     granted a full window.
 func TargetFresh(l routeplan.SteeringLease, now int64) bool {
+	if l.TargetDnsObserved <= 0 {
+		return false // no observation at all is never fresh
+	}
+	age := now - l.TargetDnsObserved
+	if age < 0 {
+		return false // future-dated observation: rejected (fail closed)
+	}
 	ttl := int64(l.TargetDnsTTL)
 	if ttl <= 0 {
-		ttl = 300
-	}
-	if ttl < 60 {
-		ttl = 60
+		ttl = 300 // unusable TTL: the conservative default window (targetid.DefaultTTLWindow)
 	}
 	if ttl > 3600 {
 		ttl = 3600
 	}
-	return now-l.TargetDnsObserved <= ttl+routeplan.LeaseSkewSec
+	return age <= ttl
 }
 
 // applySteerDirective implements the two C-3′ steer actions inside the
@@ -180,10 +196,14 @@ func (a *Agent) loadSteerLease() error {
 		_ = os.Rename(filepath.Join(a.cfg.StateDir, steerLeaseFile), filepath.Join(a.cfg.StateDir, steerLeaseFile+".corrupt"))
 		a.setSteerLease(routeplan.SteeringLeaseRecord{})
 		a.steerEvent("steer_corrupt_state", map[string]any{"phase": "startup"})
+		a.steerStartupReconcile(nil) // V66 P0-06: nothing backs any marked rule
 		return fmt.Errorf("agent: corrupt steer_lease.json (moved to .corrupt; steering withdrawn)")
 	}
 	a.setSteerLease(rec)
 	if !rec.Applied {
+		// the durable record says never-applied: any MARKED rule still in
+		// the kernel is a crash-window leftover by definition (V66 P0-06).
+		a.steerStartupReconcile(nil)
 		return nil
 	}
 	// re-verify: signature, binding, expiry, target freshness — the
@@ -215,6 +235,9 @@ func (a *Agent) loadSteerLease() error {
 			}
 			a.steerEvent("steer_reapplied", map[string]any{"vip": lease.VIP, "rev": lease.Rev})
 		}
+		// V66 P0-06 restart reconciliation: everything MARKED except the
+		// live (re-verified, re-applied) lease is a stale leftover.
+		a.steerStartupReconcile([]routeplan.SteeringLease{lease})
 		return nil
 	}
 	// invalid on restart: remove before serving (fail closed)
@@ -224,9 +247,27 @@ func (a *Agent) loadSteerLease() error {
 			a.steerEvent("steer_withdraw_apply_error", map[string]any{"vip": rec.Lease.VIP, "error": err.Error(), "phase": "startup"})
 		}
 	}
+	// V66 P0-06: the withdrawal's exact-spec delete is supplemented by a
+	// marker sweep — nothing of ours survives an invalid restart.
+	a.steerStartupReconcile(nil)
 	a.setSteerLease(routeplan.SteeringLeaseRecord{})
 	_ = a.persistSteerLease()
 	return nil
+}
+
+// steerStartupReconcile runs the executor's restart reconciliation with
+// the live keep-set (V66 P0-06): every MARKED C-3′ rule that backs nothing
+// in the keep-set is deleted, FOREIGN unmarked rules are never touched.
+// No privileged path wired = nothing to reconcile (research posture).
+func (a *Agent) steerStartupReconcile(live []routeplan.SteeringLease) {
+	if a.cfg.SteerReconcile == nil {
+		return
+	}
+	if err := a.cfg.SteerReconcile(live); err != nil {
+		a.steerEvent("steer_reconcile_error", map[string]any{"error": err.Error(), "live": len(live)})
+		return
+	}
+	a.steerEvent("steer_reconciled", map[string]any{"live": len(live), "phase": "startup"})
 }
 
 func (a *Agent) loadSteerLeaseSafe() {

@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"strconv"
 	"strings"
@@ -532,7 +533,23 @@ func (s *Server) bindUDPLocked() error {
 			}
 			return fmt.Errorf("udp bind %s: %w", addr, err)
 		}
-		udps = append(udps, uc.(*net.UDPConn))
+		c := uc.(*net.UDPConn)
+		// V66 (P0-6.3 root cause, item "UDP socket queue"): deepen the loss
+		// socket queues. The official client derives packetLoss from the
+		// LOSS/RECV round-trip on this socket; under heavy serving load the
+		// default ~212 KB buffers let loss datagrams and RECV replies drop
+		// in the kernel queues — measured as 21% "packet loss" by the client
+		// on the busiest lab combination (C12) while every datagram the
+		// daemon HANDLED was accounted perfectly (evidence V66). Bigger
+		// queues absorb the burst; the protocol, replies and accounting
+		// are byte-for-byte unchanged (no evaluator/threshold touched).
+		// Best-effort: an OS that clamps rmem_max/wmem_max simply keeps its
+		// own bound (logged once, never fatal — serving is more important
+		// than the buffer depth).
+		if err := tuneUDPBuffers(c); err != nil {
+			log.Printf("native: udp :%d buffer tuning: %v (continuing with system defaults)", port, err)
+		}
+		udps = append(udps, c)
 		udpBound = append(udpBound, port)
 	}
 	for _, u := range udps {

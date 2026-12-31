@@ -989,11 +989,14 @@ func (a *APIServer) handleEnroll(w http.ResponseWriter, r *http.Request) {
 			if cur.WgIP != "" {
 				member.WgIP = cur.WgIP // re-join keeps the tunnel address stable
 			}
-			if cur.WgRelayKey != "" {
+			// V66 12.1: a re-joining member at/above the WGR2 retirement
+			// floor does NOT inherit the legacy key — its WGR2 key is
+			// retired (below the floor it survives the re-join).
+			if cur.WgRelayKey != "" && !wgr2Retired(e.Version) {
 				member.WgRelayKey = cur.WgRelayKey // durable relay key survives re-joins
 			}
 		}
-		if member.WgRelayKey == "" {
+		if member.WgRelayKey == "" && !wgr2Retired(e.Version) {
 			member.WgRelayKey = newWGRelayKey() // V62 WG-SEC-02: issued once, controller-signed
 		}
 		if member.WgIP == "" && a.wgAlloc != nil {
@@ -1189,8 +1192,22 @@ func (a *APIServer) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 		cur.WgRelay = true
 		wgChanged = true
 	}
-	if hb.WgPub != "" && cur.WgRelayKey == "" {
+	if hb.WgPub != "" && cur.WgRelayKey == "" && !wgr2Retired(hb.Version) {
 		cur.WgRelayKey = newWGRelayKey() // V62 WG-SEC-02: issue at first authorized overlay presence
+		wgChanged = true
+	}
+	// V66 WGR3 retirement floor (12.1: downgrade resistance + retirement):
+	// members at/above the floor publish an attested relay-SIGN key, so
+	// their WGR2 shared HMAC key is RETIRED — the controller stops issuing
+	// it and strips an existing one. The signed record IS the capability
+	// state: peers re-reconcile, the retired key vanishes from their
+	// snapshots, and any WGR2 frame that member later produces (a
+	// downgrade or forgery attempt — it can no longer legitimately sign
+	// one) fails verification everywhere. Below the floor (rolling
+	// upgrade) the key stays: mixed-version relay keeps working both
+	// directions until the fleet crosses the floor.
+	if wgr2Retired(hb.Version) && cur.WgRelayKey != "" {
+		cur.WgRelayKey = "" // retired (the member's record keeps wg_rsig_pub)
 		wgChanged = true
 	}
 	if hb.WgRelaySignPub != "" && hb.WgRelaySignPub != cur.WgRelaySignPub {
@@ -1858,6 +1875,20 @@ const wgAttestFloor = "1.6.0-beta.10"
 // contract; only explicitly older versions keep the legacy path).
 func wgAttestRequired(version string) bool {
 	return !versionLess(version, wgAttestFloor)
+}
+
+// wgr2RelayKeyFloor is the first version whose members are FULLY WGR3: the
+// controller retires their WGR2 shared relay key (stops issuing, strips
+// an existing one — V66 Part 12.1). The fleet-wide wg_rkey removal at a
+// later operator-selected floor-of-floors removes the issuance path
+// entirely once no member below this version remains.
+const wgr2RelayKeyFloor = "1.6.0-beta.11"
+
+// wgr2Retired reports whether a member version is at/above the WGR2
+// retirement floor (unknown/unparseable versions compare LOW — a legacy
+// binary keeps its key during the rolling upgrade, never the reverse).
+func wgr2Retired(version string) bool {
+	return !versionLess(version, wgr2RelayKeyFloor)
 }
 
 // versionLess compares two dotted versions with numeric segments and a

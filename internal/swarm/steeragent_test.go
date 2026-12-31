@@ -254,3 +254,153 @@ func TestSteerLoadFailClosed(t *testing.T) {
 		t.Fatalf("restart must withdraw the unverified steering: calls=%v", rec2.calls)
 	}
 }
+
+// TestTargetFreshTTLConsistency (V66 P0-01): the worker-side freshness gate
+// uses the EXACT targetid semantics — a 1-second authoritative TTL is
+// honored exactly (never floored to 60 s or padded by the lease skew), the
+// skew allowance no longer stretches the DNS window, and future-dated
+// observations are rejected. A TTL-1 lease is stale 1 second after the
+// observation — the padded ~360 s behavior of V65 is gone.
+func TestTargetFreshTTLConsistency(t *testing.T) {
+	base := routeplan.SteeringLease{TargetDnsTTL: 1, TargetDnsObserved: 1_700_000_000}
+	cases := []struct {
+		name string
+		ttl  int
+		at   int64
+		want bool
+	}{
+		{"ttl1 fresh at age 1", 1, 1_700_000_000 + 1, true},
+		{"ttl1 STALE at age 2 (was fresh ~360s in V65)", 1, 1_700_000_000 + 2, false},
+		{"ttl1 stale at age 61 (old 60s floor class)", 1, 1_700_000_000 + 61, false},
+		{"ttl30 fresh at age 30", 30, 1_700_000_000 + 30, true},
+		{"ttl30 stale at age 31", 30, 1_700_000_000 + 31, false},
+		{"ttl60 fresh at age 60", 60, 1_700_000_000 + 60, true},
+		{"ttl300 fresh at age 300 (no +300 skew stretch)", 300, 1_700_000_000 + 300, true},
+		{"ttl300 STALE at age 301 (skew must not stretch DNS)", 300, 1_700_000_000 + 301, false},
+		{"ttl3600 fresh at age 3600", 3600, 1_700_000_000 + 3600, true},
+		{"ttl99999 clamps to 3600", 99999, 1_700_000_000 + 3600, true},
+		{"ttl99999 clamped stale at 3601", 99999, 1_700_000_000 + 3601, false},
+		{"ttl0 uses the conservative 300 default", 0, 1_700_000_000 + 300, true},
+		{"ttl0 default stale at 301", 0, 1_700_000_000 + 301, false},
+	}
+	for _, c := range cases {
+		l := base
+		l.TargetDnsTTL = c.ttl
+		l.TargetDnsObserved = 1_700_000_000
+		if got := TargetFresh(l, c.at); got != c.want {
+			t.Errorf("%s: TargetFresh(ttl=%d, age=%d) = %v, want %v", c.name, c.ttl, c.at-1_700_000_000, got, c.want)
+		}
+	}
+	// future-dated observation: rejected (never a full window of credit)
+	fut := base
+	fut.TargetDnsObserved = 1_700_000_000 + 500
+	if TargetFresh(fut, 1_700_000_000) {
+		t.Fatal("a future-dated DNS observation must be rejected (fail closed)")
+	}
+	// missing observation is never fresh
+	zero := base
+	zero.TargetDnsObserved = 0
+	if TargetFresh(zero, 1_700_000_000) {
+		t.Fatal("a missing observation must never be fresh")
+	}
+}
+
+// steerReconcileRecorder captures the keep-sets the startup
+// reconciliation received (V66 P0-06).
+type steerReconcileRecorder struct {
+	keepSets [][]routeplan.SteeringLease
+	failOn   bool
+}
+
+func (r *steerReconcileRecorder) reconcile(live []routeplan.SteeringLease) error {
+	cp := append([]routeplan.SteeringLease(nil), live...)
+	r.keepSets = append(r.keepSets, cp)
+	if r.failOn {
+		return os.ErrPermission
+	}
+	return nil
+}
+
+func TestSteerStartupReconciliation(t *testing.T) {
+	// V66 P0-06: every daemon restart reconciles the executor's MARKED
+	// rules against the durable truth — a VALID applied lease keeps its
+	// rules (keep-set carries it), and an invalid/absent one sweeps every
+	// marked rule (keep-set empty). Reconciliation failure is fail-visible
+	// but never blocks serving (cleanup direction).
+	dir := t.TempDir()
+	ag, priv, _ := steerTestAgent(t, dir, true)
+	rr := &steerReconcileRecorder{}
+	ag.cfg.SteerReconcile = rr.reconcile
+	now := time.Now().Unix()
+
+	// (a) no durable lease at all → empty keep-set sweep
+	if err := ag.loadSteerLease(); err != nil {
+		t.Fatal(err)
+	}
+	if len(rr.keepSets) != 0 {
+		t.Fatalf("no steer_lease.json = no reconcile call expected (nothing persisted to back a rule), got %d", len(rr.keepSets))
+	}
+
+	// (b) a VALID applied lease → keep-set carries exactly that lease
+	env := steerDirective(t, priv, ag, 10, ActionSteerAnnounce, ptrSteer(steerLeaseFor(ag, now, 600, "net-v64test")))
+	ag.applyDirectiveOp(env)
+	if len(rr.keepSets) != 0 {
+		t.Fatal("the announce path must not reconcile (only startup does)")
+	}
+	if err := ag.loadSteerLease(); err != nil {
+		t.Fatal(err)
+	}
+	if len(rr.keepSets) != 1 || len(rr.keepSets[0]) != 1 || rr.keepSets[0][0].VIP != "45.126.249.250" {
+		t.Fatalf("valid restart must reconcile with the live lease keep-set: %+v", rr.keepSets)
+	}
+
+	// (c) an EXPIRED durable lease → empty keep-set sweep (stale marked
+	// rules can never outlive an invalid restart)
+	expired := steerLeaseFor(ag, now-3600, 1, "net-v64test")
+	expiredEnv, err := routeplan.SignSteering(priv, expired)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := routeplan.SteeringLeaseRecord{Applied: true, Lease: expired, Envelope: expiredEnv}
+	b, _ := json.Marshal(rec)
+	if err := os.WriteFile(filepath.Join(dir, "steer_lease.json"), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ag.loadSteerLease(); err != nil {
+		t.Fatal(err)
+	}
+	if len(rr.keepSets) != 2 || len(rr.keepSets[1]) != 0 {
+		t.Fatalf("invalid restart must reconcile with an EMPTY keep-set: %+v", rr.keepSets)
+	}
+
+	// (d) a corrupt durable lease → the empty sweep still runs before the error
+	if err := os.WriteFile(filepath.Join(dir, "steer_lease.json"), []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_ = ag.loadSteerLease() // returns the honest error
+	if len(rr.keepSets) != 3 || len(rr.keepSets[2]) != 0 {
+		t.Fatalf("corrupt restart must still reconcile with an EMPTY keep-set: %+v", rr.keepSets)
+	}
+
+	// (e) reconciliation failure is fail-visible (event) but not fatal
+	rr.failOn = true
+	if err := ag.loadSteerLease(); err != nil {
+		t.Fatalf("corrupt state already handled: %v", err)
+	}
+	// the corrupt file was moved aside: reload with none present — error
+	// surfaced via the event path; serving continues
+	ag2, priv2, _ := steerTestAgent(t, dir, true)
+	rr2 := &steerReconcileRecorder{failOn: true}
+	ag2.cfg.SteerReconcile = rr2.reconcile
+	env2 := steerDirective(t, priv2, ag2, 20, ActionSteerAnnounce, ptrSteer(steerLeaseFor(ag2, time.Now().Unix(), 600, "net-v64test"))) // fresh opID: the durable watermark from ag is shared through the dir
+	ag2.applyDirectiveOp(env2)
+	if err := ag2.loadSteerLease(); err != nil {
+		t.Fatal(err)
+	}
+	if len(rr2.keepSets) != 1 || len(rr2.keepSets[0]) != 1 {
+		t.Fatalf("valid restart must attempt the reconcile with the live lease: %+v", rr2.keepSets)
+	}
+	if !ag2.SteerServingEligible() {
+		t.Fatal("a reconcile failure must not withdraw a valid applied lease (cleanup direction, fail-visible only)")
+	}
+}

@@ -54,3 +54,27 @@ func TestPropsIntAnyOfficialHeaderKeyFirst(t *testing.T) {
 		t.Fatalf("invalid official value must fall back to legacy: got %d, want 4096", got)
 	}
 }
+
+// TestSteerSchedulerRequiresResearchAck (V66 P0-05): production runtimes
+// REFUSE a C-3′ scheduler configuration without the explicit research
+// acknowledgment — a warning is not enforcement. The lab posture
+// (STS_C3_RESEARCH=1) is the only accepted path.
+func TestSteerSchedulerRequiresResearchAck(t *testing.T) {
+	// no acknowledgment, scheduler on → refused
+	for k, v := range map[string]string{
+		"STS_C3_ENABLED": "1", "STS_C3_TARGET_HOSTNAME": "kudus.an-group.my.id",
+		"STS_C3_SERVER_ID": "16143", "STS_C3_TRANSPORT": "fou-ipip", "STS_C3_IFACE": "tunl0",
+	} {
+		t.Setenv(k, v)
+	}
+	_, _, _, _, _, _, _, _, enabled, err := steerSchedulerConfigFromEnv()
+	if err == nil || enabled {
+		t.Fatalf("C-3' without STS_C3_RESEARCH=1 must be REFUSED (research-only mechanism), got enabled=%v err=%v", enabled, err)
+	}
+	// with the acknowledgment: the same config resolves (explicit research posture)
+	t.Setenv("STS_C3_RESEARCH", "1")
+	_, _, _, _, _, _, _, _, enabled, err = steerSchedulerConfigFromEnv()
+	if err != nil || !enabled {
+		t.Fatalf("C-3' with STS_C3_RESEARCH=1 must resolve, got enabled=%v err=%v", enabled, err)
+	}
+}

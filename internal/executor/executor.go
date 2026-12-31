@@ -62,16 +62,17 @@ import (
 
 // Request is the unix-socket wire protocol (one JSON object per line).
 type Request struct {
-	Op           string          `json:"op"`                      // ping | submit | status | list | sign | disable | revoke
-	Sealed       json.RawMessage `json:"sealed,omitempty"`        // submit: raw Sealed envelope bytes
-	TaskID       string          `json:"task_id,omitempty"`       // status: task id
-	Reason       string          `json:"reason,omitempty"`        // disable/revoke
-	Sign         *SignRequest    `json:"sign,omitempty"`          // sign: build+sign+seal a task
-	Route        *RouteLink      `json:"route,omitempty"`         // routelink: V15 typed serving-VIP op
-	StatusQuery  json.RawMessage `json:"status_query,omitempty"`  // status_signed: the SIGNED status-query body (V50-S1)
-	StatusTarget *StatusTarget   `json:"status_target,omitempty"` // sign_status: what to mint a query for (V50-S1)
-	Lease        json.RawMessage `json:"lease,omitempty"`         // routelink/steerlink add: the controller-SIGNED lease envelope (V50-S3)
-	Steer        *SteerLink      `json:"steer,omitempty"`         // steerlink: V64 typed C-3' DNAT-to-local op
+	Op           string          `json:"op"`                        // ping | submit | status | list | sign | disable | revoke
+	Sealed       json.RawMessage `json:"sealed,omitempty"`          // submit: raw Sealed envelope bytes
+	TaskID       string          `json:"task_id,omitempty"`         // status: task id
+	Reason       string          `json:"reason,omitempty"`          // disable/revoke
+	Sign         *SignRequest    `json:"sign,omitempty"`            // sign: build+sign+seal a task
+	Route        *RouteLink      `json:"route,omitempty"`           // routelink: V15 typed serving-VIP op
+	StatusQuery  json.RawMessage `json:"status_query,omitempty"`    // status_signed: the SIGNED status-query body (V50-S1)
+	StatusTarget *StatusTarget   `json:"status_target,omitempty"`   // sign_status: what to mint a query for (V50-S1)
+	Lease        json.RawMessage `json:"lease,omitempty"`           // routelink/steerlink add: the controller-SIGNED lease envelope (V50-S3)
+	Steer        *SteerLink      `json:"steer,omitempty"`           // steerlink: V64 typed C-3' DNAT-to-local op
+	SteerRec     *SteerReconcile `json:"steer_reconcile,omitempty"` // steerreconcile: V66 P0-06 restart reconciliation
 }
 
 // StatusTarget names the {target_node, task_id} a minted status query is
@@ -123,6 +124,7 @@ type Response struct {
 	Sign        *SignResult   `json:"sign,omitempty"`
 	SignedQuery string        `json:"signed_query,omitempty"` // sign_status: the signed status-query JSON (V50-S1)
 	List        []TaskSummary `json:"list,omitempty"`
+	Removed     int           `json:"removed,omitempty"` // steerreconcile: stale OUR rules deleted (V66 P0-06)
 }
 
 // TaskSummary is one entry of the bounded diagnostic list.
@@ -621,6 +623,8 @@ func (s *Server) handle(req Request) *Response {
 		return s.opRouteLink(req.Route, req.Lease)
 	case "steerlink":
 		return s.opSteerLink(req.Steer, req.Lease)
+	case "steerreconcile":
+		return s.opSteerReconcile(req.SteerRec)
 	default:
 		return &Response{OK: false, Error: "unknown op"}
 	}
