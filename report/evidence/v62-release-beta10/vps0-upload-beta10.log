@@ -1,0 +1,14 @@
+auto-update.sh -> uploaded 36999 
+BUILD_PROVENANCE.md -> uploaded 1005 
+install-controller.sh -> uploaded 3536 
+install-node.sh -> uploaded 3488 
+manifest-linux-amd64.json -> uploaded 359 
+manifest-linux-arm64.json -> uploaded 359 
+release.pub -> uploaded 113 
+SBOM.spdx -> uploaded 889 
+SHA256SUMS -> uploaded 903 
+speedtestserver-linux-amd64 -> uploaded 13202755 
+speedtestserver-linux-amd64.sha256 -> uploaded 94 
+speedtestserver-linux-arm64 -> uploaded 12487469 
+speedtestserver-linux-arm64.sha256 -> uploaded 94 
+UPLOAD-DONE

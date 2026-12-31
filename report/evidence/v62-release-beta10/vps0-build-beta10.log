@@ -1,0 +1,32 @@
+CHECKOUT-DONE
+build-release: commit=d82cdcd8f5bd81101e2960cf67f3a300f2d1ac1d version=1.6.0-beta.10 tag=v1.6.0-beta.10
+build-release: linux/amd64 (double build for determinism)
+go: downloading golang.org/x/crypto v0.37.0
+go: downloading golang.zx2c4.com/wireguard v0.0.0-20261024220952-b3bc704ef0ee
+go: downloading golang.org/x/net v0.39.0
+go: downloading golang.org/x/sys v0.32.0
+  manifest: /root/rc-v1.6.0-beta.10/manifest-linux-amd64.json
+build-release: linux/arm64 (double build for determinism)
+  manifest: /root/rc-v1.6.0-beta.10/manifest-linux-arm64.json
+  verified: manifest-linux-amd64.json (signature + digest)
+  verified: manifest-linux-arm64.json (signature + digest)
+  tamper-negative: REFUSED (good)
+  launcher CORE_SHA256 pins match installer/install-core.sh at v1.6.0-beta.10
+  release.pub matches templates/release.pub at v1.6.0-beta.10
+build-release: KIT COMPLETE at /root/rc-v1.6.0-beta.10
+total 25180
+drwxr-x---  2 root root     4096 Des 31 08:36 .
+drwx------ 52 root root     4096 Des 31 08:36 ..
+-rw-r-----  1 root root    36999 Des 31 08:36 auto-update.sh
+-rw-r-----  1 root root     1005 Des 31 08:36 BUILD_PROVENANCE.md
+-rwxr-x---  1 root root     3536 Des 31 08:36 install-controller.sh
+-rwxr-x---  1 root root     3488 Des 31 08:36 install-node.sh
+-rw-r-----  1 root root      359 Des 31 08:36 manifest-linux-amd64.json
+-rw-r-----  1 root root      359 Des 31 08:36 manifest-linux-arm64.json
+-rw-r-----  1 root root      113 Des 31 08:36 release.pub
+-rw-r-----  1 root root      889 Des 31 08:36 SBOM.spdx
+-rw-r-----  1 root root      903 Des 31 08:36 SHA256SUMS
+-rwxr-x---  1 root root 13202755 Des 31 08:36 speedtestserver-linux-amd64
+-rw-r-----  1 root root       94 Des 31 08:36 speedtestserver-linux-amd64.sha256
+-rwxr-x---  1 root root 12487469 Des 31 08:36 speedtestserver-linux-arm64
+-rw-r-----  1 root root       94 Des 31 08:36 speedtestserver-linux-arm64.sha256

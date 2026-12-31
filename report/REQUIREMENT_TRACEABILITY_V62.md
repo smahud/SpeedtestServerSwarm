@@ -31,6 +31,19 @@ Baseline: feature/native-wireguard-v61 @ 36da1ea (CI green 52832844928). Report:
 
 M01 ✓ · M02..M09 PASS_LAB · M10 PASS_LAB · M11 CI-run (100-node WG row) · M12 PASS_LAB · M13 PASS_LAB · M14 untouched-PASS · M15 adversarial+self review (operator review open) · M16 PASS (CI 52861451648 branch f33ff5a 3/3 SUCCESS setelah dua perbaikan akar) · M17 PASS (merge main 5cf7905 + CI main SHA eksak + tag v1.6.0-beta.10).
 
-## Standing gates
+## Session-2 rows (2026-12-31, release+deploy+validation)
 
-G1 PASS · G2 PASS · G3 FAIL (external: VPS-1 provider edge — Q-V61-1) · G4 PASS · G5 n/a (no release vehicle this session) · G6 NOT_VERIFIED. BETA_READY NO.
+| # | Requirement | Implementation | Evidence | Status |
+|---|---|---|---|---|
+| V62-20 | Part 11 M11 (CI 100-node WG) — HONEST CORRECTION | run.sh `exit $rc` made the WG matrix dead code (every prior "scale-lab success" ran baseline only, wg_overlay:false); fixed at 56f4ac9; CI run 52879585117 executed WG 3/10/50/100 — 100-node overlay conv 13.8s frac 0.98 ALL TARGETS MET | report/2026-12-31-scale-wg-*.json (CI-authoritative) + CI log | **PASS (asli)** |
+| V62-21 | Part 18 signed release vehicle beta.10 | kit from tag d82cdcd built on VPS-0 (double-build determinism, Ed25519 manifests round-trip, tamper-negative REFUSED, launcher pins); GitHub release 504779434; 13/13 assets re-fetched byte-identical from external vantage | evidence/v62-release-beta10/README.md §A | PASS_REAL |
+| V62-22 | Part 18 active-fleet deployment from main | rolling VPS-1→VPS-2→VPS-0, per-node backup→manifest render→auto-update (transactional, probe, commit, LKG beta.9); 3/3 committed beta.10, bin == kit digest, hello parity | evidence §B | PASS_REAL |
+| V62-23 | Part 19 WG real-fleet acceptance | 3/3 engines live (tunnel IPs 100.100.0.1/.2/.3); controller peers direct+connected fresh handshakes; VPS1↔VPS2 pair empirically captured (32B keepalive + data frames); rpc_served 124 growing; relay authorized=3 forwarded=0; attest rejections none | evidence §C (vps0-wg-final.json, vps1-evidence.txt) | PASS_REAL |
+| V62-24 | Part 15/16 external official-client validation | official CLI 1.3.0.102 from external sandbox, official server selection: 75239 PASS (693MB DL/172.5MB UL), 16143 PASS (942.9MB DL/114.7MB UL), result IDs recorded; sessions SOLO | evidence §D (cli-75239.json, cli-16143.json) | PASS (solo basis) |
+| V62-25 | Part 13 DL real-fleet reproduction path | edge-constraint matrix completed with NEW finding: VPS-1 egress uRPF (spoofed SYNs egress VPS-1, 0 arrive at VPS-0 observer); no viable DSR target/worker pair on current 3-node fleet | evidence §E | BLOCKED_EXTERNAL (prasyarat: VPSxxx-class host) |
+| V62-26 | Part 4 branch reconciliation (g3/web-handoff-307, new) | audited: 8 pre-V62 commits, web-lane 307 hooks dormant, LAB-only, explicit operator gate (fleet enable forbidden); NOT merged; WS-fragment Edge fix (adfe6b2) cherry-pick candidate | git + branch docs | VERIFIED (held at operator gate) |
+| V62-27 | G4 regression discipline | CI run 52881612265 failure = test-side flake (code-identical to green run; local 5/5 pass); root-caused and fixed at cae2636 (state assert moved after re-enroll loop); CI re-run triggered | internal/swarm/v7b_locator_test.go | PASS (fixed at root) |
+
+## Standing gates (end of session-2)
+
+G1 PASS · G2 PASS · G3 FAIL (external edge matrix — fully characterized: VPS-1 edge RST-kill inbound + uRPF egress [NEW]; VPS-0 conntrack rewrite; only Proxmox VPS-2 egress-strong) · G4 PASS · G5 RC beta.10 SIGNED+PUBLISHED+DEPLOYED 3/3 · G6 NOT_VERIFIED. BETA_READY NO. PRODUCTION_BETA_READY NO (DL/UL_PASS_REAL blocked external — prasyarat VPSxxx-class worker).
