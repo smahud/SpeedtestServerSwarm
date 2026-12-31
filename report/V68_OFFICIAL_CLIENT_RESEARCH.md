@@ -7,6 +7,9 @@ unmodified official Ookla CLI 1.3.0.102 has run full DL+UL measurement sessions
 against the project-owned lab daemon from inside a default-deny network
 namespace, twice, with verdict ACCEPTED by the runner's post-run verification.
 
+
+> **V69 §4.2 SUPERSESSION (2027-01-01):** the relay bootstrap (§2.1) is QUARANTINED — platform-configuration interception must not be a product dependency or acceptance route; the ACCEPTED-run numbers in §3 remain historical lab facts with that caveat. Also note the unit correction in report/V69_EXECUTION.md: the CLI JSON "bandwidth" field is bytes/s, so §3 throughputs are ~143 Gbit/s DL / ~69 Gbit/s UL, not 17.9/8.6 Gbps.
+
 ## 1. Platform dependencies of the client (discovery)
 
 Method: catch-all DNS (every A query answered 127.0.0.1, qnames logged) +

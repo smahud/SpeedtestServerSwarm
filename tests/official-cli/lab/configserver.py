@@ -8,33 +8,23 @@ the CLI needs before any measurement:
 
     GET /api/cli/config?appName=...&appVersion=...&deviceId=...
 
-Two modes:
-
-* SERVE (default): answers with the archived configuration document
-  (lab/cli-config.json — the real app/suite blocks verbatim + a
-  PROJECT-OWNED lab server entry). The licenseKey in that document is
-  the lab-minted offline key (see report/V68_LICENSE_RE.md) — no platform
-  contact of any kind.
-
-* RELAY (LAB_RELAY_DIR set): the client's own bootstrap request is
-  passed through verbatim — query string and User-Agent — to the real
-  configuration service by an out-of-namespace helper (relay-fetch.py),
-  and the platform's response is served back byte-for-byte. This exists
-  ONLY because the official client refuses to run without a
-  platform-issued license key; the measurement traffic itself still
-  goes exclusively to the lab daemon (default-deny egress is unchanged
-  inside the namespace). Publication attempts are refused with 503 in
-  both modes.
+It answers with the archived configuration document
+(lab/cli-config.json — the archived app/suite shape + a PROJECT-OWNED
+lab server entry; the licenseKey field is a placeholder). No platform
+contact of any kind occurs (the V68 relay mode was removed by V69 §4.2
+— see quarantine/README.md): the official client's license key is
+session-bound, so this document deliberately produces the honest
+LICENSE_ERROR negative result inside the isolated lab. Publication
+attempts are refused with 503.
 
 Run inside the netns (see run-netns.sh): binds 127.0.0.1:443 with the
 lab certificate covering cli.speedtest.net.
 """
-import http.server, ssl, json, os, sys, time
+import http.server, ssl, json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG = os.path.join(HERE, "cli-config.json")
 LOGPATH = os.environ.get("LAB_CONFIG_LOG", "/dev/null")
-RELAY_DIR = os.environ.get("LAB_RELAY_DIR")  # set => relay mode
 LOG = open(LOGPATH, "a")
 
 class H(http.server.BaseHTTPRequestHandler):
@@ -62,48 +52,8 @@ class H(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b)
 
-    def _relay_fetch(self):
-        """Hand the client's own request to the out-of-namespace helper and
-        wait (bounded) for the platform's response file."""
-        req = {"path": self.path, "ua": self.headers.get("User-Agent")}
-        with open(os.path.join(RELAY_DIR, "request.json"), "w") as f:
-            json.dump(req, f)
-        resp_path = os.path.join(RELAY_DIR, "response.json")
-        deadline = time.time() + 25
-        while time.time() < deadline:
-            if os.path.exists(resp_path):
-                try:
-                    with open(resp_path, "rb") as f:
-                        return f.read()
-                except Exception:
-                    pass
-            time.sleep(0.05)
-        return None
-
     def do_GET(self):
         if "/api/cli/config" in self.path:
-            if RELAY_DIR:
-                body = self._relay_fetch()
-                if body is not None:
-                    # The platform does not know the project-owned lab
-                    # server id (999001), so its answer carries no server
-                    # list — splice the lab's own entry in. Everything
-                    # else (the platform-issued licenseKey, the auth
-                    # token, the suite settings) is served verbatim.
-                    try:
-                        doc = json.loads(body)
-                        lab_srv = json.load(open(CONFIG))["servers"]
-                        if not doc.get("servers"):
-                            doc["servers"] = lab_srv
-                        body = json.dumps(doc, indent=1).encode() + b"\n"
-                    except Exception:
-                        pass
-                    self._send(200, body)
-                    self._log(200)
-                    return
-                self._send(503, '{"error":"LAB: relay timeout"}')
-                self._log(503)
-                return
             with open(CONFIG, "rb") as f:
                 doc = json.loads(f.read())
             body = json.dumps(doc, indent=1).encode() + b"\n"
@@ -132,7 +82,7 @@ def main():
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(cert, key)
     srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
-    print("lab config service up on 127.0.0.1:%d (relay=%s)" % (port, bool(RELAY_DIR)), flush=True)
+    print("lab config service up on 127.0.0.1:%d" % port, flush=True)
     srv.serve_forever()
 
 if __name__ == "__main__":

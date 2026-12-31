@@ -87,24 +87,21 @@ printf '%s\n' "command: $CLI_BIN -s $LAB_SERVER_ID -f json --accept-license --ac
   "binary_sha256: $got_sha" "timestamp: $(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   "lab_server_id: $LAB_SERVER_ID" "lab_hostname: $LAB_HOSTNAME" "lab_target_ip: $LAB_TARGET_IP" \
   "isolation: network namespace (unshare -rmn), default-deny egress (lo only)" \
-  "license: ${LAB_RELAY:-0}" \
+  "license: none (V69 4.2 - platform relay removed)" \
   "hosts_file:" "$(cat "$work/hosts")" > "$out/$ts.meta"
 
 export PATH=/tmp/gotool/go/bin:$PATH
 go build -o "$work/speedtestserver" "$root/cmd/speedtestserver"
 
 # ---- run EVERYTHING inside the network namespace ----
+# V69 §4.2: the license relay is REMOVED. The official client cannot pass
+# its platform license validation from inside this isolated lab (the key
+# is session-bound — see report/V68_LICENSE_RE.md), and intercepting the
+# platform's configuration responses is not an authorized product path.
+# This runner therefore documents the honest negative result
+# (LICENSE_ERROR) without any platform contact. Authorized isolated
+# official-client testing requires a platform-authorized facility.
 set +e
-if [ "${LAB_RELAY:-0}" = "1" ]; then
-  # LAB_RELAY=1: the client's own bootstrap config request is relayed
-  # verbatim to its own platform service by lab/relay-fetch.py (see the
-  # file's header for why this exists). Measurement traffic still goes
-  # only to the lab daemon inside the namespace.
-  RELAY_DIR="$out/relay-$ts"
-  mkdir -p "$RELAY_DIR"
-  python3 "$here/lab/relay-fetch.py" "$RELAY_DIR" 90 > "$out/$ts.relay.err" 2>&1 &
-  RELAY_PID=$!
-fi
 unshare -rmn bash -c '
   set -euo pipefail
   work="$1"; out="$2"; ts="$3"; bin="$4"; labid="$5"; labhost="$6"; ip="$7"; extra="$8"
@@ -112,7 +109,7 @@ unshare -rmn bash -c '
   mount --bind "$work/resolv.conf" /etc/resolv.conf
   ip link set lo up
   # the lab platform config service (127.0.0.1:443, TLS, logs its requests)
-  LAB_RELAY_DIR="'"${RELAY_DIR:-}"'" LAB_CONFIG_LOG="$out/$ts.config.log" python3 "'"$here"'/lab/configserver.py" 443 "$work/certs/config.crt" "$work/certs/leaf.key" > "$out/$ts.config.err" 2>&1 &
+  LAB_CONFIG_LOG="$out/$ts.config.log" python3 "'"$here"'/lab/configserver.py" 443 "$work/certs/config.crt" "$work/certs/leaf.key" > "$out/$ts.config.err" 2>&1 &
   CFG=$!
   # the lab measurement daemon (LAB-OWNED identity, 127.0.0.2:8080)
   cd "$work/state"
@@ -130,9 +127,6 @@ unshare -rmn bash -c '
   exit $rc
 ' _ "$work" "$out" "$ts" "$CLI_BIN" "$LAB_SERVER_ID" "$LAB_HOSTNAME" "$LAB_TARGET_IP" "$*"
 rc=$?
-if [ "${LAB_RELAY:-0}" = "1" ] && [ -n "${RELAY_PID:-}" ]; then
-  kill -9 $RELAY_PID 2>/dev/null || true
-fi
 set -e
 
 # ---- post-run verification: lab identity + unpublished result ----

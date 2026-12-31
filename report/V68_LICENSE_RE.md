@@ -5,6 +5,9 @@
 ELF 64-bit static-PIE, C++ (libcurl + libstdc++ + mbedTLS), stripped.
 All addresses below are file offsets == VAs (single R+E LOAD at 0).
 
+
+> **V69 §4.2 SUPERSESSION (2027-01-01):** the relay design in §4 is QUARANTINED — not an authorized product or acceptance path. This report is retained as protocol knowledge (native client behavior) only; the harness now reports the honest LICENSE_ERROR without platform contact. See tests/official-cli/quarantine/README.md.
+
 **Why this matters (V68 items 1.3/1.4)**: the official client refuses to run
 without a platform-issued license key. The lab therefore needed either (a) a
 fully cracked offline key format or (b) a bounded, verifiable way for the

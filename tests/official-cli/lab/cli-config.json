@@ -2,7 +2,6 @@
  "suite": {
   "global": {
    "engine": {
-    "clientAuthToken": "eyJhbGciOiJSUzI1NiIsImtpZCI6IlNlcnZlclRva2VuRGV2LTAiLCJ0eXAiOiJKV1QifQ.eyJhdWQiOiJvb2tsYS1zZXJ2ZXIiLCJkYXRhIjp7ImFwcCI6InNwZWVkdGVzdCIsInZlcnNpb24iOiIxLjMuMC4xMDIiLCJkZXZpY2VJZCI6IjM4ZmJkZGU5ODQzMzBlNTBjMDIzODJlNjQ3YzU3NmI3MWY0MWNjNWM0NWIxOTNkNGYzMTc3ZTZlZThmMjJhNzgiLCJtb2RlbCI6InNwZWVkdGVzdC1jbGktbGludXgteDg2XzY0X0xpbnV4LTUuMTAuMTM0LTAxMy4xNi4yLmthbmdhcm9vLmFsOC54ODZfNjQveDg2XzY0IiwiZ3VpZCI6IjRDODE5MzQ2LUJENDMtNDFDMy1CQzgwLUI4NzlCODk2RjlDNiIsImlwIjoiNDcuNTcuMjQyLjExOSIsInVhIjoib29rbGEtY2xpLzEuMy4wLjEwMi0xLmJjYzA1Y2JiMTUgKHNwZWVkdGVzdC1jbGktbGludXgteDg2XzY0KSJ9LCJleHAiOjE3OTg3NTUxMjMsImlhdCI6MTc5ODc1NDk0MywiaXNzIjoib29rbGEifQ.zKJjggf-y_ovmVRtS48o-l-SM2ixCzor7EIuE7U79ps2V-zjocJC-xgr12q2jIfw1klijXNWZPjJE73bKY-Z8fQHAFeW1zCakY5CHQMmQTXIUW3yqN1gQpQS7MQVJHPEEpWprUR0QJNRLXYI9htEsGzet6K3DlY5asw3SjEQTyX9UcJ-7iGZAJZ_RPOCu70WwtnhHkQt0EKT6upYA4h96rOVZl8J83eHP_QkXKspWwft-XwL-lmGAOynGIMceF1zuO7hxW56LTJnY4aLYYDozOoiI4w8l6tXzzyFeE0yPlymvsSc525EtuTRxSgbcwZ2bE0x5F6kxh-l5D4dypFI3A",
     "isUploadFirst": false,
     "testDurationSeconds": 15,
     "threadCount": 4,
@@ -35,7 +34,7 @@
  "app": {
   "ispName": "Alibaba",
   "traceLevel": 2,
-  "licenseKey": "a574a1c86b402700-C6218ea9db26a8dd0-437d32dc950015dc",
+  "licenseKey": "LAB-PLACEHOLDER-0000000000000000-0000000000000000-0000000000000000",
   "license": {
    "message": "You may only use this Speedtest software and information generated\nfrom it for personal, non-commercial use, through a command line\ninterface on a personal computer. Your use of this software is subject\nto the End User License Agreement, Terms of Use and Privacy Policy at\nthese URLs:\n\n\thttps://www.speedtest.net/about/eula\n\thttps://www.speedtest.net/about/terms\n\thttps://www.speedtest.net/about/privacy",
    "version": "aaa8331c62dcaeaf7cbefe8de3952b0240ccae4424412c2e498eeb1beb84b20b"
