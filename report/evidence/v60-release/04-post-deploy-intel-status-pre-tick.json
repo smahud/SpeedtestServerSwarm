@@ -1,0 +1,6 @@
+{
+  "captured": "2026-12-31T00:01Z",
+  "route": "GET /swarm/v1/admin/intel-status (NI-06, new in beta.9)",
+  "payload": {"revision":0,"records":0,"pass":{},"enabled":false,"interval":"30m0s"},
+  "finding": "records:0 expected — first tick at ~00:30Z (30m cadence from service start 00:00:44Z). 'enabled:false' is a STATUS-SURFACE DEFECT discovered by this live check: NodeIntelConfig.Enabled is initialized false in the APIServer constructor and nothing ever arms it (StartNodeIntel starts the loop but does not set the flag; nodeIntelTickAt never consults it). The engine provably RUNS regardless (journal: 'engine started (interval 30m)'; journalctl timestamps confirm). Verified present identically at the deployed SHA 1419c20 and at post-V62 main d82cdcd. Functional impact: none; the operator surface misreports the armed state. Fix candidate for the next release vehicle: set Enabled=true in StartNodeIntel (arm on start)."
+}

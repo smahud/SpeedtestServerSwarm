@@ -35,7 +35,7 @@ V59 register. Full narrative: [2026-12-31-v60-execution.md](2026-12-31-v60-execu
 | 15 | NI-07 validasi respons eksternal | FIXED — redirect ditolak; ID malformed = inkonklusif; port listing vs enroll; string dibatasi | NI07MalformedServerIDIsInconclusive + NI07ListedPortMismatchConflict | PASS_LAB |
 | 16 | NI-08 skala/biaya | FIXED — anggaran pass 15m; O(N²) dihapus; statistik pass (durasi/job/probe) di intel-status | NI08PassStatsAndBudget | PASS_LAB |
 | 17 | NI-09 STC/H proof | SUDAH TERPENUHI V59 — direproduksi, nol perubahan | suite lama (UnlistedUndeclaredStaysPending…) | PASS_LAB (carried) |
-| 18 | NI-10 deployment aktual | SELESAI — rilis v1.6.0-beta.9 (signed) + deployment VPS1→VPS2→VPS0; mesin klasifikasi hidup di controller produksi | bagian rilis di bawah + evidence v60-release | PASS_REAL (lihat §E) |
+| 18 | NI-10 deployment aktual | SELESAI — rilis v1.6.0-beta.9 (signed) + deployment VPS1→VPS2 (30-Des) + VPS0 (close-out pasca-pemulihan 31-Des ~00:00Z; insiden uplink tercatat jujur di laporan); mesin klasifikasi hidup di controller produksi (journal: engine started, interval 30m) | bagian rilis di bawah + evidence v60-release | PASS_REAL (lihat §E) |
 
 ## D. Workstream C — EI-01..EI-06 (Part 15)
 
@@ -56,8 +56,8 @@ V59 register. Full narrative: [2026-12-31-v60-execution.md](2026-12-31-v60-execu
 | 26 | CI GitHub Actions pada SHA kandidat eksak | **SUCCESS 3/3** (run 52802076772 pada `1419c20` == tag; siklus kegagalan antara gofmt/writer-argv/EI-02/release-prep tercatat jujur di laporan eksekusi) | actions run |
 | 27 | Build deterministik + manifest Ed25519 + SBOM | beta.9 kit di VPS-0 | rc-kit + BUILD_PROVENANCE |
 | 28 | GitHub release + aset | beta.9 | halaman rilis |
-| 29 | Deployment VPS1→VPS2→VPS0 (signed update, backup, probe) | EKSEKUSI | evidence v60-release |
-| 30 | Post-deploy: membership + versi + klasifikasi runtime | EKSEKUSI | GET /swarm/v1/admin/nodes + intel-status |
+| 29 | Deployment VPS1→VPS2→VPS0 (signed update, backup, probe) | EKSEKUSI — VPS1+VPS2 30-Des; **VPS0 selesai 31-Des ~00:00Z** (backup baru 20261231T000026Z; render manifest; committed beta.9; bin == kit 0b0789bb…) | evidence v60-release 02 |
+| 30 | Post-deploy: membership + versi + klasifikasi runtime | EKSEKUSI — fleet 3/3 beta.9 rev 491 semua healthy+reachable; rute admin/nodes + intel-status menjawab; hasil pass klasifikasi pertama + defek kosmetik enabled:false di artefak 05/06 | evidence v60-release 03-06 |
 
 ## F. Gates (Part 28)
 

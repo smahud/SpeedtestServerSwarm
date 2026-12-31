@@ -1,0 +1,10 @@
+{
+  "captured": "2026-12-31T00:01Z",
+  "note": "immediately after the VPS-0 signed update; NI records still empty (first engine tick due ~00:30Z); all members show the DEFAULT pending state",
+  "route": "GET /swarm/v1/admin/nodes (operator bearer, localhost)",
+  "members": [
+    {"node_id":"n-41c463c2d06460e7cff251881742b4fa","name":"LUMAJANG NETWORKS","role":"node","endpoint":"https://speedtest.lumajangnetworks.my.id:8080","health":"healthy","reachable":true,"last_seen":"2026-12-31T00:01:02Z","version":"1.6.0-beta.9","state":"pending","eligibility_basis":"not_eligible_pending_class"},
+    {"node_id":"n-878cd6ff2a32e6a8b76c0e269f057335","role":"controller+node","endpoint":"https://speedtest.yapsidarussalam.or.id:8080","health":"healthy","reachable":true,"last_seen":"2026-12-31T00:01:14Z","version":"1.6.0-beta.9","state":"pending","eligibility_basis":"not_eligible_pending_class"},
+    {"node_id":"n-d9da0edc1df3399a8c4737151f94a82e","name":"AN-GROUP","role":"node","endpoint":"https://kudus.an-group.my.id:8080","health":"healthy","reachable":true,"last_seen":"2026-12-31T00:01:06Z","version":"1.6.0-beta.9","state":"pending","eligibility_basis":"not_eligible_pending_class"}
+  ]
+}

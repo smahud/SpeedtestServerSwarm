@@ -1,0 +1,37 @@
+# V60 close-out — VPS-0 (controller) signed update to v1.6.0-beta.9
+# Executed 2026-12-31T00:00Z (WIB 07:00) after host recovery from the
+# 2026-12-30 uplink incident (ICMP 100% loss cross-vantage, port 3902/8080
+# refused; host uptime 3d19h33m at recovery => pure network outage, no
+# reboot => V56/V57 Indibiz uplink-flap class; NOT an updater defect —
+# auto-update touches only its own units, transactional staged->stop->swap->
+# probe->commit with journal, uaeg/network untouched).
+#
+# Pre-state at recovery: installed_version=1.6.0-beta.8, services active,
+# health ok. IMPORTANT correction to the in-flight status recorded during
+# the outage: the pre-outage deployment attempt had NOT reached the .env
+# render NOR the backup step — .env STS_MANIFEST_URL was still
+# v1.6.0-beta.2 and no /root/pre-beta9-backup-* existed. The outage hit
+# before any mutation; the transactional updater left beta.8 fully intact.
+
+=== BACKUP /root/pre-beta9-backup-20261231T000026Z ===
+BACKUP-CONTENTS: auto-update.sh bin .env state trust   (.env hidden from plain ls)
+
+=== MANIFEST RENDER ===
+STS_MANIFEST_URL=https://github.com/smahud/SpeedtestServerSwarm/releases/download/v1.6.0-beta.9/manifest-linux-amd64.json
+
+=== SIGNED UPDATE (auto-update.sh, env sourced) ===
+auto-update: STS_MANIFEST_URL unset — nothing to do     <- first invocation without env (known pitfall; no-op)
+auto-update: converging 1.6.0-beta.8 -> 1.6.0-beta.9 (staged: download, verify sha256, swap, probe, commit)
+auto-update: committed 1.6.0-beta.9 (role=controller, probe passed, last-known-good kept)
+
+=== POST-DEPLOY VERIFY ===
+active(ctrl)=active  active(exec)=active
+version=1.6.0-beta.9
+bin-sha=0b0789bb98a3dde0a6fda830  == kit manifest-linux-amd64 (release v1.6.0-beta.9)
+lkg=1.6.0-beta.8 (kept)
+health=ok
+
+=== JOURNAL (engine start) ===
+Dec 31 07:00:44 speedtestserver[32521]: node intelligence: classification/registration
+  verification engine started (interval 30m)
+# .env contains no STS_NODE_INTEL override (count=0) => default armed ("1").

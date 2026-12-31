@@ -1,0 +1,14 @@
+{
+  "captured": "2026-12-31T00:32Z",
+  "note": "FIRST node-intelligence pass on the production controller (tick 00:30:44Z, engine started 00:00:44Z, interval 30m). REAL platform queries + TLS probes against the live fleet. Compare 03-…-pre-tick.json for the pre-tick defaults.",
+  "route": "GET /swarm/v1/admin/nodes (operator bearer, localhost)",
+  "members": [
+    {"node_id":"n-41c463c2d06460e7cff251881742b4fa","name":"LUMAJANG NETWORKS","role":"node","endpoint":"https://speedtest.lumajangnetworks.my.id:8080","health":"healthy","reachable":true,"last_seen":"2026-12-31T00:32:32Z","version":"1.6.0-beta.9","class":"fnode","state":"verified","server_id":"75239","sponsor":"LUMAJANG NETWORKS","reg_host":"speedtest.lumajangnetworks.my.id:8080","listed":true,"tls_verified":true,"tls_not_after":1804664875,"check_note":"platform listing reproduced","eligibility_basis":"assistance_candidate"},
+    {"node_id":"n-878cd6ff2a32e6a8b76c0e269f057335","role":"controller+node","endpoint":"https://speedtest.yapsidarussalam.or.id:8080","health":"healthy","reachable":true,"last_seen":"2026-12-31T00:32:44Z","version":"1.6.0-beta.9","state":"pending","tls_verified":true,"tls_not_after":1803569748,"check_note":"no platform listing and no operator declaration","eligibility_basis":"not_eligible_pending_class"},
+    {"node_id":"n-d9da0edc1df3399a8c4737151f94a82e","name":"AN-GROUP","role":"node","endpoint":"https://kudus.an-group.my.id:8080","health":"healthy","reachable":true,"last_seen":"2026-12-31T00:32:36Z","version":"1.6.0-beta.9","class":"fnode","state":"verified","server_id":"16143","sponsor":"AN . NET","reg_host":"kudus.an-group.my.id:8080","listed":true,"tls_verified":true,"tls_not_after":1801631130,"check_note":"platform listing reproduced","eligibility_basis":"assistance_candidate"}
+  ],
+  "cross_checks": {
+    "tls_not_after_epoch": {"1804664875":"2027-03-10 (VPS-1 LE, matches fleet probe)","1803569748":"2027-02-25 (VPS-0 LE, matches fleet probe)","1801631130":"2027-02-03 (VPS-2 LE, matches fleet probe)"},
+    "notes": "16143 was recorded ABSENT from the listing by the V61 pilot (~03:33Z 30-Dec); at this tick the listing is REPRODUCED — the earlier absence was transient (health-based delisting class, consistent with the V56 precedent). VPS-0 stays pending honestly: unlisted + no operator declaration (declaring hnode via PUT /swarm/v1/admin/classification is an operator decision, not taken by the agent)."
+  }
+}

@@ -32,11 +32,30 @@ STS_MANIFEST_URL rendered to the beta.9 manifest → signed update via
 |---|---|---|
 | VPS-1 (node, F-Node 75239) | /root/pre-beta9-backup-20261230T174046Z | **committed 1.6.0-beta.9** (probe passed, LKG kept: lkg.ver=1.6.0-beta.8); service active; bin sha256 `0b0789bb98a3dde0…` == kit amd64; health `ok`; hello parity `hello 2.11 (2.11.5) 2026-06-04.1737.7d0993d` |
 | VPS-2 (node, F-Node 16143) | /root/pre-beta9-backup-20261230T174121Z | **committed 1.6.0-beta.9** (probe passed, LKG kept); service active; bin sha256 == kit amd64; health `ok`; hello parity |
-| VPS-0 (controller+node) | /root/pre-beta9-backup-* (backup taken; update invocation in flight) | **HOST/NETWORK DOWN mid-deployment** (IP-level: ICMP 100% loss from VPS-1; TCP 3902+8080 refused from two vantages; UAEG unreachable) — the V56/V57 incident class (uplink flap of the Indibiz line), NOT an updater defect class (auto-update.sh touches only its own units; transactional staged→stop→swap→probe→commit with journal; uaeg/network untouched). Status: **PENDING HOST RECOVERY** — re-verify on return, re-run the signed update if beta.8 remains, then complete the post-deploy evidence. |
+| VPS-0 (controller+node) | /root/pre-beta9-backup-20261231T000026Z (taken at close-out) | **RECOVERED + COMMITTED 1.6.0-beta.9** (close-out 2026-12-31 ~00:00Z; details in `02-vps0-recovery-deploy.log`) — host returned from the V56/V57 uplink-flap class outage (uptime 3d19h at recovery => no reboot; pure network), auto-reconnect of VPS-1/VPS-2 verified (rev 491 all healthy). Forensic correction of the outage-time status: the interrupted deployment had NOT reached the backup/render steps (.env still pointed at the beta.2 manifest; no pre-beta9 backup existed) — the transactional updater left beta.8 fully intact, so the close-out re-ran the ceremony from a fresh backup. bin sha256 `0b0789bb98a3dde0…` == kit; health `ok`; LKG beta.8 kept. |
 
-## C. Post-deploy controller verification (node intelligence LIVE)
+## C. Post-deploy controller verification (node intelligence LIVE) — PASS_REAL
 
-PENDING VPS-0 recovery (the controller is the node-intelligence host):
-on return — GET /swarm/v1/admin/nodes (classification inventory),
-GET /swarm/v1/admin/intel-status (new NI-06 route), membership revision,
-fleet version table 3/3 v1.6.0-beta.9.
+Executed at the close-out (artifacts 03-06, captured 2026-12-31T00:01Z–00:32Z):
+
+- **Fleet version table 3/3 v1.6.0-beta.9, membership rev 491, all members
+  healthy+reachable** (auto-reconnect after the controller outage verified).
+- **First real classification pass** (tick 00:30:44Z, 1077 ms for the whole
+  fleet — NI-08 measured pass cost live):
+  - VPS-1 `n-41c463c2…`: class **fnode**, state **verified**, server_id 75239
+    "LUMAJANG NETWORKS", listing reproduced, TLS identity verified
+    (NotAfter 2027-03-10 == known LE) — assistance_candidate;
+  - VPS-2 `n-d9da0edc…`: class **fnode**, state **verified**, server_id 16143
+    "AN . NET", listing reproduced (the V61 pilot had recorded it absent —
+    transient, health-based delisting class), TLS verified (2027-02-03);
+  - VPS-0 `n-878cd6ff…`: state **pending**, honest — no platform listing and
+    no operator declaration (declaring hnode via
+    PUT /swarm/v1/admin/classification is an operator decision); TLS
+    identity verified (2027-02-25).
+- **New NI-06 route** `GET /swarm/v1/admin/intel-status` answers: revision 3,
+  records 3, per-pass stats (3 jobs / 3 lookups / 3 TLS probes).
+- **One cosmetic defect found live**: `enabled:false` in intel-status —
+  `NodeIntelConfig.Enabled` is never armed by `StartNodeIntel` (engine runs
+  regardless; the flag is a status surface only). Identical at the deployed
+  SHA `1419c20` and post-V62 main `d82cdcd`; recorded in artifact 04; fix
+  candidate for the next release vehicle (arm the flag in StartNodeIntel).

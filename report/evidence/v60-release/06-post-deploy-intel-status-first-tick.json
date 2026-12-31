@@ -1,0 +1,11 @@
+{
+  "captured": "2026-12-31T00:32Z",
+  "route": "GET /swarm/v1/admin/intel-status (NI-06, new in beta.9)",
+  "payload": {"revision":3,"records":3,"pass":{"last_pass_at":1798677044,"last_pass_millis":1077,"last_pass_jobs":3,"last_pass_lookups":3,"last_pass_tls_probes":3},"enabled":false,"interval":"30m0s"},
+  "reading": {
+    "last_pass_at": "2026-12-31T00:30:44Z — the first real pass on the production controller",
+    "cost": "1077 ms for the whole 3-member fleet (lookup + TLS probe each) — the NI-08 measured pass cost, live",
+    "enabled": "false — the KNOWN cosmetic defect (see 04-…-pre-tick.json): the flag is never armed by StartNodeIntel; the engine runs regardless. Recorded honestly; fix candidate for the next release vehicle."
+  },
+  "verdict": "PASS_REAL — node intelligence engine verified LIVE on the production controller: real platform listings reproduced (75239, 16143), TLS identity evidence collected and matching the known LE expirations, honest pending for the unlisted controller, measured pass cost, all through the new NI-06 operator surface."
+}
