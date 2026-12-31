@@ -322,6 +322,16 @@ func TestV7bInboundGossipUpdatesAgentLocator(t *testing.T) {
 	// after adoption raced on a loaded CI runner (run 52881612265, test-side
 	// ordering bug; the code under test is correct — re-enrollment, asserted
 	// below, is the actual completion signal).
+	// V64: membership registration (observable above) and the agent's OWN
+	// state transition (processing the enroll reply) are two adjacent events
+	// with a real window between them — on a loaded runner the test can
+	// observe the member BEFORE the agent flips its state (run 52938190541).
+	// Bound the wait for the state instead of asserting a mid-transition
+	// moment.
+	stateDeadline := time.Now().Add(5 * time.Second)
+	for agent.State() != "enrolled" && time.Now().Before(stateDeadline) {
+		time.Sleep(50 * time.Millisecond)
+	}
 	if agent.State() != "enrolled" {
 		t.Fatalf("agent state=%s after re-enrollment at the relocated controller (want enrolled)", agent.State())
 	}
