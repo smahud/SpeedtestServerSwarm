@@ -43,6 +43,7 @@ M01 ✓ · M02..M09 PASS_LAB · M10 PASS_LAB · M11 CI-run (100-node WG row) · 
 | V62-25 | Part 13 DL real-fleet reproduction path | edge-constraint matrix completed with NEW finding: VPS-1 egress uRPF (spoofed SYNs egress VPS-1, 0 arrive at VPS-0 observer); no viable DSR target/worker pair on current 3-node fleet | evidence §E | BLOCKED_EXTERNAL (prasyarat: VPSxxx-class host) |
 | V62-26 | Part 4 branch reconciliation (g3/web-handoff-307, new) | audited: 8 pre-V62 commits, web-lane 307 hooks dormant, LAB-only, explicit operator gate (fleet enable forbidden); NOT merged; WS-fragment Edge fix (adfe6b2) cherry-pick candidate | git + branch docs | VERIFIED (held at operator gate) |
 | V62-27 | G4 regression discipline | CI run 52881612265 failure = test-side flake (code-identical to green run; local 5/5 pass); root-caused and fixed at cae2636 (state assert moved after re-enroll loop); CI re-run triggered | internal/swarm/v7b_locator_test.go | PASS (fixed at root) |
+| V62-28 | G4 regression discipline (dsr-lab) | run 52884772616 (docs-only commit) v53-dsr-lab FAIL = C01 loss-coherence single-combination outlier 13,7% vs band 2,42% (C12/C02/C012 semua ~0,42% di run yang sama; kode identik dgn 4 run hijau sebelumnya); re-run job yang sama 3/3 SUCCESS — kelas flake runner, bukan regresi (kelas yang sama dgn temuan sesi-1) | CI runs 52884772616 + rerun | PASS (flake confirmed by re-run) |
 
 ## Standing gates (end of session-2)
 

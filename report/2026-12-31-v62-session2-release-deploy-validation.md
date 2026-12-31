@@ -43,7 +43,9 @@ penutupan CI sesi-1 (main `d82cdcd`, tag `v1.6.0-beta.10`). **Baseline awal:** `
    (prasyarat: satu host kelas egress-permisif — kelas VPSxxx).
 7. **Gate berdiri:** G1 PASS · G2 PASS · **G3 FAIL (matriks edge eksternal — kini terkarakterisasi
    penuh)** · G4 PASS (flake test locator diperbaiki test-side di akar; run CI 52881612265
-   dikonfirmasi flake: kode identik-kanariari, lokal 5/5 hijau, re-run dieksekusi) · G5 RC beta.10
+   dikonfirmasi flake: kode identik-kandidat, lokal 5/5 hijau, re-run hijau; dsr-lab C01
+   loss-outlier 13,7% pada run 52884772616 [docs-only commit] → re-run job yang sama 3/3 SUCCESS —
+   kelas flake runner yang sama dgn sesi-1, bukan regresi) · G5 RC beta.10
    SIGNED+PUBLISHED+DEPLOYED 3/3 · G6 NOT_VERIFIED. **BETA_READY NO.**
 
 ## B. Matriks rekonsiliasi branch (Part 4 — verifikasi ulang sesi-2)
