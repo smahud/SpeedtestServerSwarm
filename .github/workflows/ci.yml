@@ -102,6 +102,7 @@ jobs:
           name: scale-lab-report
           path: |
             scale-report.json
+            report/*-scale-wg-*.json
           if-no-files-found: ignore
 
   v53-dsr-lab:

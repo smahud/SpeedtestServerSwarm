@@ -30,7 +30,16 @@ echo "scale lab: workdir $WORK"
 "$WORK/scalelab" -bin "$WORK/speedtestserver" -work "$WORK" -nodes "${STS_SCALE_NODES:-100}" -report "$REPORT"
 rc=$?
 echo "scale lab: report at $REPORT (rc=$rc)"
-exit $rc
+# NOTE (V62 post-closeout audit): the previous unconditional `exit $rc` here
+# made the WG matrix below UNREACHABLE dead code — every CI run labelled
+# "scale-lab success" had actually executed only the WG-off baseline
+# (scale-report.json wg_overlay:false). The gate M11 was therefore never
+# exercised. Fixed: fail-fast preserved (baseline failure exits immediately),
+# success falls through so the WG rows actually run; any WG row failure fails
+# the script; final exit code aggregates (0 only if every row passed).
+if [ "$rc" != "0" ]; then
+  exit "$rc"
+fi
 
 # ============================================================================
 # V62 Part 11 — WireGuard-enabled scale matrix (3/10/50/100).
@@ -58,3 +67,4 @@ if [ "${STS_SCALE_WG:-1}" = "1" ]; then
     fi
   done
 fi
+exit 0
