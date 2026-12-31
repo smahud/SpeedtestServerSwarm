@@ -339,7 +339,7 @@ func NewServer(cfg Config) (*Server, error) {
 }
 
 // emit sends a structured event to the metrics sink (no-op when unset).
-func (s *Server) emit(kind string, fields map[string]any) {	// V68: payload events (dl_done/ul_done/*_interrupted, every lane)
+func (s *Server) emit(kind string, fields map[string]any) { // V68: payload events (dl_done/ul_done/*_interrupted, every lane)
 	// carry the session UUID — each one is activity for the REAL
 	// measurement-session registry (see sessions.go).
 	if uuid, ok := fields["uuid"].(string); ok {

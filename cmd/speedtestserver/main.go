@@ -774,11 +774,11 @@ func main() {
 		// instance shared by the native lanes and the HTTP lane (the
 		// handler's SessionActivity hook below feeds it the web GUIDs).
 		MeasurementSessions: msessions,
-		BindHost:          bindHost, // STS_BIND_HOST or the useIPv4/useIPv6 family wildcard (V20)
-		HTTPHandler:       handler,
-		TLSCert:           tlsConf,
-		IpTracking:        ipTrack,
-		MetricsSink:       sink,
+		BindHost:            bindHost, // STS_BIND_HOST or the useIPv4/useIPv6 family wildcard (V20)
+		HTTPHandler:         handler,
+		TLSCert:             tlsConf,
+		IpTracking:          ipTrack,
+		MetricsSink:         sink,
 		// V49-N3: accept→first-byte / TLS-handshake / WS-upgrade deadline
 		// (anti-slowloris; env STS_FIRST_BYTE_SECONDS, default 30).
 		FirstByteSeconds: int(int64Env("STS_FIRST_BYTE_SECONDS", 0)),
