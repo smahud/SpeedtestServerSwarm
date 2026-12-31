@@ -191,6 +191,10 @@ func (s *Server) muxConn(c net.Conn) {
 			s.emit(EventTlsHand, map[string]any{"ip": remoteIP, "proto": tlsConn.ConnectionState().NegotiatedProtocol})
 		}
 		_ = tlsConn.SetDeadline(time.Time{})
+		if h := s.cfg.TLSNextProto[tlsConn.ConnectionState().NegotiatedProtocol]; h != nil {
+			h(tlsConn)
+			return
+		}
 		// after TLS, the same multiplexer applies to the plaintext stream
 		s.muxPlain(tlsConn)
 		return

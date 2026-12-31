@@ -1,0 +1,6 @@
+{
+  "name": "web-handoff-client",
+  "private": true,
+  "description": "LAB ONLY browser driver for tests/web-handoff",
+  "dependencies": { "playwright": "1.63.0" }
+}

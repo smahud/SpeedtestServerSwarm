@@ -119,6 +119,15 @@ type Config struct {
 	FirstByteSeconds int
 	// TLSCert, if set, enables TLS-wrapped NetGauge on all ports.
 	TLSCert *tls.Config
+	// TLSNextProto (optional, nil by default), like http.Server.TLSNextProto,
+	// takes over TLS connections that negotiated the given ALPN protocol.
+	// The handler owns the connection and returns when it is finished (the
+	// per-IP admission slot is released on return). ALPN is only negotiated
+	// when TLSCert.NextProtos asks for it; the product sets neither, so the
+	// V21 parity (no ALPN in the ServerHello) is unchanged. Clients that do
+	// not offer ALPN never reach a handler. Used by the web-handoff lab,
+	// see docs/architecture/web-handoff-307.md.
+	TLSNextProto map[string]func(*tls.Conn)
 	// HTTPHandler, if set, receives HTTP connections demultiplexed from
 	// NetGauge traffic (path parity lives in the httpapi subpackage).
 	HTTPHandler func(net.Conn)

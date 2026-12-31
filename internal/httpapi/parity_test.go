@@ -17,7 +17,9 @@ func serveConn(t *testing.T, opts *Options) net.Conn {
 		t.Fatal(err)
 	}
 	handler := New(opts)
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		c, err := l.Accept()
 		if err != nil {
 			return
@@ -29,7 +31,15 @@ func serveConn(t *testing.T, opts *Options) net.Conn {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { c.Close() })
+	t.Cleanup(func() {
+		c.Close()
+		// New rewrites package-level header text: a handler left over from
+		// this test would race with the next one's New.
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+		}
+	})
 	return c
 }
 

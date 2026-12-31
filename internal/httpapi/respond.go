@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -328,7 +329,9 @@ func (a *attrReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func serveUpload(c net.Conn, req *http.Request, method string, slowMs int, kk string, cors string, sessions UploadAttributer) bool {
+// onBody (optional) is called once per POST with the number of body bytes
+// this node actually received, after the body ended or the client went away.
+func serveUpload(c net.Conn, req *http.Request, method string, slowMs int, kk string, cors string, sessions UploadAttributer, onBody func(received int64)) bool {
 	// V24 differential (2026-12-15, official 2.11.5.2 lab, U-14 campaign):
 	// the ?guid= gate applies to the whole upload family (OPTIONS and POST,
 	// /upload and the legacy upload.php paths): a PRESENT but non-UUID guid
@@ -373,7 +376,12 @@ func serveUpload(c net.Conn, req *http.Request, method string, slowMs int, kk st
 	// the completion-time attribute is removed (the incremental counts
 	// total the same n bytes, including interrupted reads — matching the
 	// {b} counter semantics).
+	var received atomic.Int64
+	if onBody == nil {
+		onBody = func(int64) {}
+	}
 	attribBody := func(body io.Reader) io.Reader {
+		body = &attrReader{r: body, f: func(n int64) { received.Add(n) }}
 		if sessions == nil {
 			return body
 		}
@@ -395,6 +403,7 @@ func serveUpload(c net.Conn, req *http.Request, method string, slowMs int, kk st
 	if req.ContentLength < 0 {
 		attribute(int64(0))
 		io.Copy(io.Discard, attribBody(req.Body))
+		onBody(received.Load())
 		// hold: keep consuming whatever arrives until the client closes or
 		// the connection deadline expires — never a byte of response.
 		if rc, ok := c.(interface{ SetReadDeadline(time.Time) error }); ok {
@@ -421,6 +430,7 @@ func serveUpload(c net.Conn, req *http.Request, method string, slowMs int, kk st
 		}()
 		select {
 		case n := <-done:
+			onBody(received.Load())
 			replyUpload(c, n, kk, cors)
 			return kk == "keep"
 		case <-time.After(time.Duration(slowMs) * time.Millisecond):
@@ -428,11 +438,14 @@ func serveUpload(c net.Conn, req *http.Request, method string, slowMs int, kk st
 			go func() {
 				_, _ = io.Copy(io.Discard, attribBody(req.Body))
 				// attribution already landed per chunk (V45 incremental)
+				<-done // the first copy reads the same body: count both
+				onBody(received.Load())
 			}() // background drain
 			return false
 		}
 	}
 	n, _ := io.Copy(io.Discard, attribBody(req.Body))
+	onBody(received.Load())
 	replyUpload(c, n, kk, cors)
 	return kk == "keep"
 }
@@ -469,9 +482,12 @@ func replyUpload(c net.Conn, n int64, kind string, cors string) {
 // response is byte-identical with or without a guid (the guid-400 parity
 // shape is upload-family-specific per the V24 differential), and a
 // mid-stream write error still attributes what was actually served.
-func serveDownloadEndpoint(c net.Conn, req *http.Request, method string, pool []byte, kk string, cors string, sessions DownloadAttributer) {
+//
+// g3 (V67 reconstruction): it additionally returns the payload bytes
+// handed to the socket and the size asked for, so the web-lane event
+// hook (webevent.go) can emit dl_done/ul_done for what THIS node served.
+func serveDownloadEndpoint(c net.Conn, req *http.Request, method string, pool []byte, kk string, cors string, sessions DownloadAttributer) (sent, size int64) {
 	sizeRaw := strings.TrimSpace(req.URL.Query().Get("size"))
-	var size int64
 	if isDigitsUpTo(sizeRaw, 15) {
 		if n, err := strconv.ParseInt(sizeRaw, 10, 64); err == nil && n >= 0 {
 			size = n
@@ -480,7 +496,7 @@ func serveDownloadEndpoint(c net.Conn, req *http.Request, method string, pool []
 	const maxDownloadBytes = 0x7fffffff
 	if size > maxDownloadBytes {
 		writeMinimal500(c)
-		return
+		return 0, 0
 	}
 	length := size
 	if method == "OPTIONS" {
@@ -497,7 +513,7 @@ func serveDownloadEndpoint(c net.Conn, req *http.Request, method string, pool []
 	sb.WriteString("Content-Type: application/octet-stream\r\nContent-Length: " + strconv.FormatInt(length, 10) + "\r\n\r\n")
 	io.WriteString(c, sb.String())
 	if method != "GET" || size == 0 {
-		return
+		return 0, 0
 	}
 	attribute := func(n int64) {
 		if sessions == nil || n <= 0 {
@@ -507,19 +523,20 @@ func serveDownloadEndpoint(c net.Conn, req *http.Request, method string, pool []
 			sessions.AddBytes(guid, n)
 		}
 	}
-	written := int64(0)
-	for written < size {
-		k := size - written
+	for sent < size {
+		k := size - sent
 		if k > int64(len(pool)) {
 			k = int64(len(pool))
 		}
-		if _, err := c.Write(pool[:k]); err != nil {
-			attribute(written) // interrupted: what actually went out still counts
-			return
+		n, err := c.Write(pool[:k])
+		sent += int64(n)
+		if err != nil {
+			attribute(sent) // interrupted: what actually went out still counts
+			return sent, size
 		}
-		written += k
 	}
-	attribute(written)
+	attribute(sent)
+	return sent, size
 }
 
 // isDigitsUpTo reports whether s is 1..max decimal digits (the verified
