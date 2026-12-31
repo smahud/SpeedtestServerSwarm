@@ -8,6 +8,7 @@ package control
 import (
 	"crypto/ed25519"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -336,5 +337,56 @@ func TestSteerSchedulerDurableAcrossRestart(t *testing.T) {
 	}
 	if rec.IPv4 != "45.126.249.250" || rec.Hostname != "speedtest.lumajangnetworks.my.id" {
 		t.Fatalf("target identity lost across restart: %+v", rec)
+	}
+}
+
+// keeper regressions: the commit path (compare → sign → persist → audit)
+// exercised without network I/O.
+func TestC3TargetKeeperCommitRotation(t *testing.T) {
+	a, _ := steerTestSetup(t, []string{"n-w"})
+	a.mu.Lock()
+	a.members["n-target"] = swarm.Member{ID: "n-target", Role: "node",
+		Endpoint: "https://speedtest.lumajangnetworks.my.id:8080"}
+	a.mu.Unlock()
+	now := time.Now().Unix()
+	// first observation: a record is signed + persisted
+	obs := &targetid.Observation{Hostname: "speedtest.lumajangnetworks.my.id",
+		IPv4: "45.126.249.250", TTL: 300, QueriedAt: now, Resolvers: []string{"1.1.1.1:53"}}
+	tlsID := &targetid.TlsIdentity{SHA256: strings.Repeat("cd", 32),
+		NotAfter: now + 86400, SANs: []string{"speedtest.lumajangnetworks.my.id"}}
+	a.commitC3Target(a.steerCfgCopy(), obs, tlsID, nil)
+	a.mu.Lock()
+	rec1 := a.c3Target.Record
+	a.mu.Unlock()
+	if rec1.Version != targetid.RecordVersion || rec1.IPv4 != "45.126.249.250" || rec1.Rev != 1 {
+		t.Fatalf("first commit wrong: %+v", rec1)
+	}
+	if rec1.NodeID != "n-target" {
+		t.Fatalf("target node binding not resolved from the endpoint: %+v", rec1)
+	}
+	// identical observation: no re-issue (rev stays 1)
+	a.commitC3Target(a.steerCfgCopy(), obs, tlsID, nil)
+	a.mu.Lock()
+	if a.c3Target.Record.Rev != 1 {
+		t.Fatalf("unchanged observation must not bump rev: %d", a.c3Target.Record.Rev)
+	}
+	a.mu.Unlock()
+	// DNS rotation: new address → rev 2, persisted
+	obs2 := &targetid.Observation{Hostname: obs.Hostname, IPv4: "203.0.113.200",
+		TTL: 300, QueriedAt: time.Now().Unix(), Resolvers: obs.Resolvers}
+	a.commitC3Target(a.steerCfgCopy(), obs2, tlsID, nil)
+	a.mu.Lock()
+	rec2 := a.c3Target.Record
+	a.mu.Unlock()
+	if rec2.Rev != 2 || rec2.IPv4 != "203.0.113.200" {
+		t.Fatalf("rotation commit wrong: %+v", rec2)
+	}
+	// failed observation: record kept, audit only
+	a.commitC3Target(a.steerCfgCopy(), nil, nil, fmt.Errorf("resolver down"))
+	a.mu.Lock()
+	kept := a.c3Target.Record
+	a.mu.Unlock()
+	if kept.Rev != 2 || kept.IPv4 != "203.0.113.200" {
+		t.Fatalf("failed observation must keep the previous record: %+v", kept)
 	}
 }

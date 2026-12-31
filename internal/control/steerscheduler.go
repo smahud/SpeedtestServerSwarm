@@ -146,10 +146,7 @@ func (a *APIServer) StartC3TargetKeeper(ctx context.Context) {
 }
 
 // refreshC3Target performs ONE observation cycle outside the API lock
-// (network I/O never holds a.mu), then commits the signed record under
-// the lock. Observation failures keep the previous record (its own
-// freshness window bounds the staleness — and the scheduler withdraws
-// leases once it lapses: fail closed, never frozen open).
+// (network I/O never holds a.mu), then commits via commitC3Target.
 func (a *APIServer) refreshC3Target(ctx context.Context) {
 	cfg := a.steerCfgCopy()
 	if !cfg.Enabled {
@@ -158,15 +155,29 @@ func (a *APIServer) refreshC3Target(ctx context.Context) {
 	oc, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
 	obs, tlsID, err := targetid.Observe(oc, cfg.TargetHostname, 8080)
+	a.commitC3Target(cfg, obs, tlsID, err)
+}
+
+// commitC3Target compares one observation against the committed record
+// and, when anything material changed (address, TLS identity, split-
+// horizon, staleness), signs + persists the new record revision.
+// Observation failures keep the previous record (its own freshness
+// window bounds the staleness — and the scheduler withdraws leases once
+// it lapses: fail closed, never frozen open).
+func (a *APIServer) commitC3Target(cfg SteerSchedulerConfig, obs *targetid.Observation, tlsID *targetid.TlsIdentity, obsErr error) {
 	a.mu.Lock()
 	cur := a.c3Target
 	a.mu.Unlock()
 	now := time.Now().Unix()
-	if err != nil {
+	if obsErr != nil || obs == nil {
 		// honest observation failure: surface it; the record's own
 		// freshness/expiry gates drive the fail-closed withdrawal.
+		reason := "no observation"
+		if obsErr != nil {
+			reason = obsErr.Error()
+		}
 		a.mu.Lock()
-		a.appendAuditLocked("c3_target_observe_failed", "", fmt.Sprintf("%v", err), 0)
+		a.appendAuditLocked("c3_target_observe_failed", "", reason, 0)
 		a.mu.Unlock()
 		return
 	}
@@ -180,10 +191,15 @@ func (a *APIServer) refreshC3Target(ctx context.Context) {
 	if cur.Record.Rev == 0 {
 		rev = 1
 	}
+	// registry reads (members + networkID) under the lock — the keeper's
+	// network phase ran outside it, this phase must not race heartbeats.
+	a.mu.Lock()
 	nodeID := a.resolveTargetNodeIDLocked(cfg)
+	network := a.networkID
+	a.mu.Unlock()
 	rec := targetid.Record{
 		Version:         targetid.RecordVersion,
-		NetworkID:       a.networkID,
+		NetworkID:       network,
 		NodeID:          nodeID,
 		ServerID:        cfg.TargetServerID,
 		Hostname:        cfg.TargetHostname,
