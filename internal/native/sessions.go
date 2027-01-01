@@ -1,6 +1,7 @@
 package native
 
-// sessions.go — V68 Phase 1 + V70 P0.4 + V70 Phase 3 (F70-01..F70-05): the
+// sessions.go — V68 Phase 1 + V70 P0.4 + V70 Phase 3 (F70-01..F70-05) +
+// V70 Phase 3 CORRECTIVE (audit defects A/B/C): the
 // REAL measurement-session registry, direction-aware with EXACT in-flight
 // payload-connection accounting and completion handling.
 //
@@ -41,6 +42,29 @@ package native
 // The registry holds ONLY timestamps and counters — no payload, no
 // addresses, no loss data. It is observability for the swarm (heartbeat
 // session-load evidence) and for the operator status surface.
+//
+// V70 Phase 3 CORRECTIVE (defects A/B/C from the independent audit):
+//
+//   - A (completion ordering): the production call order is now
+//     PayloadEnd BEFORE the done/interrupted emit on EVERY measurement
+//     lane (netgauge TCP, WS, HTTP) — the completion event must land
+//     AFTER the final activity accounting, so lastDL/lastUL can never be
+//     newer than doneDL/doneUL for a completed leg. The end bracket is
+//     the LAST payload word; the done event is the completion.
+//
+//   - B (GC never drops in-flight sessions): periodic GC (and the
+//     overflow path's GC) SKIP entries with in-flight payload
+//     connections. A release that was provably lost (no activity for
+//     lostReleaseAge — far beyond any connection deadline the server
+//     enforces) is reconciled by resetting the stale counters, never by
+//     silently keeping the entry alive forever.
+//
+//   - C (exactly-once close): PayloadBegin now returns a *PayloadConn
+//     per-connection handle; End() releases that ONE connection exactly
+//     once. A duplicate close of connection A can never decrement
+//     connection B's slot. The legacy uuid-keyed PayloadEnd pair remains
+//     only for the httpapi bridge (whose brackets are structurally
+//     once-per-request).
 
 import (
 	"container/list"
@@ -84,6 +108,19 @@ const overflowGCInterval = 10 * time.Second
 // admission-order list before the admission gives up (refusal is honest and
 // O(1); the periodic sweeper frees idle entries on its own cadence).
 const evictAttempts = 32
+
+// lostReleaseAge is the PROVABLE bound for a lost release (defect B
+// correction): every measurement connection the server serves is
+// hard-bounded by the per-lane MaxConnectionSeconds deadline (default
+// 3600 s; the served fleet's configured values are minutes-to-hours
+// scale), so an in-flight payload-connection counter with NO activity of
+// any kind for 24 h cannot belong to a live connection — it is a release
+// that was lost (a path that ended without its bracket), and the honest
+// reconcile is to reset the stale counters and let the normal GC age
+// rules drop the entry. Entries are never kept alive forever to avoid
+// the GC, and no arbitrary timeout cuts a live long transfer: 24 h is
+// two orders of magnitude beyond the longest possible connection.
+const lostReleaseAge = 24 * time.Hour
 
 // sessionEntry is the per-UUID lifecycle record (timestamps + counters).
 type sessionEntry struct {
@@ -268,15 +305,65 @@ func (m *MeasurementSessions) TouchUpload(uuid string) {
 	m.mu.Unlock()
 }
 
-// PayloadBegin records the start of ONE actual payload connection unit for
-// uuid+kind — called by the measurement handlers ONLY after the request
-// passed its validation (F70-03: a rejected request never counts). kind is
-// ActivityDownload or ActivityUpload; any other kind is control-only.
-func (m *MeasurementSessions) PayloadBegin(uuid, kind string) {
-	if m == nil {
+// PayloadConn is ONE in-flight payload connection's exactly-once release
+// handle (defect C correction): the handle identifies the connection, not
+// just the UUID+direction pair, so a duplicate close of connection A can
+// never consume connection B's slot. End() is idempotent — the first call
+// releases the connection, every later call is a no-op — which makes the
+// safe pattern "defer handle.End()" plus explicit ends on early paths.
+type PayloadConn struct {
+	m    *MeasurementSessions
+	uuid string
+	kind string
+	done bool // guarded by m.mu
+}
+
+// End releases the ONE payload connection this handle tracks, exactly once
+// (completion, interruption, connection close — all the same honest end).
+// A nil handle (invalid UUID, refused admission, nil registry) is a no-op.
+func (p *PayloadConn) End() {
+	if p == nil || p.m == nil {
 		return
 	}
+	m := p.m
 	m.mu.Lock()
+	defer m.mu.Unlock()
+	if p.done {
+		return // exactly-once: duplicate close is a no-op, never another connection's slot
+	}
+	p.done = true
+	e, ok := m.entries[p.uuid]
+	if !ok || e == nil {
+		return // entry gone (GC): nothing to release
+	}
+	switch p.kind {
+	case ActivityDownload:
+		if e.connDL > 0 {
+			e.connDL--
+		}
+		e.lastDL = time.Now()
+	case ActivityUpload:
+		if e.connUL > 0 {
+			e.connUL--
+		}
+		e.lastUL = time.Now()
+	}
+}
+
+// PayloadBegin records the start of ONE actual payload connection unit for
+// uuid+kind and returns its exactly-once release handle — called by the
+// measurement handlers ONLY after the request passed its validation
+// (F70-03: a rejected request never counts). kind is ActivityDownload or
+// ActivityUpload; any other kind is control-only (the handle is then inert).
+// The measurement lanes MUST release through the handle (End), not the
+// legacy uuid-keyed PayloadEnd.
+func (m *MeasurementSessions) PayloadBegin(uuid, kind string) *PayloadConn {
+	if m == nil {
+		return &PayloadConn{}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	h := &PayloadConn{m: m, uuid: uuid, kind: kind}
 	if e := m.entry(uuid); e != nil {
 		switch kind {
 		case ActivityDownload:
@@ -289,14 +376,15 @@ func (m *MeasurementSessions) PayloadBegin(uuid, kind string) {
 			e.lastControl = time.Now()
 		}
 	}
-	m.mu.Unlock()
+	return h
 }
 
-// PayloadEnd records the end of ONE payload connection unit (completion OR
-// interruption OR connection close — all the same honest end). The counter
-// floors at zero: a duplicate close never underflows and never decrements
-// another connection's slot (F70 requirement: no negative counters,
-// duplicate close safe).
+// PayloadEnd is the LEGACY uuid-keyed end bracket — retained only for the
+// httpapi SessionPayload bridge, whose begin/end pair fires structurally
+// once per request. The native measurement lanes (netgauge TCP, WS) use
+// the per-connection PayloadConn handles; the two APIs must not be mixed
+// for one connection. The counter floors at zero: a duplicate close never
+// underflows (no negative counters).
 func (m *MeasurementSessions) PayloadEnd(uuid, kind string) {
 	if m == nil {
 		return
@@ -448,11 +536,32 @@ func (m *MeasurementSessions) ActiveConnections() (dl, ul int) {
 }
 
 // gcLocked drops entries whose last activity of any kind is older than the
-// window. Caller holds m.mu.
+// window — EXCEPT entries with in-flight payload connections (defect B
+// correction: a session whose connection is still open is never dropped,
+// however stale its timestamps; a live long transfer cannot be cut by GC).
+// A release that was provably lost (no activity of any kind for
+// lostReleaseAge, far beyond every connection deadline the server
+// enforces) is reconciled: the stale counters are reset to zero and the
+// entry then falls to the normal age rules. Caller holds m.mu.
 func (m *MeasurementSessions) gcLocked(window time.Duration) {
-	cut := time.Now().Add(-window)
+	now := time.Now()
+	cut := now.Add(-window)
+	lostCut := now.Add(-lostReleaseAge)
 	for k, e := range m.entries {
-		if !e.lastAny().After(cut) {
+		last := e.lastAny()
+		if last.After(cut) {
+			continue // fresh enough: stays
+		}
+		if e.connDL > 0 || e.connUL > 0 {
+			if last.After(lostCut) {
+				continue // in-flight connection: NEVER dropped by periodic GC
+			}
+			// provably-lost release: the connection deadline bound makes a
+			// live connection impossible this old — reset the stale counters
+			// (the entry now falls through to the normal age rules below).
+			e.connDL, e.connUL = 0, 0
+		}
+		if !last.After(cut) {
 			m.unlinkLocked(k, e)
 		}
 	}

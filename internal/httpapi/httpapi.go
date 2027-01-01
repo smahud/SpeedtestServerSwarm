@@ -418,11 +418,19 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 	// payload returns the begin/end bracket for one HTTP-lane payload
 	// transfer (direction kind); begin fires post-validation at the start
 	// of the actual body/payload transfer, end when it completes or is
-	// interrupted.
+	// interrupted. The bracket is EXACTLY-ONCE per request (V70 Phase 3
+	// corrective, defect C): a duplicate end delivery (double close) is a
+	// no-op at this closure — it can never consume another request's
+	// in-flight slot for the same guid.
 	payload := func(kind string) func(begin bool) {
+		var ended bool
 		return func(begin bool) {
 			if begin {
 				activity(kind) // admitted payload request: direction-honest touch
+			} else if ended {
+				return // duplicate close: exactly-once end per bracket
+			} else {
+				ended = true
 			}
 			if opts.SessionPayload != nil {
 				if g := req.URL.Query().Get("guid"); g != "" {

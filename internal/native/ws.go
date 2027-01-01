@@ -156,8 +156,10 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 		// limit applies to each frame, not to the message.
 		if bytes.HasPrefix(payload, rawUploadFramePrefix) {
 			// V70 Phase 3 (F70-02): this validated raw frame is ONE
-			// in-flight UL payload connection on the WS lane.
-			s.msessions.PayloadBegin(cs.uuid, ActivityUpload)
+			// in-flight UL payload connection on the WS lane. The
+			// per-connection handle is exactly-once (defect C) and ends
+			// BEFORE the completion event (defect A).
+			ulConn := s.msessions.PayloadBegin(cs.uuid, ActivityUpload)
 			n := int64(len(payload))
 			for !fin && err == nil {
 				_ = c.SetDeadline(time.Now().Add(time.Duration(s.cfg.MaxConnectionSeconds) * time.Second))
@@ -170,6 +172,7 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 				"ip": ip, "port": sport, "uuid": cs.uuid,
 				"bytes": n, "lane": "ws-raw-frame",
 			}
+			ulConn.End() // defect A: end bracket first, completion event after
 			if err != nil {
 				ev["error"] = true
 				s.emit(EventUlInterrupted, ev)
@@ -177,11 +180,9 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 					s.emit(EventWsOversize, map[string]any{"ip": remoteIP, "limit": s.wsFrameLimit})
 					resetConn(c)
 				}
-				s.msessions.PayloadEnd(cs.uuid, ActivityUpload)
 				return
 			}
 			s.emit(EventUpload, ev)
-			s.msessions.PayloadEnd(cs.uuid, ActivityUpload)
 			if err := writeWSFrame(c, []byte(fmt.Sprintf("OK %d %d\n", n, time.Now().UnixMilli()))); err != nil {
 				return
 			}
@@ -246,9 +247,12 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 					}
 					t0 := time.Now()
 					// V70 Phase 3 (F70-02): this validated command is ONE
-					// in-flight DL payload connection on the WS lane.
-					s.msessions.PayloadBegin(cs.uuid, ActivityDownload)
+					// in-flight DL payload connection on the WS lane. The
+					// per-connection handle is exactly-once (defect C) and
+					// ends BEFORE the completion event (defect A).
+					dlConn := s.msessions.PayloadBegin(cs.uuid, ActivityDownload)
 					var written int64
+					ip, sport := connAttribution(c)
 					if n <= wsSingleFrameMax {
 						// V21 differential (F1e, 2026-12-15): the official streams the
 						// WHOLE DOWNLOAD payload as ONE binary frame (observed single
@@ -268,7 +272,12 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 						})
 						if written >= n {
 							if err := writeWSFrameBinary(c, one); err != nil {
-								s.msessions.PayloadEnd(cs.uuid, ActivityDownload)
+								dlConn.End() // interrupted mid-answer: bracket ends before the completion event
+								s.emit(EventDlInterrupted, map[string]any{
+									"ip": ip, "port": sport, "uuid": cs.uuid,
+									"bytes": written, "requested": n, "lane": "ws",
+									"error": true, "elapsed_ms": time.Since(t0).Milliseconds(),
+								})
 								return
 							}
 						}
@@ -281,20 +290,19 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 							return true
 						})
 					}
-					ip, sport := connAttribution(c)
 					s.ipStats.RecordTransfer(ip, written, 0)
 					ev := map[string]any{
 						"ip": ip, "port": sport, "uuid": cs.uuid,
 						"bytes": written, "requested": n, "lane": "ws",
 						"elapsed_ms": time.Since(t0).Milliseconds(),
 					}
+					dlConn.End() // defect A: end bracket first, completion event after
 					if written >= n {
 						s.emit(EventDownload, ev)
 					} else {
 						ev["error"] = true
 						s.emit(EventDlInterrupted, ev)
 					}
-					s.msessions.PayloadEnd(cs.uuid, ActivityDownload)
 					continue
 				}
 			}

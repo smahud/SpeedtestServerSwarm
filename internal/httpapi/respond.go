@@ -416,10 +416,10 @@ func serveUpload(c net.Conn, req *http.Request, method string, slowMs int, kk st
 	if req.ContentLength < 0 {
 		attribute(int64(0))
 		io.Copy(io.Discard, attribBody(req.Body))
-		onBody(received.Load())
 		if payload != nil {
 			payload(false) // the body ended; the hold below is not payload
 		}
+		onBody(received.Load())
 		// hold: keep consuming whatever arrives until the client closes or
 		// the connection deadline expires — never a byte of response.
 		if rc, ok := c.(interface{ SetReadDeadline(time.Time) error }); ok {
@@ -446,10 +446,10 @@ func serveUpload(c net.Conn, req *http.Request, method string, slowMs int, kk st
 		}()
 		select {
 		case n := <-done:
-			onBody(received.Load())
 			if payload != nil {
 				payload(false)
 			}
+			onBody(received.Load())
 			replyUpload(c, n, kk, cors)
 			return kk == "keep"
 		case <-time.After(time.Duration(slowMs) * time.Millisecond):
@@ -458,19 +458,19 @@ func serveUpload(c net.Conn, req *http.Request, method string, slowMs int, kk st
 				_, _ = io.Copy(io.Discard, attribBody(req.Body))
 				// attribution already landed per chunk (V45 incremental)
 				<-done // the first copy reads the same body: count both
-				onBody(received.Load())
 				if payload != nil {
 					payload(false) // background drain finished the body
 				}
+				onBody(received.Load())
 			}() // background drain
 			return false
 		}
 	}
 	n, _ := io.Copy(io.Discard, attribBody(req.Body))
-	onBody(received.Load())
 	if payload != nil {
 		payload(false)
 	}
+	onBody(received.Load())
 	replyUpload(c, n, kk, cors)
 	return kk == "keep"
 }

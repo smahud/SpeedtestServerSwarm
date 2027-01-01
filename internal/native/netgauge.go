@@ -804,8 +804,11 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 		t0 := time.Now()
 		// V70 Phase 3 (F70-02): this validated command is ONE in-flight
 		// DL payload connection — exact accounting begins here and ends
-		// when the transfer completes or is interrupted.
-		s.msessions.PayloadBegin(cs.uuid, ActivityDownload)
+		// when the transfer completes or is interrupted. The per-connection
+		// handle makes the release exactly-once (defect C), and it ends
+		// BEFORE the done/interrupted event so the completion timestamp
+		// reflects the end of payload activity (defect A).
+		dlConn := s.msessions.PayloadBegin(cs.uuid, ActivityDownload)
 		// ACTUAL-BYTE ACCOUNTING (V17 §6 / V16-04-class evidence fix): the
 		// event reports the bytes actually written to the socket AFTER
 		// sendDownload completes — a requested byte count is never proof of
@@ -828,13 +831,16 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 			"bytes": written, "requested": n,
 			"elapsed_ms": time.Since(t0).Milliseconds(),
 		}
+		// defect A: the end bracket (final activity accounting) fires
+		// BEFORE the completion event — lastDL can never be newer than
+		// doneDL for a completed leg.
+		dlConn.End()
 		if written >= n {
 			s.emit(EventDownload, ev)
 		} else {
 			ev["error"] = true
 			s.emit(EventDlInterrupted, ev)
 		}
-		s.msessions.PayloadEnd(cs.uuid, ActivityDownload)
 		return nil, false, false
 	case "UPLOAD":
 		if len(fields) < 2 {
@@ -854,8 +860,10 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 		t0 := time.Now()
 		// V70 Phase 3 (F70-02): this validated command is ONE in-flight
 		// UL payload connection (exact accounting; ends on completion
-		// OR interruption).
-		s.msessions.PayloadBegin(cs.uuid, ActivityUpload)
+		// OR interruption). The per-connection handle makes the release
+		// exactly-once (defect C) and ends BEFORE the completion event
+		// (defect A).
+		ulConn := s.msessions.PayloadBegin(cs.uuid, ActivityUpload)
 		read, derr := s.drainUpload(br, c, n-lineLen)
 		actual := lineLen + read
 		s.ipStats.RecordTransfer(ip, 0, actual)
@@ -863,6 +871,8 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 		// connection's announced GUID accumulates UPLOAD bytes for
 		// the UPLOAD_STATS {"b"} counter (upstream parity).
 		s.uploadSessions.AddUploadBytes(cs.uuid, actual)
+		// defect A: end bracket first, completion event after.
+		ulConn.End()
 		if derr != nil {
 			// interrupted upload: reported, not swallowed (V17 §6)
 			s.emit(EventUlInterrupted, map[string]any{
@@ -870,7 +880,6 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 				"bytes": actual, "requested": n,
 				"elapsed_ms": time.Since(t0).Milliseconds(),
 			})
-			s.msessions.PayloadEnd(cs.uuid, ActivityUpload)
 			return nil, false, true
 		}
 		s.emit(EventUpload, map[string]any{
@@ -878,7 +887,6 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 			"bytes": actual, "requested": n,
 			"elapsed_ms": time.Since(t0).Milliseconds(),
 		})
-		s.msessions.PayloadEnd(cs.uuid, ActivityUpload)
 		return []byte(fmt.Sprintf("OK %d %d\n", n, time.Now().UnixMilli())), false, false
 	case "QUIT":
 		return nil, false, true
