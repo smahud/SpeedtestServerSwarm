@@ -431,3 +431,8 @@ sesi; working tree bersih.
    teknis terverifikasi dipertahankan), P0.5/P0.6 re-run (sudah PASS_LAB
    — tak diulang tanpa hipotesis baru), deploy/VPS/DNS nol (mandat §16).
    Gate TAK BERUBANG: G3 FAIL, G6 NOT_VERIFIED, BETA_READY NO.
+
+## Sesi V70-3-C — verifikasi CI (eksploitasi bukti)
+
+- **Run 53139994312 (HEAD final `b5161e6`, attempt 1): SEMUA job SUCCESS** — build-test, scale-lab (daemon 3–100 node + overlay WG dengan seluruh perubahan sesi/reservasi), v53-dsr-lab.
+- Run 53139158442 (`22aef39`): percobaan-1 gagal SATU cek — v53-dsr-lab "loss coherence (C02): baseline=0.389% vs distributed=19.06% (band ≤2.39%)" — kelas burst-loss runner-variance yang SAMA dengan preseden V70-3 (C01 gagal sekali, re-run SHA sama → SUCCESS; 1ea7adc). Re-run jujur attempt-2 pada SHA sama → SEMUA job SUCCESS. Perubahan sesi ini tidak menyentuh jalur loss (PLOSS/lossmeta tak diubah); dua sampel SHA-berbeda (22aef39-attempt-2, b5161e6-attempt-1) + scale-lab hijau = bukti varian-runner, bukan regresi.
