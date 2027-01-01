@@ -188,6 +188,12 @@ type AgentConfig struct {
 	// heartbeat carries no session evidence; the qualification treats
 	// that as UNKNOWN, never as zero).
 	NativeMeasurementSessions func() int
+	// NativeMeasurementSessionsDL/UL (V70 P0.4): optional direction-split
+	// payload-session counts. When both are set the heartbeat additionally
+	// carries measurement_sessions_dl/ul under their own "msess2"
+	// attestation (fields outside the base Binder — wire-compatible).
+	NativeMeasurementSessionsDL func() int
+	NativeMeasurementSessionsUL func() int
 
 	// NativeSessionSummary (V27 continuation, F04/C1 metadata-only
 	// coordination) reports THIS node's LIVE per-UUID server-side
@@ -1072,6 +1078,16 @@ func (a *Agent) heartbeatOnce(ctx context.Context, client *http.Client) error {
 		// drops it silently while the heartbeat still verifies).
 		hb.MeasurementSessions = a.cfg.NativeMeasurementSessions()
 		hb.MeasurementAttest = ed25519.Sign(a.id.Priv, []byte(MeasurementSessionsBinder(string(a.id.NodeID()), hb.At, hb.MeasurementSessions)))
+	}
+	if a.cfg.NativeMeasurementSessionsDL != nil && a.cfg.NativeMeasurementSessionsUL != nil {
+		// V70 P0.4: direction-split payload-session counts under a
+		// separate "msess2" attestation (its own identity-key signature,
+		// also outside the base Binder). Old controllers verify the V68
+		// msess attest unchanged and ignore these fields; new
+		// controllers can record direction-specific load.
+		hb.MeasurementSessionsDL = a.cfg.NativeMeasurementSessionsDL()
+		hb.MeasurementSessionsUL = a.cfg.NativeMeasurementSessionsUL()
+		hb.MeasurementAttestDL = ed25519.Sign(a.id.Priv, []byte(MeasurementSessionsBinderV2(string(a.id.NodeID()), hb.At, hb.MeasurementSessions, hb.MeasurementSessionsDL, hb.MeasurementSessionsUL)))
 	}
 	if a.cfg.TunnelTransport != nil {
 		// V61: advertise the overlay identity + self-observed endpoint so
@@ -2113,6 +2129,10 @@ type HeartbeatRequest struct {
 	// the attestation before trusting the count).
 	MeasurementSessions int    `json:"measurement_sessions,omitempty"`
 	MeasurementAttest   []byte `json:"measurement_attest,omitempty"` // ed25519 over MeasurementSessionsBinder()
+	// V70 P0.4: direction-split counts under their own "msess2" attest.
+	MeasurementSessionsDL int    `json:"measurement_sessions_dl,omitempty"`
+	MeasurementSessionsUL int    `json:"measurement_sessions_ul,omitempty"`
+	MeasurementAttestDL   []byte `json:"measurement_attest_dl,omitempty"` // ed25519 over MeasurementSessionsBinderV2()
 	Sig                 []byte `json:"sig"`                          // over Binder()
 }
 
@@ -2123,6 +2143,14 @@ type HeartbeatRequest struct {
 // controller, so the join is unambiguous.
 func MeasurementSessionsBinder(nodeID string, at int64, count int) string {
 	return strings.Join([]string{"msess", nodeID, fmtInt(at), fmtInt(int64(count))}, "|")
+}
+
+// MeasurementSessionsBinderV2 is the V70 direction-split "msess2"
+// attestation string (total + per-direction counts). It exists only when
+// the sender provides DL/UL counts; the V68 binder above stays canonical
+// for the total.
+func MeasurementSessionsBinderV2(nodeID string, at int64, count, dl, ul int) string {
+	return strings.Join([]string{"msess2", nodeID, fmtInt(at), fmtInt(int64(count)), fmtInt(int64(dl)), fmtInt(int64(ul))}, "|")
 }
 
 // WGAttestBinder is the canonical V62 WG-SEC-01 attestation message. "|"

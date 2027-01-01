@@ -136,9 +136,16 @@ run_one() {
   kill -9 "${pids[@]}" 2>/dev/null || true
   wait "${pids[@]}" 2>/dev/null || true
   pids=()
-  # the stub holds 127.0.0.1:8443 asynchronously after SIGTERM — wait for the
-  # port to actually free before the next run starts its own stub (a live
-  # leftover stub would serve the NEXT run's pages into THIS run's www.log)
+  # V70 P0.7 harness fix: the stub runs inside a `unshare -rm` wrapper, so
+  # killing the captured PID kills only the WRAPPER — the node process
+  # survives as an orphan, keeps holding 127.0.0.1:8443, and the NEXT
+  # combo's stub dies on EADDRINUSE while its pages are silently served
+  # by THIS run's leftover stub (www.log of the next run stays empty ->
+  # false "client exit 1"). Kill the real node by its unique argv pattern.
+  pkill -9 -f "stub-loopback.js $out/certs" 2>/dev/null || true
+  # ... then wait for the port to actually free before the next run starts
+  # its own stub (a live leftover stub would serve the NEXT run's pages
+  # into THIS run's www.log)
   for _ in $(seq 1 40); do
     python3 -c "import socket,sys
 try:

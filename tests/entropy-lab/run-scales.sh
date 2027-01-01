@@ -18,8 +18,17 @@ export PATH=/tmp/gotool/go/bin:$PATH
 mkdir -p /tmp/elab/runs
 python3 profiles.py --out /tmp/elab/profiles.json
 
-if [ ! -x /tmp/elab/speedtestserver ]; then
-  go build -o /tmp/elab/speedtestserver "$ROOT/cmd/speedtestserver" || exit 1
+# V70 P0.7: rebuild whenever any source file is newer than the binary
+# (stale-binary reuse made invisible by an mtime-only check is a defect)
+BIN=/tmp/elab/speedtestserver
+STALE=0
+if [ ! -x "$BIN" ]; then STALE=1
+else
+  [ -n "$(find "$ROOT" -name '*.go' -newer "$BIN" -not -path '*/node_modules/*' 2>/dev/null | head -1)" ] && STALE=1
+fi
+if [ "$STALE" = "1" ]; then
+  go build -o "$BIN" "$ROOT/cmd/speedtestserver" || exit 1
+  echo "daemon rebuilt: $(sha256sum "$BIN" | cut -c1-16)..."
 fi
 
 INFRA=${*:-"1 2 3 5 10 20"}
@@ -42,7 +51,9 @@ done
 if [ "$FAULTS_ON" = "1" ]; then
   for ft in link_down oneway_drop daemon_kill rate_collapse loss_burst udp_silent; do
     echo "== fault $ft =="
-    timeout 600 unshare -rmn python3 lab.py run --scale 5 --mode infra --fault "$ft@P003" 2>&1 | grep -E "^fault|^RUN|Error" || true
+    MODE=infra
+    case "$ft" in rate_collapse|loss_burst) MODE=daemon;; esac   # V70: throughput faults measured
+    timeout 600 unshare -rmn python3 lab.py run --scale 5 --mode $MODE --fault "$ft@P003" 2>&1 | grep -E "^fault|^fault-bench|^RUN|Error" || true
   done
 fi
 

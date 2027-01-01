@@ -150,6 +150,9 @@ type HeartbeatRequest struct {
 	// verified through the "msess" identity-key attestation here).
 	MeasurementSessions int    `json:"measurement_sessions,omitempty"`
 	MeasurementAttest   []byte `json:"measurement_attest,omitempty"`
+	MeasurementSessionsDL int    `json:"measurement_sessions_dl,omitempty"`
+	MeasurementSessionsUL int    `json:"measurement_sessions_ul,omitempty"`
+	MeasurementAttestDL   []byte `json:"measurement_attest_dl,omitempty"`
 	Sig                 []byte `json:"sig"`
 }
 
@@ -1280,6 +1283,18 @@ func (a *APIServer) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 			cur.ActiveSessionsAt = hb.At
 		} else {
 			a.wgAttestRejected[hb.NodeID]++ // same fail-visible counter surface (substitution attempt)
+		}
+	}
+	if len(hb.MeasurementAttestDL) > 0 {
+		// V70 P0.4: direction-split counts under their own "msess2"
+		// attestation. An invalid attestation leaves the previous values
+		// (and counts as a substitution attempt) — never a silent write.
+		want2 := []byte(swarm.MeasurementSessionsBinderV2(hb.NodeID, hb.At, hb.MeasurementSessions, hb.MeasurementSessionsDL, hb.MeasurementSessionsUL))
+		if cur.PubKey != nil && ed25519.Verify(cur.PubKey, want2, hb.MeasurementAttestDL) {
+			cur.ActiveSessionsDL = hb.MeasurementSessionsDL
+			cur.ActiveSessionsUL = hb.MeasurementSessionsUL
+		} else {
+			a.wgAttestRejected[hb.NodeID]++
 		}
 	}
 	cur.LastSeen = time.Now()

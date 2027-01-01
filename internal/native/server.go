@@ -340,10 +340,25 @@ func NewServer(cfg Config) (*Server, error) {
 
 // emit sends a structured event to the metrics sink (no-op when unset).
 func (s *Server) emit(kind string, fields map[string]any) { // V68: payload events (dl_done/ul_done/*_interrupted, every lane)
-	// carry the session UUID — each one is activity for the REAL
-	// measurement-session registry (see sessions.go).
+	// V70 P0.4: the session registry is direction-aware. Payload events
+	// mark their direction ACTIVE; done/interrupted events mark the leg
+	// COMPLETED (it stops counting after the done grace — see
+	// sessions.go). Everything else is control-only activity.
 	if uuid, ok := fields["uuid"].(string); ok {
-		s.msessions.Touch(uuid)
+		switch kind {
+		case EventDownload: // dl_done: payload flowed AND the leg completed
+			s.msessions.TouchDownload(uuid)
+			s.msessions.DoneDownload(uuid)
+		case EventUpload:
+			s.msessions.TouchUpload(uuid)
+			s.msessions.DoneUpload(uuid)
+		case EventDlInterrupted:
+			s.msessions.DoneDownload(uuid)
+		case EventUlInterrupted:
+			s.msessions.DoneUpload(uuid)
+		default:
+			s.msessions.TouchControl(uuid)
+		}
 	}
 	if s.sink != nil {
 		s.sink.Event(kind, fields)

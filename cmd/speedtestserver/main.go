@@ -678,7 +678,7 @@ func main() {
 		UploadSessions:       uploadSessions,
 		DownloadSessions:     downloadSessions,
 		// V68: web-lane session activity feeds the shared registry.
-		SessionActivity: msessions.Touch,
+		SessionActivity: msessions.TouchByKind,
 	})
 
 	// OoklaServer.ipTracking.* (defaults: 500 / 5 / 35 / 5 / 20000)
@@ -1163,6 +1163,20 @@ func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string
 		NativeMeasurementSessions: func() int {
 			if srv := nativeSrvPtr.Load(); srv != nil {
 				return srv.MeasurementSessionsActive()
+			}
+			return 0
+		},
+		// V70 P0.4: direction-split payload-session counts under the
+		// "msess2" attestation (own identity-key signature, wire-compatible).
+		NativeMeasurementSessionsDL: func() int {
+			if srv := nativeSrvPtr.Load(); srv != nil {
+				return srv.MeasurementSessionsActiveDL()
+			}
+			return 0
+		},
+		NativeMeasurementSessionsUL: func() int {
+			if srv := nativeSrvPtr.Load(); srv != nil {
+				return srv.MeasurementSessionsActiveUL()
 			}
 			return 0
 		},

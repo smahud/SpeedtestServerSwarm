@@ -68,7 +68,7 @@ func main() {
 			UploadSessions: uploads, ControlMux: http.NewServeMux(),
 			WebEvent:         sink.Event,
 			DelegatedSession: swarm.delegated,
-			SessionActivity:  msessions.Touch,
+			SessionActivity:  msessions.TouchByKind,
 		}),
 	}
 	if *host != "" {

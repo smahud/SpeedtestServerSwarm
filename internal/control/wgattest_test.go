@@ -478,3 +478,93 @@ func TestHeartbeatMeasurementSessionsAttest(t *testing.T) {
 		t.Fatalf("a bad loss digest must not affect session telemetry, got %d", m.ActiveSessions)
 	}
 }
+
+
+// TestHeartbeatMeasurementSessionsAttestV2 covers the V70 P0.4
+// direction-split "msess2" attestation: valid DL/UL counts are recorded;
+// a forged msess2 attest is refused + counted and keeps previous values;
+// an absent msess2 (old daemon) leaves the V68 total path untouched.
+func TestHeartbeatMeasurementSessionsAttestV2(t *testing.T) {
+	api, mux, _ := newAPI(t)
+	nodePub, nodePriv, _ := ed25519.GenerateKey(rand.Reader)
+	nodeID := string(swarm.IDFromKey(nodePub))
+	nonce := challengeOf(t, mux, nodeID)
+	if _, body := post(t, mux, "/swarm/v1/enroll", enrollReq(nodeID, nodePub, nodePriv, "node", swarm.ToSVersion, nonce)); !strings.Contains(string(body), `"accepted":true`) {
+		t.Fatalf("enroll: %s", body)
+	}
+	member := func() swarm.Member {
+		members, _ := signedMembers(t, mux, "")
+		for _, m := range members {
+			if m.ID == swarm.NodeID(nodeID) {
+				return m
+			}
+		}
+		t.Fatal("member missing")
+		return swarm.Member{}
+	}
+	hb := func(seq int64, count, dl, ul int, attest, attest2 []byte) HeartbeatRequest {
+		h := HeartbeatRequest{
+			NodeID: nodeID, Endpoint: "https://msess2.example:8080",
+			Health: "healthy", At: time.Now().Unix(), Seq: seq, Version: "1.6.0-beta.11",
+			MeasurementSessions:   count,
+			MeasurementAttest:      attest,
+			MeasurementSessionsDL: dl,
+			MeasurementSessionsUL: ul,
+			MeasurementAttestDL:   attest2,
+		}
+		h.Sig = ed25519.Sign(nodePriv, []byte(h.Binder()))
+		return h
+	}
+
+	// 1. valid msess + msess2: both totals and direction counts recorded
+	at := time.Now().Unix()
+	count, dl, ul := 4, 3, 1
+	a1 := ed25519.Sign(nodePriv, []byte(swarm.MeasurementSessionsBinder(nodeID, at, count)))
+	h1 := hb(1, count, dl, ul, a1, nil)
+	h1.At = at
+	h1.MeasurementAttest = ed25519.Sign(nodePriv, []byte(swarm.MeasurementSessionsBinder(nodeID, at, count)))
+	h1.MeasurementAttestDL = ed25519.Sign(nodePriv, []byte(swarm.MeasurementSessionsBinderV2(nodeID, at, count, dl, ul)))
+	h1.Sig = ed25519.Sign(nodePriv, []byte(h1.Binder()))
+	if _, body := post(t, mux, "/swarm/v1/heartbeat", h1); !strings.Contains(string(body), `"ok":true`) {
+		t.Fatalf("hb 1: %s", body)
+	}
+	m := member()
+	if m.ActiveSessions != count || m.ActiveSessionsDL != dl || m.ActiveSessionsUL != ul {
+		t.Fatalf("valid attests must set total+directions, got %+v", m)
+	}
+
+	// 2. forged msess2 (different key): refused, keeps previous values
+	_, attackerPriv, _ := ed25519.GenerateKey(rand.Reader)
+	h2 := hb(2, 5, 9, 9, nil, nil)
+	h2.MeasurementAttest = ed25519.Sign(nodePriv, []byte(swarm.MeasurementSessionsBinder(nodeID, h2.At, 5)))
+	h2.MeasurementAttestDL = ed25519.Sign(attackerPriv, []byte(swarm.MeasurementSessionsBinderV2(nodeID, h2.At, 5, 9, 9)))
+	h2.Sig = ed25519.Sign(nodePriv, []byte(h2.Binder()))
+	if _, body := post(t, mux, "/swarm/v1/heartbeat", h2); !strings.Contains(string(body), `"ok":true`) {
+		t.Fatalf("hb 2: %s", body)
+	}
+	m = member()
+	if m.ActiveSessions != 5 {
+		t.Fatalf("valid msess must update the total, got %d", m.ActiveSessions)
+	}
+	if m.ActiveSessionsDL != dl || m.ActiveSessionsUL != ul {
+		t.Fatalf("forged msess2 must keep previous direction values, got dl=%d ul=%d", m.ActiveSessionsDL, m.ActiveSessionsUL)
+	}
+	api.mu.Lock()
+	rejected := api.wgAttestRejected[nodeID]
+	api.mu.Unlock()
+	if rejected == 0 {
+		t.Fatal("the forged msess2 must be counted (fail-visible)")
+	}
+
+	// 3. heartbeat WITHOUT msess2 (old daemon): total still verified;
+	// direction fields carry omitempty zero — no state change
+	h3 := hb(3, 2, 0, 0, ed25519.Sign(nodePriv, []byte(swarm.MeasurementSessionsBinder(nodeID, time.Now().Unix(), 2))), nil)
+	h3.MeasurementAttest = ed25519.Sign(nodePriv, []byte(swarm.MeasurementSessionsBinder(nodeID, h3.At, 2)))
+	h3.Sig = ed25519.Sign(nodePriv, []byte(h3.Binder()))
+	if _, body := post(t, mux, "/swarm/v1/heartbeat", h3); !strings.Contains(string(body), `"ok":true`) {
+		t.Fatalf("hb 3: %s", body)
+	}
+	if m := member(); m.ActiveSessions != 2 {
+		t.Fatalf("legacy msess path must still work, got %d", m.ActiveSessions)
+	}
+}

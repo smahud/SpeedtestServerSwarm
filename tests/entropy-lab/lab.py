@@ -36,6 +36,14 @@ class Lab:
         self.st = {"holders": {}, "apps": {}, "ifaces": [], "client": None,
                    "controller": None, "mode": None, "profiles": [], "isp": {},
                    "controller_on": False, "bench_mb": 8}
+        self.rundir = None  # V70 P0.7: unique per-run evidence dir
+
+    def set_rundir(self, tag):
+        # V70 P0.7: every run writes its FULL evidence set into its own
+        # unique directory — no shared files, no inter-run evidence mixing.
+        self.rundir = os.path.join(RUNS, "%s-%s" % (tag, time.strftime("%Y%m%dT%H%M%S")))
+        os.makedirs(self.rundir, exist_ok=True)
+        return self.rundir
 
     # ---- namespace plumbing ----------------------------------------------
     def spawn_ns(self):
@@ -70,6 +78,16 @@ class Lab:
             self.ns(in_ns, *parts)
         else:
             sh(*parts)
+
+    def qdisc_attached(self, dev, in_ns=None):
+        """Readback: is a netem qdisc really on this device? (V70 P0.7 —
+        effective-shaping evidence, never assumed)."""
+        try:
+            r = (self.ns(in_ns, "tc", "qdisc", "show", "dev", dev) if in_ns
+                 else sh("tc", "qdisc", "show", "dev", dev))
+            return "netem" in (r.stdout or "")
+        except Exception:
+            return "READBACK-FAILED"
 
     def save(self):
         json.dump(self.st, open(os.path.join(STATE, "state.json"), "w"), indent=1)
@@ -240,6 +258,10 @@ class Lab:
                 self.ns(npid, "ip", "link", "set", "lo", "up")
                 # DL direction (node->client): node-side egress
                 self.netem(ci, p["rtt_ms"], p["jitter_ms"], p["dl_mbps"], p["loss_pct"], p.get("reorder"), in_ns=npid)
+                # V70 P0.7: verify the shaping actually attached (readback)
+                p["shaping_ul"] = self.qdisc_attached(pi)
+                p["shaping_dl"] = self.qdisc_attached(ci, npid)
+                p["rate_applied"] = ("unbounded(>=5gbps pacer-artifact)" if p["dl_mbps"] >= 5000 or p["ul_mbps"] >= 5000 else "rated")
                 if p["ipv6"]:
                     self.ns(npid, "ip", "-6", "addr", "add",
                             "fd00:1::%x/64" % i, "dev", ci)
@@ -259,6 +281,9 @@ class Lab:
                 self.ns(npid, "ip", "link", "set", ri, "up")
                 self.ns(npid, "ip", "link", "set", "lo", "up")
                 self.netem(ri, p["rtt_ms"], p["jitter_ms"], p["dl_mbps"], p["loss_pct"], p.get("reorder"), in_ns=npid)
+                p["shaping_ul"] = self.qdisc_attached(qi, ipid)
+                p["shaping_dl"] = self.qdisc_attached(ri, npid)
+                p["rate_applied"] = ("unbounded(>=5gbps pacer-artifact)" if p["dl_mbps"] >= 5000 or p["ul_mbps"] >= 5000 else "rated")
             if mode == "daemon":
                 self.start_daemon(npid, p["pid"], daemon_bin,
                                   master="http://10.250.0.2:8080" if controller else None,
@@ -280,7 +305,7 @@ class Lab:
                 t["addr6"] = "fd00:1::%x" % p["index"]
             targets.append(t)
         json.dump(targets, open(os.path.join(STATE, "targets.json"), "w"))
-        out = os.path.join(RUNS, "verify-%s.json" % tag)
+        out = os.path.join(self.rundir or RUNS, "verify-%s.json" % tag)
         self.ns(self.st["client"], sys.executable,
                 os.path.join(HERE, "probe.py"), os.path.join(STATE, "targets.json"), out)
         res = json.load(open(out))
@@ -298,7 +323,15 @@ class Lab:
             ok = sum(1 for r in res["results"]
                      if r["tcp"] is True and r.get("udp_bound") is True)
         else:
-            ok = sum(1 for r in res["results"] if r["tcp"] is True and r["udp"] is True)
+            # V70 P0.7: IPv6 is part of the verdict for v6-profiled direct
+            # nodes (the profile promises dual reachability; a v6 miss is
+            # a FAIL, not a footnote)
+            def v6ok(r):
+                if not r.get("addr6"):
+                    return True
+                return r.get("tcp6") is True
+            ok = sum(1 for r in res["results"]
+                     if r["tcp"] is True and r["udp"] is True and v6ok(r))
         print("verify[%s]: %d/%d OK from external client ns" % (tag, ok, len(res["results"])))
         return res
 
@@ -429,6 +462,76 @@ class Lab:
                   open(os.path.join(RUNS, "iface-counters.json"), "w"), indent=1)
         return out
 
+    # ---- V70 P0.7 helpers: counter snapshots/deltas + targeted bench ---------------
+    def iface_snapshot(self):
+        """Raw per-interface byte counters (all nodes + client + ISP uplinks)."""
+        snap = {"t": time.time(), "nodes": {}, "client": {}, "isp": {}}
+        for p in self.st["profiles"]:
+            if p["attach"] != "direct":
+                continue
+            dev = "p%d" % p["index"]
+            try:
+                snap["nodes"][p["pid"]] = {
+                    "rx": int(open("/sys/class/net/%s/statistics/rx_bytes" % dev).read()),
+                    "tx": int(open("/sys/class/net/%s/statistics/tx_bytes" % dev).read())}
+            except FileNotFoundError:
+                snap["nodes"][p["pid"]] = None
+        for k in ("rx", "tx"):
+            try:
+                snap["client"][k] = int(open("/sys/class/net/pc/statistics/%s_bytes" % k).read())
+            except FileNotFoundError:
+                snap["client"][k] = "UNAVAILABLE"
+        for k in self.st.get("isp", {}):
+            try:
+                snap["isp"][k] = {
+                    "rx": int(open("/sys/class/net/ua%s/statistics/rx_bytes" % k).read()),
+                    "tx": int(open("/sys/class/net/ua%s/statistics/tx_bytes" % k).read())}
+            except FileNotFoundError:
+                snap["isp"][k] = None
+        return snap
+
+    def iface_delta(self, before):
+        """before/after deltas (actual bytes moved during the run window)."""
+        after = self.iface_snapshot()
+        def sub(a, b):
+            if a is None or b is None or a == "UNAVAILABLE" or b == "UNAVAILABLE":
+                return "UNAVAILABLE"
+            return a - b
+        out = {"elapsed_s": round(after["t"] - before.get("t", 0), 1),
+               "nodes": {}, "client": {}, "isp": {}}
+        for pid in before.get("nodes", {}):
+            b, a = before["nodes"].get(pid), after["nodes"].get(pid)
+            if b and a:
+                out["nodes"][pid] = {"node_to_client_bytes": sub(a["rx"], b["rx"]),
+                                    "client_to_node_bytes": sub(a["tx"], b["tx"])}
+        out["client"] = {k: sub(after["client"].get(k), before["client"].get(k))
+                         for k in ("rx", "tx")}
+        for k in before.get("isp", {}):
+            b, a = before["isp"].get(k), after["isp"].get(k)
+            if b and a:
+                out["isp"][k] = {"rx": sub(a["rx"], b["rx"]), "tx": sub(a["tx"], b["tx"])}
+        return out
+
+    def bench_nodes(self, pids, mb=2):
+        """Small one-node-per-target DL bench (fault-throughput measurement)."""
+        size = mb * 1000 * 1000
+        out = []
+        for pid in pids:
+            p = next(x for x in self.st["profiles"] if x["pid"] == pid)
+            addr = p["ipv4_node"]
+            try:
+                r = sh("nsenter", "-n", "-t", str(self.st["client"]), "--", "curl", "-s",
+                       "-o", "/dev/null", "-w", "%{size_download} %{speed_download}",
+                       "--max-time", "60",
+                       "http://%s:8080/download?size=%d&guid=00000000-0000-0000-0003-%012d"
+                       % (addr, size, p["index"]))
+                f = r.stdout.split()
+                out.append({"pid": pid, "dl_bytes": int(f[0]) if f and f[0].isdigit() else 0,
+                            "dl_Bps": float(f[1]) if len(f) > 1 else 0.0})
+            except Exception as e:
+                out.append({"pid": pid, "error": repr(e)[:120]})
+        return out
+
     # ---- teardown ------------------------------------------------------------------
     def teardown(self):
         pids = list(self.st["apps"].values()) + list(self.st["holders"].values())
@@ -486,61 +589,99 @@ def main():
                                "-isp%d" % a.isp_override if a.isp_override else "",
                                "-f" + a.fault.replace("@", "-") if a.fault else "")
         t0 = time.time()
-        lab.build(a.scale, a.mode, a.controller, a.isp_override, a.daemon_bin, a.bench_mb)
+        # V70 P0.7: unique run dir — full evidence per run, never mixed
+        rundir = lab.set_rundir(tag)
         rec = {"tag": tag, "scale": a.scale, "mode": a.mode, "controller": a.controller,
-               "isp_override": a.isp_override, "t": time.time(),
-               "profiles": [p["pid"] for p in lab.st["profiles"]]}
-        v1 = lab.verify("baseline")
-        rec["verify_baseline_ok"], rec["verify_baseline_n"] = \
-            sum(1 for r in v1["results"]
-                if r["tcp"] is True and (r.get("udp") is True or r.get("udp_bound") is True)), \
-            len(v1["results"])
-        if a.fault:
-            ftype, fp = a.fault.split("@")
-            lab.fault(fp, "apply", ftype)
-            time.sleep(0.5)
-            v2 = lab.verify("fault")
-            hit = next(x for x in v2["results"] if x["pid"] == fp)
-            others = [x for x in v2["results"] if x["pid"] != fp]
-            rec["fault"] = {"type": ftype, "target": fp,
-                            "target": hit,
-                            "others_ok": sum(1 for x in others if x["tcp"] is True and x["udp"] is True),
-                            "others_n": len(others)}
-            print("fault %s@%s -> target tcp=%s udp=%s; others %d/%d OK"
-                  % (ftype, fp, hit["tcp"], hit["udp"], rec["fault"]["others_ok"], len(others)))
-            lab.fault(fp, "undo", ftype)
-            time.sleep(0.5)
-            v3 = lab.verify("recovered")
-            rec["verify_recovered_ok"] = sum(1 for x in v3["results"]
-                                             if x["tcp"] is True and x["udp"] is True)
-        if a.bench and a.mode == "daemon":
-            rec["bench"] = lab.bench(a.concurrency)
-            rec["iface_counters"] = lab.collect()
-        if a.controller:
-            time.sleep(45)
-            # membership evidence: the controller's durable member registry
-            # (GET /swarm/v1/members is admin-authenticated by design)
-            mfile = os.path.join(STATE, "ctrl", "members.json")
+               "isp_override": a.isp_override, "t": time.time(), "rundir": rundir,
+               "daemon_bin": os.path.abspath(a.daemon_bin)}
+        # provenance: daemon digest + source SHA (stale reuse is visible)
+        try:
+            rec["daemon_sha256"] = sh("sha256sum", a.daemon_bin).stdout.split()[0]
+        except Exception:
+            rec["daemon_sha256"] = "UNAVAILABLE"
+        try:
+            gitdir = os.path.join(os.path.dirname(HERE), "..")
+            rec["source_sha"] = sh("git", "-C", gitdir, "rev-parse", "HEAD",
+                                   check=False).stdout.strip() or "UNKNOWN"
+        except Exception:
+            rec["source_sha"] = "UNKNOWN"
+        try:
+            # V70 P0.7: teardown is GUARANTEED on every exit path (no
+            # leaked namespaces / no failure masking)
+            lab.build(a.scale, a.mode, a.controller, a.isp_override, a.daemon_bin, a.bench_mb)
+            rec["profiles"] = [dict(p) for p in lab.st["profiles"]]
+            pre = lab.iface_snapshot()
+            v1 = lab.verify("baseline")
+            rec["verify_baseline_ok"], rec["verify_baseline_n"] = \
+                sum(1 for r in v1["results"]
+                    if r["tcp"] is True and (r.get("udp") is True or r.get("udp_bound") is True)), \
+                len(v1["results"])
+            if a.fault:
+                ftype, fp = a.fault.split("@")
+                lab.fault(fp, "apply", ftype)
+                time.sleep(0.5)
+                v2 = lab.verify("fault")
+                hit = next(x for x in v2["results"] if x["pid"] == fp)
+                others = [x for x in v2["results"] if x["pid"] != fp]
+                rec["fault"] = {"type": ftype, "target": fp,
+                                "target_result": hit,
+                                "others_ok": sum(1 for x in others if x["tcp"] is True and x["udp"] is True),
+                                "others_n": len(others)}
+                print("fault %s@%s -> target tcp=%s udp=%s; others %d/%d OK"
+                      % (ftype, fp, hit["tcp"], hit["udp"], rec["fault"]["others_ok"], len(others)))
+                # V70 P0.7: throughput faults are MEASURED, not just
+                # reachability — a small one-node bench on the target
+                if ftype in ("rate_collapse", "loss_burst") and a.mode == "daemon":
+                    fb = lab.bench_nodes([fp], mb=2)
+                    rec["fault"]["target_bench_mbps"] = (fb[0]["dl_Bps"] * 8 / 1e6) if fb else None
+                    print("fault-bench %s: %.2f Mbps" % (fp, rec["fault"]["target_bench_mbps"] or 0))
+                lab.fault(fp, "undo", ftype)
+                time.sleep(0.5)
+                v3 = lab.verify("recovered")
+                rec["verify_recovered_ok"] = sum(1 for x in v3["results"]
+                                                 if x["tcp"] is True and x["udp"] is True)
+            if a.bench and a.mode == "daemon":
+                rec["bench"] = lab.bench(a.concurrency)
+                rec["iface_counters"] = lab.collect()
+                rec["iface_deltas"] = lab.iface_delta(pre)
+            if a.controller:
+                time.sleep(45)
+                # membership evidence: the controller's durable member registry
+                # (GET /swarm/v1/members is admin-authenticated by design)
+                mfile = os.path.join(STATE, "ctrl", "members.json")
+                try:
+                    m = json.load(open(mfile))
+                    members = m.get("members", m) if isinstance(m, dict) else m
+                    if isinstance(members, dict):
+                        members = list(members.values())
+                    rec["members_count"] = len(members) if isinstance(members, list) else "shape?"
+                    rec["members_detail"] = [
+                        {"id": (x.get("id") or x.get("node_id") or "?")[:16],
+                         "endpoint": (x.get("endpoint") or x.get("advertise") or "?"),
+                         "active_sessions": x.get("ActiveSessions", x.get("active_sessions", 0)),
+                         "active_sessions_dl": x.get("ActiveSessionsDL", x.get("active_sessions_dl", 0)),
+                         "active_sessions_ul": x.get("ActiveSessionsUL", x.get("active_sessions_ul", 0))}
+                        for x in (members if isinstance(members, list) else [])][:12]
+                except FileNotFoundError:
+                    rec["members_count"] = 0
+                except Exception as e:
+                    rec["members_error"] = repr(e)[:200]
+        except Exception as e:
+            # V70 P0.7: failures are RECORDED, never masked — evidence
+            # lands in the run record together with the traceback head
+            import traceback
+            rec["run_error"] = repr(e)[:300]
+            rec["run_traceback_head"] = traceback.format_exc()[-600:]
+        finally:
             try:
-                m = json.load(open(mfile))
-                members = m.get("members", m) if isinstance(m, dict) else m
-                if isinstance(members, dict):
-                    members = list(members.values())
-                rec["members_count"] = len(members) if isinstance(members, list) else "shape?"
-                rec["members_detail"] = [
-                    {"id": (x.get("id") or x.get("node_id") or "?")[:16],
-                     "endpoint": (x.get("endpoint") or x.get("advertise") or "?"),
-                     "active_sessions": x.get("ActiveSessions", x.get("active_sessions", 0))}
-                    for x in (members if isinstance(members, list) else [])][:12]
-            except FileNotFoundError:
-                rec["members_count"] = 0
+                lab.teardown()
             except Exception as e:
-                rec["members_error"] = repr(e)[:200]
+                rec["teardown_error"] = repr(e)[:200]
         rec["wall_s"] = round(time.time() - t0, 1)
-        lab.teardown()
-        path = os.path.join(RUNS, "run-%s.json" % tag)
+        path = os.path.join(rundir, "run.json")
         json.dump(rec, open(path, "w"), indent=1)
-        print("RUN %s -> %s (%.1fs)" % (tag, path, rec["wall_s"]))
+        print("RUN %s -> %s (%.1fs)%s" % (tag, path, rec["wall_s"],
+              " [ERROR: %s]" % rec["run_error"][:80] if rec.get("run_error") else ""))
         return
     if a.cmd == "build":
         lab = Lab()

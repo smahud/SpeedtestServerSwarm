@@ -622,11 +622,19 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 	if len(fields) == 0 {
 		return []byte("ERROR\n"), false, false
 	}
-	// V68: a command dispatched on a session-identified connection is
-	// measurement-session activity (the engine's probe connections carry
-	// the SAME UUID — PING/GETIP/PLOSS rides them throughout the session,
-	// so a live session keeps the registry fresh even mid-transfer).
-	s.msessions.Touch(cs.uuid)
+	// V70 P0.4: direction-aware activity. DOWNLOAD/UPLOAD commands are
+	// payload activity for their leg; every other verb (PING/GETIP/
+	// PLOSS/UPLOAD_STATS/HI...) is control-only — the session stays
+	// "seen" but is not an active payload session until a leg moves
+	// (see sessions.go).
+	switch fields[0] {
+	case "DOWNLOAD":
+		s.msessions.TouchDownload(cs.uuid)
+	case "UPLOAD":
+		s.msessions.TouchUpload(cs.uuid)
+	default:
+		s.msessions.TouchControl(cs.uuid)
+	}
 	// CORRECTED differential (re-run 2026-12-19, pinned 2.11.5.2,
 	// evidence report/evidence/v31b-differential-rerun/): while a
 	// TCP-lane stats stream is active, EVERY other command — including a

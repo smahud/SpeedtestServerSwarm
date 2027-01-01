@@ -28,6 +28,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	}
 	go s.lossGC()
 	go s.ipStatsGC()
+	s.msessions.StartPeriodicGC() // V70 P0.4: background session-registry sweeper
 	if s.suspended {
 		// V33 Phase 4 + V62 Part 10: start-suspended (durable drain restored
 		// before the server was built). The MEASUREMENT ports are never
@@ -663,6 +664,7 @@ func (s *Server) Close() {
 	if !s.closeDone {
 		s.closeDone = true
 		s.unbindLocked()
+		s.msessions.StopPeriodicGC() // V70 P0.4: stop the session-registry sweeper
 		close(s.closed)
 	}
 }
