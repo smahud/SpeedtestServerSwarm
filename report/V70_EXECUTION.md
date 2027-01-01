@@ -423,9 +423,11 @@ sesi; working tree bersih.
    HIJAU, `go test ./... -count=1` sekali — SEMUA paket HIJAU; `go vet`
    bersih; build OK; gofmt bersih (CI gate). Nol masking, nol threshold
    diturunkan, evaluator kanonis tak tersentuh.
-7. **Yang TIDAK dikerjakan sesi ini (jujur):** P0.3 S1–S8 (WebEvent /
-   DelegatedSession masih unwired di main — sesi korektif, anti-trap
-   §12), P0.2 eksperimen native baru (nol bukti material baru; blocker
+7. **P0.3 S1 DIWIRE setelah korektif (commit 7e8d7b5):** WebEvent
+   terhubung di main.go — event web lane mengisi registry bersama +
+   sink JSONL sama dengan lane native (semantik emit 1:1; nol perubahan
+   byte respons). DelegatedSession + S4–S8 tetap antrean.
+8. **Yang TIDAK dikerjakan sesi ini (jujur):** P0.2 eksperimen native baru (nol bukti material baru; blocker
    teknis terverifikasi dipertahankan), P0.5/P0.6 re-run (sudah PASS_LAB
    — tak diulang tanpa hipotesis baru), deploy/VPS/DNS nol (mandat §16).
    Gate TAK BERUBANG: G3 FAIL, G6 NOT_VERIFIED, BETA_READY NO.

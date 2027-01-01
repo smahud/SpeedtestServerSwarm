@@ -157,8 +157,8 @@ lost-release, beyond-90s, duplicate-close, error-path, race),
 `go test ./... -count=1` HIJAU; `go vet` bersih; `gofmt` bersih;
 `-race` HIJAU pada native/control/httpapi.
 
-P0.3 status sesi ini: WebEvent/DelegatedSession tetap BELUM di-wire di
-main (sesi fokus korektif P0.4/P0.7 sesuai mandat anti-trap; S1–S8 tetap
-antrean). P0.2: tidak ada eksperimen native baru sesi ini (tanpa bukti
+P0.3 status sesi ini: **S1 WebEvent TER-WIRED di main** (commit 7e8d7b5;
+registry bersama + sink JSONL; semantik emit 1:1; berdiri di atas
+ordering korektif). DelegatedSession (S2) + S3–S8 tetap antrean. P0.2: tidak ada eksperimen native baru sesi ini (tanpa bukti
 material baru; status blocker teknis terverifikasi dipertahankan). Gate:
 TAK BERUBANG — G3 FAIL, G6 NOT_VERIFIED, BETA_READY NO.
