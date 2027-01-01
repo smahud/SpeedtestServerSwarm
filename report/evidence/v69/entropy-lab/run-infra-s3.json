@@ -1,0 +1,16 @@
+{
+ "tag": "infra-s3",
+ "scale": 3,
+ "mode": "infra",
+ "controller": false,
+ "isp_override": null,
+ "t": 1798761493.5132444,
+ "profiles": [
+  "P001",
+  "P002",
+  "P003"
+ ],
+ "verify_baseline_ok": 3,
+ "verify_baseline_n": 3,
+ "wall_s": 7.6
+}

@@ -1,0 +1,23 @@
+{
+ "tag": "infra-s10",
+ "scale": 10,
+ "mode": "infra",
+ "controller": false,
+ "isp_override": null,
+ "t": 1798761505.9305103,
+ "profiles": [
+  "P001",
+  "P002",
+  "P003",
+  "P004",
+  "P005",
+  "P006",
+  "P007",
+  "P008",
+  "P009",
+  "P010"
+ ],
+ "verify_baseline_ok": 10,
+ "verify_baseline_n": 10,
+ "wall_s": 8.0
+}

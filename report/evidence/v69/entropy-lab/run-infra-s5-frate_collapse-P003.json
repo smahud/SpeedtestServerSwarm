@@ -1,0 +1,33 @@
+{
+ "tag": "infra-s5-frate_collapse-P003",
+ "scale": 5,
+ "mode": "infra",
+ "controller": false,
+ "isp_override": null,
+ "t": 1798761816.5491648,
+ "profiles": [
+  "P001",
+  "P002",
+  "P003",
+  "P004",
+  "P005"
+ ],
+ "verify_baseline_ok": 5,
+ "verify_baseline_n": 5,
+ "fault": {
+  "type": "rate_collapse",
+  "target": {
+   "pid": "P003",
+   "addr": "10.3.0.2",
+   "tcp": true,
+   "udp": true,
+   "tcp_ms": 92.53,
+   "udp_ms": 26.29,
+   "tcp6": null
+  },
+  "others_ok": 4,
+  "others_n": 4
+ },
+ "verify_recovered_ok": 5,
+ "wall_s": 5.0
+}

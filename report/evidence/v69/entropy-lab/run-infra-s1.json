@@ -1,0 +1,14 @@
+{
+ "tag": "infra-s1",
+ "scale": 1,
+ "mode": "infra",
+ "controller": false,
+ "isp_override": null,
+ "t": 1798761486.1335666,
+ "profiles": [
+  "P001"
+ ],
+ "verify_baseline_ok": 1,
+ "verify_baseline_n": 1,
+ "wall_s": 3.2
+}

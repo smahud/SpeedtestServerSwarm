@@ -1,0 +1,661 @@
+#!/usr/bin/env python3
+"""tests/entropy-lab/lab.py — V69 Workstream D orchestrator.
+
+MUST run inside the parent user+net namespace:   unshare -rmn python3 lab.py ...
+The parent process IS the emulated public internet backbone; every node
+(and the external client) is its own nested network namespace attached
+by veth, shaped per its seeded profile (see profiles.py).
+
+Layer separation (Part 9.9) — what evidence each mode produces:
+  --mode infra   : layer 1 (infrastructure only; listener.py) — reachability
+  --mode daemon  : layer 3 (synthetic traffic vs the REAL repo daemon) —
+                   network characterization; NOT official-client proof
+  --controller   : layer 2 (real control plane joining a real controller)
+  --bench        : synthetic DL/UL with client+network counters
+
+Everything is torn down by teardown (also run automatically by `run`),
+leaving the host network untouched (we are inside unshare -rmn anyway).
+"""
+import argparse, json, os, signal, subprocess, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+STATE = "/tmp/elab"
+RUNS = os.path.join(STATE, "runs")
+
+
+def sh(*args, check=True, **kw):
+    r = subprocess.run(list(args), capture_output=True, text=True, **kw)
+    if check and r.returncode != 0:
+        raise RuntimeError("cmd %r failed rc=%d: %s" % (list(args)[:4], r.returncode,
+                                                       (r.stderr or r.stdout)[:400]))
+    return r
+
+
+class Lab:
+    def __init__(self):
+        self.st = {"holders": {}, "apps": {}, "ifaces": [], "client": None,
+                   "controller": None, "mode": None, "profiles": [], "isp": {},
+                   "controller_on": False, "bench_mb": 8}
+
+    # ---- namespace plumbing ----------------------------------------------
+    def spawn_ns(self):
+        p = subprocess.Popen(["unshare", "-n", "sleep", "7200"],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(0.05)
+        return p.pid
+
+    def ns(self, pid, *args):
+        return sh("nsenter", "-n", "-t", str(pid), *args)
+
+    def add_veth(self, parent_if, child_if, pid):
+        sh("ip", "link", "add", parent_if, "type", "veth", "peer", "name", child_if)
+        sh("ip", "link", "set", child_if, "netns", str(pid))
+        self.st["ifaces"].append(parent_if)
+
+    def netem(self, dev, rtt_ms, jitter_ms, rate_mbps, loss_pct, reorder=False, in_ns=None):
+        """One netem qdisc on dev egress. One-way delay = rtt/2 (caller sets
+        direction). rate >= 5000 mbit is treated as unbounded — the netem
+        pacer itself would cap below the profile (recorded honestly)."""
+        parts = ["tc", "qdisc", "replace", "dev", dev, "root", "netem",
+                 "delay", "%.2fms" % max(0.5, rtt_ms / 2.0)]
+        if jitter_ms:
+            parts += ["%.1fms" % jitter_ms, "distribution", "normal"]
+        if reorder and jitter_ms:
+            parts += ["reorder", "25%", "50%"]
+        if rate_mbps and rate_mbps < 5000:
+            parts += ["rate", "%dmbit" % rate_mbps]
+        if loss_pct:
+            parts += ["loss", "%g%%" % loss_pct]
+        if in_ns:
+            self.ns(in_ns, *parts)
+        else:
+            sh(*parts)
+
+    def save(self):
+        json.dump(self.st, open(os.path.join(STATE, "state.json"), "w"), indent=1)
+
+    @classmethod
+    def load(cls):
+        lab = cls()
+        lab.st = json.load(open(os.path.join(STATE, "state.json")))
+        return lab
+
+    # ---- apps ---------------------------------------------------------------
+    def start_listener(self, pid, name, no_udp=False):
+        cmd = ["nsenter", "-n", "-t", str(pid), "--", sys.executable,
+               os.path.join(HERE, "listener.py")] + (["--no-udp"] if no_udp else [])
+        p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.st["apps"][name] = p.pid
+        return p.pid
+
+    def start_daemon(self, pid, name, daemon_bin, master=None, advertise=None):
+        d = os.path.join(STATE, "nodes", name)
+        os.makedirs(d, exist_ok=True)
+        props = os.path.join(d, "props")
+        with open(props, "w") as f:
+            f.write("OoklaServer.tcpPorts = 8080\nOoklaServer.udpPorts = 8080\n")
+        if master and self.st.get("network_id"):
+            # installer consent for the joining node (fail-closed contract:
+            # consent is never bound to a guessed network id — we use the
+            # network id the controller itself derived and reported)
+            sh(daemon_bin, "-accept-terms", "-state", d, "-role", "node",
+               "-network-id", self.st["network_id"], check=False)
+        cmd = ["nsenter", "-n", "-t", str(pid), "--", "env",
+               "STS_ROLE=node", "STS_NODE_INTEL=0",
+               "SPEEDTESTSERVER_METRICS=%s" % os.path.join(d, "metrics.jsonl"),
+               "STS_BIND_HOST=0.0.0.0", daemon_bin, "-config", props, "-state", d]
+        if master:
+            cmd = ["nsenter", "-n", "-t", str(pid), "--", "env",
+                   "STS_ROLE=node", "STS_NODE_INTEL=0",
+                   "SPEEDTESTSERVER_METRICS=%s" % os.path.join(d, "metrics.jsonl"),
+                   "STS_BIND_HOST=0.0.0.0",
+                   "STS_MASTER_API=%s" % master,
+                   "STS_ADVERTISE_ENDPOINT=http://%s" % advertise,
+                   "STS_TRUST_PUB=%s" % self.st.get("trust_pub", ""),
+                   daemon_bin, "-config", props, "-state", d]
+        p = subprocess.Popen(cmd, stdout=open(os.path.join(d, "daemon.log"), "w"),
+                             stderr=subprocess.STDOUT)
+        self.st["apps"][name] = p.pid
+        return p.pid
+
+    def start_controller(self, pid, daemon_bin):
+        d = os.path.join(STATE, "ctrl")
+        os.makedirs(d, exist_ok=True)
+        props = os.path.join(d, "props")
+        with open(props, "w") as f:
+            f.write("OoklaServer.tcpPorts = 8080\nOoklaServer.udpPorts = 8080\n")
+        # installer consent (tos-2026-12-10): the controller derives its own
+        # NetworkID from its signing key; --accept-terms records it and exits
+        sh(daemon_bin, "-accept-terms", "-state", d, "-role", "controller", check=False)
+        netid = None
+        consent = os.path.join(d, "consent.json")
+        if os.path.exists(consent):
+            for line in open(consent):
+                if "net-" in line:
+                    import re as _re
+                    m = _re.search(r'net-[0-9a-f]+', line)
+                    if m:
+                        netid = m.group(0)
+        self.st["network_id"] = netid
+        # the controller signer's PUBLIC half = the node-side pinned trust
+        # anchor (STS_TRUST_PUB): nodes verify every controller envelope
+        # against this key (fail-closed), so extract it once here
+        try:
+            import json as _json
+            sig = _json.load(open(os.path.join(d, "controller_signer.json")))
+            priv_hex = sig.get("priv", "")
+            self.st["trust_pub"] = priv_hex[-64:] if len(priv_hex) >= 128 else ""
+        except Exception:
+            self.st["trust_pub"] = ""
+        print("controller network-id: %s trust_pub=%s..." % (netid, self.st["trust_pub"][:12]))
+        cmd = ["nsenter", "-n", "-t", str(pid), "--", "env",
+               "STS_ROLE=controller", "NodeActive=1", "STS_NODE_INTEL=0",
+               "STS_ALLOW_PRIVATE_ENDPOINTS=1",
+               daemon_bin, "-config", props, "-state", d]
+        p = subprocess.Popen(cmd, stdout=open(os.path.join(d, "daemon.log"), "w"),
+                             stderr=subprocess.STDOUT)
+        self.st["apps"]["controller"] = p.pid
+        return p.pid
+
+    # ---- build -----------------------------------------------------------------
+    def build(self, scale, mode, controller=False, isp_override=None,
+              daemon_bin="/tmp/elab/speedtestserver", bench_mb=8):
+        os.makedirs(RUNS, exist_ok=True)
+        doc = json.load(open(os.path.join(STATE, "profiles.json")))
+        profiles = [p for p in doc["profiles"] if p["kind"] == "baseline"][:scale]
+        for i, p in enumerate(profiles):
+            p["index"] = i + 1
+            if isp_override and p["attach"] == "direct":
+                p["attach"], p["isp"] = "isp", isp_override
+            p["ipv4_node"] = "10.%d.0.2" % p["index"]
+        self.st.update({"mode": mode, "profiles": profiles, "bench_mb": bench_mb,
+                        "controller_on": controller, "seed": doc.get("seed")})
+
+        # L2 backbone bridge: NO kernel routing is used (ip_forward is
+        # not writable in this sandbox's user namespace), so the "public
+        # internet emulator" is one bridged segment per Part 9's honest
+        # scope note — reachability, shaping and entropy are all preserved;
+        # routed/asymmetric-PATH behaviour beyond per-port drops is not
+        # modelled here (see README "Blocked emulation").
+        sh("ip", "link", "add", "br0", "type", "bridge")
+        sh("ip", "link", "set", "br0", "up")
+        sh("ip", "addr", "add", "10.254.0.1/8", "dev", "br0")
+        self.st["ifaces"].append("br0")
+
+        cpid = self.spawn_ns()
+        self.st["client"] = cpid
+        self.add_veth("pc", "cc", cpid)
+        sh("ip", "link", "set", "pc", "master", "br0")
+        sh("ip", "link", "set", "pc", "up")
+        self.ns(cpid, "ip", "addr", "add", "10.0.0.2/8", "dev", "cc")
+        self.ns(cpid, "ip", "-6", "addr", "add", "fd00:1::c0fe/64", "dev", "cc")
+        self.ns(cpid, "ip", "link", "set", "cc", "up")
+        self.ns(cpid, "ip", "link", "set", "lo", "up")
+
+        isps = sorted({p["isp"] for p in profiles if p["attach"] == "isp"})
+        shared = doc.get("isp_shared", {})
+        for k in isps:
+            cap = shared.get(str(k)) or shared.get(k) or \
+                {"dl_mbps": 500, "ul_mbps": 500, "rtt_ms": 20}
+            ipid = self.spawn_ns()
+            self.st["isp"][str(k)] = {"pid": ipid, "members": []}
+            # ISP = L2 access network: bridge in its own ns, one shaped
+            # uplink veth to the backbone (the shared bottleneck, Part 9.5)
+            self.ns(ipid, "ip", "link", "add", "brk", "type", "bridge")
+            self.ns(ipid, "ip", "link", "set", "brk", "up")
+            self.ns(ipid, "ip", "link", "set", "lo", "up")
+            self.add_veth("ua%d" % k, "ub%d" % k, ipid)
+            sh("ip", "link", "set", "ua%d" % k, "master", "br0")
+            sh("ip", "link", "set", "ua%d" % k, "up")
+            self.ns(ipid, "ip", "link", "set", "ub%d" % k, "master", "brk")
+            self.ns(ipid, "ip", "link", "set", "ub%d" % k, "up")
+            self.netem("ua%d" % k, cap.get("rtt_ms", 20), 1, cap.get("ul_mbps", 500), 0)
+            self.netem("ub%d" % k, cap.get("rtt_ms", 20), 1, cap.get("dl_mbps", 500), 0, in_ns=ipid)
+
+        if controller:
+            kpid = self.spawn_ns()
+            self.st["controller"] = {"pid": kpid}
+            self.add_veth("pk", "ck", kpid)
+            sh("ip", "link", "set", "pk", "master", "br0")
+            sh("ip", "link", "set", "pk", "up")
+            self.ns(kpid, "ip", "addr", "add", "10.250.0.2/8", "dev", "ck")
+            self.ns(kpid, "ip", "link", "set", "ck", "up")
+            self.ns(kpid, "ip", "link", "set", "lo", "up")
+            self.start_controller(kpid, daemon_bin)
+
+        for p in profiles:
+            i, npid = p["index"], self.spawn_ns()
+            self.st["holders"][p["pid"]] = npid
+            if p["attach"] == "direct":
+                pi, ci = "p%d" % i, "c%d" % i
+                self.add_veth(pi, ci, npid)
+                sh("ip", "link", "set", pi, "master", "br0")
+                sh("ip", "link", "set", pi, "mtu", str(p["mtu"]))
+                sh("ip", "link", "set", pi, "up")
+                # UL direction (client->node): bridge-port egress
+                self.netem(pi, p["rtt_ms"], p["jitter_ms"], p["ul_mbps"], p["loss_pct"], p.get("reorder"))
+                self.ns(npid, "ip", "addr", "add", "10.%d.0.2/8" % i, "dev", ci)
+                self.ns(npid, "ip", "link", "set", ci, "mtu", str(p["mtu"]))
+                self.ns(npid, "ip", "link", "set", ci, "up")
+                self.ns(npid, "ip", "link", "set", "lo", "up")
+                # DL direction (node->client): node-side egress
+                self.netem(ci, p["rtt_ms"], p["jitter_ms"], p["dl_mbps"], p["loss_pct"], p.get("reorder"), in_ns=npid)
+                if p["ipv6"]:
+                    self.ns(npid, "ip", "-6", "addr", "add",
+                            "fd00:1::%x/64" % i, "dev", ci)
+            else:
+                k = p["isp"]
+                ipid = self.st["isp"][str(k)]["pid"]
+                qi, ri = "q%d" % i, "r%d" % i
+                self.ns(ipid, "ip", "link", "add", qi, "type", "veth", "peer", "name", ri)
+                self.ns(ipid, "ip", "link", "set", ri, "netns", str(npid))
+                self.ns(ipid, "ip", "link", "set", qi, "master", "brk")
+                self.ns(ipid, "ip", "link", "set", qi, "mtu", str(p["mtu"]))
+                self.ns(ipid, "ip", "link", "set", qi, "up")
+                self.netem(qi, p["rtt_ms"], p["jitter_ms"], p["ul_mbps"], p["loss_pct"], p.get("reorder"), in_ns=ipid)
+                self.st["isp"][str(k)]["members"].append(p["pid"])
+                self.ns(npid, "ip", "addr", "add", "10.%d.0.2/8" % i, "dev", ri)
+                self.ns(npid, "ip", "link", "set", ri, "mtu", str(p["mtu"]))
+                self.ns(npid, "ip", "link", "set", ri, "up")
+                self.ns(npid, "ip", "link", "set", "lo", "up")
+                self.netem(ri, p["rtt_ms"], p["jitter_ms"], p["dl_mbps"], p["loss_pct"], p.get("reorder"), in_ns=npid)
+            if mode == "daemon":
+                self.start_daemon(npid, p["pid"], daemon_bin,
+                                  master="http://10.250.0.2:8080" if controller else None,
+                                  advertise=p["ipv4_node"] + ":8080")
+            else:
+                self.start_listener(npid, p["pid"])
+        time.sleep(1.0 if mode == "infra" else 2.5)   # let apps bind
+        self.save()
+
+    # ---- verify ------------------------------------------------------------
+    def verify(self, tag, timeout=6):
+        targets = []
+        for p in self.st["profiles"]:
+            t = {"pid": p["pid"], "addr": p["ipv4_node"], "timeout": timeout}
+            if self.st["mode"] == "daemon":
+                t["http"] = True   # real daemon: HTTP lane probe (not the
+                                   # layer-1 banner protocol)
+            if p.get("ipv6") and self.st["mode"] == "infra" and p["attach"] == "direct":
+                t["addr6"] = "fd00:1::%x" % p["index"]
+            targets.append(t)
+        json.dump(targets, open(os.path.join(STATE, "targets.json"), "w"))
+        out = os.path.join(RUNS, "verify-%s.json" % tag)
+        self.ns(self.st["client"], sys.executable,
+                os.path.join(HERE, "probe.py"), os.path.join(STATE, "targets.json"), out)
+        res = json.load(open(out))
+        if self.st["mode"] == "daemon":
+            # the daemon's UDP 8080 speaks the native loss-channel protocol,
+            # not an echo: record the BOUND state inside the node ns (layer
+            # separation: protocol exercise is layer 4/5, not this verify)
+            for r in res["results"]:
+                p = next(x for x in self.st["profiles"] if x["pid"] == r["pid"])
+                try:
+                    s = self.ns(self.st["holders"][p["pid"]], "ss", "-uln")
+                    r["udp_bound"] = ":8080 " in (s.stdout or "") or ":8080\n" in (s.stdout or "")
+                except Exception:
+                    r["udp_bound"] = "UNAVAILABLE"
+            ok = sum(1 for r in res["results"]
+                     if r["tcp"] is True and r.get("udp_bound") is True)
+        else:
+            ok = sum(1 for r in res["results"] if r["tcp"] is True and r["udp"] is True)
+        print("verify[%s]: %d/%d OK from external client ns" % (tag, ok, len(res["results"])))
+        return res
+
+    # ---- faults ---------------------------------------------------------------
+    def fault(self, pid, action, ftype):
+        p = next(x for x in self.st["profiles"] if x["pid"] == pid)
+        i, app = p["index"], self.st["apps"].get(pid)
+        if ftype == "link_down":
+            sh("ip", "link", "set", "p%d" % i, *(["down"] if action == "apply" else ["up"]))
+        elif ftype == "oneway_drop":
+            if action == "apply":
+                sh("tc", "qdisc", "replace", "dev", "p%d" % i, "root", "netem",
+                   "loss", "100%")
+            else:
+                self.netem("p%d" % i, p["rtt_ms"], p["jitter_ms"], p["ul_mbps"], p["loss_pct"])
+        elif ftype in ("rate_collapse", "loss_burst"):
+            if action == "apply":
+                args = ["tc", "qdisc", "replace", "dev", "p%d" % i, "root", "netem"]
+                args += ["rate", "1mbit"] if ftype == "rate_collapse" else \
+                    ["delay", "5ms", "loss", "25%"]
+                sh(*args)
+            else:
+                self.netem("p%d" % i, p["rtt_ms"], p["jitter_ms"], p["ul_mbps"], p["loss_pct"])
+        elif ftype == "daemon_kill" and action == "apply":
+            if app:
+                sh("kill", "-9", str(app))
+                self.st["apps"][pid] = None
+        elif ftype == "daemon_kill" and action == "undo":
+            # infra mode: restart the layer-1 listener; daemon-mode restart
+            # is deliberately not automated (documented in README)
+            if self.st["mode"] == "infra":
+                self.start_listener(self.st["holders"][pid], pid)
+        elif ftype == "udp_silent":
+            if app:
+                try:
+                    os.kill(app, signal.SIGKILL)
+                except (ProcessLookupError, TypeError):
+                    pass
+            self.start_listener(self.st["holders"][pid], pid, no_udp=(action == "apply"))
+        else:
+            raise SystemExit("fault %s/%s unknown" % (ftype, action))
+        self.save()
+
+    # ---- bench (synthetic layer 3) ---------------------------------------------
+    def bench(self, concurrency=1):
+        mb = self.st.get("bench_mb", 8)
+        size = mb * 1000 * 1000
+        tfile = os.path.join(STATE, "bench-upload.bin")
+        with open(tfile, "wb") as f:
+            f.write(b"ELAB" * (size // 4))
+        results = []
+        for p in self.st["profiles"]:
+            addr = p["ipv4_node"]
+            t0 = time.time()
+            r = sh("nsenter", "-n", "-t", str(self.st["client"]), "--", "curl", "-s",
+                   "-o", "/dev/null", "-w", "%{size_download} %{speed_download}",
+                   "--max-time", "120",
+                   "http://%s:8080/download?size=%d&guid=00000000-0000-0000-0000-%012d" % (addr, size, p["index"]))
+            dl = r.stdout.split()
+            r2 = sh("nsenter", "-n", "-t", str(self.st["client"]), "--", "curl", "-s",
+                    "-o", "/dev/null", "-w", "%{size_upload} %{speed_upload}",
+                    "--max-time", "120", "-X", "POST", "--data-binary", "@" + tfile,
+                    "http://%s:8080/upload?guid=00000000-0000-0000-0001-%012d" % (addr, p["index"]))
+            ul = r2.stdout.split()
+            results.append({
+                "pid": p["pid"], "addr": addr,
+                "profile": {"dl_mbps": p["dl_mbps"], "ul_mbps": p["ul_mbps"],
+                            "rtt_ms": p["rtt_ms"], "loss_pct": p["loss_pct"],
+                            "attach": p["attach"], "isp": p["isp"]},
+                "dl_bytes": int(dl[0]) if dl and dl[0].isdigit() else 0,
+                "dl_Bps": float(dl[1]) if len(dl) > 1 else 0.0,
+                "ul_bytes": int(ul[0]) if ul and ul[0].isdigit() else 0,
+                "ul_Bps": float(ul[1]) if len(ul) > 1 else 0.0,
+                "wall_s": round(time.time() - t0, 2)})
+        # Part 10 concurrent-client benchmark: C parallel downloads
+        # (round-robin across the nodes) — measures aggregate vs
+        # per-client throughput under the emulated shared paths
+        conc = {"concurrency": concurrency, "clients": [], "t": time.time()}
+        procs, t0 = [], time.time()
+        for c in range(concurrency):
+            p = self.st["profiles"][c % len(self.st["profiles"])]
+            procs.append((c, p, subprocess.Popen(
+                ["nsenter", "-n", "-t", str(self.st["client"]), "--", "curl", "-s",
+                 "-o", "/dev/null", "-w", "%{size_download} %{speed_download}",
+                 "--max-time", "180",
+                 "http://%s:8080/download?size=%d&guid=00000000-0000-0000-0002-%012d"
+                 % (p["ipv4_node"], size, c)],
+                stdout=subprocess.PIPE, text=True)))
+        for c, p, pr in procs:
+            out, _ = pr.communicate()
+            f = (out or "").split()
+            conc["clients"].append({"client": c, "pid": p["pid"],
+                                    "bytes": int(f[0]) if f and f[0].isdigit() else 0,
+                                    "Bps": float(f[1]) if len(f) > 1 else 0.0})
+        conc["wall_s"] = round(time.time() - t0, 2)
+        conc["aggregate_mbps"] = round(sum(x["Bps"] for x in conc["clients"]) * 8 / 1e6, 2)
+        json.dump({"per_node": results, "concurrent": conc},
+                  open(os.path.join(RUNS, "bench.json"), "w"), indent=1)
+        for r in results:
+            print("bench %-4s DL %7.2f Mbps (cap %5d)  UL %7.2f Mbps (cap %5d)"
+                  % (r["pid"], r["dl_Bps"] * 8 / 1e6, r["profile"]["dl_mbps"],
+                     r["ul_Bps"] * 8 / 1e6, r["profile"]["ul_mbps"]))
+        if concurrency > 1:
+            print("bench-concurrent C=%d aggregate %.2f Mbps in %.1fs (per-client %s)"
+                  % (concurrency, conc["aggregate_mbps"], conc["wall_s"],
+                     ", ".join("%.1f" % (x["Bps"] * 8 / 1e6) for x in conc["clients"])))
+        return results
+
+    def collect(self):
+        out = {}
+        for p in self.st["profiles"]:
+            if p["attach"] != "direct":
+                continue
+            dev = "p%d" % p["index"]
+            try:
+                rx = int(open("/sys/class/net/%s/statistics/rx_bytes" % dev).read())
+                tx = int(open("/sys/class/net/%s/statistics/tx_bytes" % dev).read())
+                out[p["pid"]] = {"node_to_client_bytes": rx, "client_to_node_bytes": tx}
+            except FileNotFoundError:
+                out[p["pid"]] = {"iface": "UNAVAILABLE"}
+        cli = {}
+        for k in ("rx", "tx"):
+            try:
+                cli[k] = int(open("/sys/class/net/pc/statistics/%s_bytes" % k).read())
+            except FileNotFoundError:
+                cli[k] = "UNAVAILABLE"
+        json.dump({"per_node": out, "client": cli},
+                  open(os.path.join(RUNS, "iface-counters.json"), "w"), indent=1)
+        return out
+
+    # ---- teardown ------------------------------------------------------------------
+    def teardown(self):
+        pids = list(self.st["apps"].values()) + list(self.st["holders"].values())
+        pids += [self.st["client"]] if self.st["client"] else []
+        pids += [x["pid"] for x in self.st["isp"].values()]
+        if self.st.get("controller"):
+            pids.append(self.st["controller"]["pid"])
+        for pid in pids:
+            if pid:
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except (ProcessLookupError, TypeError):
+                    pass
+        time.sleep(0.3)
+        for ifc in self.st["ifaces"]:
+            sh("ip", "link", "del", ifc, check=False)
+        for ifc in ("pc", "pk"):
+            sh("ip", "link", "del", ifc, check=False)
+        try:
+            os.remove(os.path.join(STATE, "state.json"))
+        except FileNotFoundError:
+            pass
+        print("teardown: clean")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("run")
+    for arg, kw in [
+        ("--scale", dict(type=int, required=True)),
+        ("--mode", dict(choices=["infra", "daemon"], default="infra")),
+        ("--controller", dict(action="store_true")),
+        ("--isp-override", dict(type=int, default=None)),
+        ("--daemon-bin", dict(default="/tmp/elab/speedtestserver")),
+        ("--bench", dict(action="store_true")),
+        ("--bench-mb", dict(type=int, default=8)),
+        ("--fault", dict(default=None, help="TYPE@PID")),
+        ("--concurrency", dict(type=int, default=1)),
+    ]:
+        r.add_argument(arg, **kw)
+    b = sub.add_parser("build")
+    b.add_argument("--scale", type=int, required=True)
+    b.add_argument("--mode", choices=["infra", "daemon"], default="infra")
+    b.add_argument("--controller", action="store_true")
+    b.add_argument("--isp-override", type=int)
+    b.add_argument("--daemon-bin", default="/tmp/elab/speedtestserver")
+    sub.add_parser("verify"); sub.add_parser("teardown"); sub.add_parser("collect")
+    sub.add_parser("bench"); sub.add_parser("summarize")
+    a = ap.parse_args()
+
+    if a.cmd == "run":
+        lab = Lab()
+        tag = "%s-s%d%s%s%s" % (a.mode, a.scale, "-ctrl" if a.controller else "",
+                               "-isp%d" % a.isp_override if a.isp_override else "",
+                               "-f" + a.fault.replace("@", "-") if a.fault else "")
+        t0 = time.time()
+        lab.build(a.scale, a.mode, a.controller, a.isp_override, a.daemon_bin, a.bench_mb)
+        rec = {"tag": tag, "scale": a.scale, "mode": a.mode, "controller": a.controller,
+               "isp_override": a.isp_override, "t": time.time(),
+               "profiles": [p["pid"] for p in lab.st["profiles"]]}
+        v1 = lab.verify("baseline")
+        rec["verify_baseline_ok"], rec["verify_baseline_n"] = \
+            sum(1 for r in v1["results"]
+                if r["tcp"] is True and (r.get("udp") is True or r.get("udp_bound") is True)), \
+            len(v1["results"])
+        if a.fault:
+            ftype, fp = a.fault.split("@")
+            lab.fault(fp, "apply", ftype)
+            time.sleep(0.5)
+            v2 = lab.verify("fault")
+            hit = next(x for x in v2["results"] if x["pid"] == fp)
+            others = [x for x in v2["results"] if x["pid"] != fp]
+            rec["fault"] = {"type": ftype, "target": fp,
+                            "target": hit,
+                            "others_ok": sum(1 for x in others if x["tcp"] is True and x["udp"] is True),
+                            "others_n": len(others)}
+            print("fault %s@%s -> target tcp=%s udp=%s; others %d/%d OK"
+                  % (ftype, fp, hit["tcp"], hit["udp"], rec["fault"]["others_ok"], len(others)))
+            lab.fault(fp, "undo", ftype)
+            time.sleep(0.5)
+            v3 = lab.verify("recovered")
+            rec["verify_recovered_ok"] = sum(1 for x in v3["results"]
+                                             if x["tcp"] is True and x["udp"] is True)
+        if a.bench and a.mode == "daemon":
+            rec["bench"] = lab.bench(a.concurrency)
+            rec["iface_counters"] = lab.collect()
+        if a.controller:
+            time.sleep(45)
+            # membership evidence: the controller's durable member registry
+            # (GET /swarm/v1/members is admin-authenticated by design)
+            mfile = os.path.join(STATE, "ctrl", "members.json")
+            try:
+                m = json.load(open(mfile))
+                members = m.get("members", m) if isinstance(m, dict) else m
+                if isinstance(members, dict):
+                    members = list(members.values())
+                rec["members_count"] = len(members) if isinstance(members, list) else "shape?"
+                rec["members_detail"] = [
+                    {"id": (x.get("id") or x.get("node_id") or "?")[:16],
+                     "endpoint": (x.get("endpoint") or x.get("advertise") or "?"),
+                     "active_sessions": x.get("ActiveSessions", x.get("active_sessions", 0))}
+                    for x in (members if isinstance(members, list) else [])][:12]
+            except FileNotFoundError:
+                rec["members_count"] = 0
+            except Exception as e:
+                rec["members_error"] = repr(e)[:200]
+        rec["wall_s"] = round(time.time() - t0, 1)
+        lab.teardown()
+        path = os.path.join(RUNS, "run-%s.json" % tag)
+        json.dump(rec, open(path, "w"), indent=1)
+        print("RUN %s -> %s (%.1fs)" % (tag, path, rec["wall_s"]))
+        return
+    if a.cmd == "build":
+        lab = Lab()
+        lab.build(a.scale, a.mode, a.controller, a.isp_override, a.daemon_bin, 8)
+        print("built: %d nodes (mode=%s)" % (len(lab.st["profiles"]), a.mode))
+        return
+    if a.cmd == "summarize":
+        import glob
+        runs = []
+        for f in sorted(glob.glob(os.path.join(RUNS, "run-*.json"))):
+            runs.append(json.load(open(f)))
+        cov = {"runs": len(runs),
+               "nodes_total_provisioned": sum(r["scale"] for r in runs),
+               "baseline_pass": sum(r.get("verify_baseline_ok", 0) for r in runs),
+               "baseline_n": sum(r.get("verify_baseline_n", 0) for r in runs),
+               "recovered_pass": sum(r.get("verify_recovered_ok", 0) for r in runs
+                                     if r.get("verify_recovered_ok") is not None),
+               "faults": [{"type": r["fault"]["type"],
+                           "target_dead": not (r["fault"]["target"]["tcp"] is True
+                                               and r["fault"]["target"]["udp"] is True),
+                           "others_ok": r["fault"]["others_ok"],
+                           "others_n": r["fault"]["others_n"]}
+                          for r in runs if r.get("fault")],
+               "bench_runs": [{"tag": r["tag"],
+                               "nodes": [{"pid": b["pid"],
+                                          "dl_cap_mbps": b["profile"]["dl_mbps"],
+                                          "ul_cap_mbps": b["profile"]["ul_mbps"],
+                                          "dl_meas_mbps": round(b["dl_Bps"] * 8 / 1e6, 2),
+                                          "ul_meas_mbps": round(b["ul_Bps"] * 8 / 1e6, 2)}
+                                         for b in r["bench"]]
+                               if isinstance(r.get("bench"), list) else
+                              [{"pid": b["pid"],
+                                "dl_cap_mbps": b["profile"]["dl_mbps"],
+                                "ul_cap_mbps": b["profile"]["ul_mbps"],
+                                "dl_meas_mbps": round(b["dl_Bps"] * 8 / 1e6, 2),
+                                "ul_meas_mbps": round(b["ul_Bps"] * 8 / 1e6, 2)}
+                               for b in r["bench"].get("per_node", [])]}
+                          for r in runs if r.get("bench")]}
+        axes = {"attach": set(), "mtu": set(), "dl_mbps": set(), "ul_mbps": set(),
+                "rtt_ms": set(), "loss_pct": set(), "ipv6": set()}
+        doc = json.load(open(os.path.join(STATE, "profiles.json")))
+        for p in doc["profiles"]:
+            if p["kind"] != "baseline":
+                continue
+            for k in axes:
+                axes[k].add(str(p.get(k)))
+        cov["axes"] = {k: sorted(v) for k, v in axes.items()}
+        json.dump(cov, open(os.path.join(RUNS, "coverage.json"), "w"), indent=1)
+        print("coverage: %d runs, %d nodes provisioned, baseline %d/%d, %d fault runs, %d bench runs"
+              % (cov["runs"], cov["nodes_total_provisioned"], cov["baseline_pass"],
+                 cov["baseline_n"], len(cov["faults"]), len(cov["bench_runs"])))
+        for r in runs:
+            print("  %-30s scale=%-4d baseline=%s/%s%s" %
+                  (r["tag"], r["scale"], r.get("verify_baseline_ok", "?"),
+                   r.get("verify_baseline_n", "?"),
+                   ("  fault=%s target_dead=%s others=%s/%s" %
+                    (r["fault"]["type"],
+                     not (r["fault"]["target"]["tcp"] is True and r["fault"]["target"]["udp"] is True),
+                     r["fault"]["others_ok"], r["fault"]["others_n"])) if r.get("fault") else ""))
+        return
+    lab = Lab.load()
+    if a.cmd == "verify":
+        lab.verify("manual")
+    elif a.cmd == "teardown":
+        lab.teardown()
+    elif a.cmd == "collect":
+        lab.collect()
+    elif a.cmd == "bench":
+        lab.bench()
+    elif False:  # (summarize handled before Lab.load above)
+        import glob
+        runs = []
+        for f in sorted(glob.glob(os.path.join(RUNS, "run-*.json"))):
+            runs.append(json.load(open(f)))
+        cov = {"runs": len(runs),
+               "nodes_total_provisioned": sum(r["scale"] for r in runs),
+               "baseline_pass": sum(r.get("verify_baseline_ok", 0) for r in runs),
+               "baseline_n": sum(r.get("verify_baseline_n", 0) for r in runs),
+               "recovered_pass": sum(r.get("verify_recovered_ok", 0) for r in runs
+                                     if r.get("verify_recovered_ok") is not None),
+               "faults": [{"type": r["fault"]["type"],
+                           "target_ok_after": r["fault"]["target"]["tcp"] is True
+                                               and r["fault"]["target"]["udp"] is True,
+                           "others_ok": r["fault"]["others_ok"], "others_n": r["fault"]["others_n"]}
+                          for r in runs if r.get("fault")],
+               "bench_runs": [{"tag": r["tag"],
+                                "nodes": [{**b, "dl_cap_mbps": b["profile"]["dl_mbps"],
+                                           "ul_cap_mbps": b["profile"]["ul_mbps"],
+                                           "dl_meas_mbps": round(b["dl_Bps"] * 8 / 1e6, 2),
+                                           "ul_meas_mbps": round(b["ul_Bps"] * 8 / 1e6, 2)}
+                                           for b in r["bench"]]
+                               } for r in runs if r.get("bench")]}
+        # coverage axes across all provisioned profiles
+        axes = {"attach": set(), "mtu": set(), "dl_mbps": set(), "ul_mbps": set(),
+                "rtt_ms": set(), "loss_pct": set(), "ipv6": set()}
+        doc = json.load(open(os.path.join(STATE, "profiles.json")))
+        for p in doc["profiles"]:
+            if p["kind"] != "baseline":
+                continue
+            for k in axes:
+                axes[k].add(str(p.get(k)))
+        cov["axes"] = {k: sorted(v) for k, v in axes.items()}
+        json.dump(cov, open(os.path.join(RUNS, "coverage.json"), "w"), indent=1)
+        print("coverage.json: %d runs, %d nodes provisioned, baseline %d/%d, %d fault runs, %d bench runs"
+              % (cov["runs"], cov["nodes_total_provisioned"], cov["baseline_pass"],
+                 cov["baseline_n"], len(cov["faults"]), len(cov["bench_runs"])))
+        for r in runs:
+            print("  %-34s scale=%-3d baseline=%s/%s%s" %
+                  (r["tag"], r["scale"], r.get("verify_baseline_ok", "?"),
+                   r.get("verify_baseline_n", "?"),
+                   (" fault=%s target_dead=%s others=%s/%s" %
+                    (r["fault"]["type"],
+                     not (r["fault"]["target"]["tcp"] is True and r["fault"]["target"]["udp"] is True),
+                     r["fault"]["others_ok"], r["fault"]["others_n"])) if r.get("fault") else ""))
+
+
+if __name__ == "__main__":
+    main()

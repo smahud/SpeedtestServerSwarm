@@ -1,0 +1,18 @@
+{
+ "tag": "infra-s5",
+ "scale": 5,
+ "mode": "infra",
+ "controller": false,
+ "isp_override": null,
+ "t": 1798761501.5916386,
+ "profiles": [
+  "P001",
+  "P002",
+  "P003",
+  "P004",
+  "P005"
+ ],
+ "verify_baseline_ok": 5,
+ "verify_baseline_n": 5,
+ "wall_s": 3.5
+}

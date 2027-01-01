@@ -1,0 +1,51 @@
+{
+ "tag": "daemon-s5-ctrl",
+ "scale": 5,
+ "mode": "daemon",
+ "controller": true,
+ "isp_override": null,
+ "t": 1798762247.5868459,
+ "profiles": [
+  "P001",
+  "P002",
+  "P003",
+  "P004",
+  "P005"
+ ],
+ "verify_baseline_ok": 5,
+ "verify_baseline_n": 5,
+ "members_count": 6,
+ "members_detail": [
+  {
+   "id": "n-c14575f9e323f4",
+   "endpoint": "http://10.4.0.2:8080",
+   "active_sessions": 0
+  },
+  {
+   "id": "n-79c0f141faadf1",
+   "endpoint": "http://10.2.0.2:8080",
+   "active_sessions": 0
+  },
+  {
+   "id": "n-45ef42c2717e29",
+   "endpoint": "http://10.5.0.2:8080",
+   "active_sessions": 0
+  },
+  {
+   "id": "n-c78e061bc9560f",
+   "endpoint": "http://10.3.0.2:8080",
+   "active_sessions": 0
+  },
+  {
+   "id": "n-d13b3fd7e343b2",
+   "endpoint": "?",
+   "active_sessions": 0
+  },
+  {
+   "id": "n-defcd304fb978f",
+   "endpoint": "http://10.1.0.2:8080",
+   "active_sessions": 0
+  }
+ ],
+ "wall_s": 66.3
+}

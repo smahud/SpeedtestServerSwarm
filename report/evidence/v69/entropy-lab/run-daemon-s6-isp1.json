@@ -1,0 +1,124 @@
+{
+ "tag": "daemon-s6-isp1",
+ "scale": 6,
+ "mode": "daemon",
+ "controller": false,
+ "isp_override": 1,
+ "t": 1798762498.1356142,
+ "profiles": [
+  "P001",
+  "P002",
+  "P003",
+  "P004",
+  "P005",
+  "P006"
+ ],
+ "verify_baseline_ok": 6,
+ "verify_baseline_n": 6,
+ "bench": [
+  {
+   "pid": "P001",
+   "addr": "10.1.0.2",
+   "profile": {
+    "dl_mbps": 10000,
+    "ul_mbps": 2000,
+    "rtt_ms": 10,
+    "loss_pct": 0.3,
+    "attach": "isp",
+    "isp": 1
+   },
+   "dl_bytes": 16000000,
+   "dl_Bps": 4753958.0,
+   "ul_bytes": 16000000,
+   "ul_Bps": 2442387.0,
+   "wall_s": 9.94
+  },
+  {
+   "pid": "P002",
+   "addr": "10.2.0.2",
+   "profile": {
+    "dl_mbps": 2000,
+    "ul_mbps": 100,
+    "rtt_ms": 50,
+    "loss_pct": 0.0,
+    "attach": "isp",
+    "isp": 1
+   },
+   "dl_bytes": 16000000,
+   "dl_Bps": 4316849.0,
+   "ul_bytes": 16000000,
+   "ul_Bps": 3279328.0,
+   "wall_s": 8.61
+  },
+  {
+   "pid": "P003",
+   "addr": "10.3.0.2",
+   "profile": {
+    "dl_mbps": 100,
+    "ul_mbps": 25,
+    "rtt_ms": 80,
+    "loss_pct": 1.0,
+    "attach": "isp",
+    "isp": 1
+   },
+   "dl_bytes": 16000000,
+   "dl_Bps": 165110.0,
+   "ul_bytes": 16000000,
+   "ul_Bps": 163807.0,
+   "wall_s": 194.61
+  },
+  {
+   "pid": "P004",
+   "addr": "10.4.0.2",
+   "profile": {
+    "dl_mbps": 50,
+    "ul_mbps": 1000,
+    "rtt_ms": 2,
+    "loss_pct": 2.0,
+    "attach": "isp",
+    "isp": 1
+   },
+   "dl_bytes": 16000000,
+   "dl_Bps": 296487.0,
+   "ul_bytes": 16000000,
+   "ul_Bps": 325558.0,
+   "wall_s": 103.14
+  },
+  {
+   "pid": "P005",
+   "addr": "10.5.0.2",
+   "profile": {
+    "dl_mbps": 250,
+    "ul_mbps": 5000,
+    "rtt_ms": 5,
+    "loss_pct": 0.0,
+    "attach": "isp",
+    "isp": 1
+   },
+   "dl_bytes": 16000000,
+   "dl_Bps": 8288862.0,
+   "ul_bytes": 16000000,
+   "ul_Bps": 5250701.0,
+   "wall_s": 5.01
+  },
+  {
+   "pid": "P006",
+   "addr": "10.6.0.2",
+   "profile": {
+    "dl_mbps": 10000,
+    "ul_mbps": 5000,
+    "rtt_ms": 200,
+    "loss_pct": 0.0,
+    "attach": "isp",
+    "isp": 1
+   },
+   "dl_bytes": 16000000,
+   "dl_Bps": 1618750.0,
+   "ul_bytes": 16000000,
+   "ul_Bps": 1463095.0,
+   "wall_s": 20.85
+  }
+ ],
+ "iface_counters": {},
+ "wall_s": 443.9
+}

@@ -1,0 +1,80 @@
+{
+ "tag": "daemon-s3",
+ "scale": 3,
+ "mode": "daemon",
+ "controller": false,
+ "isp_override": null,
+ "t": 1798761543.6964014,
+ "profiles": [
+  "P001",
+  "P002",
+  "P003"
+ ],
+ "verify_baseline_ok": 3,
+ "verify_baseline_n": 3,
+ "bench": [
+  {
+   "pid": "P001",
+   "addr": "10.1.0.2",
+   "profile": {
+    "dl_mbps": 10000,
+    "ul_mbps": 2000,
+    "rtt_ms": 10,
+    "loss_pct": 0.3,
+    "attach": "direct",
+    "isp": null
+   },
+   "dl_bytes": 8000000,
+   "dl_Bps": 28994016.0,
+   "ul_bytes": 8000000,
+   "ul_Bps": 6285844.0,
+   "wall_s": 1.57
+  },
+  {
+   "pid": "P002",
+   "addr": "10.2.0.2",
+   "profile": {
+    "dl_mbps": 2000,
+    "ul_mbps": 100,
+    "rtt_ms": 50,
+    "loss_pct": 0.0,
+    "attach": "direct",
+    "isp": null
+   },
+   "dl_bytes": 8000000,
+   "dl_Bps": 6923068.0,
+   "ul_bytes": 8000000,
+   "ul_Bps": 3568490.0,
+   "wall_s": 3.42
+  },
+  {
+   "pid": "P003",
+   "addr": "10.3.0.2",
+   "profile": {
+    "dl_mbps": 100,
+    "ul_mbps": 25,
+    "rtt_ms": 80,
+    "loss_pct": 1.0,
+    "attach": "direct",
+    "isp": null
+   },
+   "dl_bytes": 8000000,
+   "dl_Bps": 222618.0,
+   "ul_bytes": 8000000,
+   "ul_Bps": 225608.0,
+   "wall_s": 71.42
+  }
+ ],
+ "iface_counters": {
+  "P001": {
+   "iface": "UNAVAILABLE"
+  },
+  "P002": {
+   "iface": "UNAVAILABLE"
+  },
+  "P003": {
+   "iface": "UNAVAILABLE"
+  }
+ },
+ "wall_s": 98.5
+}

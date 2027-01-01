@@ -1,0 +1,15 @@
+{
+ "tag": "infra-s2",
+ "scale": 2,
+ "mode": "infra",
+ "controller": false,
+ "isp_override": null,
+ "t": 1798761489.7892828,
+ "profiles": [
+  "P001",
+  "P002"
+ ],
+ "verify_baseline_ok": 2,
+ "verify_baseline_n": 2,
+ "wall_s": 3.3
+}

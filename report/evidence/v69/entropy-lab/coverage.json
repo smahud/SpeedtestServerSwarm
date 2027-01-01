@@ -1,0 +1,225 @@
+{
+ "runs": 18,
+ "nodes_total_provisioned": 240,
+ "baseline_pass": 240,
+ "baseline_n": 240,
+ "recovered_pass": 30,
+ "faults": [
+  {
+   "type": "daemon_kill",
+   "target_dead": true,
+   "others_ok": 4,
+   "others_n": 4
+  },
+  {
+   "type": "link_down",
+   "target_dead": true,
+   "others_ok": 4,
+   "others_n": 4
+  },
+  {
+   "type": "loss_burst",
+   "target_dead": false,
+   "others_ok": 4,
+   "others_n": 4
+  },
+  {
+   "type": "oneway_drop",
+   "target_dead": true,
+   "others_ok": 4,
+   "others_n": 4
+  },
+  {
+   "type": "rate_collapse",
+   "target_dead": false,
+   "others_ok": 4,
+   "others_n": 4
+  },
+  {
+   "type": "udp_silent",
+   "target_dead": true,
+   "others_ok": 4,
+   "others_n": 4
+  }
+ ],
+ "bench_runs": [
+  {
+   "tag": "daemon-s3",
+   "nodes": [
+    {
+     "pid": "P001",
+     "dl_cap_mbps": 10000,
+     "ul_cap_mbps": 2000,
+     "dl_meas_mbps": 231.95,
+     "ul_meas_mbps": 50.29
+    },
+    {
+     "pid": "P002",
+     "dl_cap_mbps": 2000,
+     "ul_cap_mbps": 100,
+     "dl_meas_mbps": 55.38,
+     "ul_meas_mbps": 28.55
+    },
+    {
+     "pid": "P003",
+     "dl_cap_mbps": 100,
+     "ul_cap_mbps": 25,
+     "dl_meas_mbps": 1.78,
+     "ul_meas_mbps": 1.8
+    }
+   ]
+  },
+  {
+   "tag": "daemon-s5",
+   "nodes": [
+    {
+     "pid": "P001",
+     "dl_cap_mbps": 10000,
+     "ul_cap_mbps": 2000,
+     "dl_meas_mbps": 227.14,
+     "ul_meas_mbps": 50.48
+    },
+    {
+     "pid": "P002",
+     "dl_cap_mbps": 2000,
+     "ul_cap_mbps": 100,
+     "dl_meas_mbps": 55.3,
+     "ul_meas_mbps": 28.55
+    },
+    {
+     "pid": "P003",
+     "dl_cap_mbps": 100,
+     "ul_cap_mbps": 25,
+     "dl_meas_mbps": 2.21,
+     "ul_meas_mbps": 2.22
+    },
+    {
+     "pid": "P004",
+     "dl_cap_mbps": 50,
+     "ul_cap_mbps": 1000,
+     "dl_meas_mbps": 35.1,
+     "ul_meas_mbps": 43.57
+    },
+    {
+     "pid": "P005",
+     "dl_cap_mbps": 250,
+     "ul_cap_mbps": 5000,
+     "dl_meas_mbps": 216.89,
+     "ul_meas_mbps": 55.04
+    }
+   ]
+  },
+  {
+   "tag": "daemon-s6-isp1",
+   "nodes": [
+    {
+     "pid": "P001",
+     "dl_cap_mbps": 10000,
+     "ul_cap_mbps": 2000,
+     "dl_meas_mbps": 38.03,
+     "ul_meas_mbps": 19.54
+    },
+    {
+     "pid": "P002",
+     "dl_cap_mbps": 2000,
+     "ul_cap_mbps": 100,
+     "dl_meas_mbps": 34.53,
+     "ul_meas_mbps": 26.23
+    },
+    {
+     "pid": "P003",
+     "dl_cap_mbps": 100,
+     "ul_cap_mbps": 25,
+     "dl_meas_mbps": 1.32,
+     "ul_meas_mbps": 1.31
+    },
+    {
+     "pid": "P004",
+     "dl_cap_mbps": 50,
+     "ul_cap_mbps": 1000,
+     "dl_meas_mbps": 2.37,
+     "ul_meas_mbps": 2.6
+    },
+    {
+     "pid": "P005",
+     "dl_cap_mbps": 250,
+     "ul_cap_mbps": 5000,
+     "dl_meas_mbps": 66.31,
+     "ul_meas_mbps": 42.01
+    },
+    {
+     "pid": "P006",
+     "dl_cap_mbps": 10000,
+     "ul_cap_mbps": 5000,
+     "dl_meas_mbps": 12.95,
+     "ul_meas_mbps": 11.7
+    }
+   ]
+  }
+ ],
+ "axes": {
+  "attach": [
+   "direct",
+   "isp"
+  ],
+  "mtu": [
+   "1280",
+   "1400",
+   "1500",
+   "9000"
+  ],
+  "dl_mbps": [
+   "10",
+   "100",
+   "1000",
+   "10000",
+   "2000",
+   "25",
+   "250",
+   "50",
+   "500",
+   "5000"
+  ],
+  "ul_mbps": [
+   "10",
+   "100",
+   "1000",
+   "10000",
+   "2000",
+   "25",
+   "250",
+   "50",
+   "500",
+   "5000"
+  ],
+  "rtt_ms": [
+   "1",
+   "10",
+   "120",
+   "2",
+   "20",
+   "200",
+   "22",
+   "25",
+   "30",
+   "40",
+   "42",
+   "45",
+   "5",
+   "50",
+   "7",
+   "80"
+  ],
+  "loss_pct": [
+   "0.0",
+   "0.1",
+   "0.3",
+   "1.0",
+   "2.0"
+  ],
+  "ipv6": [
+   "False",
+   "True"
+  ]
+ }
+}
