@@ -5,7 +5,10 @@ package main
 // was removed from the product by the 2026-12-16 master prompt), and the
 // zero-relay fabric label (anycast-ecmp) remains accepted.
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestValidateNoRelayConfig(t *testing.T) { // F01 rejection matrix
 	cases := []struct {
@@ -52,5 +55,56 @@ func TestValidateNoSelectionDelayConfig(t *testing.T) { // AUD-35 rejection matr
 	t.Setenv("STS_PONG_STEER_CAPACITY_MBPS", "")
 	if err := validateNoSelectionDelayConfig(); err != nil {
 		t.Fatalf("unset knob must be accepted: %v", err)
+	}
+}
+
+// V70 P0.4: the capacity tracker's LOAD (EWMA) and LINK-CAPACITY
+// ESTIMATE (peak follower) answer different questions and must stay
+// separable: the estimate rises instantly to a new high-water mark,
+// decays only slowly, and stays 0 until traffic is actually observed
+// (never fabricated).
+func TestCapacityTrackerLoadVsLinkEstimate(t *testing.T) {
+	var dl, ul int64
+	tr := newCapacityTracker(func() (int64, int64) { return dl, ul })
+	// anchor
+	tr.rates()
+	// ~100 Mbps DL + ~40 Mbps UL for one 1s interval (bytes: 100e6/8, 40e6/8;
+	// the actual measured rate divides by the true elapsed ~1.1s)
+	dl, ul = int64(100e6/8), int64(40e6/8)
+	time.Sleep(1100 * time.Millisecond)
+	loadDL, loadUL := tr.rates()
+	estDL, estUL := tr.estimates()
+	// one beat of alpha=0.3 EWMA from 0 lands near 0.3× the instant rate
+	if loadDL < 20 || loadUL < 8 {
+		t.Fatalf("load EWMA should track the rate, got %.1f/%.1f", loadDL, loadUL)
+	}
+	// the estimate jumps to the HIGH-WATER mark immediately (>=0.9x rate)
+	if estDL < 85 || estUL < 30 {
+		t.Fatalf("estimate should jump to the high-water mark, got %.1f/%.1f", estDL, estUL)
+	}
+	// go quiet: the load decays fast, the estimate barely moves in the
+	// same number of beats (slow decay is the capability memory)
+	dl, ul = dl, ul // no change => zero rate
+	time.Sleep(1100 * time.Millisecond)
+	loadDL2, _ := tr.rates()
+	estDL2, _ := tr.estimates()
+	if loadDL2 >= loadDL {
+		t.Fatalf("load must decay when idle (%.1f -> %.1f)", loadDL, loadDL2)
+	}
+	if estDL2 < estDL*0.99 {
+		t.Fatalf("estimate must decay only slowly when idle (%.1f -> %.1f)", estDL, estDL2)
+	}
+}
+
+// V70 P0.4: a node that never moved bytes reports BOTH load 0 and
+// estimate 0 (UNKNOWN) — never a fabricated capability.
+func TestCapacityTrackerNeverServed(t *testing.T) {
+	tr := newCapacityTracker(func() (int64, int64) { return 0, 0 })
+	tr.rates()
+	time.Sleep(600 * time.Millisecond)
+	dl, ul := tr.rates()
+	eDL, eUL := tr.estimates()
+	if dl != 0 || ul != 0 || eDL != 0 || eUL != 0 {
+		t.Fatalf("never-served node must report 0 everywhere, got load %.2f/%.2f est %.2f/%.2f", dl, ul, eDL, eUL)
 	}
 }

@@ -60,6 +60,11 @@ type Member struct {
 	// from a valid "msess2" attestation; unknown stays 0/absent).
 	ActiveSessionsDL int `json:"active_sessions_dl,omitempty"`
 	ActiveSessionsUL int `json:"active_sessions_ul,omitempty"`
+	// V70 P0.4: per-direction LINK CAPACITY ESTIMATE (Mbps) from the
+	// heartbeat's out-of-Binder fields (0/absent = never observed =
+	// UNKNOWN — never fabricated). Distinct from CapacityDL/UL (load).
+	LinkCapacityDL float64 `json:"link_capacity_dl,omitempty"`
+	LinkCapacityUL float64 `json:"link_capacity_ul,omitempty"`
 	// EncPub (P0-C) is the node's X25519 public-key half (64 hex)
 	// derived from the durable identity seed. The Controller seals
 	// privileged admin task envelopes to this key; it is bound into the

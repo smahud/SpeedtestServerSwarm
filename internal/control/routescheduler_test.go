@@ -34,6 +34,15 @@ func healthyWorker(capDL, capUL float64) swarm.Member {
 	}
 }
 
+// capableWorker: a healthy worker WITH an observed link-capacity estimate
+// (V70 P0.4: the peak follower). linkDL/UL = estimate; loadDL/UL = the
+// current load EWMA (the legacy capacity fields).
+func capableWorker(linkDL, loadDL, linkUL, loadUL float64) swarm.Member {
+	w := healthyWorker(loadDL, loadUL)
+	w.LinkCapacityDL, w.LinkCapacityUL = linkDL, linkUL
+	return w
+}
+
 func pendingRoute(a *APIServer, nodeID string) (pendingOp, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -41,10 +50,13 @@ func pendingRoute(a *APIServer, nodeID string) (pendingOp, bool) {
 	return p, ok
 }
 
-func TestRouteSchedulerIssuesCapacityWeightedLease(t *testing.T) {
+func TestRouteSchedulerIssuesHeadroomWeightedLease(t *testing.T) {
 	a, signer := routeTestSetup(t, true, "198.51.100.100")
 	now := time.Now().Unix()
-	a.scheduleRouteLocked("n-scheduler", healthyWorker(90, 40), now)
+	// V70 P0.4: the weight follows HEADROOM (link estimate - load). This
+	// worker: estimate 1000/500, load 90/40 => spare 910/460 => the
+	// weaker spare (460) bounds the share.
+	a.scheduleRouteLocked("n-scheduler", capableWorker(1000, 90, 500, 40), now)
 
 	p, ok := pendingRoute(a, "n-scheduler")
 	if !ok {
@@ -72,13 +84,14 @@ func TestRouteSchedulerIssuesCapacityWeightedLease(t *testing.T) {
 	if lease.VIP != "198.51.100.100" || lease.NodeID != "n-scheduler" || lease.Iface != "lo" {
 		t.Fatalf("lease = %+v", lease)
 	}
-	if lease.Weight != routeplan.NormalizeWeight(90, 40) {
-		t.Fatalf("weight = %d, want %d", lease.Weight, routeplan.NormalizeWeight(90, 40))
+	if lease.Weight != routeplan.NormalizeHeadroom(1000, 90, 500, 40) {
+		t.Fatalf("weight = %d, want %d (headroom)", lease.Weight, routeplan.NormalizeHeadroom(1000, 90, 500, 40))
 	}
 	if lease.ExpiresAt != now+240 {
 		t.Fatalf("expiry = %d", lease.ExpiresAt)
 	}
-	// durable scheduler state
+	// durable scheduler state (checked before the legacy-worker reissue
+	// below bumps the revision)
 	a.mu.Lock()
 	iss := a.routes["n-scheduler"]
 	a.mu.Unlock()
@@ -88,8 +101,33 @@ func TestRouteSchedulerIssuesCapacityWeightedLease(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(a.stateDir, "routes.json")); err != nil {
 		t.Fatalf("routes.json missing: %v", err)
 	}
+	// a worker with NO observed estimate (pre-V70 daemon / never served)
+	// honestly maps to the floor — even while busy
+	a.mu.Lock()
+	delete(a.routes, "n-scheduler")
+	delete(a.opsPending, "n-scheduler")
+	a.mu.Unlock()
+	a.scheduleRouteLocked("n-scheduler", healthyWorker(90, 40), now)
+	p2, ok := pendingRoute(a, "n-scheduler")
+	if !ok {
+		t.Fatal("legacy worker (no estimate) must still receive a lease (MinWeight)")
+	}
+	var env2 swarm.Signed
+	if err := json.Unmarshal(p2.Env, &env2); err != nil {
+		t.Fatal(err)
+	}
+	var d2 swarm.MaintenanceDirective
+	if err := json.Unmarshal(env2.Payload, &d2); err != nil {
+		t.Fatal(err)
+	}
+	lease2, err := routeplan.VerifyLease(signer.Public().(ed25519.PublicKey), *d2.Route)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lease2.Weight != routeplan.MinWeight {
+		t.Fatalf("legacy busy worker must get MinWeight, got %d", lease2.Weight)
+	}
 }
-
 func TestRouteSchedulerRefusesIneligibleAndWithdraws(t *testing.T) {
 	a, _ := routeTestSetup(t, true, "198.51.100.100")
 	now := time.Now().Unix()
@@ -225,18 +263,19 @@ func TestRouteSchedulerWeightChangeReissues(t *testing.T) {
 	a.mu.Lock()
 	a.routes["n-scheduler"] = routeIssue{VIP: "198.51.100.100", Rev: 1, Weight: 2, IssuedAt: now, ExpiresAt: now + 240}
 	a.mu.Unlock()
-	// capacity grew 90->500: weight moves >= 2 steps -> reissue
-	a.scheduleRouteLocked("n-scheduler", healthyWorker(500, 100), now)
+	// V70 P0.4: headroom GREW (the load dropped 500->100 while the
+	// estimate held): weight moves >= 2 steps -> reissue
+	a.scheduleRouteLocked("n-scheduler", capableWorker(600, 100, 600, 100), now)
 	if p, ok := pendingRoute(a, "n-scheduler"); !ok || p.Action != swarm.ActionRouteAnnounce {
 		t.Fatalf("weight-change reissue missing: %+v ok=%v", p, ok)
 	}
 	// a tiny change (below the 2-step threshold) must NOT churn the fabric
-	// NormalizeWeight(500,100)=51 and NormalizeWeight(505,100)=51: no delta
+	// headroom 500/500 vs 505/500: NormalizeWeight caps both at the bound
 	a.mu.Lock()
-	a.routes["n-scheduler"] = routeIssue{VIP: "198.51.100.100", Rev: 2, Weight: routeplan.NormalizeWeight(500, 100), IssuedAt: now, ExpiresAt: now + 240}
+	a.routes["n-scheduler"] = routeIssue{VIP: "198.51.100.100", Rev: 2, Weight: routeplan.NormalizeHeadroom(600, 100, 600, 100), IssuedAt: now, ExpiresAt: now + 240}
 	delete(a.opsPending, "n-scheduler")
 	a.mu.Unlock()
-	a.scheduleRouteLocked("n-scheduler", healthyWorker(505, 100), now)
+	a.scheduleRouteLocked("n-scheduler", capableWorker(605, 100, 600, 100), now)
 	if _, ok := pendingRoute(a, "n-scheduler"); ok {
 		t.Fatal("immaterial weight change reissued the lease (churn)")
 	}

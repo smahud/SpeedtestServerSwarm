@@ -188,6 +188,11 @@ type AgentConfig struct {
 	// heartbeat carries no session evidence; the qualification treats
 	// that as UNKNOWN, never as zero).
 	NativeMeasurementSessions func() int
+	// NativeLinkCapacity (V70 P0.4): optional per-direction link-capacity
+	// ESTIMATE in Mbps (the node's observed high-water mark). Carried next
+	// to the load EWMA so the controller can compute headroom; nil keeps
+	// the V66-era behavior (capacity fields = load only).
+	NativeLinkCapacity func() (float64, float64)
 	// NativeMeasurementSessionsDL/UL (V70 P0.4): optional direction-split
 	// payload-session counts. When both are set the heartbeat additionally
 	// carries measurement_sessions_dl/ul under their own "msess2"
@@ -1078,6 +1083,15 @@ func (a *Agent) heartbeatOnce(ctx context.Context, client *http.Client) error {
 		// drops it silently while the heartbeat still verifies).
 		hb.MeasurementSessions = a.cfg.NativeMeasurementSessions()
 		hb.MeasurementAttest = ed25519.Sign(a.id.Priv, []byte(MeasurementSessionsBinder(string(a.id.NodeID()), hb.At, hb.MeasurementSessions)))
+	}
+	if a.cfg.NativeLinkCapacity != nil {
+		// V70 P0.4: link-capacity estimate (wire-safe: OUTSIDE the base
+		// Binder, same posture as the V68 session fields — an old
+		// controller's Binder() is unchanged so the heartbeat signature
+		// still verifies; the fields ride the same authenticated
+		// heartbeat envelope as everything else the controller trusts
+		// from this member).
+		hb.LinkCapacityDL, hb.LinkCapacityUL = a.cfg.NativeLinkCapacity()
 	}
 	if a.cfg.NativeMeasurementSessionsDL != nil && a.cfg.NativeMeasurementSessionsUL != nil {
 		// V70 P0.4: direction-split payload-session counts under a
@@ -2129,6 +2143,12 @@ type HeartbeatRequest struct {
 	// the attestation before trusting the count).
 	MeasurementSessions int    `json:"measurement_sessions,omitempty"`
 	MeasurementAttest   []byte `json:"measurement_attest,omitempty"` // ed25519 over MeasurementSessionsBinder()
+	// V70 P0.4: per-direction LINK CAPACITY ESTIMATE (Mbps; the node's
+	// observed high-water mark, slowly decaying) — OUTSIDE the base
+	// Binder (wire-compatible), distinct from capacity_dl/ul which are
+	// the CURRENT LOAD EWMA.
+	LinkCapacityDL float64 `json:"link_capacity_dl,omitempty"`
+	LinkCapacityUL float64 `json:"link_capacity_ul,omitempty"`
 	// V70 P0.4: direction-split counts under their own "msess2" attest.
 	MeasurementSessionsDL int    `json:"measurement_sessions_dl,omitempty"`
 	MeasurementSessionsUL int    `json:"measurement_sessions_ul,omitempty"`

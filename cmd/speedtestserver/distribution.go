@@ -73,15 +73,23 @@ func validateNoSelectionDelayConfig() error {
 
 // capacityTracker converts cumulative byte counters into an EWMA Mbps
 // rate pair (REAL measured throughput for the heartbeat capacity
-// fields — never a fabricated number).
+// fields — never a fabricated number), plus a slowly-decaying high-water
+// mark per direction (V70 P0.4): the LINK CAPACITY ESTIMATE, kept strictly
+// separate from the EWMA "current load". The two answer different
+// questions — "how fast is this node moving bytes RIGHT NOW" (the EWMA)
+// and "how fast has this node ever demonstrably moved bytes" (the peak
+// follower, which decays only slowly so a capability observed earlier is
+// remembered for hours, not lost the moment the node goes idle).
 type capacityTracker struct {
 	mu     sync.Mutex
 	sample func() (dl, ul int64)
 	lastDL int64
 	lastUL int64
 	lastT  time.Time
-	dl     float64
+	dl     float64 // EWMA: CURRENT LOAD (Mbps)
 	ul     float64
+	peakDL float64 // V70 P0.4: link-capacity ESTIMATE (Mbps), high-water mark
+	peakUL float64
 }
 
 func newCapacityTracker(sample func() (int64, int64)) *capacityTracker {
@@ -113,6 +121,23 @@ func (t *capacityTracker) rates() (dlMbps, ulMbps float64) {
 		const alpha = 0.3
 		t.dl += alpha * (instDL - t.dl)
 		t.ul += alpha * (instUL - t.ul)
+		// V70 P0.4 link-capacity estimate: rise instantly to a new
+		// high-water mark, decay only slowly toward the current rate
+		// (decay alpha 0.002 at the 30 s heartbeat cadence ≈ a ~4 h
+		// half-life-ish memory; a capability once observed outlives the
+		// transfer that proved it). NEVER fabricated: it stays 0 until
+		// the node has actually moved bytes.
+		const peakDecay = 0.002
+		if instDL > t.peakDL {
+			t.peakDL = instDL
+		} else {
+			t.peakDL += peakDecay * (instDL - t.peakDL)
+		}
+		if instUL > t.peakUL {
+			t.peakUL = instUL
+		} else {
+			t.peakUL += peakDecay * (instUL - t.peakUL)
+		}
 		t.lastDL, t.lastUL, t.lastT = curDL, curUL, now
 	}
 	// V17 §4.4 honesty floor: sub-noise rates (control-plane bytes drifting
@@ -127,5 +152,24 @@ func (t *capacityTracker) rates() (dlMbps, ulMbps float64) {
 	if t.ul < noiseFloor {
 		t.ul = 0
 	}
+	// the peak follower keeps its own honest floor: a capability once
+	// observed stays above zero well past the load's decay; it reaches 0
+	// only by long decay or never having served.
+	if t.peakDL < noiseFloor {
+		t.peakDL = 0
+	}
+	if t.peakUL < noiseFloor {
+		t.peakUL = 0
+	}
 	return t.dl, t.ul
+}
+
+// estimates returns the per-direction LINK CAPACITY ESTIMATE (Mbps) —
+// the slowly-decaying high-water mark of observed throughput (V70 P0.4:
+// capability, NOT the current load; 0 = never observed = UNKNOWN, and it
+// is never fabricated).
+func (t *capacityTracker) estimates() (linkDL, linkUL float64) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.peakDL, t.peakUL
 }

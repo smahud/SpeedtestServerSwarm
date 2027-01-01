@@ -153,7 +153,11 @@ type HeartbeatRequest struct {
 	MeasurementSessionsDL int    `json:"measurement_sessions_dl,omitempty"`
 	MeasurementSessionsUL int    `json:"measurement_sessions_ul,omitempty"`
 	MeasurementAttestDL   []byte `json:"measurement_attest_dl,omitempty"`
-	Sig                   []byte `json:"sig"`
+	// V70 P0.4: per-direction link-capacity ESTIMATE (Mbps) — out of the
+	// base Binder like the session fields; 0 = never observed.
+	LinkCapacityDL float64 `json:"link_capacity_dl,omitempty"`
+	LinkCapacityUL float64 `json:"link_capacity_ul,omitempty"`
+	Sig            []byte  `json:"sig"`
 }
 
 func (h HeartbeatRequest) Binder() string {
@@ -1268,6 +1272,10 @@ func (a *APIServer) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 	}
 	cur.CapacityDL = hb.CapacityDL
 	cur.CapacityUL = hb.CapacityUL
+	// V70 P0.4: link-capacity estimate (out-of-Binder heartbeat field;
+	// 0 = never observed, recorded as-is — never fabricated)
+	cur.LinkCapacityDL = hb.LinkCapacityDL
+	cur.LinkCapacityUL = hb.LinkCapacityUL
 	// V68 Phase 1 (mandate 6.3 + 3.5): the REAL session-load evidence —
 	// the daemon's measurement-session registry count, authenticated by
 	// its own "msess" identity-key attestation. The V67 loss-accounting

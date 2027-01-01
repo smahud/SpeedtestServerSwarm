@@ -121,8 +121,12 @@ type QualificationVerdict struct {
 	Legs       map[string]QualificationLeg `json:"legs"`
 
 	// recorded evidence (not gates by themselves — honest observations):
-	LoadMbpsDL     float64 `json:"load_mbps_dl,omitempty"` // measured throughput EWMA (LOAD, not capability)
-	LoadMbpsUL     float64 `json:"load_mbps_ul,omitempty"`
+	LoadMbpsDL float64 `json:"load_mbps_dl,omitempty"` // measured throughput EWMA (LOAD, not capability)
+	LoadMbpsUL float64 `json:"load_mbps_ul,omitempty"`
+	// V70 P0.4: available (spare) capacity per direction = observed link
+	// estimate − current load; present only when an estimate exists.
+	HeadroomMbpsDL float64 `json:"headroom_mbps_dl,omitempty"`
+	HeadroomMbpsUL float64 `json:"headroom_mbps_ul,omitempty"`
 	ActiveSessions int     `json:"active_sessions,omitempty"` // armed measurement sessions at last heartbeat
 }
 
@@ -279,9 +283,32 @@ func (a *APIServer) qualifyWorkerPairLocked(now int64, target targetid.Record, w
 		leg("session_load", LegUnknown, "session-load evidence missing or stale (no recent armed-session report)")
 	}
 
-	// --- headroom: spare capacity = provisioned limit − current load.
+	// --- headroom: spare capacity. V70 P0.4: when the node has an
+	// OBSERVED link-capacity estimate (the heartbeat's link_capacity
+	// peak-follower, > 0), spare = estimate − current load per direction
+	// (clamped at 0). Without an observed estimate the leg stays
+	// UNKNOWN — never fabricated. ---
 	// No provisioned limit exists in any evidence channel → UNKNOWN. ---
-	leg("headroom", LegUnknown, "no provisioned capacity limit is known; spare capacity is unmeasurable (current load is recorded instead)")
+	switch {
+	case m.LinkCapacityDL > 0 || m.LinkCapacityUL > 0:
+		hd := m.LinkCapacityDL - m.CapacityDL
+		hu := m.LinkCapacityUL - m.CapacityUL
+		if hd < 0 {
+			hd = 0
+		}
+		if hu < 0 {
+			hu = 0
+		}
+		weaker := hd
+		if hu < weaker {
+			weaker = hu
+		}
+		v.HeadroomMbpsDL = hd
+		v.HeadroomMbpsUL = hu
+		leg("headroom", LegPass, fmt.Sprintf("link estimate %.1f/%.1f Mbps minus load %.1f/%.1f => spare %.1f/%.1f (weaker %.1f)", m.LinkCapacityDL, m.LinkCapacityUL, m.CapacityDL, m.CapacityUL, hd, hu, weaker))
+	default:
+		leg("headroom", LegUnknown, "no observed link-capacity estimate on record (peak follower at 0: the node has not demonstrably moved traffic, or predates V70); spare capacity is unmeasurable")
+	}
 
 	// --- provider_restriction: the recorded restriction signals (conflict,
 	// draining) — its own leg now, not a derived boolean. ---

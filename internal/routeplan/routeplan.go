@@ -251,6 +251,39 @@ func NormalizeWeight(capDL, capUL float64) int {
 	return w
 }
 
+// NormalizeHeadroom maps a node's AVAILABLE capacity (link-capacity
+// estimate minus current load, per direction, clamped at 0) to a bounded
+// serving weight — V70 P0.4: the route lease weight follows HEADROOM, not
+// utilization. Under the old NormalizeWeight(capDL, capUL) call the input
+// was the load EWMA, which INVERTED the truth: a busy node grew its weight
+// the busier it got, and an idle capable node sat at the floor. Headroom
+// restores the intended semantics: the node with the most demonstrably
+// spare weaker-direction capacity receives the largest share. A node
+// whose capability has never been observed (estimate 0 — including every
+// daemon from before this field existed) honestly maps to MinWeight.
+func NormalizeHeadroom(linkDL, loadDL, linkUL, loadUL float64) int {
+	hd := linkDL - loadDL
+	hu := linkUL - loadUL
+	if hd < 0 {
+		hd = 0
+	}
+	if hu < 0 {
+		hu = 0
+	}
+	return NormalizeWeight(hd, hu)
+}
+
+// NormalizeHeadroomDL is the direction-specific variant (V65-8.2
+// semantics preserved): a DL steering lease's weight follows the node's
+// available DL capacity (estimate − load), clamped at 0.
+func NormalizeHeadroomDL(linkDL, loadDL float64) int {
+	hd := linkDL - loadDL
+	if hd < 0 {
+		hd = 0
+	}
+	return NormalizeWeightDL(hd)
+}
+
 // NormalizeWeightDL maps a node's measured DOWNLOAD capacity (Mbps) to a
 // bounded serving weight for DIRECTION-SPECIFIC serving authority (V65-8.2:
 // the scheduler is direction-aware — a C-3′ steering lease authorizes DL

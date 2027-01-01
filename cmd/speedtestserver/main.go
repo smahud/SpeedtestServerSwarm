@@ -1157,6 +1157,11 @@ func newConsentedAgent(state, masterAPI, advertise string, geo map[string]string
 		// plane's cumulative byte counters) populates the heartbeat
 		// capacity fields (audit finding: previously never populated).
 		NativeStats: capacityStats.rates,
+		// V70 P0.4: the per-direction LINK CAPACITY ESTIMATE (peak
+		// follower) rides the heartbeat next to the load EWMA — the
+		// controller can then weigh nodes by HEADROOM (estimate − load)
+		// instead of the utilization inversion.
+		NativeLinkCapacity: capacityStats.estimates,
 		// V68 Phase 1: the REAL measurement-session count (the registry
 		// every lane touches) rides the heartbeat's "msess" attestation —
 		// replacing the V67 loss-accounting derivation.

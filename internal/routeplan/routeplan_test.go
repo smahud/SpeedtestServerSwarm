@@ -189,3 +189,44 @@ func TestRefreshWithin(t *testing.T) {
 		t.Fatalf("RefreshWithin(100)=%d", got)
 	}
 }
+
+// V70 P0.4: headroom weighting restores the intended semantics — the
+// node with the most SPARE weaker-direction capacity gets the largest
+// share; a busy node no longer grows heavier by being busy; a node with
+// no observed capability honestly maps to the floor.
+func TestNormalizeHeadroomInversionFix(t *testing.T) {
+	// busy-but-capable node: link 1000/500, load 950/490 => headroom
+	// 50/10 => weight follows the weaker spare (10 => 2)
+	busy := NormalizeHeadroom(1000, 950, 500, 490)
+	// idle node with a remembered estimate: link 500/500, load 0
+	// => headroom 500/500 => weight 51 (capped by bounds)
+	idle := NormalizeHeadroom(500, 0, 500, 0)
+	if busy >= idle {
+		t.Fatalf("headroom weighting inverted: busy=%d idle=%d", busy, idle)
+	}
+	// never observed (pre-V70 daemon): estimate 0, load whatever
+	legacy := NormalizeHeadroom(0, 950, 0, 490)
+	if legacy != MinWeight {
+		t.Fatalf("no observed capability must map to MinWeight, got %d", legacy)
+	}
+	// saturated (load > estimate) clamps to 0 => MinWeight
+	sat := NormalizeHeadroom(100, 200, 50, 100)
+	if sat != MinWeight {
+		t.Fatalf("saturated node must clamp to MinWeight, got %d", sat)
+	}
+}
+
+func TestNormalizeHeadroomDL(t *testing.T) {
+	// (values chosen below the MaxWeightBounded compression so the
+	// ordering stays observable: busy spare 5 Mbps -> weight 1; idle
+	// capable spare 100 Mbps -> weight 4)
+	if NormalizeHeadroomDL(100, 95) >= NormalizeHeadroomDL(100, 0) {
+		t.Fatal("DL headroom inversion: busy node weighed >= idle capable node")
+	}
+	if NormalizeHeadroomDL(0, 50) != MinWeight {
+		t.Fatal("unknown capability must map to MinWeight")
+	}
+	if NormalizeHeadroomDL(100, 200) != MinWeight {
+		t.Fatal("saturated must clamp to MinWeight")
+	}
+}

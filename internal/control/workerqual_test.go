@@ -220,3 +220,49 @@ func TestQualificationMatrixGridAndFormat(t *testing.T) {
 		t.Fatalf("exactly the 1 research-class dl×cli cell may be eligible, got %d", eligible)
 	}
 }
+
+// V70 P0.4: the headroom leg computes spare capacity from the OBSERVED
+// link estimate (peak follower) minus current load — PASS with values
+// when observed, UNKNOWN (never fabricated) without.
+func TestQualificationHeadroomFromLinkEstimate(t *testing.T) {
+	api, rec := qualFixture(t, swarm.Member{})
+	now := time.Now().Unix()
+
+	// 1. observed estimate: 1000/500 Mbps link, currently loaded 300/100
+	// => headroom 700/400 (weaker 400)
+	busy := fullWorker("n-busy")
+	busy.LinkCapacityDL, busy.LinkCapacityUL = 1000, 500
+	busy.CapacityDL, busy.CapacityUL = 300, 100
+	v := api.qualifyWorkerPairLocked(now, rec, "n-busy", busy, QualDirectionDL, "cli", routeplan.TransportFouIPIP, QualClassC3Research)
+	if l := legOf(t, v, "headroom"); l.Status != LegPass {
+		t.Fatalf("headroom must PASS with an observed estimate, got %+v", l)
+	}
+	if v.HeadroomMbpsDL != 700 || v.HeadroomMbpsUL != 400 {
+		t.Fatalf("headroom values: want 700/400, got %.1f/%.1f", v.HeadroomMbpsDL, v.HeadroomMbpsUL)
+	}
+
+	// 2. saturated: estimate 100/50, load 200/100 (load above estimate —
+	// clamped to 0, honest, never negative)
+	sat := fullWorker("n-sat")
+	sat.LinkCapacityDL, sat.LinkCapacityUL = 100, 50
+	sat.CapacityDL, sat.CapacityUL = 200, 100
+	v = api.qualifyWorkerPairLocked(now, rec, "n-sat", sat, QualDirectionDL, "cli", routeplan.TransportFouIPIP, QualClassC3Research)
+	if l := legOf(t, v, "headroom"); l.Status != LegPass {
+		t.Fatalf("saturated headroom must still PASS (clamped 0), got %+v", l)
+	}
+	if v.HeadroomMbpsDL != 0 || v.HeadroomMbpsUL != 0 {
+		t.Fatalf("saturated headroom must clamp to 0, got %.1f/%.1f", v.HeadroomMbpsDL, v.HeadroomMbpsUL)
+	}
+
+	// 3. no estimate (pre-V70 daemon or never-served): UNKNOWN, never fabricated
+	legacy := fullWorker("n-legacy")
+	legacy.LinkCapacityDL, legacy.LinkCapacityUL = 0, 0
+	legacy.CapacityDL, legacy.CapacityUL = 42, 21
+	v = api.qualifyWorkerPairLocked(now, rec, "n-legacy", legacy, QualDirectionDL, "cli", routeplan.TransportFouIPIP, QualClassC3Research)
+	if l := legOf(t, v, "headroom"); l.Status != LegUnknown {
+		t.Fatalf("headroom without an observed estimate must be UNKNOWN, got %+v", l)
+	}
+	if v.HeadroomMbpsDL != 0 || v.HeadroomMbpsUL != 0 {
+		t.Fatalf("headroom values must stay absent without evidence, got %.1f/%.1f", v.HeadroomMbpsDL, v.HeadroomMbpsUL)
+	}
+}

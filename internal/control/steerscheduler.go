@@ -481,9 +481,11 @@ func (a *APIServer) scheduleSteerLocked(nodeID string, m swarm.Member, now int64
 		return
 	}
 	// eligible: refresh when needed (V65-8.2: the steering lease is a DL
-	// serving authority — the weight follows the node's measured DOWNLOAD
-	// capacity; the signed WeightDL/WeightUL fields keep both raw values)
-	weight := routeplan.NormalizeWeightDL(m.CapacityDL)
+	// serving authority — V70 P0.4: the weight follows the node's
+	// available DL capacity (link estimate − current load), not the load
+	// EWMA itself (utilization inversion fix); the signed WeightDL/WeightUL
+	// fields keep the headroom values the weight was computed from)
+	weight := routeplan.NormalizeHeadroomDL(m.LinkCapacityDL, m.CapacityDL)
 	needIssue := !has || issued.Withdrawn ||
 		issued.TargetSHA != target.Digest() || // target identity rotated → rebind
 		issued.VIP != target.IPv4
@@ -522,9 +524,9 @@ func (a *APIServer) scheduleSteerLocked(nodeID string, m swarm.Member, now int64
 		IssuedAt:          now,
 		ExpiresAt:         now + cfg.TTL,
 		Nonce:             routeplan.NewNonce(),
-		Note:              "auto: authorized healthy worker, target-fresh (capacity-weighted)",
-		WeightDL:          capacityTenths(m.CapacityDL),
-		WeightUL:          capacityTenths(m.CapacityUL),
+		Note:              "auto: authorized healthy worker, target-fresh (headroom-weighted: link estimate - load)",
+		WeightDL:          capacityTenths(m.LinkCapacityDL - m.CapacityDL),
+		WeightUL:          capacityTenths(m.LinkCapacityUL - m.CapacityUL),
 	}
 	env, err := routeplan.SignSteering(a.signer, lease)
 	if err != nil {
