@@ -689,22 +689,49 @@ def main():
                                "-isp%d" % a.isp_override if a.isp_override else "",
                                "-f" + a.fault.replace("@", "-") if a.fault else "")
         t0 = time.time()
+        # V70 Phase 3 CORRECTIVE (P0.7, audit defect 9.2): EXACT clean-source
+        # provenance, mutually bound to the binary — recorded SEPARATELY,
+        # the two SHAs never underwrite each other. The run fails CLOSED
+        # before any namespace is built when:
+        #   - the working tree is dirty (a dirty tree cannot identify the
+        #     source the binary was built from);
+        #   - the binary lacks a provenance sidecar (<bin>.prov) recording
+        #     the pairing (built by the runner that BUILDs the binary);
+        #   - the sidecar's binary_sha256 != the binary's actual digest, or
+        #     its source_sha != the exact CLEAN HEAD.
+        # No historical raw evidence is touched; only new runs record this.
+        gitdir = os.path.join(os.path.dirname(HERE), "..")
+        try:
+            source_sha = sh("git", "-C", gitdir, "rev-parse", "HEAD").stdout.strip()
+            dirty = sh("git", "-C", gitdir, "status", "--porcelain").stdout.strip()
+        except Exception:
+            sys.exit("provenance fail-closed: cannot read git state in %s" % gitdir)
+        if dirty:
+            sys.exit("provenance fail-closed: dirty working tree — commit or clean it before evidence runs")
+        prov_path = a.daemon_bin + ".prov"
+        try:
+            prov = json.load(open(prov_path))
+            digest = sh("sha256sum", a.daemon_bin).stdout.split()[0]
+        except Exception:
+            sys.exit("provenance fail-closed: no binary provenance sidecar at %s "
+                     "(build the daemon through run-scales.sh)" % prov_path)
+        if prov.get("binary_sha256") != digest:
+            sys.exit("provenance fail-closed: binary does not match its provenance sidecar "
+                     "(%s) — rebuild the daemon" % prov_path)
+        if prov.get("source_sha") != source_sha:
+            sys.exit("provenance fail-closed: binary provenance source %s != clean HEAD %s "
+                     "— rebuild the daemon" % (prov.get("source_sha"), source_sha))
         # V70 P0.7: unique run dir — full evidence per run, never mixed
         rundir = lab.set_rundir(tag)
         rec = {"tag": tag, "scale": a.scale, "mode": a.mode, "controller": a.controller,
                "isp_override": a.isp_override, "t": time.time(), "rundir": rundir,
                "daemon_bin": os.path.abspath(a.daemon_bin)}
-        # provenance: daemon digest + source SHA (stale reuse is visible)
-        try:
-            rec["daemon_sha256"] = sh("sha256sum", a.daemon_bin).stdout.split()[0]
-        except Exception:
-            rec["daemon_sha256"] = "UNAVAILABLE"
-        try:
-            gitdir = os.path.join(os.path.dirname(HERE), "..")
-            rec["source_sha"] = sh("git", "-C", gitdir, "rev-parse", "HEAD",
-                                   check=False).stdout.strip() or "UNKNOWN"
-        except Exception:
-            rec["source_sha"] = "UNKNOWN"
+        # provenance: the EXACT pairing (clean HEAD ↔ binary digest),
+        # bound by the verified sidecar.
+        rec["source_sha"] = source_sha
+        rec["source_dirty"] = "clean"
+        rec["daemon_sha256"] = digest
+        rec["provenance_bound"] = True
         try:
             # V70 P0.7: teardown is GUARANTEED on every exit path (no
             # leaked namespaces / no failure masking)

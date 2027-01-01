@@ -73,17 +73,59 @@ def judge(run, evaluator):
             if ">" in k:
                 pair, proto = k.split("/")
                 links["%s to %s (%s)" % (*(WAN[x] for x in pair.split(">")), proto)] = v
+    # V70 Phase 3 CORRECTIVE (audit defect: false zero on WAN counters).
+    # "zero-observed" is claimable ONLY when the inter-node counters are
+    # actually AVAILABLE for the measurement window:
+    #   - the dump must be a FINAL one (the emulator writes "drops" in every
+    #     clean-exit dump — run.sh kills the nodes FIRST, then the emulator,
+    #     so a final dump postdates all node activity);
+    #   - the dump must postdate the last client-side evidence file
+    #     (netgauge.json / client.json / www.log) — a stale or mid-run
+    #     snapshot never brackets the measurement;
+    #   - at least one client<->node counter must exist (proof the counted
+    #     dimension was live while the client measured).
+    # Missing counters are UNKNOWN, never a measured zero; incomplete
+    # coverage is UNKNOWN; a POSITIVE inter-node byte count is
+    # traffic-observed regardless (positive evidence needs no completeness).
+    wan_coverage = {"final_dump": False, "after_client_evidence": False,
+                    "client_flows_present": False}
+    if isinstance(wan, dict) and wan:
+        wan_coverage["final_dump"] = "drops" in wan
+        latest_client = 0
+        for f in ("netgauge.json", "client.json", "www.log"):
+            try:
+                latest_client = max(latest_client, os.path.getmtime(run + "/" + f))
+            except OSError:
+                pass
+        try:
+            wan_written = os.path.getmtime(run + "/wan.json")
+        except OSError:
+            wan_written = 0
+        wan_coverage["after_client_evidence"] = bool(latest_client) and wan_written >= latest_client
+        wan_coverage["client_flows_present"] = any(
+            ">" in k and "wh-cl" in k.split("/")[0] for k in wan)
     wan_available = bool(links)
-    between = sum(v for k, v in links.items() if "client" not in k) if wan_available else None
+    inter = sum(v for k, v in links.items() if "client" not in k) if wan_available else None
+    covered = all(wan_coverage.values())
+    if not wan_available:
+        between, verify = None, "UNKNOWN"
+    elif inter and inter > 0:
+        between, verify = inter, "traffic-observed"
+    elif covered:
+        between, verify = inter, "zero-observed"
+    else:
+        between, verify = None, "UNKNOWN"
     summary = {**info, "client_result": client, "client_exit": code, "nodes": nodes,
                "wan_available": wan_available,
                "wan_bytes": links,
                "wan_bytes_between_nodes": between,
-               "wan_relay_verification": ("UNKNOWN" if not wan_available else
-                                           ("zero-observed" if between == 0 else "traffic-observed")),
+               "wan_coverage": wan_coverage,
+               "wan_relay_verification": verify,
                "evidence_class": (info.get("class") or "LAB-LOOPBACK") +
                                  (" (no WAN emulator: inter-node relay NOT independently verified)"
-                                  if not wan_available else ""),
+                                  if not wan_available else
+                                 (" (incomplete WAN counter coverage: inter-node relay NOT independently verified)"
+                                  if verify == "UNKNOWN" else "")),
                "dl_nodes": sorted(n for n, t in nodes.items() if t["dl"] >= FLOOR), "ul_nodes": sorted(n for n, t in nodes.items() if t["ul"] >= FLOOR)}
     if client:
         cmd = [evaluator, "judge"]
@@ -113,8 +155,10 @@ def row(s):
     cells += ["%.1f / %.1f" % (c["dl_mbps"], c["ul_mbps"]) if c else "no result"]
     cells += ["%s / %s" % (mb(n[x]["dl"]), mb(n[x]["ul"])) for x in ("VPS-1", "VPS-0", "VPS-2")]
     # WAN columns: honest about the missing emulator (F70-16) — an
-    # unavailable counter is UNKNOWN, never a measured 0.0
-    if s.get("wan_available"):
+    # unavailable counter is UNKNOWN, never a measured 0.0. A WAN run with
+    # incomplete counter coverage is likewise UNKNOWN (V70 corrective:
+    # missing inter-node counters are not zeros).
+    if s.get("wan_available") and s.get("wan_bytes_between_nodes") is not None:
         cells += [mb(s["wan_bytes"].get("client to VPS-1 (tcp)", 0)),
                   "%.2f" % (s["wan_bytes_between_nodes"] / 1e6)]
     else:

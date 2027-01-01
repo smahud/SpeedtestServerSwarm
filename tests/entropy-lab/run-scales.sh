@@ -43,17 +43,31 @@ run_lab () {
 mkdir -p /tmp/elab/runs
 python3 profiles.py --out /tmp/elab/profiles.json
 
-# V70 P0.7: rebuild whenever any source file is newer than the binary
-# (stale-binary reuse made invisible by an mtime-only check is a defect)
+# V70 Phase 3 CORRECTIVE (P0.7, audit defect 9.2): exact clean-source
+# provenance REPLACES the mtime-only staleness check. A binary is reused
+# ONLY when its recorded provenance (binary digest + source SHA) matches
+# the exact CLEAN HEAD; a dirty tree or an unproven/stale binary fails
+# closed. The sidecar (<bin>.prov) is written by THIS runner at build time
+# and independently verified by lab.py before any evidence run.
 BIN=/tmp/elab/speedtestserver
-STALE=0
-if [ ! -x "$BIN" ]; then STALE=1
-else
-  [ -n "$(find "$ROOT" -name '*.go' -newer "$BIN" -not -path '*/node_modules/*' 2>/dev/null | head -1)" ] && STALE=1
+PROV="$BIN.prov"
+SRC_SHA=$(git -C "$ROOT" rev-parse HEAD) || exit 1
+if [ -n "$(git -C "$ROOT" status --porcelain)" ]; then
+  echo "provenance fail-closed: dirty working tree — commit or clean before evidence runs" >&2
+  exit 1
 fi
-if [ "$STALE" = "1" ]; then
+REUSE=0
+if [ -x "$BIN" ] && [ -f "$PROV" ]; then
+  BIN_SHA=$(sha256sum "$BIN" | cut -d' ' -f1)
+  PS=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("source_sha",""))' "$PROV" 2>/dev/null)
+  PB=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("binary_sha256",""))' "$PROV" 2>/dev/null)
+  if [ "$PS" = "$SRC_SHA" ] && [ "$PB" = "$BIN_SHA" ]; then REUSE=1; fi
+fi
+if [ "$REUSE" != "1" ]; then
   go build -o "$BIN" "$ROOT/cmd/speedtestserver" || exit 1
-  echo "daemon rebuilt: $(sha256sum "$BIN" | cut -c1-16)..."
+  printf '{"source_sha":"%s","binary_sha256":"%s","built_at":%s}\n' \
+    "$SRC_SHA" "$(sha256sum "$BIN" | cut -d' ' -f1)" "$(date +%s)" > "$PROV"
+  echo "daemon rebuilt from clean HEAD ${SRC_SHA:0:16}: $(sha256sum "$BIN" | cut -c1-16)..."
 fi
 
 INFRA=${*:-"1 2 3 5 10 20"}
