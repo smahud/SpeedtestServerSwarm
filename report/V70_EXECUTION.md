@@ -436,3 +436,146 @@ sesi; working tree bersih.
 
 - **Run 53139994312 (HEAD final `b5161e6`, attempt 1): SEMUA job SUCCESS** — build-test, scale-lab (daemon 3–100 node + overlay WG dengan seluruh perubahan sesi/reservasi), v53-dsr-lab.
 - Run 53139158442 (`22aef39`): percobaan-1 gagal SATU cek — v53-dsr-lab "loss coherence (C02): baseline=0.389% vs distributed=19.06% (band ≤2.39%)" — kelas burst-loss runner-variance yang SAMA dengan preseden V70-3 (C01 gagal sekali, re-run SHA sama → SUCCESS; 1ea7adc). Re-run jujur attempt-2 pada SHA sama → SEMUA job SUCCESS. Perubahan sesi ini tidak menyentuh jalur loss (PLOSS/lossmeta tak diubah); dua sampel SHA-berbeda (22aef39-attempt-2, b5161e6-attempt-1) + scale-lab hijau = bukti varian-runner, bukan regresi.
+
+## Sesi V70-3D — End-to-End Corrective, Native Measurement & Production Beta Readiness
+
+Mandat: MASTER PROMPT V70-3D (lampiran sesi). Baseline forensik: HEAD `f44f138`
+== baseline prompt; tree bersih; nol commit setelah baseline; CI 53141578946
+SUCCESS pada SHA persis itu. Branch audit lengkap: 5/6 remote branch
+fully-merged; `g3/web-handoff-307` PARTIALLY_SUPERSEDED (semua artefak teknik
+sudah di main via `3ebb687` + S1 `7e8d7b5`; sisa 3 dokumen historis branch-only:
+all-client-distribution-matrix, g3-analysis, G3-WEB-HANDOFF traceability).
+
+### Workstream B — defect D1/D2 (sesi lifecycle)
+
+**D1 (admission + handle identity), FIXED_AND_VERIFIED:**
+- Root cause diverifikasi: `PayloadBegin` menghasilkan handle hidup meski
+  admission ditolak (registry penuh / UUID invalid), dan `End()` mencari entry
+  BERDASARKAN UUID — jika UUID sama masuk kembali setelah slot tersedia,
+  handle lama berpotensi mengurangi counter koneksi baru (generasi berbeda).
+- Koreksi: handle membawa `entry *sessionEntry` (identitas GENERASI);
+  `End()` hanya melepas bila `m.entries[uuid] == p.entry` (pointer-identik);
+  stale handle = no-op penuh (tak decrement, tak touch timestamp);
+  `Admitted()` baru (verifikasi refusal jujur untuk test/operator);
+  `PayloadEnd` legacy LOOKUP-ONLY (tak membuat/membangkitkan/memfabrikasi);
+  bridge HTTP = `SessionPayload func(guid, activity string) (end func())`
+  yang mengembalikan `msessions.PayloadBegin(guid, activity).End` —
+  prinsip identitas/exactly-once yang sama dengan lane native, tanpa registry
+  kedua, mixed-version node tetap bisa memakai pasangan legacy.
+- Regresi wajib §5.1 terpenuhi: registry-penuh → refused-inert; slot-bebas →
+  UUID sama masuk kembali sebagai generasi baru; handle lama ditutup →
+  counter entry baru UTUH (identitas), handle baru tetap aktif → release
+  tepat sekali; dua handle menutup konkuren (race test); duplicate close;
+  DL+UL simultan; HTTP bridge; GC saat koneksi aktif (test V70-3C dipertahankan).
+
+**D2 (HTTP lifetime + lost-release provability), FIXED_AND_VERIFIED:**
+- Audit deadline lane HTTP: satu-satunya bound = idle 30 dtk per request-HEAD
+  (dibersihkan setelah head ter-parse) — body upload, write download, dan
+  drain background TIDAK ber-bound sama sekali: lost-release 24 jam di
+  V70-3C adalah ASUMSI (lubang argumen "24h > 3600s" untuk lane yang
+  lifetime-nya tak ber-bound).
+- Koreksi (bukan arbitrary absolute-lifetime, anti-merusak-test-panjang):
+  per-op inactivity deadline `Options.HTTPPayloadSeconds` (0→3600, kelas
+  yang sama dengan MaxConnectionSeconds native; TANPA env/properties baru —
+  default disamakan dengan native): `deadlineWrite` per write download +
+  clear setelah transfer; `deadlineBody` per read drain upload (foreground +
+  slow-background + chunked); progress mer-rearm bound = transfer lambat
+  panjang tak pernah terpotong; peer stalled dibunuh op-nya sendiri →
+  bracket end menyala dari jalur handler (bukan TTL buatan); progress touch
+  throttled ~1/dtk me-refresh aktivitas arah → transfer bergerak tak pernah
+  menua (GC/lost-release jujur). Lost-releaseAge 24 jam kini PEMBUKTIAN.
+- **Race pre-existing ditemukan + ditutup:** jalur slow-upload early-answer
+  menjalankan DUA `io.Copy` konkuren pada `req.Body` yang sama (bufio.Reader
+  tidak goroutine-safe; potensi double-consume chunk) — kini SATU goroutine
+  drain memegang body, watcher hanya menunggu `done`.
+- Regresi wajib §5.2 terpenuhi (7 test, registry NYATA + wiring produksi):
+  aktif-melintasi-interval-GC; berhenti normal; terputus mid-stream (write
+  error path); request tak selesai (stalled upload, read deadline); response
+  lambat (stalled download, write deadline); handler cancellation (= close
+  dari jalur error — arsitektur raw-conn tanpa ctx); lost-release yang
+  terbukti (test generasi native); UUID sama lintas sesi.
+
+### Workstream C — reservation → assignment produksi
+
+Lifecycle assignment produksi ditelusuri: heartbeat handler →
+`scheduleSteerLocked` (qual kaki pair + allow-list + target-fresh) → lease
+ter-tanda-tangan terbit (announce) → worker steer-agent state machine →
+berlaku sampai TTL/withdraw. Integrasi jujur:
+- Weight steer + basis `WeightDL` ter-tanda-tangan kini = headroom SETELAH
+  reservasi (`route scheduler` kedua arah sama); kaki headroom workerqual
+  sudah mengurangi sejak V70-3C → weight dan kaki kini konsisten.
+- Steer lease = authority grant per-node (bukan janji Mbps granular-sesi;
+  satu lease per node, self-limited load leg) → lease TIDAK menahan
+  reservasi sendiri (mencegah dummy-assignment §6.3); produsen per-sesi
+  Reserve→Commit→Release = jalur delegated-session (S3/S4) — di branch.
+- Bukti: reservasi 905/910 Mbps → re-issue weight 4→1, WeightDL 9100→50,
+  release → pulih 9100; kaki headroom PASS→FAIL(EXHAUSTED) saat reservasi
+  = spare; atomic 2-caller (klaim kedua over-alloc ditolak, spare jujur
+  100, failed-claim tak menahan apa pun).
+- Verdict §6 acceptance: reservation TERBUKTI memengaruhi assignment
+  produksi (weight + eligibilitas headroom); produsen per-sesi menyusul
+  jalur delegated (K2–K5) — dinyatakan jujur.
+
+### Workstream E — native measurement (jujur, tanpa over-claim)
+
+- CLI-UL closure diverifikasi ulang dari laporan primer (V69 discovery,
+  V64 E, V63 R-UL-1..6, R1–R5, V67): TIGA level — biner (katalog 51-kas,
+  nol field alamat pada kedua versi CLI), runtime (pin-first 24/24,
+  refusal/timeout mid-session ABORT, delay-race nihil, family-split pinned),
+  lab (payload UL dialamatkan ke IP ter-pin; penerusan = transit = relay
+  terlarang V55-05; pipa inbound target ceiling 92 Mbps @ 1 maupun 6 node).
+  TAK dibuka ulang tanpa hipotesis material baru (locked P0.2). Pemicu
+  verdict-change tercatat: `upload.connectionStrategies` muncul di config
+  resmi; mobile payload capture (operator device/emulator — satu-satunya
+  permukaan resmi tak terobservasi); bundle-hash delta machinery upload.
+- DL baseline DSR dipertahankan (952 Mbps lab; v53-dsr-lab CI hijau pada
+  SHA baseline — reproduksi clean-checkout berlanjut di CI SHA sesi ini).
+  Real-fleet DL PASS_REAL tetap BLOCKED_EXTERNAL (VPS-1 edge RST-kill
+  non-/29; VPS-0 conntrack rewrite; VPS-2 tanpa pasangan) — prasyarat
+  VPSxxx egress-permissive (operator, Q-V54-2).
+- Repo read-only `morluto/rea` teridentifikasi = "REA: Reverse Engineer
+  Anything" (toolkit RE via MCP) — bukan sumber protokol; dicatat sebagai
+  kapabilitas untuk hipotesis biner berikutnya. `smahud/SpeedtestServer`
+  dan `smahud/uaeg` di-clone read-only untuk referensi.
+
+### Workstream D — G3-S3 signed delegation (branch, default-OFF)
+
+Dikerjakan di `g3/web-handoff-307-v70d` (branch LOKAL; main di-merge ke
+branch dulu — semua konflik diselesaikan ke sisi main karena audit
+membuktikan main superset teknik; TIDAK di-push sesuai instruksi PAT
+operator "no other branch except main/master"; bundle g3-web-handoff-307-v70d.bundle
+diserahkan untuk integrasi operator):
+- `internal/webdeleg` BARU: Delegation record (version/network/session/
+  target/worker/issued/expiry/nonce; canonical field-sorted JSON) +
+  envelope ed25519 anchor-controller (mint/verify pola routeplan/targetid,
+  TANPA kanal trust baru); TTL ≤300 dtk; skew ≤60 dtk; worker-binding
+  dienforc di Add; replay idempotent; rollback record-lama refused;
+  expired refused di-Add DAN di-baca; set bounded 4096 + GC; 8 regresi
+  (unsigned/tampered/expired/binding/replay/skew/TTL/GC).
+- LAB menaikkan delegasi ter-tanda-tangan (canonical run.sh + loopback):
+  dispatcher MINT satu record worker-bound per node payload + satu untuk
+  lane sendiri; POST envelope; handler memvalidasi (unsigned → 403; tanpa
+  anchor → fail-closed). Seed anchor acak per-run (od /dev/urandom).
+- **BUKTI (kelas LAB-LOOPBACK — satu mesin, alias loopback, stub page;
+  BUKAN kelas PASS_LAB netns kanonis, BUKAN PASS_REAL):** Chromium 153
+  headless: 012 PASS (VPS-1 1867.1 MB DL / VPS-0 1876.7 / VPS-2 1856.0;
+  UL 1239.9/1244.4/1241.1; atribusi 100.7/100.5; exit 0; persisted=false),
+  01 PASS, 02 PASS (koordinator payload-free). Kontrol jujur: netgauge
+  replay (CLI lane) di 012 FAILED satu node — CLI tak mengikuti 307,
+  konsisten register no-go.
+- S4 (pemilihan tujuan), S5 (akuntansi UL lintas-node produk), S6
+  (nonpublishing), S7 (job CI), S8 (fleet) tetap antrean; K2–K5 operator
+  belum diputuskan; produk default-OFF.
+
+### Verifikasi lokal
+
+build+vet+gofmt bersih; `go test ./...` penuh HIJAU; `-race` HIJAU pada
+native/httpapi (3× stabil) + control; branch: build + suite httpapi/native
+HIJAU. Nol perubahan evaluator/gate/threshold/dokumen-LOCKED; nol deploy;
+nol PASS_REAL diklaim.
+
+### Verifikasi CI (post-push SHA 6f0b5af)
+
+- Run [DIISI SETELAH PUSH]: build-test + scale-lab + v53-dsr-lab pada SHA
+  sesi — hasil dicatat apa adanya (termasuk klasifikasi runner-variance
+  bila terjadi, preseden V70-3/V70-3C).

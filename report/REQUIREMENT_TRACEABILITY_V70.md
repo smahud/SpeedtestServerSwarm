@@ -162,3 +162,26 @@ registry bersama + sink JSONL; semantik emit 1:1; berdiri di atas
 ordering korektif). DelegatedSession (S2) + S3–S8 tetap antrean. P0.2: tidak ada eksperimen native baru sesi ini (tanpa bukti
 material baru; status blocker teknis terverifikasi dipertahankan). Gate:
 TAK BERUBANG — G3 FAIL, G6 NOT_VERIFIED, BETA_READY NO.
+
+## Addendum V70-3D (2027-01-01, sesi end-to-end corrective + native measurement)
+
+| ID | Kondisi di baseline f44f138 | Tindakan sesi V70-3D | Status |
+|---|---|---|---|
+| D1-a handle admission-aware | PayloadBegin menghasilkan handle hidup meski admission ditolak | handle inert saat refused; `Admitted()` verifikator; tak decrement/tak buat entry | **FIXED_AND_VERIFIED** (TestV70DAdmissionRefusalYieldsInertHandle) |
+| D1-b handle identitas generasi | End() lookup by UUID → handle lama bisa mengurangi counter entry baru | `entry *sessionEntry` pointer-identik; mismatch generasi = no-op penuh (tak decrement, tak touch) | **FIXED_AND_VERIFIED** (TestV70DStaleGenerationNeverClosesNewEntry + BridgeWiringClosureIdentity) |
+| D1-c PayloadEnd legacy | m.entry() MENCIPTAKAN entry pada end (resurrect + fabrikasi aktivitas) | lookup-only; unknown/GC'd = no-op jujur | **FIXED_AND_VERIFIED** (TestV70DPayloadEndLookupOnly) |
+| D1-d bridge HTTP prinsip sama | SessionPayload(begin bool) uuid-keyed; handle dibuang di wiring | API bracket-closer `func(guid,activity) (end func())`; wiring = PayloadBegin(...).End; duplikat-end aman | **FIXED_AND_VERIFIED** (httpapi 7 test D2 + wiring-closure test) |
+| D2-a op HTTP ber-bound | body upload/write download/drain background TAK ber-bound (lost-release 24h = asumsi) | per-op inactivity deadline (HTTPPayloadSeconds 0→3600, kelas native; tanpa env baru); progress mer-rearm | **FIXED_AND_VERIFIED** (stalled download/upload deadline test; write-error path) |
+| D2-b progress aktivitas | transfer bergerak panjang bisa menua (lostRelease reset) | throttled ~1/s per-chunk touch arah | **FIXED_AND_VERIFIED** (moving-transfer test) |
+| D2-c race double-drain | DUA io.Copy konkuren pada req.Body (bufio tak goroutine-safe) di slow-upload path | SATU drain goroutine; watcher hanya <-done | **FIXED_AND_VERIFIED** (suite race 3× stabil) |
+| C-int integrasi reservation | weight steer/route & basis WeightDL/UL TAK mengurangi reserved (tak konsisten dengan kaki headroom qual) | keduanya mengurangi Reserved(node,dir); konsisten dengan workerqual | **FIXED_AND_VERIFIED** (3 test: weight reduce/recover, headroom EXHAUSTED, atomic) |
+| C-gate dummy-assignment | — | steer lease = authority grant (bukan janji sesi) → TIDAK menahan reservasi sendiri; produsen per-sesi = jalur delegated (K2–K5) — jujur dinyatakan | **INTEGRATED (producer menyusul jalur gated)** |
+| E-UL closure | CLI-UL no-go (3 level bukti) | diverifikasi ulang dari laporan primer; tidak dibuka tanpa hipotesis material baru; pemicu verdict tercatat | **MAINTAINED (no-go scoped)** |
+| E-DL baseline | DSR lab 952 Mbps; CI v53-dsr-lab hijau | dipertahankan; reproduksi clean-checkout lanjut di CI SHA sesi | **MAINTAINED** |
+| E-fleet DL | BLOCKED_EXTERNAL (VPS-1 edge, VPS-0 conntrack, VPS-2 tanpa pasangan) | tidak berubah; prasyarat VPSxxx | **MAINTAINED (blocked-external)** |
+| G3-S3 delegasi bertanda-tangan | DelegatedSession hook inert; lab unsigned POST /delegate | internal/webdeleg (signed record, TTL/skew/binding/replay/bounded, 8 test) + lab signed (canonical + loopback); LAB-LOOPBACK 012/01/02 PASS | **IMPLEMENTED_AND_LAB-LOOPBACK-VERIFIED** (branch; produk default-OFF; K2–K5) |
+| G3-S4..S8 | antrean | tetap antrean (S4 pemilihan tujuan, S5 akuntansi produk, S6 nonpublishing, S7 job CI, S8 fleet) | **QUEUED (operator-gated)** |
+
+Test regression sesi V70-3D: `internal/native/sessions_v70d_test.go` (5),
+`internal/httpapi/sessions_v70d_test.go` (7), `internal/control/reservations_v70d_test.go` (3),
+`internal/webdeleg/webdeleg_test.go` (8, branch) + adapsi harness 2 file httpapi.
