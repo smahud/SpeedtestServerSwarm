@@ -651,6 +651,19 @@ func main() {
 	if resolvedVersion == "" {
 		resolvedVersion = native.DefaultVersion
 	}
+	// observability: JSONL event log (moved above the HTTP handler
+	// construction so the web-lane WebEvent bridge can feed the SAME
+	// sink as the native lanes — V70 Phase 3 corrective / P0.3 S1).
+	var sink native.MetricsSink
+	if p := os.Getenv("SPEEDTESTSERVER_METRICS"); p != "" {
+		if ms, err := native.NewJSONLSink(p, 64<<20); err == nil {
+			sink = ms
+			defer ms.Close()
+			log.Printf("metrics JSONL: %s (rollover 64 MiB)", p)
+		} else {
+			log.Printf("metrics JSONL disabled: %v", err)
+		}
+	}
 	handler := httpapi.New(&httpapi.Options{
 		AllowedDomains:         allowedDomains,
 		ExcludeDefaultDomains:  strings.TrimSpace(propsRaw(props, "OoklaServer.excludeDefaultDomains")) == "true",
@@ -689,6 +702,35 @@ func main() {
 				msessions.PayloadEnd(guid, activity)
 			}
 		},
+		// V70 Phase 3 corrective → P0.3 S1: the web-lane payload events
+		// (dl_done / ul_done / *_interrupted, emitted by webevent.go for
+		// what THIS node actually moved) now feed the SHARED session
+		// registry and the SAME JSONL sink as the native TCP/WS lanes —
+		// sessioneval credits the HTTP lane exactly like the others. The
+		// registry semantics mirror native Server.emit() 1:1 (payload
+		// event → direction touch + completion; interrupted → completion;
+		// anything else → control-only touch); a nil sink is fine.
+		WebEvent: func(event string, fields map[string]any) {
+			if uuid, ok := fields["uuid"].(string); ok && uuid != "" {
+				switch event {
+				case "dl_done":
+					msessions.TouchDownload(uuid)
+					msessions.DoneDownload(uuid)
+				case "ul_done":
+					msessions.TouchUpload(uuid)
+					msessions.DoneUpload(uuid)
+				case "dl_interrupted":
+					msessions.DoneDownload(uuid)
+				case "ul_interrupted":
+					msessions.DoneUpload(uuid)
+				default:
+					msessions.TouchControl(uuid)
+				}
+			}
+			if sink != nil {
+				sink.Event(event, fields)
+			}
+		},
 	})
 
 	// OoklaServer.ipTracking.* (defaults: 500 / 5 / 35 / 5 / 20000)
@@ -707,18 +749,6 @@ func main() {
 	}
 	if v := propsInt(props, "OoklaServer.ipTracking.maxConnPerBucketPerIp"); v > 0 {
 		ipTrack.MaxConnPerBucketPerIp = v
-	}
-
-	// observability: JSONL event log
-	var sink native.MetricsSink
-	if p := os.Getenv("SPEEDTESTSERVER_METRICS"); p != "" {
-		if ms, err := native.NewJSONLSink(p, 64<<20); err == nil {
-			sink = ms
-			defer ms.Close()
-			log.Printf("metrics JSONL: %s (rollover 64 MiB)", p)
-		} else {
-			log.Printf("metrics JSONL disabled: %v", err)
-		}
 	}
 
 	// ---- F01 zero-relay guard: moved up, right after the role/NodeActive
