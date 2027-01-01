@@ -22,6 +22,7 @@
 - **Item 1.1/1.2 (ActiveSessions lifecycle):** `internal/native/sessions.go` (registry per-UUID window 90s, di-Touch oleh lane TCP/WS/UDP-loss/HTTP); heartbeat membawa `measurement_sessions` + attest ed25519 DI LUAR Binder base (msess) — controller hanya mempercayai yang terattestasi; digest-drop awal loss-meta. Test: sessions_test (4) + wgattest (armed-loss tak menaikkan ActiveSessions). SUITE HIJAU (native/control/httpapi/swarm).
 - **Defect #7 V67 DITUTUP:** 388 file evidence g3 kini benar-benar di main (`report/evidence/g3-web-handoff-2026-12-31/`) — diungkap jujur di laporan; link CURRENT_STATE V67→V67_REQUIREMENT_TRACEABILITY diperbaiki (defect #8).
 - **Verifikasi:** suite native/control/httpapi/swarm HIJAU lokal; commit pertama c7de41e gagal gate gofmt CI (build-test), diperbaiki 735997c (gofmt cmd/speedtestserver + internal/native/server) — **CI 53047693456 pada 735997c VERIFIED GREEN (build-test + scale-lab + v53-dsr-lab semua SUCCESS)**.
+- **Verifikasi CI:** commit karantina 1f00fd9 = SUCCESS (53055188118); commit entropy lab **7edb476 = CI 53061928620 VERIFIED GREEN** (build-test + scale-lab + v53-dsr-lab semua SUCCESS).
 - **NOL perubahan fleet; nol PASS_REAL; evaluator/threshold tak tersentuh; BETA_READY NO.**
 - **Antrean:** verifikasi CI pada SHA terdorong; lab CLI multi-node (cert node0..2 sudah disiapkan); entropy lab 100-node (netns+veth+netem terbukti tersedia di sandbox ini); RE V (formula eksak) = optimasi, bukan blocker.
 
