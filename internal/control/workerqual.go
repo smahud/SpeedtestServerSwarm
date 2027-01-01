@@ -342,6 +342,15 @@ func (a *APIServer) qualifyWorkerPairLocked(now int64, target targetid.Record, w
 		if h < 0 {
 			h = 0
 		}
+		// V70 Phase 3 corrective (P0.4): ACTIVE RESERVATIONS reduce the
+		// available headroom — capacity promised to sessions is not spare
+		// capacity anymore. The reservation amount was claimed atomically
+		// against this same attested evidence, so the verdict stays
+		// consistent with what the ledger already promised.
+		h -= a.reservations.Reserved(workerNodeID, direction)
+		if h < 0 {
+			h = 0
+		}
 		if direction == QualDirectionUL {
 			v.HeadroomMbpsUL = h
 		} else {

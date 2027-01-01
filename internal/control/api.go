@@ -307,6 +307,10 @@ type APIServer struct {
 	// (observability — substitution attempts are visible, never silent).
 	wgAttestRejected   map[string]int
 	wgr2RetireDeferred map[string]int
+	// V70 Phase 3 corrective (P0.4): per-node/per-direction capacity
+	// reservation ledger — the accounting that keeps the qualification
+	// headroom leg honest once capacity is promised to sessions (reservations.go).
+	reservations *ReservationLedger
 	// guests are the operator-configured Guest Discovery locators served
 	// inside the signed discovery document (F17). Push-based republication
 	// to them is rate-bounded by StartGuestPublisher.
@@ -453,6 +457,7 @@ func NewAPIServerState(trust *swarm.Trust, signer ed25519.PrivateKey, terms, sta
 		opsPending:         map[string]pendingOp{},
 		routes:             map[string]routeIssue{},
 		steers:             map[string]steerIssue{},
+		reservations:       NewReservationLedger(),
 		opsNext:            1,                   // OpID 0 is never issued (node high-water starts at 0)
 		epPolicy:           LabEndpointPolicy(), // library default; the daemon installs the strict policy
 		probeSem:           make(chan struct{}, 8),
@@ -1430,6 +1435,12 @@ func (a *APIServer) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// V70 Phase 3 corrective (P0.4): reservation reconcile on the LIVE
+	// member evidence — reservations survive only while the attested
+	// capacity evidence that justified them stays KNOWN and FRESH (a
+	// restarted node re-attests from zero → its old reservations are
+	// revoked, never trusted stale), and TTL-expired ones are swept.
+	a.reservations.ReconcileMember(cur, now)
 	// V15: automatic route-lease scheduling on the member's LIVE state
 	// (healthy + reachable + worker-capable => refreshed capacity-weighted
 	// lease; eligibility lost => withdraw). Still inside the critical
@@ -1655,6 +1666,10 @@ func (a *APIServer) handleLeave(w http.ResponseWriter, r *http.Request) {
 	a.dropRouteLocked(lr.NodeID, "member left")
 	// V64: the leaving member's C-3' steering record is dropped likewise.
 	a.dropSteerLocked(lr.NodeID, "member left")
+	// V70 Phase 3 corrective (P0.4): a leaving member's capacity
+	// reservations are revoked — promised capacity for a dead node is not
+	// held against the fleet's headroom.
+	a.reservations.Revoke(lr.NodeID, "member left", time.Now().Unix())
 	// P0-C: revocation stops admin-task delivery immediately; node-side
 	// task expiry bounds disconnected revocation latency (ToS §8).
 	a.revokeAdminTasksLocked(lr.NodeID)
