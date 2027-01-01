@@ -574,8 +574,11 @@ native/httpapi (3× stabil) + control; branch: build + suite httpapi/native
 HIJAU. Nol perubahan evaluator/gate/threshold/dokumen-LOCKED; nol deploy;
 nol PASS_REAL diklaim.
 
-### Verifikasi CI (post-push SHA 6f0b5af)
+### Verifikasi CI (post-push, VERIFIED GREEN)
 
-- Run [DIISI SETELAH PUSH]: build-test + scale-lab + v53-dsr-lab pada SHA
-  sesi — hasil dicatat apa adanya (termasuk klasifikasi runner-variance
-  bila terjadi, preseden V70-3/V70-3C).
+- **Run 53154090189 (HEAD `6f0b5af`, kode D1/D2+reservation): SEMUA job
+  SUCCESS** — build-test + scale-lab (daemon 3–100 node + overlay WG dengan
+  seluruh perubahan sesi) + v53-dsr-lab (reproduksi baseline DL DSR dari
+  clean checkout — mandat §8.3 terpenuhi), percobaan pertama masing-masing.
+- **Run 53154108449 (HEAD `6400081`, docs): SEMUA job SUCCESS**, percobaan
+  pertama.
