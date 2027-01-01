@@ -12,6 +12,7 @@
 - **P0.6 RESILIENCE WG (wg-resilience.py, PASS_LAB):** controller-outage: native plane tetap melayani 5/5 selama controller MATI (independensi); deteksi agent 50 dtk → pending; controller-restart (identitas sama): 5/5 re-enroll 30 dtk, member ID identik; node-restart (identitas durable): refused saat mati, re-enroll member SAMA tanpa duplikat (6→6), final 5/5.
 - **OH-5 WS-UL DITUTUP dengan bukti:** WS kedua ke server non-terpilih (kudus) muncul pada SEMUA kombinasi repro termasuk BASE (kontrol negatif) — dan pada base kudus 0 byte → WS ekstra = probe pemilihan server (kontrol, tanpa payload), BUKAN jalur distribusi UL. Register riset diperbarui + reopening condition (engine baru dgn WS endpoint negotiation).
 - **Re-run entropy pada biner baru:** infra 1–100 semua PASS ulang; bench C=5 agregat 587,02 Mbps window bersama 33,5 dtk (spread 1,9–241,9 = fisika per-node). Evidence run-dir 20270101T13* + wg-resilience.
+- **Verifikasi CI V70-2:** f6d95b6 & f51afd5 gagal gate vet (self-assignment sisa di test tracker) → diperbaiki **cc85a54 = CI 53096564396 VERIFIED GREEN (build-test + scale-lab + v53-dsr-lab semua SUCCESS)**.
 - **NOL perubahan fleet; nol PASS_REAL; evaluator/gate/dokumen LOCKED tak tersentuh.**
 
 ## 2027-01-01 (sesi V70) — V70 fase-1 checkpoint (P0.4 + P0.7 + P0.3 + P0.5/P0.6; baseline 20c101f → kerja di 6308a1d)
