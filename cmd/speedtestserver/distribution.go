@@ -90,6 +90,13 @@ type capacityTracker struct {
 	ul     float64
 	peakDL float64 // V70 P0.4: link-capacity ESTIMATE (Mbps), high-water mark
 	peakUL float64
+	// V70 Phase 3 (F70-09): per-direction evidence freshness — when the
+	// recorded estimate was last MATERIALLY CORROBORATED (a sample that
+	// rose the high-water mark, or demonstrated at least half of it: the
+	// node was recently observed moving a substantial fraction of its
+	// recorded capability). Zero = never corroborated (freshness UNKNOWN).
+	corroboratedDL time.Time
+	corroboratedUL time.Time
 }
 
 func newCapacityTracker(sample func() (int64, int64)) *capacityTracker {
@@ -138,6 +145,17 @@ func (t *capacityTracker) rates() (dlMbps, ulMbps float64) {
 		} else {
 			t.peakUL += peakDecay * (instUL - t.peakUL)
 		}
+		// V70 Phase 3 (F70-09): freshness — a sample that rises the
+		// high-water mark OR demonstrates at least half of it materially
+		// corroborates the recorded estimate (a node currently serving
+		// near its recorded capability has fresh evidence; an estimate
+		// from an old burst that nothing recent approaches ages out).
+		if instDL > t.peakDL*0.5 {
+			t.corroboratedDL = now
+		}
+		if instUL > t.peakUL*0.5 {
+			t.corroboratedUL = now
+		}
 		t.lastDL, t.lastUL, t.lastT = curDL, curUL, now
 	}
 	// V17 §4.4 honesty floor: sub-noise rates (control-plane bytes drifting
@@ -164,12 +182,23 @@ func (t *capacityTracker) rates() (dlMbps, ulMbps float64) {
 	return t.dl, t.ul
 }
 
-// estimates returns the per-direction LINK CAPACITY ESTIMATE (Mbps) —
-// the slowly-decaying high-water mark of observed throughput (V70 P0.4:
+// estimates returns the per-direction LINK CAPACITY ESTIMATE (Mbps) with
+// the per-direction evidence timestamps (unix seconds of the last material
+// corroboration; 0 = never corroborated = freshness UNKNOWN) — the
+// slowly-decaying high-water mark of observed throughput (V70 P0.4:
 // capability, NOT the current load; 0 = never observed = UNKNOWN, and it
-// is never fabricated).
-func (t *capacityTracker) estimates() (linkDL, linkUL float64) {
+// is never fabricated). V70 Phase 3 (F70-09): the estimate is a
+// LOWER-BOUND observation ("this fast has this node demonstrably moved
+// bytes"), not a verified maximum; the freshness timestamp lets the
+// qualification distinguish fresh evidence from a stale memory.
+func (t *capacityTracker) estimates() (linkDL, linkUL float64, observedDL, observedUL int64) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.peakDL, t.peakUL
+	if !t.corroboratedDL.IsZero() {
+		observedDL = t.corroboratedDL.Unix()
+	}
+	if !t.corroboratedUL.IsZero() {
+		observedUL = t.corroboratedUL.Unix()
+	}
+	return t.peakDL, t.peakUL, observedDL, observedUL
 }

@@ -10,10 +10,35 @@
 #        FAULTS=1                        fault matrix on scale 3
 #        SHARED=1                        shared-ISP bottleneck bench
 #        CONTROLLER=1                    control-plane join test
-set -u
+#
+# V70 Phase 3 (F70-15): FAIL-CLOSED. Every lab invocation's real exit
+# status decides the script's exit status — the grep filters are DISPLAY
+# ONLY (`set -o pipefail` + exit-code capture), timeouts (124), crashes
+# and run_error records are failures, and a summarize crash fails the
+# run too. The verdict is never green because a pipe swallowed an error.
+set -euo pipefail
 cd "$(dirname "$0")"
 ROOT=$(cd ../.. && pwd)
 export PATH=/tmp/gotool/go/bin:$PATH
+
+FAIL=0
+run_lab () {
+  # run_lab <label> <timeout-secs> <args...> — display-filtered, exit-status-honest
+  # (V70 Phase 3 / F70-15: the grep is DISPLAY ONLY; the lab process's own
+  # exit status — including timeout 124, crashes and recorded run_error —
+  # decides failure. Failures are collected and surfaced at the end.)
+  local label="$1"; shift
+  local tmo="$1"; shift
+  echo "== $label =="
+  set +e
+  timeout "$tmo" unshare -rmn python3 lab.py "$@" 2>&1 | grep -E "$LAB_GREP"
+  local ps0="${PIPESTATUS[0]}"
+  set -e
+  if [ "$ps0" != "0" ]; then
+    echo "FAIL: $label (lab exit status $ps0)" >&2
+    FAIL=1
+  fi
+}
 
 mkdir -p /tmp/elab/runs
 python3 profiles.py --out /tmp/elab/profiles.json
@@ -38,34 +63,42 @@ FAULTS_ON=${FAULTS:-1}
 SHARED_ON=${SHARED:-1}
 CTRL_ON=${CONTROLLER:-1}
 
+LAB_GREP='^verify|^RUN|Error'
+
 for S in $INFRA; do
-  echo "== infra scale $S =="
-  timeout 900 unshare -rmn python3 lab.py run --scale "$S" --mode infra 2>&1 | grep -E "^verify|^RUN|Error" || true
+  run_lab "infra scale $S" 900 run --scale "$S" --mode infra
 done
 
 for S in $DAEMON_SCALES; do
-  echo "== daemon scale $S =="
-  timeout 900 unshare -rmn python3 lab.py run --scale "$S" --mode daemon --bench --bench-mb 8 2>&1 | grep -E "^verify|^bench|^RUN|Error" || true
+  LAB_GREP='^verify|^bench|^RUN|Error' run_lab "daemon scale $S" 900 run --scale "$S" --mode daemon --bench --bench-mb 8
 done
 
 if [ "$FAULTS_ON" = "1" ]; then
   for ft in link_down oneway_drop daemon_kill rate_collapse loss_burst udp_silent; do
-    echo "== fault $ft =="
     MODE=infra
     case "$ft" in rate_collapse|loss_burst) MODE=daemon;; esac   # V70: throughput faults measured
-    timeout 600 unshare -rmn python3 lab.py run --scale 5 --mode $MODE --fault "$ft@P003" 2>&1 | grep -E "^fault|^fault-bench|^RUN|Error" || true
+    LAB_GREP='^fault|^fault-bench|^RUN|Error' run_lab "fault $ft" 600 run --scale 5 --mode $MODE --fault "$ft@P003"
   done
 fi
 
 if [ "$SHARED_ON" = "1" ]; then
-  echo "== shared-ISP bottleneck bench (all 6 nodes behind isp 1) =="
-  timeout 900 unshare -rmn python3 lab.py run --scale 6 --mode daemon --isp-override 1 --bench --bench-mb 16 2>&1 | grep -E "^verify|^bench|^RUN|Error" || true
+  LAB_GREP='^verify|^bench|^RUN|Error' run_lab "shared-ISP bottleneck bench (all 6 nodes behind isp 1)" 900 \
+    run --scale 6 --mode daemon --isp-override 1 --bench --bench-mb 16
 fi
 
 if [ "$CTRL_ON" = "1" ]; then
-  echo "== control-plane join (daemon, controller) =="
-  timeout 900 unshare -rmn python3 lab.py run --scale 5 --mode daemon --controller 2>&1 | grep -E "^verify|^RUN|members|Error" || true
+  LAB_GREP='^verify|^RUN|members|Error' run_lab "control-plane join (daemon, controller)" 900 \
+    run --scale 5 --mode daemon --controller
 fi
 
-python3 lab.py summarize 2>/dev/null || true
+# summarize: a crash here is a failure too (its stderr is evidence, not noise)
+if ! python3 lab.py summarize; then
+  echo "FAIL: summarize exited nonzero" >&2
+  FAIL=1
+fi
+
+if [ "$FAIL" = "1" ]; then
+  echo "SCALE MATRIX: FAIL (see the FAIL lines above; results in /tmp/elab/runs/)" >&2
+  exit 1
+fi
 echo "done — results in /tmp/elab/runs/"

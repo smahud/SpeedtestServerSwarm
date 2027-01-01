@@ -109,11 +109,21 @@ type Options struct {
 	// official behavior: a null Origin is never reflected.
 	DelegatedSession func(guid string) bool
 	// SessionActivity (V68, optional, nil by default) receives the
-	// session GUID of every measurement/control request (?guid=) at
-	// ARRIVAL — the daemon wires it to its measurement-session registry
-	// so the swarm's session-load evidence reflects live web sessions,
-	// not only completed transfers. Nil keeps the lane unchanged.
+	// session GUID of every measurement/control request (?guid=) — fired
+	// POST-VALIDATION (V70 Phase 3 / F70-03: a request rejected by a
+	// UA/Bearer/guid gate never counts) — so the daemon's
+	// measurement-session registry reflects live web sessions, not only
+	// completed transfers. Nil keeps the lane unchanged.
 	SessionActivity func(guid, activity string)
+	// SessionPayload (V70 Phase 3 / F70-02, optional, nil by default)
+	// brackets every ACTUAL HTTP-lane payload transfer as one exact
+	// in-flight payload connection: begin=true fires after validation
+	// at the start of the transfer (serving /download body, draining a
+	// POST upload body), begin=false when it completes or is
+	// interrupted. The daemon wires it to the registry's
+	// PayloadBegin/PayloadEnd so parallel web-lane payload connections
+	// are counted exactly per session and direction.
+	SessionPayload func(guid, activity string, begin bool)
 }
 
 // defaultPool mirrors the native 2 MiB deterministic printable pool.
@@ -390,24 +400,34 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 	// runs here. REGISTERED DEVIATION vs 2.11.7 — revisit if the operator
 	// re-pins a >=2.11.7 reference or Host Tester (U-15) evidence requires.
 	path := normalizedPath(req)
-	// V70 P0.4 (session lifecycle, direction-aware): a ?guid= request is
-	// DL activity on /download, UL activity on upload endpoints, and
-	// CONTROL-ONLY on hello/hi/ping/upload-stats — the registry counts
-	// payload legs only (see internal/native/sessions.go). Payload
-	// completion events re-touch through the metrics sink.
-	if opts.SessionActivity != nil {
-		switch {
-		case path == "/download":
+	// V70 Phase 3 (F70-03): session activity is recorded ONLY after the
+	// request's validation passed — a request rejected by the no-UA 500,
+	// the bad-UA 500, the Bearer-shape 500, the WS-without-upgrade close or
+	// a guid/size gate never counts as session activity, and it never
+	// grows the registry (see internal/native/sessions.go). The per-request
+	// touch points moved to the endpoint handlers below, past their own
+	// gates; payload endpoints additionally bracket the ACTUAL transfer as
+	// an exact in-flight payload connection (Options.SessionPayload).
+	activity := func(kind string) {
+		if opts.SessionActivity != nil {
 			if g := req.URL.Query().Get("guid"); g != "" {
-				opts.SessionActivity(g, "download")
+				opts.SessionActivity(g, kind)
 			}
-		case isUploadRequest(path):
-			if g := req.URL.Query().Get("guid"); g != "" {
-				opts.SessionActivity(g, "upload")
+		}
+	}
+	// payload returns the begin/end bracket for one HTTP-lane payload
+	// transfer (direction kind); begin fires post-validation at the start
+	// of the actual body/payload transfer, end when it completes or is
+	// interrupted.
+	payload := func(kind string) func(begin bool) {
+		return func(begin bool) {
+			if begin {
+				activity(kind) // admitted payload request: direction-honest touch
 			}
-		case path == "/hello", path == "/hi", path == "/ping", path == "/upload-stats":
-			if g := req.URL.Query().Get("guid"); g != "" {
-				opts.SessionActivity(g, "control")
+			if opts.SessionPayload != nil {
+				if g := req.URL.Query().Get("guid"); g != "" {
+					opts.SessionPayload(g, kind, begin)
+				}
 			}
 		}
 	}
@@ -486,6 +506,8 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 			writeGuid400(c)
 			return false
 		}
+		// F70-03: control activity only now — past the guid gate.
+		activity("control")
 		// /hello is a verified exact alias of /hi (PROTOCOL_CONTRACT).
 		respondBytes(c, method, "text/plain; charset=UTF-8", []byte("hello "+version+"\n"), kk, cors)
 	case path == "/getip" && methodAllowed(method):
@@ -498,6 +520,7 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 	case path == "/ping" && methodAllowed(method):
 		// Verified 2026-11-27 (production): lowercase "pong\n", 5 bytes —
 		// NOT the native PING/PONG <epoch-ms> form.
+		activity("control") // F70-03: post-admission control touch
 		respondBytes(c, method, "text/plain; charset=UTF-8", []byte("pong\n"), kk, cors)
 	case (path == "/latency.txt" || path == "/speedtest/latency.txt") && methodAllowed(method):
 		respondBytes(c, method, "text/plain; charset=UTF-8", []byte("test=test\n"), kk, cors)
@@ -512,7 +535,11 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 		// REMOVED (F01 zero-relay mandate) — this endpoint always serves
 		// locally.
 		t0 := time.Now()
-		sent, size := serveDownloadEndpoint(c, req, method, pool, kk, cors, opts.DownloadSessions)
+		// F70-02/F70-03: the ACTUAL payload transfer is bracketed as one
+		// exact in-flight DL connection — begin fires inside
+		// serveDownloadEndpoint after the size gate, on validation-passed
+		// GET requests only.
+		sent, size := serveDownloadEndpoint(c, req, method, pool, kk, cors, opts.DownloadSessions, payload("download"))
 		if method == "GET" {
 			opts.webPayload(c, req, webDownload, sent, size, t0)
 		}
@@ -520,11 +547,14 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 		// Verified 2026-11-27 (production 2.11.5/2.11.7): 400 Bad Request,
 		// empty body — the web client measures uploads via the WebSocket
 		// UPLOAD_STATS command instead.
+		activity("control") // F70-03: control-only touch post-admission
 		writeUploadStats400(c, cors)
 		return false
 	case isUploadRequest(path):
 		t0 := time.Now()
-		keepAfter := serveUpload(c, req, method, opts.SlowUploadResponseMs, kk, cors, opts.UploadSessions, func(received int64) {
+		// F70-02/F70-03: serveUpload fires the bracket after its guid gate
+		// (begin) and at each body end (completion/interruption).
+		keepAfter := serveUpload(c, req, method, opts.SlowUploadResponseMs, kk, cors, opts.UploadSessions, payload("upload"), func(received int64) {
 			opts.webPayload(c, req, webUpload, received, req.ContentLength, t0)
 		})
 		// upload replies: the full-body path honors keep-alive (verified);

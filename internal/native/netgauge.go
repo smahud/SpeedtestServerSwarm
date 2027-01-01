@@ -622,16 +622,17 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 	if len(fields) == 0 {
 		return []byte("ERROR\n"), false, false
 	}
-	// V70 P0.4: direction-aware activity. DOWNLOAD/UPLOAD commands are
-	// payload activity for their leg; every other verb (PING/GETIP/
-	// PLOSS/UPLOAD_STATS/HI...) is control-only — the session stays
-	// "seen" but is not an active payload session until a leg moves
-	// (see sessions.go).
+	// V70 P0.4 + Phase 3 (F70-03): direction-aware activity is recorded
+	// only where it is TRUE. Control verbs mark the session "seen"
+	// (correlation/GC surface — the UUID is always HI-validated connection
+	// state or empty, never per-command input, so no registry growth from
+	// junk). DOWNLOAD/UPLOAD payload activity is recorded INSIDE their
+	// handlers AFTER argument validation — a rejected command is not
+	// payload activity, and the actual transfer is tracked as an EXACT
+	// in-flight payload connection (PayloadBegin/PayloadEnd, sessions.go).
 	switch fields[0] {
-	case "DOWNLOAD":
-		s.msessions.TouchDownload(cs.uuid)
-	case "UPLOAD":
-		s.msessions.TouchUpload(cs.uuid)
+	case "DOWNLOAD", "UPLOAD":
+		// payload verbs: no pre-validation touch (see the handlers)
 	default:
 		s.msessions.TouchControl(cs.uuid)
 	}
@@ -801,6 +802,10 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 			return []byte("ERROR\n"), false, false
 		}
 		t0 := time.Now()
+		// V70 Phase 3 (F70-02): this validated command is ONE in-flight
+		// DL payload connection — exact accounting begins here and ends
+		// when the transfer completes or is interrupted.
+		s.msessions.PayloadBegin(cs.uuid, ActivityDownload)
 		// ACTUAL-BYTE ACCOUNTING (V17 §6 / V16-04-class evidence fix): the
 		// event reports the bytes actually written to the socket AFTER
 		// sendDownload completes — a requested byte count is never proof of
@@ -829,6 +834,7 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 			ev["error"] = true
 			s.emit(EventDlInterrupted, ev)
 		}
+		s.msessions.PayloadEnd(cs.uuid, ActivityDownload)
 		return nil, false, false
 	case "UPLOAD":
 		if len(fields) < 2 {
@@ -846,6 +852,10 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 			return []byte("ERROR\n"), false, false
 		}
 		t0 := time.Now()
+		// V70 Phase 3 (F70-02): this validated command is ONE in-flight
+		// UL payload connection (exact accounting; ends on completion
+		// OR interruption).
+		s.msessions.PayloadBegin(cs.uuid, ActivityUpload)
 		read, derr := s.drainUpload(br, c, n-lineLen)
 		actual := lineLen + read
 		s.ipStats.RecordTransfer(ip, 0, actual)
@@ -860,6 +870,7 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 				"bytes": actual, "requested": n,
 				"elapsed_ms": time.Since(t0).Milliseconds(),
 			})
+			s.msessions.PayloadEnd(cs.uuid, ActivityUpload)
 			return nil, false, true
 		}
 		s.emit(EventUpload, map[string]any{
@@ -867,6 +878,7 @@ func (s *Server) dispatchCommand(c net.Conn, br *bufio.Reader, line string, cs *
 			"bytes": actual, "requested": n,
 			"elapsed_ms": time.Since(t0).Milliseconds(),
 		})
+		s.msessions.PayloadEnd(cs.uuid, ActivityUpload)
 		return []byte(fmt.Sprintf("OK %d %d\n", n, time.Now().UnixMilli())), false, false
 	case "QUIT":
 		return nil, false, true

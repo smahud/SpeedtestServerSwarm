@@ -38,6 +38,22 @@ set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../.." && pwd)
 
+# V70 Phase 3 (F70-20): this legacy lane retains REAL platform egress
+# (the CLI reaches the platform's configuration service to resolve the
+# borrowed server identity) — the V68 mandate closed that class by moving
+# the default to run-netns.sh (zero platform contact, project-owned
+# identity). The wrapper is therefore FAIL-CLOSED by default: it refuses
+# to run unless the operator explicitly acknowledges the real-egress
+# posture. This keeps the sanctioned lane available without leaving an
+# unsafe path one command away.
+if [ "${OFFICIAL_CLI_LEGACY_EGRESS:-}" != "I-ACKNOWLEDGE-REAL-PLATFORM-EGRESS" ]; then
+  echo "REFUSED: run.sh is the legacy real-egress official-CLI lane (platform config service reachable," >&2
+  echo "borrowed third-party identity). Use run-netns.sh — the netns-isolated, zero-platform-contact lane." >&2
+  echo "To run this legacy lane anyway, set OFFICIAL_CLI_LEGACY_EGRESS=I-ACKNOWLEDGE-REAL-PLATFORM-EGRESS" >&2
+  echo "(operator decision; every run still records full evidence and enforces the pins below)." >&2
+  exit 3
+fi
+
 usage() { sed -n '6,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 lab_env="$here/lab.env"
@@ -128,7 +144,11 @@ res = d.get("result") or {}
 ok = str(srv.get("id")) == sys.argv[2]
 if sys.argv[3]:
     ok = ok and srv.get("ip") == sys.argv[3]
-ok = ok and not res.get("persisted", False) and not res.get("url")
+# V70 Phase 3 (F70-21): nonpublication must be EXPLICIT evidence — a
+# MISSING "persisted" key is UNKNOWN, never false (V27 discipline:
+# tests/v15/persisted_typed.py). The run is refused without positive
+# persisted=false AND no url.
+ok = ok and "persisted" in res and res["persisted"] is False and not res.get("url")
 sys.exit(0 if ok else 1)
 PY
 then

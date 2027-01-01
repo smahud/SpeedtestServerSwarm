@@ -55,15 +55,35 @@ def judge(run, evaluator):
         info = json.load(f)
     client, code = client_result(run)
     nodes = node_totals(run)
-    with open(run + "/wan.json") as f:
-        wan = json.load(f)
+    # V70 Phase 3 (F70-16): the WAN dimension is honest about its own
+    # absence. An empty or missing wan.json (the loopback lab has no WAN
+    # emulator) is recorded as wan_available=false with the inter-node
+    # relay bytes UNKNOWN — NEVER as a measured zero, so an empty counter
+    # file can never underwrite a "zero-relay verified" claim. The
+    # canonical evaluator is untouched (locked); this wrapper labels the
+    # evidence class instead.
+    try:
+        with open(run + "/wan.json") as f:
+            wan = json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        wan = None
     links = {}
-    for k, v in wan.items():
-        if ">" in k:
-            pair, proto = k.split("/")
-            links["%s to %s (%s)" % (*(WAN[x] for x in pair.split(">")), proto)] = v
-    between = sum(v for k, v in links.items() if "client" not in k)
-    summary = {**info, "client_result": client, "client_exit": code, "nodes": nodes, "wan_bytes": links, "wan_bytes_between_nodes": between,
+    if wan:
+        for k, v in wan.items():
+            if ">" in k:
+                pair, proto = k.split("/")
+                links["%s to %s (%s)" % (*(WAN[x] for x in pair.split(">")), proto)] = v
+    wan_available = bool(links)
+    between = sum(v for k, v in links.items() if "client" not in k) if wan_available else None
+    summary = {**info, "client_result": client, "client_exit": code, "nodes": nodes,
+               "wan_available": wan_available,
+               "wan_bytes": links,
+               "wan_bytes_between_nodes": between,
+               "wan_relay_verification": ("UNKNOWN" if not wan_available else
+                                           ("zero-observed" if between == 0 else "traffic-observed")),
+               "evidence_class": (info.get("class") or "LAB-LOOPBACK") +
+                                 (" (no WAN emulator: inter-node relay NOT independently verified)"
+                                  if not wan_available else ""),
                "dl_nodes": sorted(n for n, t in nodes.items() if t["dl"] >= FLOOR), "ul_nodes": sorted(n for n, t in nodes.items() if t["ul"] >= FLOOR)}
     if client:
         cmd = [evaluator, "judge"]
@@ -92,7 +112,13 @@ def row(s):
     cells = [s["run"], s["client"] + " " + s["client_version"], s["combination"]]
     cells += ["%.1f / %.1f" % (c["dl_mbps"], c["ul_mbps"]) if c else "no result"]
     cells += ["%s / %s" % (mb(n[x]["dl"]), mb(n[x]["ul"])) for x in ("VPS-1", "VPS-0", "VPS-2")]
-    cells += [mb(s["wan_bytes"].get("client to VPS-1 (tcp)", 0)), "%.2f" % (s["wan_bytes_between_nodes"] / 1e6)]
+    # WAN columns: honest about the missing emulator (F70-16) — an
+    # unavailable counter is UNKNOWN, never a measured 0.0
+    if s.get("wan_available"):
+        cells += [mb(s["wan_bytes"].get("client to VPS-1 (tcp)", 0)),
+                  "%.2f" % (s["wan_bytes_between_nodes"] / 1e6)]
+    else:
+        cells += ["UNKNOWN", "UNKNOWN"]
     cells += ["%.1f / %.1f" % (ev["attributed_dl_pct"], ev["attributed_ul_pct"]) if ev else "-", ev["verdict"] if ev else "-"]
     return "| " + " | ".join(cells) + " |"
 

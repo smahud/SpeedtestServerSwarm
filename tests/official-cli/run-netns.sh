@@ -141,7 +141,11 @@ except Exception:
 srv = d.get("server") or {}
 res = d.get("result") or {}
 ok = str(srv.get("id")) == sys.argv[2] and sys.argv[3] in (srv.get("host") or "")
-ok = ok and not res.get("persisted", False) and not res.get("url")
+# V70 Phase 3 (F70-21): nonpublication must be EXPLICIT evidence — a
+# MISSING "persisted" key is UNKNOWN, never false (V27 discipline:
+# tests/v15/persisted_typed.py). The run is refused without positive
+# persisted=false AND no url.
+ok = ok and "persisted" in res and res["persisted"] is False and not res.get("url")
 sys.exit(0 if ok else 1)
 PY
 then

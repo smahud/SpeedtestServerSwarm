@@ -221,40 +221,94 @@ func TestQualificationMatrixGridAndFormat(t *testing.T) {
 	}
 }
 
-// V70 P0.4: the headroom leg computes spare capacity from the OBSERVED
-// link estimate (peak follower) minus current load — PASS with values
-// when observed, UNKNOWN (never fabricated) without.
+// V70 P0.4 + Phase 3 (F70-07/F70-08/F70-09): the headroom leg is
+// DIRECTION-SPECIFIC and distinguishes KNOWN-AVAILABLE / KNOWN-EXHAUSTED /
+// UNKNOWN / STALE. PASS requires a corroborated estimate for THIS
+// direction with spare > 0; exhausted is FAIL (not ready for a new
+// assignment); missing or stale evidence is UNKNOWN, never fabricated and
+// never carried over from the other direction.
 func TestQualificationHeadroomFromLinkEstimate(t *testing.T) {
 	api, rec := qualFixture(t, swarm.Member{})
 	now := time.Now().Unix()
 
-	// 1. observed estimate: 1000/500 Mbps link, currently loaded 300/100
-	// => headroom 700/400 (weaker 400)
+	// 1. fresh corroborated estimate: 1000/500 Mbps link, loaded 300/100
+	// => DL assignment headroom 700 (PASS with value)
 	busy := fullWorker("n-busy")
 	busy.LinkCapacityDL, busy.LinkCapacityUL = 1000, 500
+	busy.LinkObservedDL, busy.LinkObservedUL = now-30, now-30
 	busy.CapacityDL, busy.CapacityUL = 300, 100
 	v := api.qualifyWorkerPairLocked(now, rec, "n-busy", busy, QualDirectionDL, "cli", routeplan.TransportFouIPIP, QualClassC3Research)
 	if l := legOf(t, v, "headroom"); l.Status != LegPass {
-		t.Fatalf("headroom must PASS with an observed estimate, got %+v", l)
+		t.Fatalf("headroom must PASS with a fresh corroborated estimate, got %+v", l)
 	}
-	if v.HeadroomMbpsDL != 700 || v.HeadroomMbpsUL != 400 {
-		t.Fatalf("headroom values: want 700/400, got %.1f/%.1f", v.HeadroomMbpsDL, v.HeadroomMbpsUL)
+	if v.HeadroomMbpsDL != 700 {
+		t.Fatalf("DL headroom value: want 700, got %.1f", v.HeadroomMbpsDL)
 	}
-
-	// 2. saturated: estimate 100/50, load 200/100 (load above estimate —
-	// clamped to 0, honest, never negative)
-	sat := fullWorker("n-sat")
-	sat.LinkCapacityDL, sat.LinkCapacityUL = 100, 50
-	sat.CapacityDL, sat.CapacityUL = 200, 100
-	v = api.qualifyWorkerPairLocked(now, rec, "n-sat", sat, QualDirectionDL, "cli", routeplan.TransportFouIPIP, QualClassC3Research)
+	// the same member on the UL direction: fresh UL estimate 500 − 100
+	v = api.qualifyWorkerPairLocked(now, rec, "n-busy", busy, QualDirectionUL, "cli", routeplan.TransportFouIPIP, QualClassC3Research)
 	if l := legOf(t, v, "headroom"); l.Status != LegPass {
-		t.Fatalf("saturated headroom must still PASS (clamped 0), got %+v", l)
+		t.Fatalf("UL headroom must PASS from the UL evidence, got %+v", l)
 	}
-	if v.HeadroomMbpsDL != 0 || v.HeadroomMbpsUL != 0 {
-		t.Fatalf("saturated headroom must clamp to 0, got %.1f/%.1f", v.HeadroomMbpsDL, v.HeadroomMbpsUL)
+	if v.HeadroomMbpsUL != 400 {
+		t.Fatalf("UL headroom value: want 400, got %.1f", v.HeadroomMbpsUL)
 	}
 
-	// 3. no estimate (pre-V70 daemon or never-served): UNKNOWN, never fabricated
+	// 2. F70-07 direction separation: estimate ONLY on DL — a DL
+	// assignment passes, an UL assignment must NOT borrow the DL evidence
+	dlOnly := fullWorker("n-dlonly")
+	dlOnly.LinkCapacityDL = 800
+	dlOnly.LinkObservedDL = now - 10
+	dlOnly.LinkCapacityUL = 0 // no UL estimate
+	v = api.qualifyWorkerPairLocked(now, rec, "n-dlonly", dlOnly, QualDirectionDL, "cli", routeplan.TransportFouIPIP, QualClassC3Research)
+	if l := legOf(t, v, "headroom"); l.Status != LegPass {
+		t.Fatalf("DL assignment with DL evidence must PASS, got %+v", l)
+	}
+	v = api.qualifyWorkerPairLocked(now, rec, "n-dlonly", dlOnly, QualDirectionUL, "cli", routeplan.TransportFouIPIP, QualClassC3Research)
+	l := legOf(t, v, "headroom")
+	if l.Status != LegUnknown || !strings.Contains(l.Reason, "THIS direction") {
+		t.Fatalf("UL assignment without UL evidence must be UNKNOWN (no DL carry-over), got %+v", l)
+	}
+
+	// 3. F70-08 known-exhausted: fresh corroborated estimate 100, load
+	// 200 => headroom clamps to 0 and the leg FAILS (exhausted ≠ ready
+	// for a new assignment)
+	sat := fullWorker("n-sat")
+	sat.LinkCapacityDL = 100
+	sat.LinkObservedDL = now - 5
+	sat.CapacityDL = 200
+	v = api.qualifyWorkerPairLocked(now, rec, "n-sat", sat, QualDirectionDL, "cli", routeplan.TransportFouIPIP, QualClassC3Research)
+	if l := legOf(t, v, "headroom"); l.Status != LegFail || !strings.Contains(l.Reason, "EXHAUSTED") {
+		t.Fatalf("a fresh saturated estimate must be KNOWN-EXHAUSTED FAIL, got %+v", l)
+	}
+	if v.HeadroomMbpsDL != 0 {
+		t.Fatalf("exhausted headroom clamps to 0, got %.1f", v.HeadroomMbpsDL)
+	}
+
+	// 4. F70-09 stale: corroborated long ago => UNKNOWN (stale), even
+	// with a large estimate
+	stale := fullWorker("n-stale")
+	stale.LinkCapacityDL = 1000
+	stale.LinkObservedDL = now - capEvidenceFreshSec - 1
+	v = api.qualifyWorkerPairLocked(now, rec, "n-stale", stale, QualDirectionDL, "cli", routeplan.TransportFouIPIP, QualClassC3Research)
+	if l := legOf(t, v, "headroom"); l.Status != LegUnknown || !strings.Contains(l.Reason, "STALE") {
+		t.Fatalf("an estimate whose corroboration lapsed must be STALE/UNKNOWN, got %+v", l)
+	}
+	if v.HeadroomMbpsDL != 0 {
+		t.Fatalf("stale evidence must not produce headroom values, got %.1f", v.HeadroomMbpsDL)
+	}
+
+	// 5. estimate without a corroboration timestamp (pre-V70.3 record):
+	// freshness UNKNOWN — treated as stale, never PASS
+	notime := fullWorker("n-notime")
+	notime.LinkCapacityDL = 900
+	notime.LinkObservedDL = 0
+	v = api.qualifyWorkerPairLocked(now, rec, "n-notime", notime, QualDirectionDL, "cli", routeplan.TransportFouIPIP, QualClassC3Research)
+	if l := legOf(t, v, "headroom"); l.Status != LegUnknown {
+		t.Fatalf("an estimate without a corroboration timestamp must be UNKNOWN, got %+v", l)
+	}
+
+	// 6. no estimate at all (never served / pre-V70 daemon): UNKNOWN,
+	// never fabricated
 	legacy := fullWorker("n-legacy")
 	legacy.LinkCapacityDL, legacy.LinkCapacityUL = 0, 0
 	legacy.CapacityDL, legacy.CapacityUL = 42, 21

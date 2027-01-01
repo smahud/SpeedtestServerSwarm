@@ -1,37 +1,49 @@
 package native
 
-// sessions.go — V68 Phase 1 + V70 P0.4 correction: the REAL measurement-session
-// registry, direction-aware with completion handling.
+// sessions.go — V68 Phase 1 + V70 P0.4 + V70 Phase 3 (F70-01..F70-05): the
+// REAL measurement-session registry, direction-aware with EXACT in-flight
+// payload-connection accounting and completion handling.
 //
 // V68: every measurement lane touches one registry per session UUID; the
 // swarm heartbeat reports the count under the "msess" attestation.
 //
-// V70 (§9.1 / P0.4) corrects the lifecycle semantics:
+// V70 P0.4 corrected the lifecycle semantics (control-only activity never
+// counts; completion is known, not just idle; bounded memory + periodic GC).
 //
-//   - CONTROL-ONLY ACTIVITY DOES NOT COUNT. PING/handshake/GETIP/loss-probe
-//     and similar control traffic updates the "seen" timestamp (session
-//     correlation) but never marks a session as an active payload session.
-//     Only DL payload activity (DOWNLOAD command, /download request,
-//     dl_done) and UL payload activity (UPLOAD command, /upload request,
-//     ul_done) make a leg active.
+// V70 Phase 3 (register F70-01/F70-02/F70-04) completes the correction:
 //
-//   - COMPLETION IS KNOWN, NOT JUST IDLE. A dl_done/dl_interrupted (or
-//     ul_done/ul_interrupted) event completes that direction's leg: the leg
-//     stops counting as active once the DoneGrace quiet period passes with
-//     no further payload — instead of lingering for the whole idle window.
-//     The idle window remains the SAFETY cleanup (a vanished client), not
-//     the definition of an active session.
+//   - EXACT IN-FLIGHT PAYLOAD CONNECTION COUNT. Measurement handlers call
+//     PayloadBegin/PayloadEnd around each ACTUAL payload transfer unit
+//     (one validated DOWNLOAD/UPLOAD command on the NetGauge lane, one
+//     validated /download or /upload request on the HTTP lane, one framed
+//     payload stream on the WS lane). The registry therefore knows the
+//     number of ACTIVE measurement connections per UUID and direction —
+//     parallel connections are counted exactly, and "one connection
+//     finished" never reads as "the whole direction finished".
 //
-//   - BOUNDED MEMORY + PERIODIC GC. Entries are capped; on overflow the
-//     registry GCs first and then evicts the oldest-idle entry. A periodic
-//     sweeper (started by the long-lived server path) runs GC on its own
-//     instead of relying solely on opportunistic access.
+//   - COMPLETION IS CONNECTION-DRIVEN. A direction leg whose in-flight
+//     count reaches zero is complete after a short quiet grace (the
+//     anti-flicker window between sequential chunks of one transfer — a
+//     done event per chunk is the official clients' multi-chunk
+//     behavior), not after the whole idle window. The idle window stays
+//     the SAFETY cleanup for a vanished client; the done-grace stays the
+//     fallback for lanes that only report completed events.
 //
-// The registry holds ONLY timestamps — no payload, no addresses, no loss
-// counters. It is observability for the swarm (heartbeat session-load
-// evidence) and for the operator status surface.
+//   - BOUNDED ADMISSION WITHOUT REPEATED FULL SCANS. On overflow the
+//     registry evicts the OLDEST-ADMITTED IDLE entry through an
+//     admission-order list (O(1) per admission, no per-admission full-map
+//     scan under the mutex; a rate-limited GC pass bounds it further).
+//     When every candidate is an ACTIVE session the registry REFUSES the
+//     new UUID (honest bound: the newcomer is simply untracked until the
+//     sweeper frees space) — an active session is never evicted by the
+//     admission path.
+//
+// The registry holds ONLY timestamps and counters — no payload, no
+// addresses, no loss data. It is observability for the swarm (heartbeat
+// session-load evidence) and for the operator status surface.
 
 import (
+	"container/list"
 	"sync"
 	"time"
 )
@@ -40,17 +52,20 @@ import (
 // lanes show no movement at all for 90 s (three heartbeat cadences) is
 // dropped by GC even if no completion event was ever observed (vanished
 // client). It is NOT the definition of "active" — payload legs go inactive
-// much earlier through the completion path (DoneGrace below).
+// much earlier through the completion path (in-flight count 0 + grace).
 const DefaultSessionActiveWindow = 90 * time.Second
 
 // SessionDoneGrace is how long a completed/interrupted direction leg keeps
-// counting after its last done event (multi-chunk transfers emit dl_done per
-// command; a quiet leg past this grace is finished, not active).
+// counting after its last in-flight connection ended (multi-chunk transfers
+// issue one payload command per chunk; a quiet leg past this grace is
+// finished, not active). It bounds the EXACT completion signal's smoothing,
+// never replaces it.
 const SessionDoneGrace = 15 * time.Second
 
 // MaxTrackedSessions bounds registry memory (abuse resistance: a caller
-// spraying random UUIDs can evict only the oldest-idle entries; active
-// payload sessions always have fresh timestamps and survive).
+// spraying random UUIDs can only displace idle entries; active payload
+// sessions always have in-flight connections or fresh timestamps and are
+// never evicted by admission).
 const MaxTrackedSessions = 100000
 
 // Session activity kinds (httpapi hook bridge).
@@ -60,13 +75,26 @@ const (
 	ActivityUpload   = "upload"
 )
 
-// sessionEntry is the per-UUID lifecycle record (timestamps only).
+// overflowGCInterval bounds how often the OVERFLOW admission path may run a
+// full GC pass: at most one full scan per interval no matter the UUID
+// churn rate (F70-04 — no repeated full-map scans under the global mutex).
+const overflowGCInterval = 10 * time.Second
+
+// evictAttempts bounds the idle-first eviction walk over the
+// admission-order list before the admission gives up (refusal is honest and
+// O(1); the periodic sweeper frees idle entries on its own cadence).
+const evictAttempts = 32
+
+// sessionEntry is the per-UUID lifecycle record (timestamps + counters).
 type sessionEntry struct {
-	lastControl time.Time // handshake/ping/loss-probe/stats activity
-	lastDL      time.Time // DL payload activity (command/request/progress)
-	lastUL      time.Time // UL payload activity
-	doneDL      time.Time // last dl_done / dl_interrupted
-	doneUL      time.Time // last ul_done / ul_interrupted
+	lastControl time.Time     // handshake/ping/loss-probe/stats activity
+	lastDL      time.Time     // DL payload activity (command/request/progress)
+	lastUL      time.Time     // UL payload activity
+	doneDL      time.Time     // last dl_done / dl_interrupted
+	doneUL      time.Time     // last ul_done / ul_interrupted
+	connDL      int           // EXACT in-flight DL payload connections (F70-02)
+	connUL      int           // EXACT in-flight UL payload connections
+	admitted    *list.Element // admission-order handle (eviction candidate)
 }
 
 func (e *sessionEntry) lastAny() time.Time {
@@ -86,10 +114,14 @@ func (e *sessionEntry) lastAny() time.Time {
 	return t
 }
 
-// dlActive reports whether the DL leg is active at time now: payload
-// activity within the window AND (activity after the last completion OR
-// the completion itself within the done grace — mid-transfer chunks).
+// dlActive reports whether the DL leg is active at time now: an in-flight
+// payload connection is DEFINITIVE activity; without one (unwired lane or
+// between chunks) the completed-event heuristic applies — payload activity
+// within the window AND within the done grace of the last completion.
 func (e *sessionEntry) dlActive(now time.Time, window, grace time.Duration) bool {
+	if e.connDL > 0 {
+		return true // EXACT: a payload connection is in flight
+	}
 	if e.lastDL.IsZero() || !e.lastDL.After(now.Add(-window)) {
 		return false
 	}
@@ -103,6 +135,9 @@ func (e *sessionEntry) dlActive(now time.Time, window, grace time.Duration) bool
 }
 
 func (e *sessionEntry) ulActive(now time.Time, window, grace time.Duration) bool {
+	if e.connUL > 0 {
+		return true
+	}
 	if e.lastUL.IsZero() || !e.lastUL.After(now.Add(-window)) {
 		return false
 	}
@@ -119,6 +154,13 @@ type MeasurementSessions struct {
 	entries map[string]*sessionEntry
 	max     int
 
+	// admission order (F70-04): front = oldest admitted. Eviction walks
+	// from the front and only removes IDLE entries; entries removed by
+	// GC unlink themselves.
+	order *list.List
+
+	lastOverflowGC time.Time
+
 	gcOnce  sync.Once
 	gcStop  chan struct{}
 	gcStopC sync.Once
@@ -126,7 +168,7 @@ type MeasurementSessions struct {
 
 // NewMeasurementSessions returns an empty registry.
 func NewMeasurementSessions() *MeasurementSessions {
-	return &MeasurementSessions{entries: map[string]*sessionEntry{}, max: MaxTrackedSessions}
+	return &MeasurementSessions{entries: map[string]*sessionEntry{}, max: MaxTrackedSessions, order: list.New()}
 }
 
 // entry returns (creating if needed) the entry for uuid under lock; nil-safe
@@ -138,25 +180,54 @@ func (m *MeasurementSessions) entry(uuid string) *sessionEntry {
 	e, ok := m.entries[uuid]
 	if !ok {
 		if len(m.entries) >= m.max {
-			// bound: GC first (cheap), then evict oldest-idle
-			m.gcLocked(DefaultSessionActiveWindow)
-			if len(m.entries) >= m.max && len(m.entries) > 0 {
-				var oldestK string
-				var oldestT time.Time
-				first := true
-				for k, v := range m.entries {
-					t := v.lastAny()
-					if first || t.Before(oldestT) {
-						oldestK, oldestT, first = k, t, false
-					}
-				}
-				delete(m.entries, oldestK)
+			if !m.makeRoomLocked() {
+				return nil // honest refusal: bound held, all candidates active
 			}
 		}
 		e = &sessionEntry{}
 		m.entries[uuid] = e
+		e.admitted = m.order.PushBack(uuid)
 	}
 	return e
+}
+
+// makeRoomLocked frees one slot for a new UUID (caller holds m.mu, entry
+// count == max). It NEVER evicts an active session: a rate-limited GC pass
+// first (at most one full scan per overflowGCInterval — no repeated
+// full-map scans on the admission path), then a bounded walk of the
+// admission-order list evicting the OLDEST-ADMITTED IDLE entry. Returns
+// false when every candidate is active — the caller then refuses the new
+// UUID (the periodic sweeper will free idle entries on its own cadence).
+func (m *MeasurementSessions) makeRoomLocked() bool {
+	now := time.Now()
+	if now.Sub(m.lastOverflowGC) >= overflowGCInterval {
+		m.gcLocked(DefaultSessionActiveWindow)
+		m.lastOverflowGC = now
+		if len(m.entries) < m.max {
+			return true
+		}
+	}
+	for el, tries := m.order.Front(), evictAttempts; el != nil && tries > 0; el, tries = el.Next(), tries-1 {
+		uuid, _ := el.Value.(string)
+		if e, ok := m.entries[uuid]; !ok {
+			m.order.Remove(el) // stale handle (GC removed the entry)
+		} else if !e.dlActive(now, DefaultSessionActiveWindow, SessionDoneGrace) &&
+			!e.ulActive(now, DefaultSessionActiveWindow, SessionDoneGrace) {
+			// oldest-admitted IDLE entry: evict it (never an active session)
+			m.unlinkLocked(uuid, e)
+			return true
+		}
+	}
+	return false
+}
+
+// unlinkLocked removes one entry (and its admission-order handle).
+func (m *MeasurementSessions) unlinkLocked(uuid string, e *sessionEntry) {
+	if e.admitted != nil {
+		m.order.Remove(e.admitted)
+		e.admitted = nil
+	}
+	delete(m.entries, uuid)
 }
 
 // TouchControl records control-only activity (handshake, PING, GETIP,
@@ -193,6 +264,59 @@ func (m *MeasurementSessions) TouchUpload(uuid string) {
 	m.mu.Lock()
 	if e := m.entry(uuid); e != nil {
 		e.lastUL = time.Now()
+	}
+	m.mu.Unlock()
+}
+
+// PayloadBegin records the start of ONE actual payload connection unit for
+// uuid+kind — called by the measurement handlers ONLY after the request
+// passed its validation (F70-03: a rejected request never counts). kind is
+// ActivityDownload or ActivityUpload; any other kind is control-only.
+func (m *MeasurementSessions) PayloadBegin(uuid, kind string) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	if e := m.entry(uuid); e != nil {
+		switch kind {
+		case ActivityDownload:
+			e.connDL++
+			e.lastDL = time.Now()
+		case ActivityUpload:
+			e.connUL++
+			e.lastUL = time.Now()
+		default:
+			e.lastControl = time.Now()
+		}
+	}
+	m.mu.Unlock()
+}
+
+// PayloadEnd records the end of ONE payload connection unit (completion OR
+// interruption OR connection close — all the same honest end). The counter
+// floors at zero: a duplicate close never underflows and never decrements
+// another connection's slot (F70 requirement: no negative counters,
+// duplicate close safe).
+func (m *MeasurementSessions) PayloadEnd(uuid, kind string) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	if e := m.entry(uuid); e != nil {
+		switch kind {
+		case ActivityDownload:
+			if e.connDL > 0 {
+				e.connDL--
+			}
+			e.lastDL = time.Now() // anchor the completion heuristic
+		case ActivityUpload:
+			if e.connUL > 0 {
+				e.connUL--
+			}
+			e.lastUL = time.Now()
+		default:
+			e.lastControl = time.Now()
+		}
 	}
 	m.mu.Unlock()
 }
@@ -304,13 +428,32 @@ func (m *MeasurementSessions) ActiveUL(window time.Duration) int {
 	return n
 }
 
+// ActiveConnections reports the EXACT total in-flight payload connections
+// (DL+UL) across all tracked sessions (operator surface; F70-02).
+func (m *MeasurementSessions) ActiveConnections() (dl, ul int) {
+	if m == nil {
+		return 0, 0
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, e := range m.entries {
+		if e.connDL > 0 {
+			dl += e.connDL
+		}
+		if e.connUL > 0 {
+			ul += e.connUL
+		}
+	}
+	return dl, ul
+}
+
 // gcLocked drops entries whose last activity of any kind is older than the
 // window. Caller holds m.mu.
 func (m *MeasurementSessions) gcLocked(window time.Duration) {
 	cut := time.Now().Add(-window)
 	for k, e := range m.entries {
 		if !e.lastAny().After(cut) {
-			delete(m.entries, k)
+			m.unlinkLocked(k, e)
 		}
 	}
 }
@@ -379,10 +522,12 @@ type SessionState struct {
 	DoneUL      time.Time `json:"done_ul,omitempty"`
 	ActiveDL    bool      `json:"active_dl"`
 	ActiveUL    bool      `json:"active_ul"`
+	ConnDL      int       `json:"conn_dl,omitempty"` // EXACT in-flight DL payload connections
+	ConnUL      int       `json:"conn_ul,omitempty"` // EXACT in-flight UL payload connections
 }
 
 // SnapshotDetail returns the full per-UUID lifecycle view (operator/test
-// surface; timestamps only, no payload).
+// surface; timestamps and counters only, no payload).
 func (m *MeasurementSessions) SnapshotDetail() map[string]SessionState {
 	if m == nil {
 		return nil
@@ -397,6 +542,7 @@ func (m *MeasurementSessions) SnapshotDetail() map[string]SessionState {
 			DoneDL: e.doneDL, DoneUL: e.doneUL,
 			ActiveDL: e.dlActive(now, DefaultSessionActiveWindow, SessionDoneGrace),
 			ActiveUL: e.ulActive(now, DefaultSessionActiveWindow, SessionDoneGrace),
+			ConnDL:   e.connDL, ConnUL: e.connUL,
 		}
 	}
 	return out

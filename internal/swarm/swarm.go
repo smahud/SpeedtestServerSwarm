@@ -61,10 +61,19 @@ type Member struct {
 	ActiveSessionsDL int `json:"active_sessions_dl,omitempty"`
 	ActiveSessionsUL int `json:"active_sessions_ul,omitempty"`
 	// V70 P0.4: per-direction LINK CAPACITY ESTIMATE (Mbps) from the
-	// heartbeat's out-of-Binder fields (0/absent = never observed =
-	// UNKNOWN — never fabricated). Distinct from CapacityDL/UL (load).
+	// heartbeat's out-of-Binder fields — recorded ONLY from a valid
+	// "lcap2" attestation (V70 Phase 3 / F70-06: 0/absent = never
+	// observed or unverified = UNKNOWN — never fabricated, and a legacy
+	// pre-V70.3 daemon without the attest never looks verified).
+	// Distinct from CapacityDL/UL (load).
 	LinkCapacityDL float64 `json:"link_capacity_dl,omitempty"`
 	LinkCapacityUL float64 `json:"link_capacity_ul,omitempty"`
+	// V70 Phase 3 (F70-09): per-direction evidence freshness for the
+	// estimates — the unix seconds of the last material corroboration
+	// (from the same lcap2-attested heartbeat). 0 = estimate without a
+	// recorded freshness (treated as stale by the qualification).
+	LinkObservedDL int64 `json:"link_observed_dl,omitempty"`
+	LinkObservedUL int64 `json:"link_observed_ul,omitempty"`
 	// EncPub (P0-C) is the node's X25519 public-key half (64 hex)
 	// derived from the durable identity seed. The Controller seals
 	// privileged admin task envelopes to this key; it is bound into the

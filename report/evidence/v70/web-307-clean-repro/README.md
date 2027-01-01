@@ -32,3 +32,15 @@ second and later combos because a leftover stub served their pages).
 Full per-run evidence (client.json with request/WS/console/screens,
 per-node metrics jsonl, www.log result-save requests, run.json
 summary) in `runs/`.
+
+## V70 Phase-3 regeneration note (2027-01-01, F70-16 correction)
+
+`summary.json` (and `evaluator.json`) in every `runs/*/` subdirectory were
+REGENERATED from the untouched raw artifacts (www.log, *.jsonl, client.json,
+netgauge.json, wan.json, run.json) with the corrected judge wrapper
+(`tests/web-handoff/tools/report.py`): an empty `wan.json` (no WAN emulator
+in this loopback class) is now recorded as `wan_available: false` with the
+inter-node relay bytes **UNKNOWN** — never as a measured `0`, which
+previously made the summary's "relay 0" read as an independently verified
+zero-transit claim (F70-16). The canonical evaluator is untouched (locked);
+its verdicts are unchanged. Raw evidence files were not modified.

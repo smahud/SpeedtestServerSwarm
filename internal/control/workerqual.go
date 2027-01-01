@@ -96,6 +96,24 @@ const (
 // (last heartbeat) may be: 10 missed 30s heartbeats.
 const qualEvidenceFreshSec int64 = 300
 
+// capEvidenceFreshSec (V70 Phase 3, F70-09) bounds how old the LINK
+// CAPACITY estimate's corroboration may be for the headroom leg to treat
+// it as fresh evidence. Capacity is a slower-moving property than load:
+// the peak follower itself decays with a multi-hour memory, and a
+// capability recently demonstrated stays trustworthy far longer than a
+// 30 s heartbeat cadence. 6 h keeps the freshness window inside the
+// estimate's own decay horizon (an idle estimate decays to ~24 % by then)
+// — beyond it the leg honestly reads STALE (UNKNOWN-class), never PASS.
+const capEvidenceFreshSec int64 = 6 * 3600
+
+// dirWord is a display helper for direction-specific leg messages.
+func dirWord(direction string) string {
+	if direction == QualDirectionUL {
+		return "upload"
+	}
+	return "download"
+}
+
 // QualificationKey identifies ONE cell of the five-axis matrix.
 type QualificationKey struct {
 	TargetNodeID string `json:"target_node_id"`
@@ -273,41 +291,67 @@ func (a *APIServer) qualifyWorkerPairLocked(now int64, target targetid.Record, w
 
 	// --- session_load: the REAL concurrent measurement-session count
 	// (armed sessions reported by the heartbeat), plus its evidence age.
-	// The count itself is recorded on the verdict; this leg passes when
-	// the load evidence is FRESH, is unknown when the node's reports are
-	// stale or absent. ---
+	// V70 Phase 3 (F70-05): the leg is DIRECTION-SPECIFIC — a DL
+	// assignment consults the DL session count, an UL assignment the UL
+	// count (a session count recorded only from a valid "msess2"
+	// attestation; the total stays recorded on the verdict). This leg
+	// passes when the load evidence is FRESH, is unknown when the node's
+	// reports are stale or absent. ---
 	loadAge := now - m.ActiveSessionsAt
 	if m.ActiveSessionsAt > 0 && loadAge >= 0 && loadAge <= qualEvidenceFreshSec {
-		leg("session_load", LegPass, fmt.Sprintf("%d armed measurement session(s) at last heartbeat (%ds ago)", m.ActiveSessions, loadAge))
+		if direction == QualDirectionUL {
+			leg("session_load", LegPass, fmt.Sprintf("%d active UL payload session(s) at last heartbeat (%ds ago; total %d)", m.ActiveSessionsUL, loadAge, m.ActiveSessions))
+		} else {
+			leg("session_load", LegPass, fmt.Sprintf("%d active DL payload session(s) at last heartbeat (%ds ago; total %d)", m.ActiveSessionsDL, loadAge, m.ActiveSessions))
+		}
 	} else {
 		leg("session_load", LegUnknown, "session-load evidence missing or stale (no recent armed-session report)")
 	}
 
-	// --- headroom: spare capacity. V70 P0.4: when the node has an
-	// OBSERVED link-capacity estimate (the heartbeat's link_capacity
-	// peak-follower, > 0), spare = estimate − current load per direction
-	// (clamped at 0). Without an observed estimate the leg stays
-	// UNKNOWN — never fabricated. ---
-	// No provisioned limit exists in any evidence channel → UNKNOWN. ---
+	// --- headroom: spare capacity for THIS assignment's direction.
+	// V70 P0.4 + Phase 3 (F70-07/F70-08/F70-09): an estimate exists per
+	// direction and is recorded ONLY from a valid "lcap2" attestation
+	// (a legacy un-attested value never looks verified). The five
+	// states are kept DISTINCT:
+	//   KNOWN & AVAILABLE  — fresh corroborated estimate, spare > 0 (PASS)
+	//   KNOWN, EXHAUSTED   — fresh corroborated estimate, spare <= 0
+	//                        (FAIL: not ready for a NEW assignment)
+	//   UNKNOWN            — no estimate for THIS direction (never the
+	//                        other direction's — F70-07)
+	//   STALE              — estimate present but its corroboration is
+	//                        old (UNKNOWN-class: age out, never PASS)
+	//   INVALID            — refused by the controller's attestation
+	//                        gate (never recorded at all) ---
+	var est, load float64
+	var observedAt int64
+	if direction == QualDirectionUL {
+		est, load, observedAt = m.LinkCapacityUL, m.CapacityUL, m.LinkObservedUL
+	} else {
+		est, load, observedAt = m.LinkCapacityDL, m.CapacityDL, m.LinkObservedDL
+	}
 	switch {
-	case m.LinkCapacityDL > 0 || m.LinkCapacityUL > 0:
-		hd := m.LinkCapacityDL - m.CapacityDL
-		hu := m.LinkCapacityUL - m.CapacityUL
-		if hd < 0 {
-			hd = 0
-		}
-		if hu < 0 {
-			hu = 0
-		}
-		weaker := hd
-		if hu < weaker {
-			weaker = hu
-		}
-		v.HeadroomMbpsDL = hd
-		v.HeadroomMbpsUL = hu
-		leg("headroom", LegPass, fmt.Sprintf("link estimate %.1f/%.1f Mbps minus load %.1f/%.1f => spare %.1f/%.1f (weaker %.1f)", m.LinkCapacityDL, m.LinkCapacityUL, m.CapacityDL, m.CapacityUL, hd, hu, weaker))
+	case est <= 0:
+		leg("headroom", LegUnknown, fmt.Sprintf("no observed link-capacity estimate for THIS direction (%s): the node has not demonstrably moved %s payload, or predates the lcap2 attestation; spare capacity is unmeasurable", direction, dirWord(direction)))
+	case observedAt <= 0:
+		leg("headroom", LegUnknown, fmt.Sprintf("link estimate %.1f Mbps recorded WITHOUT a corroboration timestamp (pre-V70.3 record): freshness unknown, treated as stale", est))
+	case now-observedAt > capEvidenceFreshSec:
+		leg("headroom", LegUnknown, fmt.Sprintf("link estimate %.1f Mbps is STALE (last corroborated %ds ago > %ds window); a capability outlived by its evidence is not fresh proof", est, now-observedAt, capEvidenceFreshSec))
 	default:
-		leg("headroom", LegUnknown, "no observed link-capacity estimate on record (peak follower at 0: the node has not demonstrably moved traffic, or predates V70); spare capacity is unmeasurable")
+		// fresh, corroborated, direction-specific evidence
+		h := est - load
+		if h < 0 {
+			h = 0
+		}
+		if direction == QualDirectionUL {
+			v.HeadroomMbpsUL = h
+		} else {
+			v.HeadroomMbpsDL = h
+		}
+		if h <= 0 {
+			leg("headroom", LegFail, fmt.Sprintf("KNOWN but EXHAUSTED: corroborated %s estimate %.1f Mbps (lower-bound observation, %ds ago) minus current load %.1f Mbps leaves no spare capacity", direction, est, now-observedAt, load))
+		} else {
+			leg("headroom", LegPass, fmt.Sprintf("corroborated %s estimate >= %.1f Mbps (lower-bound observation, %ds ago) minus load %.1f Mbps => spare %.1f Mbps", direction, est, now-observedAt, load, h))
+		}
 	}
 
 	// --- provider_restriction: the recorded restriction signals (conflict,

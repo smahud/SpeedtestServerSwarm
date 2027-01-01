@@ -1,5 +1,12 @@
 # V70 EXECUTION — sesi V70 (2027-01-01): session/capacity correction, harness integrity, clean-checkout web repro, entropy re-run
 
+> **Sesi V70-3 / Phase 3 (mandat "NATIVE MEASUREMENT BREAKTHROUGH, FORENSIC
+> CORRECTION, HIGH-ENTROPY VALIDATION"):** rekonsiliasi forensik register
+> F70-01..F70-25 terhadap HEAD 96f4583 + koreksi kode session/capacity
+> (F70-01..F70-10) + koreksi harness (F70-11..F70-16, F70-19..F70-21) +
+> probe overlay WG (F70-18). Rincian di bagian "Sesi V70-3 (Phase 3)" di
+> bawah.
+
 > **Sesi V70-2 (lanjutan, commit f6d95b6):** menuntaskan antrean V70-1 yang
 > actionable — P0.4 kapasitas (headroom), P0.6 resilience WG (outage/restart),
 > penutupan OH-5 WS-UL dengan bukti, dan re-run matriks entropy pada biner
@@ -184,3 +191,172 @@ dicatat (engine baru dengan WS endpoint negotiation).
 infra 1–100 SEMUA PASS ulang (evidence run dir 20270101T13*); daemon bench:
 C=5 agregat **587,02 Mbps** dalam window bersama 33,5 dtk (spread per-klien
 1,9–241,9 Mbps = fisika loss/RTT tiap member; rumus byte×8/interval bersama).
+
+---
+
+## Sesi V70-3 (Phase 3) — rekonsiliasi forensik F70-01..25 + koreksi session/capacity/harness
+
+Baseline: HEAD `96f4583` (== baseline audit; tidak ada commit baru sejak
+V70-2). Setiap temuan register diverifikasi terhadap SOURCE aktual
+(bukan klaim laporan) oleh sesi ini — tiga di antaranya diverifikasi via
+sub-auditur independen dengan bukti file:line, dua terbukti dari evidence
+committed (F70-11: agregat 112,33 Mbps padahal goodput sebenarnya 8,0 Mbps
+= 14× overstatement; F70-19: `took_s: 0.0` dari file agent_state pre-restart
+di evidence wg-resilience). Semua temuan F70-01..F70-21 terkonfirmasi OPEN
+di HEAD (F70-20: run.sh OPEN, run-netns.sh sudah CLOSED sejak V69);
+F70-22..25 terkonfirmasi sesuai statusnya (BLOCKED_TEST_VANTAGE / gated).
+
+### Workstream D — session accounting exact (F70-01/02/03/04/05) — KODE + TEST
+
+`internal/native/sessions.go` (ditulis semantiknya, registry yang sama —
+bukan manager baru):
+
+1. **F70-01/02 — EXACT in-flight payload connections.** `PayloadBegin`/
+   `PayloadEnd` per arah (`connDL`/`connUL` per UUID); aktif = ada koneksi
+   payload in-flight (koneksi paralel terhitung exact); completion = seluruh
+   koneksi arah tsb selesai (+ `SessionDoneGrace` 15 dtk sebagai jendela
+   anti-flicker antar-chunk yang TERBATAS — bukan lagi definisi aktif; idle
+   window 90 dtk tetap safety). `ActiveConnections()` + `ConnDL/ConnUL` di
+   `SnapshotDetail` = permukaan operator/test.
+2. **F70-04 — eviction tanpa full-scan.** admission-order list
+   (container/list): evolusi O(1) per admission; overflow GC rate-limited
+   (≤1 scan/10 dtk); evolusi idle-first dari urutan admission (bounded 32
+   percobaan); **menolak UUID baru bila semua slot aktif** (bound jujur —
+   sesi aktif tidak pernah dievict admission path).
+3. **F70-03 — accounting SETELAH validasi, semua lane:**
+   - NetGauge TCP (`netgauge.go`): touch arah DIHAPUS dari atas dispatch
+     (dulu: `DOWNLOAD notanumber` menyentuh DL sebelum ditolak); Begin/End
+     hanya di handler SETELAH validasi argumen.
+   - WS (`ws.go`): raw UPLOAD frame + framed DOWNLOAD dibuka/ditutup di
+     sekitar transfer; UPLOAD_STATS tetap control.
+   - HTTP (`httpapi.go`/`respond.go`): blok `SessionActivity` pre-validasi
+     (dulu menyala sebelum UA-500/Bearer-500/guid-400/size-500) dipindah
+     ke titik post-validasi per endpoint; `Options.SessionPayload`
+     baru mem-bracket transfer nyata `/download` (setelah gate size) dan
+     POST upload (setelah gate guid; termasuk path chunked + slow-upload
+     background drain).
+4. **F70-05 — direction-specific session freshness.** Kaki
+   `session_load` workerqual kini membaca hitungan ARAH assignment
+   (`ActiveSessionsDL`/`UL` dari msess2) — bukan total arah-agnostik.
+   Timestamps per arah sudah ada di registry (dipertahankan).
+5. **Test (Part 10.5):** `sessions_v70p3_test.go` — matriks 14 bukti
+   (paralel-exact, completion-all-ended, arah independen, interrupted
+   cleanup, duplicate-close floor, invalid-not-counted, control-only,
+   race-safe [-race hijau], bounded churn, refuse-when-all-active,
+   fresh-registry) + `session_activity_test.go` httpapi (rejected-request
+   never counts; bracket begin/end; zero-size/HEAD/preflight tidak).
+   Suite native+httpapi HIJAU.
+
+### Workstream E — kapasitas ter-attest (F70-06..09) + admission (F70-10) — KODE + TEST
+
+1. **F70-06 — attest "lcap2".** `Heartbeat.LinkAttest` = ed25519 atas
+   `LinkCapacityBinderV2(nodeID, at, dl, ul, obsDL, obsUL)` (float format
+   deterministik 3-desimal). Controller (`api.go`) merekam
+   `LinkCapacityDL/UL` **HANYA dari attest valid** — sebelumnya
+   `cur.LinkCapacityDL = hb.LinkCapacityDL` un-attested (defek terverifikasi
+   di HEAD). Daemon legacy (tanpa attest) tidak direkam → tidak pernah
+   tampak verified. Forge → refused + counter fail-visible; nilai
+   negative/NaN/Inf/>1e6 ditolak; timestamp observasi > At+300 ditolak.
+   Test: `TestHeartbeatLinkCapacityAttest` (valid / forge / legacy-no-attest
+   / absurd / future-ts).
+2. **F70-09 — freshness + uncertainty.** `capacityTracker` mencatat
+   corroboration per arah (sampel yang menaikkan high-water mark ATAU
+   mendemonstrasikan ≥50% dari estimasi). Heartbeat membawa
+   `link_observed_dl/ul` (0 = tak pernah). workerqual: estimasi dengan
+   corroboration > `capEvidenceFreshSec` (6 jam, di dalam horizon decay
+   estimasi sendiri) → STALE/UNKNOWN; tanpa timestamp (record pra-V70.3) →
+   UNKNOWN; PASS menyatakan estimasi sebagai **lower-bound observation**
+   ("≥ X Mbps, dikoroborasi Ns lalu") — bukan klaim kapasitas maksimum.
+   Test: tracker corroboration per arah + 3 kasus qualification baru
+   (stale/no-timestamp/direction-only).
+3. **F70-07/08 — headroom arah-spesifik, lima keadaan terpisah.** Kondisi
+   `||` lama (satu arah ber-estimasi → dua arah PASS dengan hu=0) DIHAPUS.
+   Kaki headroom membaca estimasi ARAH assignment saja: UNKNOWN (tak ada
+   bukti arah ini), UNKNOWN (stale), **KNOWN-EXHAUSTED = FAIL** (est−load ≤
+   0 dengan bukti fresh — bukan "siap menerima assignment"), PASS
+   (headroom > 0). `HeadroomMbps{DL,UL}` hanya terisi untuk arah yang
+   diketahui-fresh. Test rewrite `TestQualificationHeadroomFromLinkEstimate`
+   (6 kasus, termasuk dl-only tidak meminjam ke ul).
+4. **F70-10 — weight compression.** Bound beku DIPERTAHANKAN
+   (Constitution §7.6; `MaxWeightBounded` tak diubah) sesuai mandat §11.6;
+   diferensiasi kapasitas dipertahankan SEBELUM normalisasi via (a)
+   admission arah-spesifik known/exhausted/unknown (F70-07/08 fix),
+   (b) `WeightDL/UL` signed true-value di lease (sudah ada di HEAD),
+   (c) bahasa lower-bound. Bobot bukan lagi satu-satunya indikator.
+
+### Workstream F — harness forensic (F70-11..16, 19..21) — KODE; verifikasi eksekusi = vantage
+
+Sandbox sesi ini TANPA netns (`ip netns add` → permission denied) →
+eksekusi entropy-lab = BLOCKED_TEST_VANTAGE lokal; koreksi kode
+dibuat dengan syntax-check + smoke-test wrapper, verifikasi eksekusi
+menunggu vantage otorisasi (runner lab ready; CI menjalankan
+build-test/scale-lab/v53-dsr-lab pada SHA terdorong).
+
+1. **F70-11 — formula agregat kanonis** (`lab.py`): `aggregate_goodput_mbps
+   = total bytes × 8 / common wall window`; sum-of-individual-rates tetap
+   disimpan dengan namanya yang benar; per-client kini menyimpan
+   start/end/elapsed/exit_code/bytes; bench ditulis ke RUN DIR unik
+   (sebelumnya ke file bersama).
+2. **F70-12/13 — counter netns-aware**: semua bacaan counter via
+   `/proc/net/dev` + `nsenter` (akar masalah: `/sys/class/net` tidak
+   netns-aware di lab unshare — sysfs menampilkan namespace awal);
+   per-node CLIENT-FACING veth untuk SEMUA kelas node (direct `c%d` DAN
+   isp-attach `r%d` — dulu node ISP dilewati), sisi parent tiap link,
+   client `cc`, uplink ISP DUA sisi (`ua%d` parent + `ub%d` router ns).
+   UNAVAILABLE tetap UNAVAILABLE (tidak pernah jadi 0).
+3. **F70-14 — satu predikat verdict** `result_ok()` dipakai baris verify
+   lokal, hitungan recorded, dan agregat coverage (IPv6 masuk verdict di
+   semua lapisan; `verify_baseline_v6_probed/ok` direkam + diagregasi
+   coverage).
+4. **F70-15 — runner fail-closed**: `run-scales.sh` — `set -euo pipefail`,
+   exit status lab via `PIPESTATUS[0]` (grep hanya display), akumulator
+   FAIL + exit 1; `lab.py` — `run_error`/`teardown_error` → `sys.exit(1)`.
+5. **F70-16 — WAN UNKNOWN**: `report.py` — wan kosong/hilang →
+   `wan_available:false`, `wan_bytes_between_nodes: null`,
+   `wan_relay_verification: "UNKNOWN"`, kolom tabel UNKNOWN (bukan 0);
+   kelas evidence membawa catatan. Evaluator kanonis TIDAK disentuh.
+   Summary historis repro web-307 DIREGENERASI dari raw yang utuh +
+   catatan regenerasi di README evidence.
+6. **F70-19 — restart freshness**: `wg-resilience.py` — `restart_t`
+   direkam; `wait_enrolled(after_t)` menuntut `agent_state.at > restart_t`
+   (file pre-restart tak bisa terbaca sebagai recovery 0,0 dtk);
+   `re_enrolled_fresh_after_restart` + `freshness_rule` di evidence;
+   deteksi outage mencatat first/all-noticed.
+7. **F70-18 — probe overlay (kode)**: survey publik
+   `GET /swarm/v1/wireguard` per node di tiap fase (running, peers
+   connected, handshake fresh < 180 dtk, `rtt_ewma_ms ≥ 0` = sampai RPC
+   ter-otentik in-tunnel; lazy-connectivity dihormati — sampled, bukan
+   all-pairs). Eksekusi menunggu vantage netns.
+8. **F70-20 — legacy runner fail-closed**: `run.sh` kini MENOLAK default
+   (exit 3) kecuali
+   `OFFICIAL_CLI_LEGACY_EGRESS=I-ACKNOWLEDGE-REAL-PLATFORM-EGRESS` —
+   lane legacy real-egress tetap tersedia untuk operator dengan
+   acknowledgment eksplisit; `run-netns.sh` tetap jalur default (sudah
+   CLOSED sejak V69).
+9. **F70-21 — persisted eksplisit**: kedua runner —
+   `"persisted" in res and res["persisted"] is False` (missing = UNKNOWN
+   = REFUSED; disiplin V27). 
+10. **F70-22 — status machine-visible**: `routed_nat_coverage:
+    BLOCKED_TEST_VANTAGE` di coverage.json (L2-only di vantage ini;
+    jujur, tidak menyamar sebagai validasi routed).
+
+### F70-17 (S1–S7) — PARTIAL
+
+Fondasi S1 (accounting hooks) kini wiring produk (`SessionPayload` +
+touch post-validasi); S2–S7 tetap antrean (K2–K5 operator; HTTP/2 ALPN,
+delegasi signed produksi, assignment dinamis, nonpublishing web,
+regression CI). Tidak diaktifkan apa pun di jalur produksi.
+
+### Verifikasi lokal (SHA kerja; CI diverifikasi pada SHA terdorong)
+
+`go build ./...` + `gofmt -l` bersih + `go vet ./...` OK + `go test ./...
+-count=1` HIJAU (exit 0) + `-race` pada 5 paket termodifikasi HIJAU +
+parity config OK. Lihat commit untuk hasil CI GitHub Actions pada SHA
+exact (build-test + scale-lab + v53-dsr-lab).
+
+### Gate verdict (tidak berubah)
+
+G1 P · G2 P · G3 **FAIL** (web 307 = PASS_LAB dua-engine; K2–K5 operator;
+CLI-native negative-by-binary tanpa hipotesis material baru — tidak
+dibuka ulang sesuai locked §P0.2) · G4 P · G5 P (CI SHA terdorong) · G6
+NOT_VERIFIED. **BETA_READY NO.**

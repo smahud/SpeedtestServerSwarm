@@ -35,8 +35,11 @@
    "handoffs": 0
   }
  },
+ "wan_available": false,
  "wan_bytes": {},
- "wan_bytes_between_nodes": 0,
+ "wan_bytes_between_nodes": null,
+ "wan_relay_verification": "UNKNOWN",
+ "evidence_class": "LAB-LOOPBACK (no WAN emulator: inter-node relay NOT independently verified)",
  "dl_nodes": [
   "VPS-0",
   "VPS-1"

@@ -155,6 +155,9 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 		// them, whatever they contain, up to the one with FIN. The frame size
 		// limit applies to each frame, not to the message.
 		if bytes.HasPrefix(payload, rawUploadFramePrefix) {
+			// V70 Phase 3 (F70-02): this validated raw frame is ONE
+			// in-flight UL payload connection on the WS lane.
+			s.msessions.PayloadBegin(cs.uuid, ActivityUpload)
 			n := int64(len(payload))
 			for !fin && err == nil {
 				_ = c.SetDeadline(time.Now().Add(time.Duration(s.cfg.MaxConnectionSeconds) * time.Second))
@@ -174,9 +177,11 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 					s.emit(EventWsOversize, map[string]any{"ip": remoteIP, "limit": s.wsFrameLimit})
 					resetConn(c)
 				}
+				s.msessions.PayloadEnd(cs.uuid, ActivityUpload)
 				return
 			}
 			s.emit(EventUpload, ev)
+			s.msessions.PayloadEnd(cs.uuid, ActivityUpload)
 			if err := writeWSFrame(c, []byte(fmt.Sprintf("OK %d %d\n", n, time.Now().UnixMilli()))); err != nil {
 				return
 			}
@@ -240,6 +245,9 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 						continue
 					}
 					t0 := time.Now()
+					// V70 Phase 3 (F70-02): this validated command is ONE
+					// in-flight DL payload connection on the WS lane.
+					s.msessions.PayloadBegin(cs.uuid, ActivityDownload)
 					var written int64
 					if n <= wsSingleFrameMax {
 						// V21 differential (F1e, 2026-12-15): the official streams the
@@ -260,6 +268,7 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 						})
 						if written >= n {
 							if err := writeWSFrameBinary(c, one); err != nil {
+								s.msessions.PayloadEnd(cs.uuid, ActivityDownload)
 								return
 							}
 						}
@@ -285,6 +294,7 @@ func (s *Server) serveNetGaugeWS(c net.Conn, br *bufio.Reader, reqLine string) {
 						ev["error"] = true
 						s.emit(EventDlInterrupted, ev)
 					}
+					s.msessions.PayloadEnd(cs.uuid, ActivityDownload)
 					continue
 				}
 			}

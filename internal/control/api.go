@@ -36,6 +36,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -51,6 +52,14 @@ import (
 	"github.com/smahud/SpeedtestServerSwarm/internal/executor"
 	"github.com/smahud/SpeedtestServerSwarm/internal/swarm"
 )
+
+// validLinkCapacity bounds a link-capacity estimate accepted from the
+// "lcap2" attestation (V70 Phase 3 / F70-06): a finite, non-negative Mbps
+// value at or below 1e6 (1 Tbps — anything above is not a link a member
+// can demonstrably move; 0 = never observed is a valid, honest value).
+func validLinkCapacity(v float64) bool {
+	return !math.IsNaN(v) && !math.IsInf(v, 0) && v >= 0 && v <= 1e6
+}
 
 // Enrollment is the request a fresh node sends to join the swarm.
 // Admission is automatic after explicit durable consent (version match) AND
@@ -155,8 +164,13 @@ type HeartbeatRequest struct {
 	MeasurementAttestDL   []byte `json:"measurement_attest_dl,omitempty"`
 	// V70 P0.4: per-direction link-capacity ESTIMATE (Mbps) — out of the
 	// base Binder like the session fields; 0 = never observed.
+	// V70 Phase 3 (F70-06): recorded ONLY from the "lcap2" attestation
+	// below, with the per-direction evidence timestamps (F70-09).
 	LinkCapacityDL float64 `json:"link_capacity_dl,omitempty"`
 	LinkCapacityUL float64 `json:"link_capacity_ul,omitempty"`
+	LinkObservedDL int64   `json:"link_observed_dl,omitempty"`
+	LinkObservedUL int64   `json:"link_observed_ul,omitempty"`
+	LinkAttest     []byte  `json:"link_attest,omitempty"`
 	Sig            []byte  `json:"sig"`
 }
 
@@ -1272,10 +1286,30 @@ func (a *APIServer) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 	}
 	cur.CapacityDL = hb.CapacityDL
 	cur.CapacityUL = hb.CapacityUL
-	// V70 P0.4: link-capacity estimate (out-of-Binder heartbeat field;
-	// 0 = never observed, recorded as-is — never fabricated)
-	cur.LinkCapacityDL = hb.LinkCapacityDL
-	cur.LinkCapacityUL = hb.LinkCapacityUL
+	// V70 Phase 3 (F70-06): link-capacity estimates are recorded ONLY
+	// from a valid "lcap2" attestation — the values ride outside the base
+	// Binder, so without their own signature they are unverified input.
+	// A legacy daemon (no attest) keeps its previously recorded values
+	// (which then age out through qualification staleness); it never
+	// LOOKS verified. Invalid values (negative/NaN/Inf/absurd) are
+	// refused the same way as a forged signature.
+	if len(hb.LinkAttest) > 0 {
+		if validLinkCapacity(hb.LinkCapacityDL) && validLinkCapacity(hb.LinkCapacityUL) &&
+			hb.LinkObservedDL >= 0 && hb.LinkObservedUL >= 0 &&
+			hb.LinkObservedDL <= hb.At+300 && hb.LinkObservedUL <= hb.At+300 {
+			want := []byte(swarm.LinkCapacityBinderV2(hb.NodeID, hb.At, hb.LinkCapacityDL, hb.LinkCapacityUL, hb.LinkObservedDL, hb.LinkObservedUL))
+			if cur.PubKey != nil && ed25519.Verify(cur.PubKey, want, hb.LinkAttest) {
+				cur.LinkCapacityDL = hb.LinkCapacityDL
+				cur.LinkCapacityUL = hb.LinkCapacityUL
+				cur.LinkObservedDL = hb.LinkObservedDL
+				cur.LinkObservedUL = hb.LinkObservedUL
+			} else {
+				a.wgAttestRejected[hb.NodeID]++ // substitution attempt (same fail-visible counter surface)
+			}
+		} else {
+			a.wgAttestRejected[hb.NodeID]++ // out-of-range estimate under a signature: refused
+		}
+	}
 	// V68 Phase 1 (mandate 6.3 + 3.5): the REAL session-load evidence —
 	// the daemon's measurement-session registry count, authenticated by
 	// its own "msess" identity-key attestation. The V67 loss-accounting

@@ -677,8 +677,18 @@ func main() {
 		LegacyAssetsDir:      legacyAssets,
 		UploadSessions:       uploadSessions,
 		DownloadSessions:     downloadSessions,
-		// V68: web-lane session activity feeds the shared registry.
+		// V68: web-lane session activity feeds the shared registry
+		// (V70 Phase 3: post-validation touch points, and the exact
+		// in-flight payload-connection bracket for the /download and
+		// upload lanes — F70-02/F70-03).
 		SessionActivity: msessions.TouchByKind,
+		SessionPayload: func(guid, activity string, begin bool) {
+			if begin {
+				msessions.PayloadBegin(guid, activity)
+			} else {
+				msessions.PayloadEnd(guid, activity)
+			}
+		},
 	})
 
 	// OoklaServer.ipTracking.* (defaults: 500 / 5 / 35 / 5 / 20000)

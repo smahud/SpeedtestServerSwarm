@@ -331,7 +331,13 @@ func (a *attrReader) Read(p []byte) (int, error) {
 
 // onBody (optional) is called once per POST with the number of body bytes
 // this node actually received, after the body ended or the client went away.
-func serveUpload(c net.Conn, req *http.Request, method string, slowMs int, kk string, cors string, sessions UploadAttributer, onBody func(received int64)) bool {
+//
+// V70 Phase 3 (F70-02/F70-03): payload(begin=true/false) brackets the ACTUAL
+// POST body transfer as one exact in-flight payload connection. begin fires
+// after the guid gate and the POST-method check passed (validation), before
+// the first body byte is read; end fires when the body ended or the client
+// went away — on every path, including the slow-upload background drain.
+func serveUpload(c net.Conn, req *http.Request, method string, slowMs int, kk string, cors string, sessions UploadAttributer, payload func(begin bool), onBody func(received int64)) bool {
 	// V24 differential (2026-12-15, official 2.11.5.2 lab, U-14 campaign):
 	// the ?guid= gate applies to the whole upload family (OPTIONS and POST,
 	// /upload and the legacy upload.php paths): a PRESENT but non-UUID guid
@@ -392,6 +398,13 @@ func serveUpload(c net.Conn, req *http.Request, method string, slowMs int, kk st
 		return &attrReader{r: body, f: attribute}
 	}
 
+	// V70 Phase 3 (F70-02): validation passed (guid gate + POST) — the
+	// POST body transfer is ONE exact in-flight UL payload connection
+	// from here until the body ended or the client went away.
+	if payload != nil {
+		payload(true)
+	}
+
 	// HEP-30 differential (2026-12-15, official 2.11.5.2): a chunked upload
 	// body (Transfer-Encoding: chunked — ContentLength < 0) NEVER gets a
 	// response: the official holds the connection silently until the client
@@ -404,6 +417,9 @@ func serveUpload(c net.Conn, req *http.Request, method string, slowMs int, kk st
 		attribute(int64(0))
 		io.Copy(io.Discard, attribBody(req.Body))
 		onBody(received.Load())
+		if payload != nil {
+			payload(false) // the body ended; the hold below is not payload
+		}
 		// hold: keep consuming whatever arrives until the client closes or
 		// the connection deadline expires — never a byte of response.
 		if rc, ok := c.(interface{ SetReadDeadline(time.Time) error }); ok {
@@ -431,6 +447,9 @@ func serveUpload(c net.Conn, req *http.Request, method string, slowMs int, kk st
 		select {
 		case n := <-done:
 			onBody(received.Load())
+			if payload != nil {
+				payload(false)
+			}
 			replyUpload(c, n, kk, cors)
 			return kk == "keep"
 		case <-time.After(time.Duration(slowMs) * time.Millisecond):
@@ -440,12 +459,18 @@ func serveUpload(c net.Conn, req *http.Request, method string, slowMs int, kk st
 				// attribution already landed per chunk (V45 incremental)
 				<-done // the first copy reads the same body: count both
 				onBody(received.Load())
+				if payload != nil {
+					payload(false) // background drain finished the body
+				}
 			}() // background drain
 			return false
 		}
 	}
 	n, _ := io.Copy(io.Discard, attribBody(req.Body))
 	onBody(received.Load())
+	if payload != nil {
+		payload(false)
+	}
 	replyUpload(c, n, kk, cors)
 	return kk == "keep"
 }
@@ -486,7 +511,12 @@ func replyUpload(c net.Conn, n int64, kind string, cors string) {
 // g3 (V67 reconstruction): it additionally returns the payload bytes
 // handed to the socket and the size asked for, so the web-lane event
 // hook (webevent.go) can emit dl_done/ul_done for what THIS node served.
-func serveDownloadEndpoint(c net.Conn, req *http.Request, method string, pool []byte, kk string, cors string, sessions DownloadAttributer) (sent, size int64) {
+//
+// V70 Phase 3 (F70-02/F70-03): payload(begin=true/false) brackets the
+// ACTUAL transfer as one exact in-flight payload connection. begin fires
+// only after the size gate passed, on a GET that will actually move
+// bytes (size > 0); end fires on completion and on interruption.
+func serveDownloadEndpoint(c net.Conn, req *http.Request, method string, pool []byte, kk string, cors string, sessions DownloadAttributer, payload func(begin bool)) (sent, size int64) {
 	sizeRaw := strings.TrimSpace(req.URL.Query().Get("size"))
 	if isDigitsUpTo(sizeRaw, 15) {
 		if n, err := strconv.ParseInt(sizeRaw, 10, 64); err == nil && n >= 0 {
@@ -515,6 +545,9 @@ func serveDownloadEndpoint(c net.Conn, req *http.Request, method string, pool []
 	if method != "GET" || size == 0 {
 		return 0, 0
 	}
+	if payload != nil {
+		payload(true) // validated: exactly one in-flight payload connection begins
+	}
 	attribute := func(n int64) {
 		if sessions == nil || n <= 0 {
 			return
@@ -532,10 +565,16 @@ func serveDownloadEndpoint(c net.Conn, req *http.Request, method string, pool []
 		sent += int64(n)
 		if err != nil {
 			attribute(sent) // interrupted: what actually went out still counts
+			if payload != nil {
+				payload(false)
+			}
 			return sent, size
 		}
 	}
 	attribute(sent)
+	if payload != nil {
+		payload(false)
+	}
 	return sent, size
 }
 

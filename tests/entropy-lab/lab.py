@@ -31,6 +31,22 @@ def sh(*args, check=True, **kw):
     return r
 
 
+def result_ok(r):
+    """The ONE canonical per-result verdict predicate (V70 Phase 3,
+    F70-14): the LOCAL verify line, the recorded run counts and the
+    aggregate coverage report all use THIS predicate — tcp AND udp (the
+    bound state counts in daemon mode) AND, when the profile promised
+    IPv6 and the lane probed it, tcp6 too. NOT_APPLICABLE/NOT_RUN are
+    distinct honest states (addr6 absent => v6 not applicable)."""
+    if r.get("tcp") is not True:
+        return False
+    if not (r.get("udp") is True or r.get("udp_bound") is True):
+        return False
+    if r.get("addr6") and r.get("tcp6") is not True:
+        return False
+    return True
+
+
 class Lab:
     def __init__(self):
         self.st = {"holders": {}, "apps": {}, "ifaces": [], "client": None,
@@ -424,96 +440,177 @@ class Lab:
                  % (p["ipv4_node"], size, c)],
                 stdout=subprocess.PIPE, text=True)))
         for c, p, pr in procs:
+            t_end = time.time()
             out, _ = pr.communicate()
             f = (out or "").split()
             conc["clients"].append({"client": c, "pid": p["pid"],
+                                    "start_s": round(t0 - t0, 2),
+                                    "end_s": round(t_end - t0, 2),
+                                    "elapsed_s": round(t_end - t0, 2),
+                                    "exit_code": pr.returncode,
                                     "bytes": int(f[0]) if f and f[0].isdigit() else 0,
                                     "Bps": float(f[1]) if len(f) > 1 else 0.0})
         conc["wall_s"] = round(time.time() - t0, 2)
-        conc["aggregate_mbps"] = round(sum(x["Bps"] for x in conc["clients"]) * 8 / 1e6, 2)
+        # V70 Phase 3 (F70-11): the CANONICAL aggregate statistic is
+        # total successful payload bytes x 8 / the COMMON elapsed window
+        # (all clients start together; the window closes when the last
+        # one finishes). The sum of per-client AVERAGE rates is a
+        # DIFFERENT statistic (it overstates when transfers finish at
+        # different times) — kept only under its true name.
+        total_bytes = sum(x["bytes"] for x in conc["clients"])
+        succeeded = sum(1 for x in conc["clients"] if x["exit_code"] == 0 and x["bytes"] > 0)
+        conc["clients_succeeded"] = succeeded
+        conc["clients_failed"] = len(conc["clients"]) - succeeded
+        conc["aggregate_goodput_mbps"] = round(total_bytes * 8 / conc["wall_s"] / 1e6, 2) \
+            if conc["wall_s"] > 0 else None
+        conc["sum_of_individual_avg_rates_mbps"] = round(
+            sum(x["Bps"] for x in conc["clients"]) * 8 / 1e6, 2)
+        # per-client detail: start/end/elapsed/bytes/exit — the raw array
+        # is part of the run evidence (P0.7: never dropped from reports)
+        conc["common_interval_s"] = conc["wall_s"]
+        for x in conc["clients"]:
+            x["individual_rate_mbps"] = round(x["Bps"] * 8 / 1e6, 2)
         json.dump({"per_node": results, "concurrent": conc},
-                  open(os.path.join(RUNS, "bench.json"), "w"), indent=1)
+                  open(os.path.join(self.rundir or RUNS, "bench.json"), "w"), indent=1)
         for r in results:
             print("bench %-4s DL %7.2f Mbps (cap %5d)  UL %7.2f Mbps (cap %5d)"
                   % (r["pid"], r["dl_Bps"] * 8 / 1e6, r["profile"]["dl_mbps"],
                      r["ul_Bps"] * 8 / 1e6, r["profile"]["ul_mbps"]))
         if concurrency > 1:
-            print("bench-concurrent C=%d aggregate %.2f Mbps in %.1fs (per-client %s)"
-                  % (concurrency, conc["aggregate_mbps"], conc["wall_s"],
+            print("bench-concurrent C=%d aggregate-goodput %.2f Mbps in %.1fs common window (%d/%d ok; per-client %s)"
+                  % (concurrency, conc["aggregate_goodput_mbps"], conc["wall_s"],
+                     conc["clients_succeeded"], len(conc["clients"]),
                      ", ".join("%.1f" % (x["Bps"] * 8 / 1e6) for x in conc["clients"])))
-        return results
+        return {"per_node": results, "concurrent": conc}
 
     def collect(self):
-        out = {}
-        for p in self.st["profiles"]:
-            if p["attach"] != "direct":
-                continue
-            dev = "p%d" % p["index"]
-            try:
-                rx = int(open("/sys/class/net/%s/statistics/rx_bytes" % dev).read())
-                tx = int(open("/sys/class/net/%s/statistics/tx_bytes" % dev).read())
-                out[p["pid"]] = {"node_to_client_bytes": rx, "client_to_node_bytes": tx}
-            except FileNotFoundError:
-                out[p["pid"]] = {"iface": "UNAVAILABLE"}
-        cli = {}
-        for k in ("rx", "tx"):
-            try:
-                cli[k] = int(open("/sys/class/net/pc/statistics/%s_bytes" % k).read())
-            except FileNotFoundError:
-                cli[k] = "UNAVAILABLE"
-        json.dump({"per_node": out, "client": cli},
-                  open(os.path.join(RUNS, "iface-counters.json"), "w"), indent=1)
+        # V70 Phase 3 (F70-12/F70-13): REAL per-node counters read from the
+        # correct namespaces via /proc/net/dev (netns-aware; the old
+        # /sys/class/net reads always failed in the unshare'd lab), for
+        # EVERY node class (direct AND isp-attached), written to the
+        # per-run evidence dir.
+        snap = self.iface_snapshot()
+        out = {pid: ({"node_to_client_bytes": v["rx"],
+                      "client_to_node_bytes": v["tx"]} if v and "rx" in v else {"iface": "UNAVAILABLE"})
+               for pid, v in snap["nodes"].items()}
+        path = os.path.join(self.rundir or RUNS, "iface-counters.json")
+        json.dump({"per_node": out, "client": snap["client"], "isp": snap["isp"]},
+                  open(path, "w"), indent=1)
         return out
 
     # ---- V70 P0.7 helpers: counter snapshots/deltas + targeted bench ---------------
+
+    def _netdev_here(self, dev):
+        """(rx,tx) for dev in the LAB's own namespace (parent side:
+        backbone bridge ports p%d / ISP uplinks ua%d) via /proc/net/dev —
+        /proc/net reflects the reader's CURRENT network namespace, unlike
+        /sys/class/net which shows the initial namespace's devices."""
+        try:
+            for line in open("/proc/net/dev"):
+                if ":" in line:
+                    name, rest = line.split(":", 1)
+                    if name.strip() == dev:
+                        f = rest.split()
+                        return int(f[0]), int(f[8])
+        except Exception:
+            pass
+        return None
+
+    def _netdev_ns(self, pid, dev):
+        """(rx,tx) for dev as seen inside namespace pid (nsenter + /proc/net/dev)."""
+        if not pid:
+            return None
+        try:
+            r = self.ns(pid, "cat", "/proc/net/dev")
+            for line in (r.stdout or "").splitlines():
+                if ":" in line:
+                    name, rest = line.split(":", 1)
+                    if name.strip() == dev:
+                        f = rest.split()
+                        return int(f[0]), int(f[8])
+        except Exception:
+            pass
+        return None
+
+    def _node_iface(self, p):
+        """(ns_pid, iface) of this node's CLIENT-FACING veth: c%d (direct)
+        or r%d (isp-attached) inside the node's own namespace."""
+        npid = self.st.get("holders", {}).get(p["pid"])
+        return npid, ("c%d" if p["attach"] == "direct" else "r%d") % p["index"]
+
     def iface_snapshot(self):
-        """Raw per-interface byte counters (all nodes + client + ISP uplinks)."""
-        snap = {"t": time.time(), "nodes": {}, "client": {}, "isp": {}}
+        """Raw per-interface byte counters: every node's client-facing
+        veth (direct AND isp-attached — F70-13), the client veth, and the
+        ISP shared uplinks from BOTH sides (ua%d parent, ub%d router ns).
+        All reads go through netns-aware /proc/net/dev (F70-12); an
+        unreadable counter stays UNAVAILABLE — never a silent zero."""
+        snap = {"t": time.time(), "nodes": {}, "client": {}, "isp": {},
+                "wg_note": "WireGuard coordination rides the same veth/bridge "
+                           "interfaces (shared UDP 8080); no separate iface exists"}
         for p in self.st["profiles"]:
-            if p["attach"] != "direct":
-                continue
-            dev = "p%d" % p["index"]
-            try:
-                snap["nodes"][p["pid"]] = {
-                    "rx": int(open("/sys/class/net/%s/statistics/rx_bytes" % dev).read()),
-                    "tx": int(open("/sys/class/net/%s/statistics/tx_bytes" % dev).read())}
-            except FileNotFoundError:
-                snap["nodes"][p["pid"]] = None
-        for k in ("rx", "tx"):
-            try:
-                snap["client"][k] = int(open("/sys/class/net/pc/statistics/%s_bytes" % k).read())
-            except FileNotFoundError:
-                snap["client"][k] = "UNAVAILABLE"
+            npid, dev = self._node_iface(p)
+            got = self._netdev_ns(npid, dev)
+            snap["nodes"][p["pid"]] = ({"iface": dev, "rx": got[0], "tx": got[1]}
+                                       if got else {"iface": dev, "state": "UNAVAILABLE"})
+            # the same link's other end: parent bridge port p%d (direct) or
+            # the router-side q%d inside the ISP router namespace
+            if p["attach"] == "direct":
+                got2 = self._netdev_here("p%d" % p["index"])
+            else:
+                rid = self.st.get("isp", {}).get(str(p["isp"]), {}).get("pid")
+                got2 = self._netdev_ns(rid, "q%d" % p["index"])
+            if got2:
+                snap["nodes"][p["pid"]]["parent_side"] = {"rx": got2[0], "tx": got2[1]}
+        cli = self._netdev_ns(self.st.get("client"), "cc")
+        snap["client"] = ({"iface": "cc", "rx": cli[0], "tx": cli[1]}
+                          if cli else {"iface": "cc", "state": "UNAVAILABLE"})
         for k in self.st.get("isp", {}):
-            try:
-                snap["isp"][k] = {
-                    "rx": int(open("/sys/class/net/ua%s/statistics/rx_bytes" % k).read()),
-                    "tx": int(open("/sys/class/net/ua%s/statistics/tx_bytes" % k).read())}
-            except FileNotFoundError:
-                snap["isp"][k] = None
+            entry = {}
+            ua = self._netdev_here("ua%d" % int(k))
+            ub = self._netdev_ns(self.st["isp"][k].get("pid"), "ub%d" % int(k))
+            if ua:
+                entry["backbone_side_rx_tx"] = list(ua)
+            if ub:
+                entry["router_side_rx_tx"] = list(ub)
+            snap["isp"][k] = entry or "UNAVAILABLE"
         return snap
 
     def iface_delta(self, before):
         """before/after deltas (actual bytes moved during the run window)."""
         after = self.iface_snapshot()
         def sub(a, b):
-            if a is None or b is None or a == "UNAVAILABLE" or b == "UNAVAILABLE":
+            if a is None or b is None:
                 return "UNAVAILABLE"
             return a - b
+        def vget(v, k):
+            return None if not isinstance(v, dict) else v.get(k)
         out = {"elapsed_s": round(after["t"] - before.get("t", 0), 1),
                "nodes": {}, "client": {}, "isp": {}}
         for pid in before.get("nodes", {}):
             b, a = before["nodes"].get(pid), after["nodes"].get(pid)
-            if b and a:
-                out["nodes"][pid] = {"node_to_client_bytes": sub(a["rx"], b["rx"]),
-                                    "client_to_node_bytes": sub(a["tx"], b["tx"])}
-        out["client"] = {k: sub(after["client"].get(k), before["client"].get(k))
-                         for k in ("rx", "tx")}
+            if isinstance(b, dict) and isinstance(a, dict) and "rx" in b and "rx" in a:
+                out["nodes"][pid] = {"node_to_client_bytes": sub(vget(a, "rx"), vget(b, "rx")),
+                                     "client_to_node_bytes": sub(vget(a, "tx"), vget(b, "tx")),
+                                     "iface": a.get("iface")}
+            else:
+                out["nodes"][pid] = "UNAVAILABLE"
+        if isinstance(before.get("client"), dict) and "rx" in before["client"] \
+                and isinstance(after.get("client"), dict) and "rx" in after["client"]:
+            out["client"] = {k: sub(vget(after["client"], k), vget(before["client"], k))
+                             for k in ("rx", "tx")}
+        else:
+            out["client"] = "UNAVAILABLE"
         for k in before.get("isp", {}):
             b, a = before["isp"].get(k), after["isp"].get(k)
-            if b and a:
-                out["isp"][k] = {"rx": sub(a["rx"], b["rx"]), "tx": sub(a["tx"], b["tx"])}
+            if isinstance(b, dict) and isinstance(a, dict):
+                for side in ("backbone_side_rx_tx", "router_side_rx_tx"):
+                    if side in b and side in a:
+                        out["isp"].setdefault(k, {})[side] = [sub(a[side][0], b[side][0]),
+                                                               sub(a[side][1], b[side][1])]
+            if k not in out["isp"]:
+                out["isp"][k] = "UNAVAILABLE"
         return out
+
 
     def bench_nodes(self, pids, mb=2):
         """Small one-node-per-target DL bench (fault-throughput measurement)."""
@@ -616,9 +713,14 @@ def main():
             pre = lab.iface_snapshot()
             v1 = lab.verify("baseline")
             rec["verify_baseline_ok"], rec["verify_baseline_n"] = \
-                sum(1 for r in v1["results"]
-                    if r["tcp"] is True and (r.get("udp") is True or r.get("udp_bound") is True)), \
-                len(v1["results"])
+                sum(1 for r in v1["results"] if result_ok(r)), len(v1["results"])
+            # F70-14: the IPv6 dimension is recorded and aggregated —
+            # v6-probed profiles pass only with tcp6 (NOT_APPLICABLE ones
+            # are counted separately, never as passes)
+            rec["verify_baseline_v6_probed"] = sum(
+                1 for r in v1["results"] if r.get("addr6"))
+            rec["verify_baseline_v6_ok"] = sum(
+                1 for r in v1["results"] if r.get("addr6") and r.get("tcp6") is True)
             if a.fault:
                 ftype, fp = a.fault.split("@")
                 lab.fault(fp, "apply", ftype)
@@ -626,13 +728,9 @@ def main():
                 v2 = lab.verify("fault")
                 hit = next(x for x in v2["results"] if x["pid"] == fp)
                 others = [x for x in v2["results"] if x["pid"] != fp]
-                def ok_daemon(x):
-                    # daemon mode: the UDP verdict is the BOUND state
-                    # (udp field is the layer-1 echo, not applicable)
-                    return x["tcp"] is True and (x.get("udp") is True or x.get("udp_bound") is True)
                 rec["fault"] = {"type": ftype, "target": fp,
                                 "target_result": hit,
-                                "others_ok": sum(1 for x in others if ok_daemon(x)),
+                                "others_ok": sum(1 for x in others if result_ok(x)),
                                 "others_n": len(others)}
                 print("fault %s@%s -> target tcp=%s udp=%s; others %d/%d OK"
                       % (ftype, fp, hit["tcp"], hit["udp"], rec["fault"]["others_ok"], len(others)))
@@ -645,8 +743,7 @@ def main():
                 lab.fault(fp, "undo", ftype)
                 time.sleep(0.5)
                 v3 = lab.verify("recovered")
-                rec["verify_recovered_ok"] = sum(1 for x in v3["results"]
-                                                 if x["tcp"] is True and (x.get("udp") is True or x.get("udp_bound") is True))
+                rec["verify_recovered_ok"] = sum(1 for x in v3["results"] if result_ok(x))
             if a.bench and a.mode == "daemon":
                 rec["bench"] = lab.bench(a.concurrency)
                 rec["iface_counters"] = lab.collect()
@@ -689,6 +786,11 @@ def main():
         json.dump(rec, open(path, "w"), indent=1)
         print("RUN %s -> %s (%.1fs)%s" % (tag, path, rec["wall_s"],
               " [ERROR: %s]" % rec["run_error"][:80] if rec.get("run_error") else ""))
+        # V70 Phase 3 (F70-15): fail-closed — an exception, timeout or
+        # teardown failure recorded in the run record IS a failure of the
+        # run; the caller's exit status must carry it (never green JSON).
+        if rec.get("run_error") or rec.get("teardown_error"):
+            sys.exit(1)
         return
     if a.cmd == "build":
         lab = Lab()
@@ -704,6 +806,8 @@ def main():
                "nodes_total_provisioned": sum(r["scale"] for r in runs),
                "baseline_pass": sum(r.get("verify_baseline_ok", 0) for r in runs),
                "baseline_n": sum(r.get("verify_baseline_n", 0) for r in runs),
+               "baseline_v6_probed": sum(r.get("verify_baseline_v6_probed", 0) for r in runs),
+               "baseline_v6_ok": sum(r.get("verify_baseline_v6_ok", 0) for r in runs),
                "recovered_pass": sum(r.get("verify_recovered_ok", 0) for r in runs
                                      if r.get("verify_recovered_ok") is not None),
                "faults": [{"type": r["fault"]["type"],
@@ -736,6 +840,16 @@ def main():
             for k in axes:
                 axes[k].add(str(p.get(k)))
         cov["axes"] = {k: sorted(v) for k, v in axes.items()}
+        # V70 Phase 3 (F70-22): the routed/NAT coverage gap is
+        # machine-visible in the coverage report, never silently absent —
+        # this lab vantage is L2-bridged only (no nftables/iptables,
+        # no ip_forward in the unshare'd sandbox), so routed islands,
+        # NAT/CGNAT public mappings and asymmetric paths require an
+        # authorized routed runner (P0.5: never pretend L2 = routed NAT).
+        cov["routed_nat_coverage"] = ("BLOCKED_TEST_VANTAGE: this vantage is L2-bridge "
+                                     "only (nat_model=none-routed for every profile); "
+                                     "routed/NAT validation requires an authorized "
+                                     "routed runner")
         json.dump(cov, open(os.path.join(RUNS, "coverage.json"), "w"), indent=1)
         print("coverage: %d runs, %d nodes provisioned, baseline %d/%d, %d fault runs, %d bench runs"
               % (cov["runs"], cov["nodes_total_provisioned"], cov["baseline_pass"],
@@ -767,6 +881,8 @@ def main():
                "nodes_total_provisioned": sum(r["scale"] for r in runs),
                "baseline_pass": sum(r.get("verify_baseline_ok", 0) for r in runs),
                "baseline_n": sum(r.get("verify_baseline_n", 0) for r in runs),
+               "baseline_v6_probed": sum(r.get("verify_baseline_v6_probed", 0) for r in runs),
+               "baseline_v6_ok": sum(r.get("verify_baseline_v6_ok", 0) for r in runs),
                "recovered_pass": sum(r.get("verify_recovered_ok", 0) for r in runs
                                      if r.get("verify_recovered_ok") is not None),
                "faults": [{"type": r["fault"]["type"],
@@ -791,6 +907,16 @@ def main():
             for k in axes:
                 axes[k].add(str(p.get(k)))
         cov["axes"] = {k: sorted(v) for k, v in axes.items()}
+        # V70 Phase 3 (F70-22): the routed/NAT coverage gap is
+        # machine-visible in the coverage report, never silently absent —
+        # this lab vantage is L2-bridged only (no nftables/iptables,
+        # no ip_forward in the unshare'd sandbox), so routed islands,
+        # NAT/CGNAT public mappings and asymmetric paths require an
+        # authorized routed runner (P0.5: never pretend L2 = routed NAT).
+        cov["routed_nat_coverage"] = ("BLOCKED_TEST_VANTAGE: this vantage is L2-bridge "
+                                     "only (nat_model=none-routed for every profile); "
+                                     "routed/NAT validation requires an authorized "
+                                     "routed runner")
         json.dump(cov, open(os.path.join(RUNS, "coverage.json"), "w"), indent=1)
         print("coverage.json: %d runs, %d nodes provisioned, baseline %d/%d, %d fault runs, %d bench runs"
               % (cov["runs"], cov["nodes_total_provisioned"], cov["baseline_pass"],

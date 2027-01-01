@@ -75,6 +75,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -189,10 +190,14 @@ type AgentConfig struct {
 	// that as UNKNOWN, never as zero).
 	NativeMeasurementSessions func() int
 	// NativeLinkCapacity (V70 P0.4): optional per-direction link-capacity
-	// ESTIMATE in Mbps (the node's observed high-water mark). Carried next
-	// to the load EWMA so the controller can compute headroom; nil keeps
-	// the V66-era behavior (capacity fields = load only).
-	NativeLinkCapacity func() (float64, float64)
+	// ESTIMATE in Mbps (the node's observed high-water mark) WITH the
+	// per-direction evidence timestamps — the unix seconds of the last
+	// material corroboration (0 = never / unknown — V70 Phase 3, F70-09).
+	// Carried next to the load EWMA under the "lcap2" attestation (V70
+	// Phase 3, F70-06) so a new controller only ever trusts a
+	// signed-for estimate; nil keeps the V66-era behavior (capacity
+	// fields = load only).
+	NativeLinkCapacity func() (dl, ul float64, observedDL, observedUL int64)
 	// NativeMeasurementSessionsDL/UL (V70 P0.4): optional direction-split
 	// payload-session counts. When both are set the heartbeat additionally
 	// carries measurement_sessions_dl/ul under their own "msess2"
@@ -1091,7 +1096,12 @@ func (a *Agent) heartbeatOnce(ctx context.Context, client *http.Client) error {
 		// still verifies; the fields ride the same authenticated
 		// heartbeat envelope as everything else the controller trusts
 		// from this member).
-		hb.LinkCapacityDL, hb.LinkCapacityUL = a.cfg.NativeLinkCapacity()
+		// V70 Phase 3 (F70-06): the values additionally carry their own
+		// "lcap2" identity-key attestation binding estimate + freshness
+		// — a new controller records them ONLY with a valid signature, so
+		// a legacy daemon (no attest) never presents unverified capacity.
+		hb.LinkCapacityDL, hb.LinkCapacityUL, hb.LinkObservedDL, hb.LinkObservedUL = a.cfg.NativeLinkCapacity()
+		hb.LinkAttest = ed25519.Sign(a.id.Priv, []byte(LinkCapacityBinderV2(string(a.id.NodeID()), hb.At, hb.LinkCapacityDL, hb.LinkCapacityUL, hb.LinkObservedDL, hb.LinkObservedUL)))
 	}
 	if a.cfg.NativeMeasurementSessionsDL != nil && a.cfg.NativeMeasurementSessionsUL != nil {
 		// V70 P0.4: direction-split payload-session counts under a
@@ -2149,6 +2159,21 @@ type HeartbeatRequest struct {
 	// the CURRENT LOAD EWMA.
 	LinkCapacityDL float64 `json:"link_capacity_dl,omitempty"`
 	LinkCapacityUL float64 `json:"link_capacity_ul,omitempty"`
+	// V70 Phase 3 (F70-09): per-direction evidence freshness — the unix
+	// seconds of the last MATERIAL CORROBORATION of each estimate (a
+	// sample that rose the high-water mark or demonstrated a substantial
+	// fraction of it). 0 = estimate present but never corroborated /
+	// legacy pre-V70.3 daemon (UNKNOWN freshness — qualification treats
+	// such evidence as stale, never fresh).
+	LinkObservedDL int64 `json:"link_observed_dl,omitempty"`
+	LinkObservedUL int64 `json:"link_observed_ul,omitempty"`
+	// V70 Phase 3 (F70-06): the "lcap2" attestation — the identity-key
+	// signature over LinkCapacityBinderV2 binding BOTH estimates and
+	// BOTH observation timestamps to this member and this heartbeat.
+	// A controller at/above V70.3 records link capacity ONLY from a
+	// valid lcap2 (a value without it stays unrecorded — a legacy node
+	// never looks verified).
+	LinkAttest []byte `json:"link_attest,omitempty"`
 	// V70 P0.4: direction-split counts under their own "msess2" attest.
 	MeasurementSessionsDL int    `json:"measurement_sessions_dl,omitempty"`
 	MeasurementSessionsUL int    `json:"measurement_sessions_ul,omitempty"`
@@ -2171,6 +2196,21 @@ func MeasurementSessionsBinder(nodeID string, at int64, count int) string {
 // for the total.
 func MeasurementSessionsBinderV2(nodeID string, at int64, count, dl, ul int) string {
 	return strings.Join([]string{"msess2", nodeID, fmtInt(at), fmtInt(int64(count)), fmtInt(int64(dl)), fmtInt(int64(ul))}, "|")
+}
+
+// LinkCapacityBinderV2 is the V70 Phase-3 "lcap2" attestation string: the
+// node's identity-key signature over BOTH per-direction link-capacity
+// estimates AND their observation timestamps (F70-06/F70-09). Floats use a
+// fixed 3-decimal format so both sides sign byte-identical strings.
+func LinkCapacityBinderV2(nodeID string, at int64, linkDL, linkUL float64, observedDL, observedUL int64) string {
+	return strings.Join([]string{"lcap2", nodeID, fmtInt(at),
+		fmtMbps(linkDL), fmtMbps(linkUL), fmtInt(observedDL), fmtInt(observedUL)}, "|")
+}
+
+// fmtMbps renders a capacity value deterministically for the lcap2 binder
+// (both signer and verifier use this exact format).
+func fmtMbps(v float64) string {
+	return strconv.FormatFloat(v, 'f', 3, 64)
 }
 
 // WGAttestBinder is the canonical V62 WG-SEC-01 attestation message. "|"

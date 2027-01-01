@@ -567,3 +567,118 @@ func TestHeartbeatMeasurementSessionsAttestV2(t *testing.T) {
 		t.Fatalf("legacy msess path must still work, got %d", m.ActiveSessions)
 	}
 }
+
+// TestHeartbeatLinkCapacityAttest (V70 Phase 3, F70-06/F70-09) covers the
+// "lcap2" link-capacity attestation: valid estimates+timestamps are
+// recorded; a forged attest is refused + counted and keeps previous
+// values; a LEGACY daemon's un-attested link_capacity fields are NEVER
+// recorded (a node without the attest never looks verified); an absurd
+// value under a valid signature is refused; a future observation beyond
+// the skew bound is refused.
+func TestHeartbeatLinkCapacityAttest(t *testing.T) {
+	api, mux, _ := newAPI(t)
+	nodePub, nodePriv, _ := ed25519.GenerateKey(rand.Reader)
+	nodeID := string(swarm.IDFromKey(nodePub))
+	nonce := challengeOf(t, mux, nodeID)
+	if _, body := post(t, mux, "/swarm/v1/enroll", enrollReq(nodeID, nodePub, nodePriv, "node", swarm.ToSVersion, nonce)); !strings.Contains(string(body), `"accepted":true`) {
+		t.Fatalf("enroll: %s", body)
+	}
+	member := func() swarm.Member {
+		members, _ := signedMembers(t, mux, "")
+		for _, m := range members {
+			if m.ID == swarm.NodeID(nodeID) {
+				return m
+			}
+		}
+		t.Fatal("member missing")
+		return swarm.Member{}
+	}
+	hbBase := func(seq int64) HeartbeatRequest {
+		h := HeartbeatRequest{
+			NodeID: nodeID, Endpoint: "https://lcap2.example:8080",
+			Health: "healthy", At: time.Now().Unix(), Seq: seq, Version: "1.6.0-beta.11",
+		}
+		h.Sig = ed25519.Sign(nodePriv, []byte(h.Binder()))
+		return h
+	}
+
+	// 1. valid lcap2: estimates + observation timestamps recorded
+	at := time.Now().Unix()
+	h1 := hbBase(1)
+	h1.LinkCapacityDL, h1.LinkCapacityUL = 950.5, 480.25
+	h1.LinkObservedDL, h1.LinkObservedUL = at-20, at-25
+	h1.LinkAttest = ed25519.Sign(nodePriv, []byte(swarm.LinkCapacityBinderV2(nodeID, at, h1.LinkCapacityDL, h1.LinkCapacityUL, h1.LinkObservedDL, h1.LinkObservedUL)))
+	h1.Sig = ed25519.Sign(nodePriv, []byte(h1.Binder()))
+	if _, body := post(t, mux, "/swarm/v1/heartbeat", h1); !strings.Contains(string(body), `"ok":true`) {
+		t.Fatalf("hb 1: %s", body)
+	}
+	m := member()
+	if m.LinkCapacityDL != 950.5 || m.LinkCapacityUL != 480.25 || m.LinkObservedDL != at-20 || m.LinkObservedUL != at-25 {
+		t.Fatalf("valid lcap2 must record estimates+timestamps, got %+v", m)
+	}
+
+	// 2. forged lcap2 (attacker key): refused, keeps previous values, counted
+	_, attackerPriv, _ := ed25519.GenerateKey(rand.Reader)
+	h2 := hbBase(2)
+	h2.LinkCapacityDL, h2.LinkCapacityUL = 9000, 8000
+	h2.LinkObservedDL, h2.LinkObservedUL = at, at
+	h2.LinkAttest = ed25519.Sign(attackerPriv, []byte(swarm.LinkCapacityBinderV2(nodeID, h2.At, h2.LinkCapacityDL, h2.LinkCapacityUL, h2.LinkObservedDL, h2.LinkObservedUL)))
+	h2.Sig = ed25519.Sign(nodePriv, []byte(h2.Binder()))
+	if _, body := post(t, mux, "/swarm/v1/heartbeat", h2); !strings.Contains(string(body), `"ok":true`) {
+		t.Fatalf("hb 2: %s", body)
+	}
+	m = member()
+	if m.LinkCapacityDL != 950.5 || m.LinkCapacityUL != 480.25 {
+		t.Fatalf("forged lcap2 must keep previous estimates, got %+v", m)
+	}
+	api.mu.Lock()
+	rejected := api.wgAttestRejected[nodeID]
+	api.mu.Unlock()
+	if rejected == 0 {
+		t.Fatal("the forged lcap2 must be counted (fail-visible)")
+	}
+
+	// 3. LEGACY daemon: un-attested link_capacity fields are NEVER
+	// recorded — the member keeps its previously attested values (F70-06)
+	h3 := hbBase(3)
+	h3.LinkCapacityDL, h3.LinkCapacityUL = 5000, 5000
+	h3.LinkObservedDL, h3.LinkObservedUL = at, at
+	// no LinkAttest
+	h3.Sig = ed25519.Sign(nodePriv, []byte(h3.Binder()))
+	if _, body := post(t, mux, "/swarm/v1/heartbeat", h3); !strings.Contains(string(body), `"ok":true`) {
+		t.Fatalf("hb 3: %s", body)
+	}
+	m = member()
+	if m.LinkCapacityDL != 950.5 || m.LinkCapacityUL != 480.25 {
+		t.Fatalf("un-attested legacy values must NOT be recorded, got %+v", m)
+	}
+
+	// 4. absurd value under a VALID signature: refused + counted (the
+	// signature binds what the node claims, not that the claim is sane)
+	h4 := hbBase(4)
+	h4.LinkCapacityDL, h4.LinkCapacityUL = 2e9, 10
+	h4.LinkObservedDL, h4.LinkObservedUL = at, at
+	h4.LinkAttest = ed25519.Sign(nodePriv, []byte(swarm.LinkCapacityBinderV2(nodeID, h4.At, h4.LinkCapacityDL, h4.LinkCapacityUL, h4.LinkObservedDL, h4.LinkObservedUL)))
+	h4.Sig = ed25519.Sign(nodePriv, []byte(h4.Binder()))
+	if _, body := post(t, mux, "/swarm/v1/heartbeat", h4); !strings.Contains(string(body), `"ok":true`) {
+		t.Fatalf("hb 4: %s", body)
+	}
+	m = member()
+	if m.LinkCapacityDL != 950.5 {
+		t.Fatalf("out-of-range estimate must be refused, got %+v", m)
+	}
+
+	// 5. observation timestamp far in the future: refused (replay-class)
+	h5 := hbBase(5)
+	h5.LinkCapacityDL, h5.LinkCapacityUL = 900, 900
+	h5.LinkObservedDL, h5.LinkObservedUL = at+3600, at+3600
+	h5.LinkAttest = ed25519.Sign(nodePriv, []byte(swarm.LinkCapacityBinderV2(nodeID, h5.At, h5.LinkCapacityDL, h5.LinkCapacityUL, h5.LinkObservedDL, h5.LinkObservedUL)))
+	h5.Sig = ed25519.Sign(nodePriv, []byte(h5.Binder()))
+	if _, body := post(t, mux, "/swarm/v1/heartbeat", h5); !strings.Contains(string(body), `"ok":true`) {
+		t.Fatalf("hb 5: %s", body)
+	}
+	m = member()
+	if m.LinkObservedDL != at-20 {
+		t.Fatalf("a future observation timestamp must be refused, got %+v", m)
+	}
+}

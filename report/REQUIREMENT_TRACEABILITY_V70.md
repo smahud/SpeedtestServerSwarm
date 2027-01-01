@@ -86,3 +86,49 @@ G1 P · G2 P · **G3 FAIL** (PASS_LAB web dua-engine bukan PASS_REAL; K2–K5 + 
   → probe pemilihan server, bukan jalur payload (register V70 addendum).
 - WG in-tunnel RPC / roaming / mixed-version / WGR3 matrix — antrean
   berikutnya (infrastruktur lab siap).
+
+---
+
+## Addendum V70-3 (Phase 3, 2027-01-01) — register F70-01..F70-25: verifikasi & closure
+
+Setiap temuan diverifikasi terhadap SOURCE aktual di HEAD `96f4583`
+(3 sub-auditur independen untuk kelompok web/httpapi, entropy-lab, WG/CLI;
+verifikasi utama pada baris sumber). Status CLOSED hanya dengan bukti
+kode + regression test; koreksi yang eksekusinya butuh vantage netns
+dilabel IMPLEMENTED (verifikasi eksekusi tertunda — sandbox tanpa netns).
+
+| ID | Verifikasi @96f4583 | Koreksi Phase 3 | Status |
+|---|---|---|---|
+| F70-01 completion timestamp-based | OPEN (sessions.go hanya timestamp) | exact in-flight connDL/connUL + completion = semua koneksi arah selesai (+grace anti-flicker terbatas) | **CLOSED** (kode+test) |
+| F70-02 paralel tak exact | OPEN | PayloadBegin/End di lane TCP+WS+HTTP; ActiveConnections/SnapshotDetail | **CLOSED** (kode+test) |
+| F70-03 activity pra-validasi | OPEN (httpapi.go:398-413; netgauge dispatch top) | touch post-validasi semua lane; Options.SessionPayload baru | **CLOSED** (kode+test) |
+| F70-04 eviction full-scan | OPEN | admission-order list O(1) + overflow-GC rate-limited + refuse-when-all-active | **CLOSED** (kode+test) |
+| F70-05 freshness arah tak terpisah | OPEN | kaki session_load workerqual arah-spesifik (ActiveSessionsDL/UL) | **CLOSED** (kode+test; interpretasi: qualification arah-spesifik — timestamps per arah telah ada) |
+| F70-06 LinkCapacity tanpa attest | OPEN (direkam un-attested) | attest "lcap2" (sign+verify+bounds; legacy tak direkam; forge→counter) | **CLOSED** (kode+test) |
+| F70-07 UNKNOWN arah → PASS | OPEN (kondisi `\|\|`) | headroom arah-spesifik; tak meminjam bukti arah lain | **CLOSED** (kode+test) |
+| F70-08 headroom 0 eligible | OPEN | KNOWN-EXHAUSTED = FAIL (beda dari UNKNOWN) | **CLOSED** (kode+test) |
+| F70-09 peak tanpa freshness/uncertainty | OPEN | corroboration per arah + link_observed_dl/ul + STALE→UNKNOWN + bahasa lower-bound | **CLOSED** (kode+test) |
+| F70-10 weight compression | OPEN (MaxWeightBounded=4) | bound beku dipertahankan (§7.6); diferensiasi via admission evidence + WeightDL/UL signed true-value | **CLOSED** (sesuai §11.6 — admission sebelum normalisasi; bound tidak diubah) |
+| F70-11 formula agregat lama | OPEN (bukti: 112,33 vs 8,0 Mbps = 14×) | aggregate_goodput = bytes×8/common-window; sum-of-rates bernama benar; per-client exit/elapsed; rundir | **IMPLEMENTED** (verifikasi eksekusi: vantage/CI) |
+| F70-12 counter UNAVAILABLE | OPEN (sysfs tak netns-aware) | semua bacaan /proc/net/dev + nsenter; UNAVAILABLE tetap UNAVAILABLE | **IMPLEMENTED** (verifikasi eksekusi: vantage/CI) |
+| F70-13 node ISP tanpa counter | OPEN | node isp-attach (r%d) + uplink dua sisi (ua/ub) + sisi parent tiap link | **IMPLEMENTED** (verifikasi eksekusi: vantage/CI) |
+| F70-14 IPv6 tak konsisten | OPEN | predikat kanonis result_ok() di semua lapisan + v6_probed/ok terekam & teragregasi | **IMPLEMENTED** (verifikasi eksekusi: vantage/CI) |
+| F70-15 runner masking | OPEN (pipe+`\|\| true`; lab.py exit 0) | set -euo pipefail + PIPESTATUS + FAIL-exit-1; lab.py run_error→sys.exit(1) | **IMPLEMENTED** (kode; bash -n OK) |
+| F70-16 wan kosong → zero-relay | OPEN (PASS dengan wan `{}`) | wan_available/wan_relay_verification UNKNOWN; tabel UNKNOWN; summary historis diregenerasi (raw utuh) | **CLOSED** (smoke-test pada evidence committed) |
+| F70-17 S1–S7 | OPEN (lab-only; unsigned; hardcode) | fondasi S1 wiring produk (SessionPayload + post-validasi); S2–S7 antrean K2–K5 | **OPEN (partial)** |
+| F70-18 RPC WG under entropy | OPEN (NOT_RUN) | overlay survey per fase (handshake fresh + rtt_ewma_ms≥0 sampled; lazy OK) | **IMPLEMENTED** (verifikasi eksekusi: vantage netns) |
+| F70-19 restart stale state | OPEN (bukti: took_s 0.0 pre-kill) | wait_enrolled(after_t) + re_enrolled_fresh_after_restart + freshness_rule | **IMPLEMENTED** (verifikasi eksekusi: vantage netns) |
+| F70-20 legacy runner | run.sh OPEN / run-netns CLOSED | run.sh menolak default (exit 3) tanpa acknowledgment eksplisit real-egress | **CLOSED** (default-refuse; lane eksplisit utk operator) |
+| F70-21 persisted missing = false | OPEN (kedua runner) | `"persisted" in res and res["persisted"] is False` (missing = REFUSED) | **CLOSED** (kode) |
+| F70-22 routed/NAT coverage | OPEN | status BLOCKED_TEST_VANTAGE machine-visible di coverage.json | **OPEN** (butuh vantage otorisasi — P0.5) |
+| F70-23 concurrent benefit | OPEN | — (butuh mekanisme compliant; bench kini formula-benar) | **OPEN** |
+| F70-24 native CLI DL/UL | OPEN (negative-by-binary) | tidak dibuka ulang (locked §P0.2: tanpa hipotesis material baru); watch tetap jalur deteksi | **OPEN** (eksternal) |
+| F70-25 real-fleet acceptance | OPEN | gated (K2–K5, VPSxxx, otorisasi operator) | **OPEN** (gated) |
+
+Test regression Phase 3: `internal/native/sessions_v70p3_test.go`
+(matriks Part 10.5), `internal/httpapi/session_activity_test.go`,
+`internal/control/wgattest_test.go::TestHeartbeatLinkCapacityAttest`,
+`workerqual_test.go` (rewrite headroom 6 kasus),
+`cmd/speedtestserver/distribution_test.go` (corroboration per arah).
+Suite lokal penuh HIJAU pada SHA kerja; CI GitHub Actions diverifikasi
+pada SHA terdorong.
