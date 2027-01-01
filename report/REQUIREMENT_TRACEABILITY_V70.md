@@ -42,7 +42,7 @@ FAIL / NOT_RUN / BLOCKED.
 | PING/handshake dikecualikan | **IMPLEMENTED** | TouchControl; test ControlOnlyNeverCounts + TouchedByLanes (HI/PING tidak dihitung) |
 | GC periodik, bounded, race-safe | **IMPLEMENTED** | sweeper 30s diikat lifecycle; MaxTrackedSessions; test BoundedEviction |
 | Telemetry diverifikasi sebelum mutasi state | **IMPLEMENTED** | msess2 attest verify (forge = refused + counter, nilai lama dipertahankan); test AttestV2 |
-| Kapasitas ≠ utilization | DOKUMENTASI (audit) | CapacityDL/UL EWMA dicatat sebagai defect terbuka — perlu desain field terpisah (antrean; tidak dikebut tanpa desain sesuai anti-overengineering) |
+| Kapasitas ≠ utilization | **IMPLEMENTED (V70-2, f6d95b6)** | peak-follower estimasi link (link_capacity_dl/ul, out-of-Binder wire-compat) + bobot lease = HEADROOM (inversi diperbaiki: NormalizeHeadroom) + kaki headroom workerqual PASS-dengan-nilai; test penuh |
 
 ## P0.5 — Extend entropy lab
 
@@ -59,7 +59,8 @@ FAIL / NOT_RUN / BLOCKED.
 |---|---|---|
 | Daemon nyata + consent/enrollment + signed membership pada profil heterogen bershape | **PASS_LAB skala 20** | daemon-s20-ctrl: 20/20 reachable, 20 enrolled (agent_state), 21 members di members.json; overlay wg_started per node |
 | Verifikasi TCP 8080 eksternal + UDP bound | YA (verify per-run; UDP-bound in-ns) |  |
-| In-tunnel RPC / P2P / relay / roaming / outage / mixed-version / WGR3 | NOT_RUN sesi ini (antrean; infrastruktur siap) | V70_EXECUTION §sisa |
+| Outage/restart resilience | **PASS_LAB (V70-2)** | wg-resilience.py (evidence entropy-lab/wg-resilience-s5-*): serving 5/5 saat controller mati; deteksi 50 dtk → pending; re-enroll 30 dtk; node-restart identitas durable tanpa duplikat |
+| In-tunnel RPC / roaming / mixed-version / WGR3 | NOT_RUN (antrean lanjutan; infrastruktur siap) | — |
 | Tidak ada bulk measurement via WG | DIPERTAHANKAN (desain koordinasi-saja; tidak ada jalur payload baru) | |
 
 ## P0.7 — Evidence & harness integrity
@@ -75,3 +76,13 @@ FAIL / NOT_RUN / BLOCKED.
 ## Gate G1–G6 (definisi kanonis, tak berubah)
 
 G1 P · G2 P · **G3 FAIL** (PASS_LAB web dua-engine bukan PASS_REAL; K2–K5 + fleet fisik belum) · G4 P · G5 P (CI diverifikasi pada SHA akhir) · G6 NOT_VERIFIED · **BETA_READY NO**.
+
+
+## Addendum V70-2 (f6d95b6) — status antrean V70-1
+
+- ~~CapacityDL/UL terpisah dari utilization~~ — **SELESAI** (headroom).
+- OH-5 (WS-UL non-dispatcher) — **DITUTUP dengan bukti**: WS ekstra ke
+  server non-terpilih muncul juga pada kontrol negatif base dengan 0 byte
+  → probe pemilihan server, bukan jalur payload (register V70 addendum).
+- WG in-tunnel RPC / roaming / mixed-version / WGR3 matrix — antrean
+  berikutnya (infrastruktur lab siap).

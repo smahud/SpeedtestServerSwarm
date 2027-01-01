@@ -1,5 +1,10 @@
 # V70 EXECUTION — sesi V70 (2027-01-01): session/capacity correction, harness integrity, clean-checkout web repro, entropy re-run
 
+> **Sesi V70-2 (lanjutan, commit f6d95b6):** menuntaskan antrean V70-1 yang
+> actionable — P0.4 kapasitas (headroom), P0.6 resilience WG (outage/restart),
+> penutupan OH-5 WS-UL dengan bukti, dan re-run matriks entropy pada biner
+> baru. Rincian di bagian "Sesi V70-2" di bawah.
+
 Baseline audited: `20c101ff4cb84a68b2d286e73b1488f5b48e64a4` (operator work-plan
 lock, verified == HEAD; tree clean). Kerja sesi ini pada `6308a1d` (setelah
 perbaikan defect nyata, dirinci di bawah). Dokumen LOCKED
@@ -118,3 +123,64 @@ pada SHA terdorong — lihat commit docs) · G6 NOT_VERIFIED. **BETA_READY NO.**
 4. L3/NAT emulation (sandbox tanpa nftables/ip_forward) — perlu vantage
    otorisasi (runner siap).
 5. CapacityDL/UL terpisah dari utilization — desain field telemetri (antrean).
+
+
+---
+
+## Sesi V70-2 (lanjutan sampai selesai) — P0.4 kapasitas, P0.6 resilience, OH-5
+
+### P0.4 selesai penuh: pemisahan kapasitas dari utilisasi (f6d95b6)
+
+Defect laporan 02a2ee6 (CapacityDL/UL = EWMA utilisasi; node idle 1 Gbps
+terbaca ~0; node sibuk 20 Mbps terbaca 20) DIPERBAIKI sebagai produk:
+
+1. **capacityTracker** menambah peak-follower per arah: high-water mark
+   naik instan ke rate observasi baru, decay lambat (alpha 0.002 @
+   30 dtk ≈ ingatan ber-jam) = **estimasi kapabilitas link**; 0 = belum
+   pernah teramati = UNKNOWN (tak pernah difabrikasi). Load EWMA tetap
+   `capacity_dl/ul` (semantik tak berubah).
+2. **Heartbeat** membawa `link_capacity_dl/ul` baru DI LUAR base Binder
+   (wire-compat, postur field V68); **Member** + controller mencatat
+   `LinkCapacityDL/UL`.
+3. **INVERSI BOBOT DIPERBAIKI**: routescheduler + steerscheduler kini
+   menimbang **HEADROOM** (`NormalizeHeadroom`: estimasi − load, clamp 0,
+   arah lebih lemah membatasi) — bukan load mentah (lama: node makin sibuk
+   makin berat, node idle-mampu di lantai). Daemon pra-V70 (tanpa estimasi)
+   jujur jatuh ke MinWeight. WeightDL/UL ter-tanda-tangan mencatat
+   headroom; Note diperbarui jujur.
+4. **workerqual** kaki headroom: PASS dengan nilai saat estimasi teramati
+   (est−load per arah), UNKNOWN tanpa estimasi. Verdict +HeadroomMbpsDL/UL.
+
+Test: tracker load-vs-estimate (pemisahan + tak difabrikasi) ·
+NormalizeHeadroom{,DL} (urutan idle>busy, unknown/saturated=MinWeight) ·
+TestQualificationHeadroomFromLinkEstimate (3 kasus) · TestRouteScheduler
+diupdate ke semantik headroom (+ legacy MinWeight). Suite control/routeplan/
+swarm/cmd/native HIJAU; gofmt bersih.
+
+### P0.6 selesai: resilience WG under entropy (wg-resilience.py)
+
+Skenario layer-2 pada lab entropy (5 node bershape, daemon f6d95b6,
+evidence `entropy-lab/wg-resilience-s5-*`):
+
+- **Controller outage**: native plane tetap MELAYANI 5/5 selama controller
+  MATI (independensi — klaim produk kunci); agent mendeteksi dalam 50 dtk
+  (3 heartbeat gagal) → pending.
+- **Controller restart** (state dir sama → identitas + NetworkID sama):
+  5/5 re-enroll dalam 30 dtk, member ID IDENTIK, tanpa duplikat.
+- **Node restart** (identitas durable): refused saat mati (signature jujur),
+  re-enroll sebagai member YANG SAMA (6→6, nol ID baru), final serving 5/5.
+
+### OH-5 (WS-UL non-dispatcher) DITUTUP dengan bukti
+
+Analisis seluruh client.json repro (enam run, dua engine): WS kedua ke
+server non-terpilih (`kudus`) muncul pada SEMUA kombinasi termasuk **base
+(kontrol negatif)** — dan pada base kudus **0 byte**. Kesimpulan: WS ekstra
+= probe pemilihan server engine (kontrol, tanpa payload) — BUKAN jalur
+distribusi UL. Falsifikasi bersih; register diperbarui; reopening condition
+dicatat (engine baru dengan WS endpoint negotiation).
+
+### Re-run matriks entropy pada biner baru (f6d95b6/686c4eaaf)
+
+infra 1–100 SEMUA PASS ulang (evidence run dir 20270101T13*); daemon bench:
+C=5 agregat **587,02 Mbps** dalam window bersama 33,5 dtk (spread per-klien
+1,9–241,9 Mbps = fisika loss/RTT tiap member; rumus byte×8/interval bersama).

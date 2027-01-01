@@ -55,3 +55,23 @@
 2. The mobile/firefox/webkit loopback rows (runs in flight at report time — the harness is one command: `tests/web-handoff/run-loopback.sh <client> 01`).
 3. The port-collision trap (disclosed): NEVER run the CLI lab and the loopback web lab concurrently — both bind 127.0.0.2/.3:8080 (this session burned a set of cross-engine runs on it; the contaminated runs were replaced).
 4. `net.core.rmem_max` sysctl decision for the fleet (H-67-3).
+
+---
+
+## V70 addendum (2027-01-01, sesi V70-2) — register pembaruan
+
+**OH-5 (WS upload ke node non-dispatcher) — DITUTUP dengan bukti negatif yang bersih:**
+Repro web-307 clean-checkout (evidence `report/evidence/v70/web-307-clean-repro/`)
+menunjukkan engine membuka WS kedua ke `kudus.an-group.my.id:8080/ws` (server
+NON-terpilih) pada SEMUA kombinasi — TERMASUK **base (kontrol negatif)**.
+Pada run base, `kudus` tetap **0 byte DL/UL** (evaluator FAILED benar).
+Kesimpulan: WS ekstra itu = probe pemilihan server engine (kontrol, tanpa
+payload measurement) — BUKAN mekanisme distribusi UL. Hipotesis "WS ke node
+non-dispatcher bisa membawa payload UL untuk kelas Edge" difalsifikasi pada
+klas bukti ini; jalur UL web tetap 307-POST-handoff (terbukti) — WS-UL
+Edge-class tetap terkunci perilaku engine (single-WS-node, temuan V67).
+Reopening condition: engine versi baru yang membawa WS endpoint negotiation.
+
+**Ditambahkan (dari sesi V70-2):** tidak ada hipotesis riset protokol baru
+yang terbuka dari evidence sesi ini; pekerjaan V70-2 = koreksi produk
+(kapasitas/headroom), resilience WG, dan penutupan OH-5.

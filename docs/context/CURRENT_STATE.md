@@ -1,7 +1,18 @@
-# Current state — V70 fase-1: SESSION REGISTRY DIREKSI-AWARE + COMPLETION (msess2 attest terpisah, wire-compat) + ENTROPY EVIDENCE INTEGRITY PENUH (19 run unik, 256/256, fault-throughput terukur, WG 20-node enrolled 21 members) + WEB 307 CLEAN-CHECKOUT REPRO DUA ENGINE (chromium 153 + firefox 155: base FAILED benar, 01/012 PASS multi-node DL+UL, relay 0) + harness fix stub-orphan ⇒ gate TAK BERUBANG: G3 FAIL (K2-K5 operator; CLI-native negative-by-binary); BETA_READY NO
+# Current state — V70 fase-1: SESSION REGISTRY DIREKSI-AWARE + COMPLETION (msess2 attest terpisah, wire-compat) + ENTROPY EVIDENCE INTEGRITY PENUH (19 run unik, 256/256, fault-throughput terukur, WG 20-node enrolled 21 members) + WEB 307 CLEAN-CHECKOUT REPRO DUA ENGINE (chromium 153 + firefox 155: base FAILED benar, 01/012 PASS multi-node DL+UL, relay 0) + harness fix stub-orphan · V70-2: kapasitas/headroom SELESAI + WG-resilience PASS_LAB + OH-5 WS-UL ditutup bukti ⇒ gate TAK BERUBANG: G3 FAIL (K2-K5 operator; CLI-native negative-by-binary); BETA_READY NO
 
 
 
+
+
+## 2027-01-01 (sesi V70-2, lanjutan sampai selesai) — P0.4 kapasitas penuh + P0.6 resilience WG + penutupan OH-5
+
+**V70-2 (bukti: [V70_EXECUTION](../report/V70_EXECUTION.md) §Sesi V70-2 + [REQUIREMENT_TRACEABILITY_V70](../report/REQUIREMENT_TRACEABILITY_V70.md) addendum + evidence entropy-lab/wg-resilience-s5-*):**
+
+- **P0.4 KAPASITAS SELESAI (f6d95b6):** capacityTracker + peak-follower per arah (estimasi link; decay alpha 0.002 ≈ ingatan ber-jam; 0 = UNKNOWN tak difabrikasi) → heartbeat `link_capacity_dl/ul` (di luar base Binder, wire-compat) → Member.LinkCapacityDL/UL. **INVERSI BOBOT DIPERBAIKI**: routescheduler+steerscheduler menimbang HEADROOM (NormalizeHeadroom = estimasi−load, clamp 0, arah lemah membatasi) — bukan load mentah (dulu: makin sibuk makin berat, idle-mampu di lantai); daemon pra-V70 jujur MinWeight; WeightDL/UL ter-tanda-tangan = headroom. workerqual kaki headroom PASS-dengan-nilai / UNKNOWN tanpa estimasi. Test: tracker, normalizer, qualification, route-scheduler (update semantik) — suite HIJAU.
+- **P0.6 RESILIENCE WG (wg-resilience.py, PASS_LAB):** controller-outage: native plane tetap melayani 5/5 selama controller MATI (independensi); deteksi agent 50 dtk → pending; controller-restart (identitas sama): 5/5 re-enroll 30 dtk, member ID identik; node-restart (identitas durable): refused saat mati, re-enroll member SAMA tanpa duplikat (6→6), final 5/5.
+- **OH-5 WS-UL DITUTUP dengan bukti:** WS kedua ke server non-terpilih (kudus) muncul pada SEMUA kombinasi repro termasuk BASE (kontrol negatif) — dan pada base kudus 0 byte → WS ekstra = probe pemilihan server (kontrol, tanpa payload), BUKAN jalur distribusi UL. Register riset diperbarui + reopening condition (engine baru dgn WS endpoint negotiation).
+- **Re-run entropy pada biner baru:** infra 1–100 semua PASS ulang; bench C=5 agregat 587,02 Mbps window bersama 33,5 dtk (spread 1,9–241,9 = fisika per-node). Evidence run-dir 20270101T13* + wg-resilience.
+- **NOL perubahan fleet; nol PASS_REAL; evaluator/gate/dokumen LOCKED tak tersentuh.**
 
 ## 2027-01-01 (sesi V70) — V70 fase-1 checkpoint (P0.4 + P0.7 + P0.3 + P0.5/P0.6; baseline 20c101f → kerja di 6308a1d)
 
