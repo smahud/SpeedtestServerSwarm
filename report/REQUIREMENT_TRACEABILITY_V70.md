@@ -132,3 +132,33 @@ Test regression Phase 3: `internal/native/sessions_v70p3_test.go`
 `cmd/speedtestserver/distribution_test.go` (corroboration per arah).
 Suite lokal penuh HIJAU pada SHA kerja; CI GitHub Actions diverifikasi
 pada SHA terdorong.
+
+## Addendum V70-3-C (Phase 3 Corrective, 2027-01-01) — defect audit A/B/C + reservation accounting + P0.7 provenance
+
+Baseline audit operator: HEAD `1ea7adc` (implementasi V70-3 `9359a30`); SHA
+`319c548`/`20c101f`/`96f4583`/`6308a1d` = commit leluhur (V69 verifikasi,
+freeze rencana V70, verifikasi V70-2, fix P0.4/P0.7 fase-1) — semua pada
+ancestry main yang sama, tidak ada baseline yang saling bertentangan.
+
+| Temuan audit independen | Status audit | Koreksi | Status |
+|---|---|---|---|
+| Defect A: completion ordering (emit-done SEBELUM PayloadEnd → lastDL > doneDL → leg "aktif" sampai idle-window 90 dtk, bukan done-grace 15 dtk) | OPEN di 9359a30 (netgauge TCP DL+UL, WS DL+UL, httpapi upload: onBody/done sebelum bracket end) | PayloadEnd/bracket-end dipindah SEBELUM emit done/interrupted pada SEMUA lane + invariant test produksi (lastDL/lastUL ≤ doneDL/ul) | **FIXED_AND_VERIFIED** (test produksi lintas lane + httpapi ordering) |
+| Defect B: gcLocked() menghapus entry berumur tanpa cek connDL/connUL > 0 | OPEN di 9359a30 | GC skip entry dengan koneksi in-flight; lost-release reconcile pada lostReleaseAge 24 jam (> MaxConnectionSeconds 3600 s mana pun — pembuktian via batas deadline koneksi server) | **FIXED_AND_VERIFIED** (GC-keep + lost-release + beyond-90s test) |
+| Defect C: counter UUID+arah tanpa identitas per-koneksi → duplicate close mengurangi slot koneksi lain | OPEN di 9359a30 (floor-0 saja) | PayloadBegin mengembalikan handle PayloadConn dengan End() exactly-once; lane native/WS migrasi ke handle; bracket httpapi exactly-once per request (closure guard); legacy PayloadEnd tetap utk bridge httpapi | **FIXED_AND_VERIFIED** (duplicate-close-never-steals + httpapi duplicate-end test) |
+| Reservation accounting tidak ada (repo-wide search: nol) | TIDAK ADA | internal/control/reservations.go: ledger per-node per-arah (Reserve atomik terhadap headroom ter-attest, UNKNOWN fail-closed ErrNoCapacity, over-allocation ErrExhausted; lifecycle create/validate/commit/release/expire/revoke/reconcile; duplicate release idempotent; restart→UNKNOWN→revoked sampai re-attest; member-leave→revoke); kaki headroom workerqual mengurangi reservasi aktif; bound scheduler beku TIDAK diubah | **IMPLEMENTED_AND_VERIFIED** (12 test: 2-concurrent, 40-concurrent, arah independen, expiry, disconnect, restart, stale, duplicate release, UNKNOWN, exhaustion, lifecycle, integrasi qualification) |
+| P0.7 defect: false-zero WAN (wan_available=bool(links) cukup dengan counter client-facing) | OPEN (report.py) | zero-observed hanya bila dump final ("drops" ada) + postdate bukti client + minimal satu counter client↔node; missing/stale/mid-run = UNKNOWN; inter-node > 0 tetap traffic-observed (bukti positif tak butuh kelengkapan) | **FIXED_AND_VERIFIED** (probe perilaku 6 skenario sintetis) |
+| P0.7 defect: provenance source↔binary tak terikat (mtime-only) | OPEN (lab.py, run-scales.sh) | reject dirty tree; sidecar `<bin>.prov` mengikat source_sha ↔ binary_sha256; lab.py memverifikasi pasangan sebelum run apa pun (fail-closed); run-scales.sh rebuild hanya bila provenance tak cocok (mtime tak dipakai lagi) | **IMPLEMENTED_NOT_VERIFIED** (kode + bash -n; eksekusi lab butuh vantage netns) |
+
+Test regression sesi ini: `internal/native/sessions_v70pc_test.go`
+(10 bukti: ordering produksi DL/UL/WS lintas-lane, interrupted, GC-keep,
+lost-release, beyond-90s, duplicate-close, error-path, race),
+`internal/control/reservations_v70pc_test.go` (12 bukti),
+`internal/httpapi/sessions_v70pc_test.go` (4 bukti). Suite penuh
+`go test ./... -count=1` HIJAU; `go vet` bersih; `gofmt` bersih;
+`-race` HIJAU pada native/control/httpapi.
+
+P0.3 status sesi ini: WebEvent/DelegatedSession tetap BELUM di-wire di
+main (sesi fokus korektif P0.4/P0.7 sesuai mandat anti-trap; S1–S8 tetap
+antrean). P0.2: tidak ada eksperimen native baru sesi ini (tanpa bukti
+material baru; status blocker teknis terverifikasi dipertahankan). Gate:
+TAK BERUBANG — G3 FAIL, G6 NOT_VERIFIED, BETA_READY NO.

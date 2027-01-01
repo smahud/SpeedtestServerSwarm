@@ -369,3 +369,63 @@ G1 P · G2 P · G3 **FAIL** (web 307 = PASS_LAB dua-engine; K2–K5 operator;
 CLI-native negative-by-binary tanpa hipotesis material baru — tidak
 dibuka ulang sesuai locked §P0.2) · G4 P · G5 P (CI SHA terdorong) · G6
 NOT_VERIFIED. **BETA_READY NO.**
+
+## Sesi V70-3-C (Phase 3 Corrective) — defect audit A/B/C + reservation + P0.7 provenance
+
+Mandat: koreksi defect terverifikasi, bukan rewrite. Baseline diaudit:
+HEAD `1ea7adc` (implementasi V70-3 `9359a30`, CI 53106367792/53108205897
+SUCCESS); SHA `319c548`/`20c101f`/`96f4583`/`6308a1d` = commit leluhur —
+baseline konsisten, ketidakkonsistenan laporan hanyalah referensi lintas
+sesi; working tree bersih.
+
+1. **Defect A (completion ordering) FIXED:** emit(done) SEBELUM
+   PayloadEnd membuat lastDL/lastUL lebih baru dari doneDL/doneUL — leg
+   selesai tetap "aktif" sampai idle-window 90 dtk (bukan done-grace
+   15 dtk). Koreksi: bracket-end SEBELUH event done/interrupted pada
+   netgauge TCP (DL+UL), WS (DL + raw-UL, termasuk path write-error yang
+   kini juga emit dl_interrupted), dan httpapi upload (payload(false)
+   sebelum onBody/done). Test produksi membuktikan invariant
+   lastDL ≤ doneDL lintas lane + httpapi ordering (DL, UL, interrupted,
+   duplicate-end).
+2. **Defect B (GC vs koneksi aktif) FIXED:** gcLocked kini SKIP entry
+   dengan connDL/connUL > 0 (admission eviction sudah aman). Lost-release
+   reconcile: aktif-tanpa-aktivitas > lostReleaseAge (24 jam, di luar
+   MaxConnectionSeconds mana pun = bukti koneksi tak hidup) → counter
+   direset + entry dijatuhkan aturan umur biasa — tak ada entry abadi,
+   tak ada arbitrary timeout yang memotong transfer panjang.
+3. **Defect C (exactly-once close) FIXED:** PayloadBegin mengembalikan
+   handle per-koneksi (PayloadConn.End exactly-once); lane native+WS
+   migrasi; bracket httpapi exactly-once per request. Duplicate close
+   koneksi A tidak pernah mengambil slot koneksi B. Legacy
+   PayloadEnd(uuid,kind) tetap utk bridge httpapi (bracket seimbang
+   by-construction).
+4. **P0.4 reservation (§6 mandat) IMPLEMENTED:** repo-wide search → nol
+   mekanisme. `internal/control/reservations.go` (gaya registry sesi —
+   tanpa DB/scheduler/framework baru, bound scheduler beku tak diubah):
+   Reserve atomik terhadap available ter-attest (estimate−load);
+   UNKNOWN → ErrNoCapacity (fail-closed); over-allocation → ErrExhausted;
+   lifecycle create/validate/commit/release/expire/revoke/reconcile;
+   duplicate release idempotent; restart (capacity UNKNOWN) → revoke
+   sampai re-attest; member-leave → revoke. Kaki headroom workerqual
+   mengurangi reserved (integrasi: verdict headroom 700→200 dengan
+   reservasi 500; FAIL saat habis; arah lain tak terpengaruh).
+   Assignment path (pencipta reservasi) tiba dengan wiring P0.3 —
+   akuntansi siap, jujur tanpa konsumen produksi hari ini.
+5. **P0.7 evidence (§9 mandat) FIXED:** report.py — zero-observed hanya
+   dengan dump final ("drops") + postdate bukti client + ≥1 counter
+   client↔node; selain itu UNKNOWN (probe 6 skenario sintetis lulus).
+   lab.py + run-scales.sh — dirty tree REJECT; sidecar `.prov` mengikat
+   clean-HEAD ↔ binary-SHA256; lab.py verifikasi pasangan sebelum run
+   (fail-closed); run-scales.sh reuse hanya bila provenance cocok (mtime
+   deprecated). Run-dir unik sudah ada (V70-3).
+6. **Test execution policy (§14):** targeted regression dulu (V70PC
+   native 10 + control 12 + httpapi 4), `-race` native/control/httpapi
+   HIJAU, `go test ./... -count=1` sekali — SEMUA paket HIJAU; `go vet`
+   bersih; build OK; gofmt bersih (CI gate). Nol masking, nol threshold
+   diturunkan, evaluator kanonis tak tersentuh.
+7. **Yang TIDAK dikerjakan sesi ini (jujur):** P0.3 S1–S8 (WebEvent /
+   DelegatedSession masih unwired di main — sesi korektif, anti-trap
+   §12), P0.2 eksperimen native baru (nol bukti material baru; blocker
+   teknis terverifikasi dipertahankan), P0.5/P0.6 re-run (sudah PASS_LAB
+   — tak diulang tanpa hipotesis baru), deploy/VPS/DNS nol (mandat §16).
+   Gate TAK BERUBANG: G3 FAIL, G6 NOT_VERIFIED, BETA_READY NO.
