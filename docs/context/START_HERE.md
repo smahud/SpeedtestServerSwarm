@@ -4,6 +4,8 @@ This is the mandatory entry point for every new coding-agent session, regardless
 
 ## 1. Mandatory reading order
 
+**Current execution mandate (LOCKED, operator-approved 2027-01-01):** [V70 Focused Breakthrough & Production Beta Closure](OPERATOR_DECISION_ADDENDUM_2027-01-01_V70_WORK_PLAN_LOCK.md). Read this work plan together with the canonical requirements below; it does not supersede the Architecture Constitution, prior locked decisions, or evaluator. Do not edit it without explicit operator approval. It is the required execution plan for V70.
+
 1. [Architecture Constitution v1.2](../architecture/ARCHITECTURE_CONSTITUTION.md) — operator-authorized correction to the fleet-wide ToS and Controller authority scope; locked again.
 2. [Operator Decision Baseline 2026-12-10](OPERATOR_DECISION_BASELINE_2026-12-10.md) — explicit P0 decisions, ToS acceptance, automatic membership and full Controller root authority.
 3. [Operator Decision Addendum 2026-12-13](OPERATOR_DECISION_ADDENDUM_2026-12-13.md) — V17 addendum: VPS-2 authorized as the third development F-Node; Production Beta re-targeted to a future operator-selected `VPSxxx` deployed manually; heterogeneous multi-network membership and zero-relay capacity-aware distribution.
