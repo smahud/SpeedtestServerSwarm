@@ -616,7 +616,7 @@ fail-closed. V65 tightened the operator surface:
 go build ./... && go vet ./...
 go test ./... -count=1            # full unit + e2e (harness builds the daemon)
 go test ./... -race -count=1
-tests/installer/run.sh            # installer + updater lab (L1-L10 + K1-K9 + semver + U0-U8)
+tests/installer/run.sh            # installer + updater lab (L1-L10 + K1-K10 + semver + U0-U8)
 bash tests/scale/run.sh           # F23 scale lab: 100 real daemons + 1000-identity stress
 cd tests/entropy-lab && bash run-scales.sh 1 2 3 5 10 20   # V69 high-entropy lab (netns+veth+netem; INFRA_FULL=1 adds 50 100)
 cd guest && npm ci && npx tsc --noEmit && npx vitest run   # CF guest typecheck + RUNTIME tests (workerd)

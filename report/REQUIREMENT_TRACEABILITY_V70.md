@@ -185,3 +185,25 @@ TAK BERUBANG — G3 FAIL, G6 NOT_VERIFIED, BETA_READY NO.
 Test regression sesi V70-3D: `internal/native/sessions_v70d_test.go` (5),
 `internal/httpapi/sessions_v70d_test.go` (7), `internal/control/reservations_v70d_test.go` (3),
 `internal/webdeleg/webdeleg_test.go` (8, branch) + adapsi harness 2 file httpapi.
+
+---
+
+## Addendum V70-3E (2027-01-02) — S3 security closure + S4 dynamic assignment + binary-only hardening
+
+| Requirement (mandat V70-3E) | Status | Bukti |
+|---|---|---|
+| §2.2 rekonsiliasi baseline + CI SHA eksak | DONE | ls-remote HEAD=2d5dfb6 (persis baseline); CI 6f0b5af/6400081 VERIFIED GREEN tercatat di 2d5dfb6 (verifikasi-dok V70-3D); CI API sesi ini = 401 scope-PAT (contents-only) → status CI pasca-push direcord jujur, verifikasi Actions = operator/ PAT baru |
+| §6.1 recovery artifact S3 | DONE (regenerated) | bundle lama hilang (sandbox daur ulang) NAMUN branch+evidence utuh → `g3-web-handoff-307-v70e.bundle` (SHA256 3f96adca…, tip aba1cb6, verify lulus) + evidence tar.gz (9bb25de5…, 5 run) + manifest `S3_S4_RECOVERY_MANIFEST_V70-3E.md` |
+| §6.3 security review delegation | IMPLEMENTED+CLOSED (branch) | gap nyata v1 (tanpa arah/transport/network-pin/revokasi) → webdeleg v2: Directions+Transport+network/transport pin+revocation tombstone; 17 test HIJAU; httpapi DelegatedDirection hook + 7 regresi |
+| §7.3 S4 assignment dinamis TARGET×WORKER×FAMILY×TRANSPORT×DIRECTION | IMPLEMENTED (branch, lab-LOOPBACK) | /qual per-node per-arah (registry nyata) + ledger Reserve/Release/Revoke/Expire + mint ter-scope-arah + 307 dari assignment; statis = pool kandidat; bukti 012/01/02 PASS evaluator kanonis |
+| §7.4 reservation lifecycle terhubung assignment | IMPLEMENTED (branch) | Reserve→Validate→Commit(pada serve)→Release(session-end/worker-lost)→Reconcile(Revoke node mati); kontrol kap DL=0: reservasi 5≠6, node dikecualikan arah itu saja |
+| §6.4/§7.6 klasifikasi jujur loopback | MAINTAINED | LAB-LOOPBACK (bukan PASS_LAB netns, bukan PASS_REAL); CLI kontrol FAILED jujur; WAN relay UNKNOWN di summary |
+| §10/11 binary-only + rollback fail-closed | CLOSED (main) | audit jalur bersih + defect §11.2 ditutup fail-closed; K10 regresi dua-arah; lab installer ALL PASS; addendum PROPOSED `OPERATOR_DECISION_ADDENDUM_2027-01-02_BINARY_ONLY_PROPOSED.md` (Part 22.10) |
+| §9/§22.3 VPS1 RCA | REPORTED (UNKNOWN root cause) | `report/V70_3E_VPS1_RCA.md` — outage CONFIRMED 14:35:40Z, host backend mati/edge hidup (3 vantage), bukti konsol tidak terjangkau; bukan-build TIDAK TERKONFIRMASI (nol build dari sesi agent) |
+| §18 evidence provenance | MAINTAINED | SHA branch/main tercatat; bundle+tar SHA256; run.json commit terikat; s4.jsonl terpisah dari input evaluator |
+| Gate G1–G6 | TAK BERUBAH | G3 FAIL (K2–K5; default-OFF; CLI no-go 3-level), G6 NOT_VERIFIED, BETA_READY NO |
+
+Antrean berikutnya (tidak berubah + baru): K2–K5 operator; reproduksi
+netns kanonis S4; S7 browser-CI + S8 fleet; low-resource cgroup (Part 12 —
+belum dijalankan); concurrent-client (Part 16); konsol provider VPS1;
+kunci/otorisasi rilis berikutnya (offline di operator).

@@ -552,6 +552,50 @@ fi
 [ -f /tmp/sts-pwned-marker ] && bad "K9 tampered core EXECUTED despite the pin" || ok "K9 tampered core never executed"
 rm -f /tmp/sts-pwned-marker
 
+# K10 — (V70-3E Part 11.2) UPGRADE rerun with a FAILED pre-upgrade backup
+# is REFUSED (fail closed). The lab copies the healthy K1 install, points
+# the channel at a NEWER signed release, and makes $STATE read-only so the
+# rollback copy cannot be created. The old audit finding was a WARNING +
+# "continuing without a rollback copy"; the required behavior is INSTALL_
+# FAILED with the intact old binary left exactly as it was (CREATED_BIN=0
+# at the abort point, so the rollback ledger does not touch $BIN).
+K10="$K_WORK/prefix-k10"
+cp -r "$K1" "$K10" 2>/dev/null
+k_assets "$K_WORK/assets-k10"
+sign_lab_manifest "$K_WORK/assets-k10/speedtestserver-linux-$ARCH_TAG" "1.6.0-beta.11" "$K_WORK/assets-k10/manifest-linux-$ARCH_TAG.json" "$K_WORK/assets-k10/relkey.pem"
+cp "$K_WORK/assets-k10/anchor.pub" "$K_WORK/anchor-k10.pub"
+K10_OLD_SHA="$(sha256sum "$K10/opt/speedtestserver-node/bin/speedtestserver" | awk '{print $1}')"
+chmod 0555 "$K10/var/lib/speedtestserver-node"
+out="$(STS_INSTALLER_PREFIX="$K10" STS_SYSTEMCTL="$HERE/systemctl-shim.sh" \
+  STS_ASSET_DIR="$K_WORK/assets-k10" STS_SKIP_USER=1 STS_ANCHOR_FILE="$K_WORK/anchor-k10.pub" \
+  STS_TRUST_BOOTSTRAP=off STS_LAB_NO_ENROLL=1 STS_LAB_NETWORK_ID="net-lab000000000001" STS_LAB_ADMIN_PUB="$LAB_ADMIN_PUB" \
+  STS_RELEASE_TAG="v1.6.0-beta.11" \
+  STS_UPDATER_SHA256="$K_UPDATER_SHA" bash "$ROOT/installer/install-core.sh" node --accept-terms 2>&1)"; rc=$?
+chmod 0755 "$K10/var/lib/speedtestserver-node" 2>/dev/null || true
+if [ "$rc" = "12" ] && grep -q 'STATUS=INSTALL_FAILED' <<< "$out"; then
+  ok "K10 upgrade without a rollback copy REFUSED (fail closed)"
+else
+  bad "K10 backup-failure upgrade not refused: rc=$rc $(echo "$out" | tail -3)"
+fi
+echo "$out" | grep -qi "rollback copy" && ok "K10 refusal names the missing rollback copy" || bad "K10 refusal reason unclear: $(echo "$out" | tail -1)"
+[ "$(sha256sum "$K10/opt/speedtestserver-node/bin/speedtestserver" | awk '{print $1}')" = "$K10_OLD_SHA" ] \
+  && ok "K10 intact old binary left untouched by the aborted upgrade" \
+  || bad "K10 old binary was modified by the aborted upgrade"
+[ ! -f "$K10/var/lib/speedtestserver-node/binary.pre-upgrade" ] && ok "K10 no phantom rollback point created" || bad "K10 phantom pre-upgrade copy exists"
+# the same installation with a WRITABLE state must upgrade cleanly (control)
+chmod 0755 "$K10/var/lib/speedtestserver-node"
+out="$(STS_INSTALLER_PREFIX="$K10" STS_SYSTEMCTL="$HERE/systemctl-shim.sh" \
+  STS_ASSET_DIR="$K_WORK/assets-k10" STS_SKIP_USER=1 STS_ANCHOR_FILE="$K_WORK/anchor-k10.pub" \
+  STS_TRUST_BOOTSTRAP=off STS_LAB_NO_ENROLL=1 STS_LAB_NETWORK_ID="net-lab000000000001" STS_LAB_ADMIN_PUB="$LAB_ADMIN_PUB" \
+  STS_RELEASE_TAG="v1.6.0-beta.11" \
+  STS_UPDATER_SHA256="$K_UPDATER_SHA" bash "$ROOT/installer/install-core.sh" node --accept-terms 2>&1)"; rc=$?
+if [ "$rc" = "0" ]; then
+  ok "K10 control: writable state upgrades cleanly (backup created, swap executed)"
+  [ -f "$K10/var/lib/speedtestserver-node/binary.pre-upgrade" ] && ok "K10 control: rollback point recorded" || bad "K10 control: no rollback point after upgrade"
+else
+  bad "K10 control rerun failed: rc=$rc $(echo "$out" | tail -3)"
+fi
+
 # ---- F27: strict SemVer comparator unit table (before the updater flows) ----
 echo "== SemVer comparator table (F27) =="
 if bash "$HERE/semver_test.sh" > "$LAB/semver_test.log" 2>&1; then

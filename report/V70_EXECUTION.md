@@ -582,3 +582,142 @@ nol PASS_REAL diklaim.
   clean checkout — mandat §8.3 terpenuhi), percobaan pertama masing-masing.
 - **Run 53154108449 (HEAD `6400081`, docs): SEMUA job SUCCESS**, percobaan
   pertama.
+
+---
+
+## Sesi V70-3E (2027-01-02) — S3/S4 least-privilege + dynamic assignment + binary-only hardening + VPS1 RCA
+
+**Baseline terverifikasi ulang:** `git ls-remote` HEAD = `2d5dfb6` (persis
+baseline prompt; main = hasil V70-3D); working tree bersih saat mulai; CI
+pada SHA implementasi sesi V70-3D (6f0b5af / 6400081) sudah tercatat
+VERIFIED GREEN pada penutupan V70-3D (commit 2d5dfb6 = verifikasi-dok);
+branch lokal `g3/web-handoff-307-v70d` (tip f769219) + seluruh direktori
+evidence UTUH di working copy — pemulihan artifact TIDAK dari nol.
+
+### Workstream A — S3 recovery + security review (§6.3)
+
+- Artifact lama (bundle V70-3D + tar.gz evidence) hilang bersama daur
+  ulang sandbox (ARTIFACT_UNAVAILABLE untuk artifact lama). **Branch +
+  evidence tetap utuh** → artifact BARU diregenerasi + diverifikasi:
+  `g3-web-handoff-307-v70e.bundle` (SHA256 3f96adca…, tip branch kini
+  `aba1cb6`, `git bundle verify` lulus) + `g3-s3-s4-loopback-evidence-v70e.tar.gz`
+  (SHA256 9bb25de5…, 5 run) — diserahkan via sandbox deliverables; manifest
+  lengkap: `report/S3_S4_RECOVERY_MANIFEST_V70-3E.md` (di branch).
+- **Security review §6.3 menemukan gap nyata pada webdeleg v1 dan
+  MENUTUPNYA (webdeleg v2 di branch):** record v1 TIDAK punya field arah
+  (delegasi = all-rights DL+UL — melanggar "hak delegasi tak boleh lebih
+  luas dari assignment"), tidak ada binding network/transport di store,
+  tidak ada jalur revokasi. v2: field `Directions` (DL|UL|DL+UL) +
+  `Transport` (https) dengan validasi kanonik; version bump 2 (record v1
+  ditolak — medan least-privilege wajib, tidak pernah di-default);
+  store mem-pin network+transport (wrong-network & wrong-transport ditolak
+  seperti wrong-worker); **revokasi ter-tanda-tangan** (record Revocation
+  authority sama, bentuk envelope sama): grant dijatuhkan + tombstone
+  memblokir re-grant diam-diam sampai expiry revokasi sendiri; idempotent;
+  salah-kunci/salah-worker/salah-network/future ditolak. 17 test (8 lama
+  diadaptasi + 9 baru: network/transport/direction-scope/canonical/v1-refused/
+  revocation lifecycle+negatives+tombstone-GC) — HIJAU.
+- httpapi (branch): hook opsional baru `Options.DelegatedDirection
+  func(guid, direction)` — delegatedCORS menurunkan arah dari path payload
+  (download=DL, upload=UL) dan memakai hook ter-scope bila ada; DL-only
+  grant TIDAK pernah memantulkan Origin:null di jalur upload. Nil hook =
+  fallback DelegatedSession (perilaku tak berubah). Regresi 7 kasus baru.
+
+### Workstream B — S4 dynamic assignment + reservation lifecycle (branch)
+
+- Lab `tests/web-handoff` kini menjalankan S4 penuh: dispatcher
+  **QUALIFY** (GET /qual per node: kapasitas per-arah + beban hidup dari
+  registry MeasurementSessions NYATA) → **RESERVE** (ledger
+  `internal/control.ReservationLedger` — Reserve/Release/Revoke/Expire;
+  basis available = kapasitas mentah; reservasi per arah per worker) →
+  **MINT** delegasi ter-scope-arah worker-bound per worker terpilih →
+  **SERVE** (307 menarik dari assignment per-sesi per-arah; -targets
+  menjadi POOL KANDIDAT @meta:port, -self-base menandai jalur sendiri;
+  daftar statis BUKAN lagi persyaratan serving) → **RELEASE** (akhir
+  sesi) + **REVOKE mid-session** (peer senyap 2 siklus poll: grant
+  dijatuhkan + reservasi direkonsiliasi).
+- Evidence S4 dikirim ke sink JSONL TERPISAH (-s4metrics) — file metrics
+  per-node milik evaluator kanonis tetap berisi HANYA event yang dikenalnya
+  (evaluator fail-closed pada event tak dikenal — ditemukan saat run pertama
+  s4_assign masuk vpsN.jsonl → NOT_VERIFIED jujur; dipisahkan TANPA
+  menyentuh evaluator terkunci).
+- **BUKTI LAB-LOOPBACK (chromium 153, evaluator kanonis): 012/01/02 SEMUA
+  PASS** — 012: 3 kontributor DL (2640.8/2524.0/2472.1 MB) + UL
+  (2094.6/1939.8/1938.2 MB), klien 4186.6/3097.4 Mbps, atribusi
+  100.5/100.6, exit 0, s4.jsonl 6 reservasi; 01/02: node di luar pool
+  jujur nol byte.
+- **Kontrol negatif `VPS0_CAP_DL=0`:** s4_assign mengecualikan node0 dari
+  DL SAJA (UL tetap 3 node) — terukur: VPS-0 **DL 0 byte / UL 1.284.914.304
+  byte**, reservasi 5 (bukan 6), klien exit 0, evaluator PASS pada sisa
+  2-kontributor DL — kualifikasi dinamis per-arah terbukti dengan bukti
+  independen. Kontrol CLI (netgauge replay 012): jujur **FAILED** — seluruh
+  payload di dispatcher tunggal; konsisten register no-go CLI-native
+  3-level.
+- S5 akuntansi UL lintas-node tak berubah (peerUploads/UPLOAD_STATS sudah
+  benar); S6 nonpublishing lane tetap; S7 browser-CI + S8 fleet tetap
+  antrean K2–K5.
+
+### Workstream E/F — binary-only + installer safety (main)
+
+- Audit jalur produksi (launcher ber-pin → install-core terverifikasi →
+  biner ter-tanda-tangan; auto-update LKG+single-flight; nol `go build`/
+  compiler-install/checkout di jalur produksi; `install.sh` + bagian
+  README "Building and testing" = developer, berlabel). Temuan lengkap di
+  addendum operasional PROPOSED (Part 22.10):
+  `docs/context/OPERATOR_DECISION_ADDENDUM_2027-01-02_BINARY_ONLY_PROPOSED.md`
+  (belum LOCKED — menunggu operator).
+- **Defect §11.2 DITUTUP (main):** installer melanjutkan upgrade meski
+  salinan rollback gagal dibuat ("WARNING … continuing without a rollback
+  copy") — kini **fail-closed**: `install_failed` (exit 12, status
+  INSTALL_FAILED, biner lama dibiarkan utuh — CREATED_BIN=0 di titik abort
+  sehingga ledger rollback tidak menyentuh $BIN). Regresi **K10** (2 arah:
+  state read-only → ditolak + biner lama byte-identik + tanpa phantom
+  rollback point; state writable → upgrade bersih + rollback point
+  tercatat). **Lab installer+updater penuh: ALL PASS** (L/K/M/T/AUD/SemVer/U
+  termasuk K10 baru).
+- Rilis kandidat dari main TIDAK diterbitkan sesi ini (perubahan main =
+  hardening installer + dokumen; S4 tetap di branch terisolasi; kunci
+  penandatanganan offline di operator — penandaan berikutnya mengikuti
+  kanonik dengan otorisasi rollout operator).
+
+### Workstream D — VPS1 RCA (read-only; laporan `report/V70_3E_VPS1_RCA.md`)
+
+- Fleet direkonsiliasi dari `members.json` controller (bukan asumsi):
+  VPS0 healthy (aktif sejak 12-31 08:55 WIB, RSS 31,3 MB, 8080 lokal 200),
+  VPS2 healthy (heartbeat segar, epoch 382), **VPS1 offline sejak
+  2027-01-01 14:35:40 UTC** (heartbeat persis catatan V70-3D) dan tetap
+  unreachable tiga-vantage saat sesi ini; edge publik .131 tetap hidup
+  (RST) → host backend .250 yang mati.
+- Klasifikasi: outage CONFIRMED; root cause **UNKNOWN** (bukti level-host
+  tak terjangkau tanpa konsol provider; daftar pemeriksaan konsol
+  disertakan). Dugaan operator "build menyebabkan hang" TIDAK TERKONFIRMASI
+  — tidak ada build pada VPS1 dari sesi agent (semua lab di sandbox).
+  Binary-only mandate tetap diterapkan terlepas hasil RCA (sudah — di atas).
+
+### Verifikasi
+
+- Branch: `go build ./...` + `go vet` + `gofmt` bersih; `go test ./internal/...`
+  penuh HIJAU (16 paket termasuk webdeleg/httpapi/native/control/swarm).
+- Main: lab installer+updater ALL PASS (di atas). Push main + status CI
+  pasca-push: verifikasi API CI BLOCKED oleh scope PAT (contents-only —
+  401 pada /actions/runs; `git ls-remote` PAKEPAT berhasil) → operator
+  diminta cek halaman Actions untuk SHA terdorong, atau terbitkan PAT
+  actions:read untuk verifikasi mandiri sesi berikutnya.
+- Gate TAK BERUBAH: **G3 FAIL** (K2–K5 operator; lane web delegasi tetap
+  default-OFF di branch isolat; CLI-native no-go 3-level dipertahankan),
+  **G6 NOT_VERIFIED**, **BETA_READY NO** — dinyatakan terpisah dari progres
+  engineering. Nol PASS_REAL diklaim; nol perubahan fleet produksi (probe
+  read-only saja); evaluator/threshold/dokumen LOCKED tak tersentuh.
+
+### Yang TIDAK dikerjakan (jujur)
+
+- Reproduksi netns kanonis run.sh untuk S4 (vantage netns penuh tidak
+  dijalankan di sandbox sesi ini — loopback + suite + evaluator kanonis
+  yang dijalankan; runner netns siap di CI/vantage berikutnya).
+- Validasi low-resource cgroup (Part 12) — TIDAK dijalankan sesi ini
+  (fokus alokasi 40%/25% ke core measurement sesuai mandat); profil
+  tetap kandidat, bukan floor yang diputuskan.
+- Koncurrent-client comparison (Part 16) — menunggu mekanisme compliant
+  di jalur produksi (S4 masih branch + default-OFF).
+- Workstream G/H resource-qualification produk — telemetry tambahan tidak
+  ditambahkan (anti-overengineering; /qual lab memakai registry nyata).

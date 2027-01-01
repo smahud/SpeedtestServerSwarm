@@ -1824,7 +1824,13 @@ if [ "$need_bin" = "1" ]; then
       [ -f "$STATE/installed_version" ] && cp -f "$STATE/installed_version" "$STATE/binary.pre-upgrade.version" 2>/dev/null || true
       echo "previous binary backed up (rollback safety): $STATE/binary.pre-upgrade"
     else
-      err "WARNING: could not back up the existing binary before the upgrade swap — continuing without a rollback copy"
+      # V70-3E (master prompt Part 11.2 "last-known-good rollback" — audit
+      # finding: the installer used to WARN and continue the upgrade without
+      # a rollback copy): FAIL CLOSED. An existing installation must have its
+      # rollback point before the swap; an upgrade without one is refused.
+      # CREATED_BIN is still 0 here (the mv has not run), so the rollback
+      # ledger leaves the intact old binary exactly as it was.
+      install_failed "could not back up the existing binary before the upgrade swap — upgrade refused without a rollback copy (fail closed)"
     fi
   fi
   mv "$tmpbin" "$BIN"
