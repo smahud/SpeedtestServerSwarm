@@ -484,8 +484,18 @@ func (a *APIServer) scheduleSteerLocked(nodeID string, m swarm.Member, now int64
 	// serving authority — V70 P0.4: the weight follows the node's
 	// available DL capacity (link estimate − current load), not the load
 	// EWMA itself (utilization inversion fix); the signed WeightDL/WeightUL
-	// fields keep the headroom values the weight was computed from)
-	weight := routeplan.NormalizeHeadroomDL(m.LinkCapacityDL, m.CapacityDL)
+	// fields keep the headroom values the weight was computed from).
+	// V70-3D (Workstream C): RESERVED capacity is subtracted here too —
+	// the scheduler must use the headroom AFTER reservations once any
+	// producer feeds the ledger. The steer lease itself is an AUTHORITY
+	// grant, not a session-granular capacity promise (one lease per node,
+	// self-limited by the node's own load leg), so the lease does not hold
+	// a reservation of its own; but every reservation another assignment
+	// path legitimately holds against this node+direction reduces its
+	// serving weight and its recorded headroom basis, keeping the weight
+	// and the qualification headroom leg consistent.
+	reservedDL := a.reservations.Reserved(nodeID, QualDirectionDL)
+	weight := routeplan.NormalizeHeadroomDL(m.LinkCapacityDL, m.CapacityDL+reservedDL)
 	needIssue := !has || issued.Withdrawn ||
 		issued.TargetSHA != target.Digest() || // target identity rotated → rebind
 		issued.VIP != target.IPv4
@@ -524,8 +534,8 @@ func (a *APIServer) scheduleSteerLocked(nodeID string, m swarm.Member, now int64
 		IssuedAt:          now,
 		ExpiresAt:         now + cfg.TTL,
 		Nonce:             routeplan.NewNonce(),
-		Note:              "auto: authorized healthy worker, target-fresh (headroom-weighted: link estimate - load)",
-		WeightDL:          capacityTenths(m.LinkCapacityDL - m.CapacityDL),
+		Note:              "auto: authorized healthy worker, target-fresh (headroom-weighted: link estimate - load - reservations)",
+		WeightDL:          capacityTenths(m.LinkCapacityDL - m.CapacityDL - reservedDL),
 		WeightUL:          capacityTenths(m.LinkCapacityUL - m.CapacityUL),
 	}
 	env, err := routeplan.SignSteering(a.signer, lease)

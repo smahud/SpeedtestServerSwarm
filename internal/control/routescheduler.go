@@ -116,9 +116,14 @@ func (a *APIServer) scheduleRouteLocked(nodeID string, m swarm.Member, now int64
 		// V70 P0.4: weight follows HEADROOM (link estimate − load), not
 		// the load EWMA itself — the old NormalizeWeight(capDL, capUL)
 		// call inverted the truth (busier = heavier weight; an idle
-		// capable node sat at the floor). Nodes without an observed
+		// capable node sat the floor). Nodes without an observed
 		// estimate (pre-V70 daemons) honestly keep MinWeight.
-		weight := routeplan.NormalizeHeadroom(m.LinkCapacityDL, m.CapacityDL, m.LinkCapacityUL, m.CapacityUL)
+		// V70-3D (Workstream C): RESERVED capacity is subtracted — the
+		// weight uses the headroom AFTER reservations, consistent with the
+		// qualification headroom leg (workerqual) and the steer scheduler.
+		reservedDL := a.reservations.Reserved(nodeID, QualDirectionDL)
+		reservedUL := a.reservations.Reserved(nodeID, QualDirectionUL)
+		weight := routeplan.NormalizeHeadroom(m.LinkCapacityDL, m.CapacityDL+reservedDL, m.LinkCapacityUL, m.CapacityUL+reservedUL)
 		needIssue := !has || issued.Withdrawn
 		if !needIssue {
 			// refresh when less than half the TTL remains, or on a
@@ -149,11 +154,12 @@ func (a *APIServer) scheduleRouteLocked(nodeID string, m swarm.Member, now int64
 			IssuedAt:  now,
 			ExpiresAt: now + cfg.TTL,
 			Nonce:     routeplan.NewNonce(),
-			Note:      "auto: healthy reachable worker (headroom-weighted: link estimate - load, weaker-direction)",
+			Note:      "auto: healthy reachable worker (headroom-weighted: link estimate - load - reservations, weaker-direction)",
 			// V16-13/V17 §4.4: per-direction measured capacity evidence
-			// (0.1 Mbps units, signed) — the audit trail behind the weight.
-			WeightDL: capacityTenths(m.LinkCapacityDL - m.CapacityDL),
-			WeightUL: capacityTenths(m.LinkCapacityUL - m.CapacityUL),
+			// (0.1 Mbps units, signed) — the audit trail behind the weight
+			// (V70-3D: net of reservations, matching the weight basis).
+			WeightDL: capacityTenths(m.LinkCapacityDL - m.CapacityDL - reservedDL),
+			WeightUL: capacityTenths(m.LinkCapacityUL - m.CapacityUL - reservedUL),
 		}
 		env, err := routeplan.SignLease(a.signer, lease)
 		if err != nil {

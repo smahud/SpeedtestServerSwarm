@@ -25,6 +25,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -117,13 +118,30 @@ type Options struct {
 	SessionActivity func(guid, activity string)
 	// SessionPayload (V70 Phase 3 / F70-02, optional, nil by default)
 	// brackets every ACTUAL HTTP-lane payload transfer as one exact
-	// in-flight payload connection: begin=true fires after validation
-	// at the start of the transfer (serving /download body, draining a
-	// POST upload body), begin=false when it completes or is
-	// interrupted. The daemon wires it to the registry's
-	// PayloadBegin/PayloadEnd so parallel web-lane payload connections
-	// are counted exactly per session and direction.
-	SessionPayload func(guid, activity string, begin bool)
+	// in-flight payload connection. V70-3D (defect D1): the begin side
+	// now RETURNS the end bracket — an idempotent closer bound to the
+	// exact registry entry the begin admitted (the daemon wires it to
+	// MeasurementSessions.PayloadBegin(...).End) — so the HTTP bridge
+	// follows the same identity and exactly-once principles as the
+	// native lanes' per-connection handles: a refused admission yields an
+	// inert closer that never decrements another connection's slot, a
+	// duplicate close is a no-op, and a stale generation (the entry was
+	// collected and a NEW entry now owns the UUID) never closes the new
+	// entry. The closer MUST be called when the transfer completes or is
+	// interrupted (more than once is safe).
+	SessionPayload func(guid, activity string) (end func())
+	// HTTPPayloadSeconds (V70-3D defect D2): bounds each payload-transfer
+	// read/write op (upload body drains, download body writes, the
+	// slow-upload background drain) by an INACTIVITY deadline with the
+	// same semantics as the native lanes' MaxConnectionSeconds (per-op
+	// bound, refreshed on progress): a long transfer is never cut while
+	// it makes progress; a peer that stops reading (or writing) for this
+	// long is provably dead to the transfer, so its end bracket fires
+	// from the handler's own error path — not from a TTL guess. 0 -> 3600
+	// (the native lane default). This closes the V70-3C hole where the
+	// HTTP lane's transfer lifetime was unbounded, which made the 24 h
+	// lost-release proof an assumption instead of a bound.
+	HTTPPayloadSeconds int
 }
 
 // defaultPool mirrors the native 2 MiB deterministic printable pool.
@@ -418,24 +436,50 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 	// payload returns the begin/end bracket for one HTTP-lane payload
 	// transfer (direction kind); begin fires post-validation at the start
 	// of the actual body/payload transfer, end when it completes or is
-	// interrupted. The bracket is EXACTLY-ONCE per request (V70 Phase 3
-	// corrective, defect C): a duplicate end delivery (double close) is a
-	// no-op at this closure — it can never consume another request's
-	// in-flight slot for the same guid.
+	// interrupted. V70-3D (defect D1): the begin call now hands back the
+	// registry's own identity-safe end closer (Options.SessionPayload), so
+	// the bracket references the exact entry generation it admitted — a
+	// duplicate end delivery is a no-op inside the closer itself, and an
+	// end for a refused admission (or a replaced generation) can never
+	// consume another request's in-flight slot for the same guid.
 	payload := func(kind string) func(begin bool) {
-		var ended bool
+		var end func()
 		return func(begin bool) {
 			if begin {
 				activity(kind) // admitted payload request: direction-honest touch
-			} else if ended {
-				return // duplicate close: exactly-once end per bracket
-			} else {
-				ended = true
-			}
-			if opts.SessionPayload != nil {
-				if g := req.URL.Query().Get("guid"); g != "" {
-					opts.SessionPayload(g, kind, begin)
+				if opts.SessionPayload != nil {
+					if g := req.URL.Query().Get("guid"); g != "" {
+						end = opts.SessionPayload(g, kind)
+					}
 				}
+				return
+			}
+			if end != nil {
+				end() // idempotent closer: duplicate delivery is a no-op
+			}
+		}
+	}
+	// progress returns a throttled activity touch for long transfers
+	// (V70-3D defect D2): each successful payload chunk refreshes the
+	// session entry's direction activity (at most ~1/s), so an entry with
+	// an in-flight payload connection that is ACTUALLY moving keeps fresh
+	// timestamps for the GC/lost-release age rules — a flowing transfer is
+	// never reconciled as lost, and a lost release is only ever
+	// reconciled when nothing moved for the full 24 h.
+	progress := func(kind string) func() {
+		guid := req.URL.Query().Get("guid")
+		if opts.SessionActivity == nil || guid == "" {
+			return func() {}
+		}
+		var last atomic.Int64
+		return func() {
+			now := time.Now().UnixNano()
+			prev := last.Load()
+			if now-prev < int64(time.Second) {
+				return // throttled: one touch per second is plenty for age rules
+			}
+			if last.CompareAndSwap(prev, now) {
+				opts.SessionActivity(guid, kind)
 			}
 		}
 	}
@@ -547,7 +591,7 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 		// exact in-flight DL connection — begin fires inside
 		// serveDownloadEndpoint after the size gate, on validation-passed
 		// GET requests only.
-		sent, size := serveDownloadEndpoint(c, req, method, pool, kk, cors, opts.DownloadSessions, payload("download"))
+		sent, size := serveDownloadEndpoint(c, req, method, pool, kk, cors, opts.DownloadSessions, payload("download"), progress("download"), opts.httpPayloadDeadline())
 		if method == "GET" {
 			opts.webPayload(c, req, webDownload, sent, size, t0)
 		}
@@ -562,7 +606,7 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 		t0 := time.Now()
 		// F70-02/F70-03: serveUpload fires the bracket after its guid gate
 		// (begin) and at each body end (completion/interruption).
-		keepAfter := serveUpload(c, req, method, opts.SlowUploadResponseMs, kk, cors, opts.UploadSessions, payload("upload"), func(received int64) {
+		keepAfter := serveUpload(c, req, method, opts.SlowUploadResponseMs, kk, cors, opts.UploadSessions, payload("upload"), progress("upload"), opts.httpPayloadDeadline(), func(received int64) {
 			opts.webPayload(c, req, webUpload, received, req.ContentLength, t0)
 		})
 		// upload replies: the full-body path honors keep-alive (verified);
@@ -586,6 +630,18 @@ func serveOneHTTP(c net.Conn, br *bufio.Reader, opts *Options, domains []string,
 
 func methodAllowed(m string) bool {
 	return m == "GET" || m == "HEAD" || m == "OPTIONS"
+}
+
+// httpPayloadDeadline returns the per-op inactivity bound for HTTP payload
+// transfers (V70-3D defect D2); 0 -> 3600 s, mirroring the native lanes'
+// MaxConnectionSeconds default so the HTTP lane's transfer lifetime is
+// bounded by the same class of per-op proof. Refreshed on progress by the
+// deadlineReader / per-write setters in respond.go.
+func (o *Options) httpPayloadDeadline() time.Duration {
+	if o == nil || o.HTTPPayloadSeconds <= 0 {
+		return 3600 * time.Second
+	}
+	return time.Duration(o.HTTPPayloadSeconds) * time.Second
 }
 
 func isUploadRequest(path string) bool {

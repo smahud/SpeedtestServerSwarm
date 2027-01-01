@@ -35,6 +35,37 @@ func writeFilteredUA500(c net.Conn) {
 // the documented maxConnectionSeconds class).
 const maxHoldDuration = time.Hour
 
+// deadlineBody refreshes the per-op inactivity deadline before every
+// underlying Read of a payload body (V70-3D defect D2): a transfer that
+// keeps making progress re-arms its own bound, so a legitimately slow or
+// long transfer is never cut; a peer that stops sending for the bound is
+// provably dead to the transfer and the drain fails on its own — the end
+// bracket then fires from the handler's error path, not a TTL guess.
+type deadlineBody struct {
+	r io.Reader
+	c net.Conn
+	d time.Duration
+}
+
+func (b *deadlineBody) Read(p []byte) (int, error) {
+	_ = b.c.SetReadDeadline(time.Now().Add(b.d))
+	return b.r.Read(p)
+}
+
+// deadlineWrite issues one payload write under the per-op inactivity
+// bound (V70-3D defect D2): progress is self-refreshing because every
+// write re-arms the deadline; a stalled reader fails the write in at
+// most one bound. The deadline is cleared by clearPayloadWriteDeadline
+// when the transfer ends so later keep-alive responses are unaffected.
+func deadlineWrite(c net.Conn, b []byte, d time.Duration) (int, error) {
+	_ = c.SetWriteDeadline(time.Now().Add(d))
+	return c.Write(b)
+}
+
+func clearPayloadWriteDeadline(c net.Conn) {
+	_ = c.SetWriteDeadline(time.Time{})
+}
+
 // officialMaxHeaderValueBytes is the official per-header-value bound (V21
 // differential U-02/HEP-31, 2026-12-15: value 8192 accepted, 8193 rejected
 // — and two 5 KB header values pass, so the bound is PER HEADER VALUE, not
@@ -337,7 +368,13 @@ func (a *attrReader) Read(p []byte) (int, error) {
 // after the guid gate and the POST-method check passed (validation), before
 // the first body byte is read; end fires when the body ended or the client
 // went away — on every path, including the slow-upload background drain.
-func serveUpload(c net.Conn, req *http.Request, method string, slowMs int, kk string, cors string, sessions UploadAttributer, payload func(begin bool), onBody func(received int64)) bool {
+//
+// V70-3D (defect D2): progress (optional, throttled by the caller) refreshes
+// the session entry's direction activity per chunk of a moving transfer, and
+// every body drain runs under the per-op inactivity deadline (deadlineBody)
+// — a live-but-stalled peer is failed by its own deadline and the end bracket
+// fires from the handler's path; a moving transfer never ages out.
+func serveUpload(c net.Conn, req *http.Request, method string, slowMs int, kk string, cors string, sessions UploadAttributer, payload func(begin bool), progress func(), deadline time.Duration, onBody func(received int64)) bool {
 	// V24 differential (2026-12-15, official 2.11.5.2 lab, U-14 campaign):
 	// the ?guid= gate applies to the whole upload family (OPTIONS and POST,
 	// /upload and the legacy upload.php paths): a PRESENT but non-UUID guid
@@ -386,8 +423,17 @@ func serveUpload(c net.Conn, req *http.Request, method string, slowMs int, kk st
 	if onBody == nil {
 		onBody = func(int64) {}
 	}
+	if progress == nil {
+		progress = func() {}
+	}
+	if deadline <= 0 {
+		deadline = 3600 * time.Second
+	}
 	attribBody := func(body io.Reader) io.Reader {
-		body = &attrReader{r: body, f: func(n int64) { received.Add(n) }}
+		// V70-3D D2: every body read runs under the per-op inactivity
+		// deadline — progress re-arms the bound, a stalled peer fails it.
+		body = &deadlineBody{r: body, c: c, d: deadline}
+		body = &attrReader{r: body, f: func(n int64) { received.Add(n); progress() }}
 		if sessions == nil {
 			return body
 		}
@@ -439,6 +485,13 @@ func serveUpload(c net.Conn, req *http.Request, method string, slowMs int, kk st
 	// finish cleanly.
 	declared := req.ContentLength
 	if slowMs > 0 && declared > 0 {
+		// V70-3D (defect D2 race closure): there is exactly ONE body
+		// reader on this path. The copy goroutine below drains the body
+		// (now under the per-op inactivity deadline — a stalled peer is
+		// failed by its own bound); the early-answer branch waits for IT
+		// (no second concurrent io.Copy on the same bufio-backed body:
+		// bufio.Reader is not goroutine-safe, and two drains could also
+		// double-consume one client's chunk accounting).
 		done := make(chan int64, 1)
 		go func() {
 			n, _ := io.Copy(io.Discard, attribBody(req.Body))
@@ -455,14 +508,13 @@ func serveUpload(c net.Conn, req *http.Request, method string, slowMs int, kk st
 		case <-time.After(time.Duration(slowMs) * time.Millisecond):
 			replyUpload(c, declared, "", cors) // early answer always closes
 			go func() {
-				_, _ = io.Copy(io.Discard, attribBody(req.Body))
 				// attribution already landed per chunk (V45 incremental)
-				<-done // the first copy reads the same body: count both
+				<-done // the single drain copy owns the body; count its end
 				if payload != nil {
-					payload(false) // background drain finished the body
+					payload(false) // the drain finished (completed OR failed)
 				}
 				onBody(received.Load())
-			}() // background drain
+			}() // completion watcher
 			return false
 		}
 	}
@@ -516,7 +568,13 @@ func replyUpload(c net.Conn, n int64, kind string, cors string) {
 // ACTUAL transfer as one exact in-flight payload connection. begin fires
 // only after the size gate passed, on a GET that will actually move
 // bytes (size > 0); end fires on completion and on interruption.
-func serveDownloadEndpoint(c net.Conn, req *http.Request, method string, pool []byte, kk string, cors string, sessions DownloadAttributer, payload func(begin bool)) (sent, size int64) {
+//
+// V70-3D (defect D2): every payload write runs under the per-op
+// inactivity deadline (progress re-arms the bound) and each moving chunk
+// refreshes the session entry's direction activity (progress) — a
+// stalled reader is failed by its own deadline and the end bracket
+// fires from this handler's path; a moving transfer never ages out.
+func serveDownloadEndpoint(c net.Conn, req *http.Request, method string, pool []byte, kk string, cors string, sessions DownloadAttributer, payload func(begin bool), progress func(), deadline time.Duration) (sent, size int64) {
 	sizeRaw := strings.TrimSpace(req.URL.Query().Get("size"))
 	if isDigitsUpTo(sizeRaw, 15) {
 		if n, err := strconv.ParseInt(sizeRaw, 10, 64); err == nil && n >= 0 {
@@ -556,13 +614,23 @@ func serveDownloadEndpoint(c net.Conn, req *http.Request, method string, pool []
 			sessions.AddBytes(guid, n)
 		}
 	}
+	if progress == nil {
+		progress = func() {}
+	}
+	if deadline <= 0 {
+		deadline = 3600 * time.Second
+	}
+	defer clearPayloadWriteDeadline(c) // never leak the per-op deadline into later keep-alive responses
 	for sent < size {
 		k := size - sent
 		if k > int64(len(pool)) {
 			k = int64(len(pool))
 		}
-		n, err := c.Write(pool[:k])
+		n, err := deadlineWrite(c, pool[:k], deadline)
 		sent += int64(n)
+		if n > 0 {
+			progress() // V70-3D D2: a moving transfer keeps its entry fresh
+		}
 		if err != nil {
 			attribute(sent) // interrupted: what actually went out still counts
 			if payload != nil {

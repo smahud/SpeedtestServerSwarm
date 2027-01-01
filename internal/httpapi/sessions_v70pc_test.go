@@ -22,14 +22,18 @@ type orderedRecorder struct {
 	dups int
 }
 
-func (r *orderedRecorder) onPayload(guid, kind string, begin bool) {
+// onPayload records the begin side of the V70-3D bracket API and returns
+// the end closer the lane must invoke (ordering assertions depend on the
+// end landing BEFORE the webevent completion record).
+func (r *orderedRecorder) onPayload(guid, kind string) func() {
 	r.mu.Lock()
-	defer r.mu.Unlock()
-	state := "end"
-	if begin {
-		state = "begin"
+	r.log = append(r.log, "payload:"+kind+":begin")
+	r.mu.Unlock()
+	return func() {
+		r.mu.Lock()
+		r.log = append(r.log, "payload:"+kind+":end")
+		r.mu.Unlock()
 	}
-	r.log = append(r.log, "payload:"+kind+":"+state)
 }
 
 func (r *orderedRecorder) onWebEvent(event string, fields map[string]any) {

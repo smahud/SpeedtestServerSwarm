@@ -55,16 +55,39 @@ package native
 //   - B (GC never drops in-flight sessions): periodic GC (and the
 //     overflow path's GC) SKIP entries with in-flight payload
 //     connections. A release that was provably lost (no activity for
-//     lostReleaseAge — far beyond any connection deadline the server
+//     lostReleaseAge — beyond any connection deadline the server
 //     enforces) is reconciled by resetting the stale counters, never by
 //     silently keeping the entry alive forever.
 //
-//   - C (exactly-once close): PayloadBegin now returns a *PayloadConn
+//   - C (exactly-once close): PayloadBegin returns a *PayloadConn
 //     per-connection handle; End() releases that ONE connection exactly
 //     once. A duplicate close of connection A can never decrement
 //     connection B's slot. The legacy uuid-keyed PayloadEnd pair remains
-//     only for the httpapi bridge (whose brackets are structurally
-//     once-per-request).
+//     only for callers whose brackets are structurally once-per-request.
+//
+// V70-3D CORRECTIVE (defects D1/D2 from the V70-3D audit):
+//
+//   - D1 (admission + identity): a handle now knows whether its
+//     PayloadBegin actually secured a registry entry (Admitted()), and
+//     it references the EXACT entry instance it was admitted against —
+//     a generation, not just the UUID. A handle whose entry is gone (or
+//     was replaced by a NEW entry that now owns the same UUID) can never
+//     decrement the new entry's counters: only the map entry that is
+//     pointer-identical to the handle's own generation is released. A
+//     refused-admission handle (registry full / invalid UUID) is inert.
+//     The legacy uuid-keyed PayloadEnd is LOOKUP-ONLY: an end bracket for
+//     a session that was refused admission or already collected is an
+//     honest no-op — it never creates, resurrects or fabricates activity
+//     for an entry.
+//
+//   - D2 (lost-release provability): every measurement lane now bounds
+//     each payload read/write op by the same inactivity deadline
+//     (netgauge/WS: cfg.MaxConnectionSeconds per frame; HTTP lane:
+//     Options.HTTPPayloadSeconds per body read / body write). A payload
+//     connection therefore cannot make progress without either
+//     refreshing the entry's activity (progress touches) or failing its
+//     op deadline — which makes the 24 h lostReleaseAge a PROOF (no op
+//     could be live that long without activity), not an assumption.
 
 import (
 	"container/list"
@@ -110,16 +133,19 @@ const overflowGCInterval = 10 * time.Second
 const evictAttempts = 32
 
 // lostReleaseAge is the PROVABLE bound for a lost release (defect B
-// correction): every measurement connection the server serves is
-// hard-bounded by the per-lane MaxConnectionSeconds deadline (default
-// 3600 s; the served fleet's configured values are minutes-to-hours
-// scale), so an in-flight payload-connection counter with NO activity of
-// any kind for 24 h cannot belong to a live connection — it is a release
-// that was lost (a path that ended without its bracket), and the honest
-// reconcile is to reset the stale counters and let the normal GC age
-// rules drop the entry. Entries are never kept alive forever to avoid
-// the GC, and no arbitrary timeout cuts a live long transfer: 24 h is
-// two orders of magnitude beyond the longest possible connection.
+// correction, made sound by the V70-3D per-op deadlines): every
+// measurement connection the server serves is hard-bounded per
+// read/write op (netgauge/WS lanes: MaxConnectionSeconds per frame,
+// default 3600 s; HTTP lane: HTTPPayloadSeconds per body read and per
+// body write), and a transfer that makes progress refreshes the entry's
+// activity (per-chunk progress touches), so an in-flight payload counter
+// with NO activity of ANY kind for 24 h cannot belong to a connection
+// whose op could still be live — every op would have failed its deadline
+// long before. It is a release that was lost (a path that ended without
+// its bracket), and the honest reconcile is to reset the stale counters
+// and let the normal GC age rules drop the entry. Entries are never kept
+// alive forever to avoid the GC, and no arbitrary timeout cuts a live
+// transfer: a transfer that MOVES keeps its entry alive indefinitely.
 const lostReleaseAge = 24 * time.Hour
 
 // sessionEntry is the per-UUID lifecycle record (timestamps + counters).
@@ -311,16 +337,44 @@ func (m *MeasurementSessions) TouchUpload(uuid string) {
 // never consume connection B's slot. End() is idempotent — the first call
 // releases the connection, every later call is a no-op — which makes the
 // safe pattern "defer handle.End()" plus explicit ends on early paths.
+//
+// V70-3D (defect D1): the handle carries the EXACT sessionEntry instance
+// it was admitted against (its generation). End() releases that entry only
+// while it is still the map's current owner of the UUID — a handle that
+// outlives its entry (GC) or that meets a NEW entry re-admitted under the
+// same UUID after a slot freed up never decrements the new entry's
+// counters. A handle from a refused admission (registry full, invalid
+// UUID, nil registry) carries no entry: Admitted() is false and End() is
+// inert.
 type PayloadConn struct {
-	m    *MeasurementSessions
-	uuid string
-	kind string
-	done bool // guarded by m.mu
+	m     *MeasurementSessions
+	uuid  string
+	kind  string
+	entry *sessionEntry // the generation this handle was admitted against (guarded by m.mu)
+	done  bool          // guarded by m.mu
+}
+
+// Admitted reports whether this handle's PayloadBegin actually secured a
+// registry entry (admission success). Nil-safety: a nil handle is never
+// admitted. The measurement lanes do not NEED to branch on this — an
+// unadmitted handle is inert by construction — but tests and operators
+// can verify honest refusals instead of guessing.
+func (p *PayloadConn) Admitted() bool {
+	if p == nil || p.m == nil {
+		return false
+	}
+	m := p.m
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return p.entry != nil
 }
 
 // End releases the ONE payload connection this handle tracks, exactly once
 // (completion, interruption, connection close — all the same honest end).
 // A nil handle (invalid UUID, refused admission, nil registry) is a no-op.
+// A handle whose entry generation no longer owns the UUID (entry collected,
+// or a NEW entry admitted under the same UUID after the slot freed) is a
+// full no-op: it never touches the new entry's counters (V70-3D D1).
 func (p *PayloadConn) End() {
 	if p == nil || p.m == nil {
 		return
@@ -332,9 +386,13 @@ func (p *PayloadConn) End() {
 		return // exactly-once: duplicate close is a no-op, never another connection's slot
 	}
 	p.done = true
+	if p.entry == nil {
+		return // refused admission: an inert handle decrements nothing
+	}
 	e, ok := m.entries[p.uuid]
-	if !ok || e == nil {
-		return // entry gone (GC): nothing to release
+	if !ok || e == nil || e != p.entry {
+		return // entry gone (GC), or a NEW generation now owns this UUID:
+		// the stale handle must not close the new entry's slot
 	}
 	switch p.kind {
 	case ActivityDownload:
@@ -356,7 +414,10 @@ func (p *PayloadConn) End() {
 // (F70-03: a rejected request never counts). kind is ActivityDownload or
 // ActivityUpload; any other kind is control-only (the handle is then inert).
 // The measurement lanes MUST release through the handle (End), not the
-// legacy uuid-keyed PayloadEnd.
+// legacy uuid-keyed PayloadEnd. When admission is REFUSED (registry full
+// with every candidate active, invalid UUID, nil registry) the returned
+// handle is inert: Admitted()==false and End() can never decrement any
+// entry — the caller tracks nothing until the sweeper frees a slot.
 func (m *MeasurementSessions) PayloadBegin(uuid, kind string) *PayloadConn {
 	if m == nil {
 		return &PayloadConn{}
@@ -364,49 +425,57 @@ func (m *MeasurementSessions) PayloadBegin(uuid, kind string) *PayloadConn {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	h := &PayloadConn{m: m, uuid: uuid, kind: kind}
-	if e := m.entry(uuid); e != nil {
-		switch kind {
-		case ActivityDownload:
-			e.connDL++
-			e.lastDL = time.Now()
-		case ActivityUpload:
-			e.connUL++
-			e.lastUL = time.Now()
-		default:
-			e.lastControl = time.Now()
-		}
+	e := m.entry(uuid)
+	if e == nil {
+		return h // refused admission: inert handle (D1)
+	}
+	h.entry = e // bind the handle to THIS entry generation (D1)
+	switch kind {
+	case ActivityDownload:
+		e.connDL++
+		e.lastDL = time.Now()
+	case ActivityUpload:
+		e.connUL++
+		e.lastUL = time.Now()
+	default:
+		e.lastControl = time.Now()
 	}
 	return h
 }
 
-// PayloadEnd is the LEGACY uuid-keyed end bracket — retained only for the
-// httpapi SessionPayload bridge, whose begin/end pair fires structurally
-// once per request. The native measurement lanes (netgauge TCP, WS) use
-// the per-connection PayloadConn handles; the two APIs must not be mixed
-// for one connection. The counter floors at zero: a duplicate close never
-// underflows (no negative counters).
+// PayloadEnd is the LEGACY uuid-keyed end bracket — retained for callers
+// whose begin/end pair is structurally once-per-request and that cannot
+// hold the per-connection handle (the httpapi bridge wires its per-request
+// closer to PayloadBegin in production; mixed-version nodes may still use
+// this pair). V70-3D (defect D1): it is LOOKUP-ONLY — an end for a UUID the
+// registry does not currently hold (admission was refused, or the entry was
+// already collected) is an honest no-op: it never CREATES an entry, never
+// resurrects a collected one, and never fabricates activity for it. The
+// counter floors at zero: a duplicate close never underflows.
 func (m *MeasurementSessions) PayloadEnd(uuid, kind string) {
 	if m == nil {
 		return
 	}
 	m.mu.Lock()
-	if e := m.entry(uuid); e != nil {
-		switch kind {
-		case ActivityDownload:
-			if e.connDL > 0 {
-				e.connDL--
-			}
-			e.lastDL = time.Now() // anchor the completion heuristic
-		case ActivityUpload:
-			if e.connUL > 0 {
-				e.connUL--
-			}
-			e.lastUL = time.Now()
-		default:
-			e.lastControl = time.Now()
-		}
+	defer m.mu.Unlock()
+	e, ok := m.entries[uuid]
+	if !ok || e == nil {
+		return // lookup-only: no entry is created or resurrected by an end
 	}
-	m.mu.Unlock()
+	switch kind {
+	case ActivityDownload:
+		if e.connDL > 0 {
+			e.connDL--
+		}
+		e.lastDL = time.Now() // anchor the completion heuristic
+	case ActivityUpload:
+		if e.connUL > 0 {
+			e.connUL--
+		}
+		e.lastUL = time.Now()
+	default:
+		e.lastControl = time.Now()
+	}
 }
 
 // DoneDownload records a completed/interrupted DL leg (dl_done /

@@ -25,14 +25,18 @@ func (r *activityRecorder) onActivity(guid, kind string) {
 	r.activity = append(r.activity, kind+":"+guid)
 }
 
-func (r *activityRecorder) onPayload(guid, kind string, begin bool) {
+// onPayload records the begin side of the V70-3D bracket API and returns
+// the end closer the lane must invoke (identity-safe by construction in the
+// product wiring; the recorder keeps its own log for assertions).
+func (r *activityRecorder) onPayload(guid, kind string) func() {
 	r.mu.Lock()
-	defer r.mu.Unlock()
-	state := "end"
-	if begin {
-		state = "begin"
+	r.payload = append(r.payload, kind+":"+guid+":begin")
+	r.mu.Unlock()
+	return func() {
+		r.mu.Lock()
+		r.payload = append(r.payload, kind+":"+guid+":end")
+		r.mu.Unlock()
 	}
-	r.payload = append(r.payload, kind+":"+guid+":"+state)
 }
 
 // snapshot copies both logs under the mutex: the hooks run on the SERVING
@@ -128,8 +132,17 @@ func TestSessionPayloadBracketDownload(t *testing.T) {
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("download bracket, got %v want %v", got, want)
 	}
-	if a, _ := r.snapshot(); len(a) != 1 || a[0] != "download:"+guid {
-		t.Fatalf("one post-validation activity touch, got %v", a)
+	// V70-3D D2: a moving transfer also refreshes direction activity
+	// (throttled per-chunk progress), so ≥1 activity touch is expected —
+	// every touch must be the post-validation kind:guid.
+	a, _ := r.snapshot()
+	if len(a) < 1 || a[0] != "download:"+guid {
+		t.Fatalf("post-validation activity touches, got %v", a)
+	}
+	for _, act := range a {
+		if act != "download:"+guid {
+			t.Fatalf("unexpected activity record %q (want only download:%s)", act, guid)
+		}
 	}
 
 	// size=0 (no payload moved): no bracket, no activity
@@ -169,8 +182,18 @@ func TestSessionPayloadBracketUpload(t *testing.T) {
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("upload bracket, got %v want %v", got, want)
 	}
-	if a, _ := r.snapshot(); len(a) != 1 || a[0] != "upload:"+guid {
-		t.Fatalf("one post-validation activity touch, got %v", a)
+	// V70-3D D2: a moving transfer also refreshes direction activity
+	// (throttled per-chunk progress), so ≥1 activity touch is expected —
+	// but every touch must be the post-validation kind:guid (a rejected
+	// request would have recorded nothing at all, asserted below).
+	a, _ := r.snapshot()
+	if len(a) < 1 || a[0] != "upload:"+guid {
+		t.Fatalf("post-validation activity touches, got %v", a)
+	}
+	for _, act := range a {
+		if act != "upload:"+guid {
+			t.Fatalf("unexpected activity record %q (want only upload:%s)", act, guid)
+		}
 	}
 
 	// OPTIONS upload preflight: no body, no bracket, no activity

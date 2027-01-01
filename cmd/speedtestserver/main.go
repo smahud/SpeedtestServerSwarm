@@ -695,13 +695,21 @@ func main() {
 		// in-flight payload-connection bracket for the /download and
 		// upload lanes — F70-02/F70-03).
 		SessionActivity: msessions.TouchByKind,
-		SessionPayload: func(guid, activity string, begin bool) {
-			if begin {
-				msessions.PayloadBegin(guid, activity)
-			} else {
-				msessions.PayloadEnd(guid, activity)
-			}
+		// V70-3D (defect D1): the HTTP-lane payload bracket now carries
+		// the registry's own identity-safe, exactly-once end closer —
+		// the SAME PayloadConn handle the native lanes use — so a
+		// refused admission is inert, a duplicate close is a no-op, and
+		// a stale generation (a new entry re-admitted under the same UUID
+		// after a slot freed) is never closed by an old bracket.
+		SessionPayload: func(guid, activity string) func() {
+			return msessions.PayloadBegin(guid, activity).End
 		},
+		// V70-3D (defect D2): the HTTP payload lanes run under the same
+		// per-op inactivity bound class as the native lanes'
+		// cfg.MaxConnectionSeconds (unset here -> both default 3600 s;
+		// keep the two coupled if the native value ever becomes
+		// configurable) — the 24 h lost-release bound is therefore a
+		// proof, not an assumption.
 		// V70 Phase 3 corrective → P0.3 S1: the web-lane payload events
 		// (dl_done / ul_done / *_interrupted, emitted by webevent.go for
 		// what THIS node actually moved) now feed the SHARED session
