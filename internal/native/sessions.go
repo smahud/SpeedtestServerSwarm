@@ -55,9 +55,9 @@ const MaxTrackedSessions = 100000
 
 // Session activity kinds (httpapi hook bridge).
 const (
-	ActivityControl   = "control"
-	ActivityDownload  = "download"
-	ActivityUpload    = "upload"
+	ActivityControl  = "control"
+	ActivityDownload = "download"
+	ActivityUpload   = "upload"
 )
 
 // sessionEntry is the per-UUID lifecycle record (timestamps only).

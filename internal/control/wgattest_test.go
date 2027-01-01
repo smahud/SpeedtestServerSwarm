@@ -479,7 +479,6 @@ func TestHeartbeatMeasurementSessionsAttest(t *testing.T) {
 	}
 }
 
-
 // TestHeartbeatMeasurementSessionsAttestV2 covers the V70 P0.4
 // direction-split "msess2" attestation: valid DL/UL counts are recorded;
 // a forged msess2 attest is refused + counted and keeps previous values;
@@ -507,7 +506,7 @@ func TestHeartbeatMeasurementSessionsAttestV2(t *testing.T) {
 			NodeID: nodeID, Endpoint: "https://msess2.example:8080",
 			Health: "healthy", At: time.Now().Unix(), Seq: seq, Version: "1.6.0-beta.11",
 			MeasurementSessions:   count,
-			MeasurementAttest:      attest,
+			MeasurementAttest:     attest,
 			MeasurementSessionsDL: dl,
 			MeasurementSessionsUL: ul,
 			MeasurementAttestDL:   attest2,

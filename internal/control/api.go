@@ -148,12 +148,12 @@ type HeartbeatRequest struct {
 	// V68 session-load evidence (wire-safe: OUTSIDE the base Binder —
 	// old controllers ignore it, the heartbeat signature still verifies;
 	// verified through the "msess" identity-key attestation here).
-	MeasurementSessions int    `json:"measurement_sessions,omitempty"`
-	MeasurementAttest   []byte `json:"measurement_attest,omitempty"`
+	MeasurementSessions   int    `json:"measurement_sessions,omitempty"`
+	MeasurementAttest     []byte `json:"measurement_attest,omitempty"`
 	MeasurementSessionsDL int    `json:"measurement_sessions_dl,omitempty"`
 	MeasurementSessionsUL int    `json:"measurement_sessions_ul,omitempty"`
 	MeasurementAttestDL   []byte `json:"measurement_attest_dl,omitempty"`
-	Sig                 []byte `json:"sig"`
+	Sig                   []byte `json:"sig"`
 }
 
 func (h HeartbeatRequest) Binder() string {
