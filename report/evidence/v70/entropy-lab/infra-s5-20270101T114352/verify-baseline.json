@@ -1,0 +1,50 @@
+{
+ "t": 1798775035.1410034,
+ "results": [
+  {
+   "pid": "P001",
+   "addr": "10.1.0.2",
+   "tcp": true,
+   "udp": true,
+   "tcp_ms": 21.05,
+   "udp_ms": 17.39,
+   "tcp6": true
+  },
+  {
+   "pid": "P002",
+   "addr": "10.2.0.2",
+   "tcp": true,
+   "udp": true,
+   "tcp_ms": 100.36,
+   "udp_ms": 100.38,
+   "tcp6": null
+  },
+  {
+   "pid": "P003",
+   "addr": "10.3.0.2",
+   "tcp": true,
+   "udp": true,
+   "tcp_ms": 174.29,
+   "udp_ms": 157.05,
+   "tcp6": null
+  },
+  {
+   "pid": "P004",
+   "addr": "10.4.0.2",
+   "tcp": true,
+   "udp": true,
+   "tcp_ms": 6.46,
+   "udp_ms": 4.22,
+   "tcp6": null
+  },
+  {
+   "pid": "P005",
+   "addr": "10.5.0.2",
+   "tcp": true,
+   "udp": true,
+   "tcp_ms": 10.24,
+   "udp_ms": 10.19,
+   "tcp6": null
+  }
+ ]
+}

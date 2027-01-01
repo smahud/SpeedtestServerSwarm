@@ -1,0 +1,23 @@
+{
+ "t": 1798775028.3877022,
+ "results": [
+  {
+   "pid": "P001",
+   "addr": "10.1.0.2",
+   "tcp": true,
+   "udp": true,
+   "tcp_ms": 21.75,
+   "udp_ms": 19.71,
+   "tcp6": "TimeoutError"
+  },
+  {
+   "pid": "P002",
+   "addr": "10.2.0.2",
+   "tcp": true,
+   "udp": true,
+   "tcp_ms": 100.31,
+   "udp_ms": 100.29,
+   "tcp6": null
+  }
+ ]
+}

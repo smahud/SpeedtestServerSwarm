@@ -1,0 +1,42 @@
+{
+ "tag": "infra-s1",
+ "scale": 1,
+ "mode": "infra",
+ "controller": false,
+ "isp_override": null,
+ "t": 1798775022.4039662,
+ "rundir": "/tmp/elab/runs/infra-s1-20270101T114342",
+ "daemon_bin": "/tmp/elab/speedtestserver",
+ "daemon_sha256": "797273f098821579a32ee09408da99da9e9d66fc2262d3b175508bc0ee919c74",
+ "source_sha": "20c101ff4cb84a68b2d286e73b1488f5b48e64a4",
+ "profiles": [
+  {
+   "pid": "P001",
+   "seed": "f0701a52206e",
+   "kind": "baseline",
+   "index": 1,
+   "attach": "direct",
+   "isp": null,
+   "nat_model": "none-routed",
+   "ipv4_node": "10.1.0.2",
+   "ipv4_gw": "10.1.0.1",
+   "ipv4_node_isp": null,
+   "mtu": 1500,
+   "ipv6": true,
+   "dl_mbps": 10000,
+   "ul_mbps": 2000,
+   "rtt_ms": 10,
+   "jitter_ms": 1,
+   "loss_pct": 0.3,
+   "reorder": false,
+   "expected_eligibility": "PASS",
+   "expected_note": "common infrastructure contract (Part 3): public TCP+UDP 8080 reachable",
+   "shaping_ul": true,
+   "shaping_dl": true,
+   "rate_applied": "unbounded(>=5gbps pacer-artifact)"
+  }
+ ],
+ "verify_baseline_ok": 1,
+ "verify_baseline_n": 1,
+ "wall_s": 2.6
+}

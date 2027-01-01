@@ -1,0 +1,58 @@
+{
+  "Verdict": "FAILED",
+  "Integrity": {
+    "ParseErrors": null,
+    "UnattributedPayload": 0,
+    "InvalidValues": null,
+    "UnclassifiedEvents": 0,
+    "Gaps": null,
+    "MissingFiles": null
+  },
+  "Sessions": [
+    {
+      "UUID": "85e9170f-455f-448a-a7b5-da1f5a87f84b",
+      "DLHosts": [
+        "vps1"
+      ],
+      "ULHosts": [
+        "vps1"
+      ],
+      "PerWorker": {
+        "w1": {
+          "Conns": 0,
+          "DL": 6850000000,
+          "UL": 6600000000,
+          "UDPEvents": 0,
+          "UDPBytes": 0,
+          "Intr": 646774784,
+          "IntrDL": 594477056,
+          "IntrUL": 52297728
+        }
+      },
+      "IntrBytes": {
+        "w1": 646774784
+      },
+      "DrainBytes": {},
+      "PostWithdrawNewFlows": 0
+    }
+  ],
+  "AttrDL": 100.43313370991751,
+  "AttrUL": 100.82007977812903,
+  "Client": {
+    "ResultID": "LAB-chromium-base-v70-fixed",
+    "DLBytes": 7412371576,
+    "ULBytes": 6598187328,
+    "ExitCode": 0,
+    "Persisted": false,
+    "PersistedMissing": false,
+    "PersistedInvalid": ""
+  },
+  "Reasons": [
+    "expected session 85e9170f found: distribution enforced on this session only, all other sessions reported (R6)",
+    "client exit=0 result=LAB-chromium-base-v70-fixed persisted=false",
+    "session 85e9170f: DL contributors 1 (\u003c2): [vps1]",
+    "session 85e9170f: UL contributors 1 (\u003c2): [vps1]",
+    "attribution session 85e9170f: node DL 7444477056 vs client 7412371576 = 100.4% (tolerance 95..110%); node UL 6652297728 vs client 6598187328 = 100.8% (tolerance 90..115%) - within tolerance",
+    "all-sessions done sums: dl=6850000000 ul=6600000000 across 1 session(s) (cross-session leakage check)"
+  ]
+}

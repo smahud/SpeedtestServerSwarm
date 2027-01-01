@@ -1,0 +1,185 @@
+{
+ "t": 1798775047.5325418,
+ "results": [
+  {
+   "pid": "P001",
+   "addr": "10.1.0.2",
+   "tcp": true,
+   "udp": true,
+   "tcp_ms": 20.36,
+   "udp_ms": 21.76,
+   "tcp6": true
+  },
+  {
+   "pid": "P002",
+   "addr": "10.2.0.2",
+   "tcp": true,
+   "udp": true,
+   "tcp_ms": 100.34,
+   "udp_ms": 100.32,
+   "tcp6": null
+  },
+  {
+   "pid": "P003",
+   "addr": "10.3.0.2",
+   "tcp": true,
+   "udp": true,
+   "tcp_ms": 174.25,
+   "udp_ms": 161.4,
+   "tcp6": null
+  },
+  {
+   "pid": "P004",
+   "addr": "10.4.0.2",
+   "tcp": true,
+   "udp": true,
+   "tcp_ms": 8.8,
+   "udp_ms": 4.61,
+   "tcp6": null
+  },
+  {
+   "pid": "P005",
+   "addr": "10.5.0.2",
+   "tcp": true,
+   "udp": true,
+   "tcp_ms": 10.26,
+   "udp_ms": 10.18,
+   "tcp6": null
+  },
+  {
+   "pid": "P006",
+   "addr": "10.6.0.2",
+   "tcp": true,
+   "udp": true,
+   "tcp_ms": 402.11,
+   "udp_ms": 400.13,
+   "tcp6": null
+  },
+  {
+   "pid": "P007",
+   "addr": "10.7.0.2",
+   "tcp": true,
+   "udp": true,
+   "tcp_ms": 241.98,
+   "udp_ms": 241.68,
+   "tcp6": null
+  },
+  {
+   "pid": "P008",
+   "addr": "10.8.0.2",
+   "tcp": true,
+   "udp": true,
+   "tcp_ms": 157.68,
+   "udp_ms": 176.0,
+   "tcp6": true
+  },
+  {
+   "pid": "P009",
+   "addr": "10.9.0.2",
+   "tcp": true,
+   "udp": true,
+   "tcp_ms": 42.58,
+   "udp_ms": 33.38,
+   "tcp6": null
+  },
+  {
+   "pid": "P010",
+   "addr": "10.10.0.2",
+   "tcp": true,
+   "udp": true,
+   "tcp_ms": 163.56,
+   "udp_ms": 162.9,
+   "tcp6": null
+  },
+  {
+   "pid": "P011",
+   "addr": "10.11.0.2",
+   "tcp": true,
+   "udp": true,
+   "tcp_ms": 161.51,
+   "udp_ms": 162.53,
+   "tcp6": null
+  },
+  {
+   "pid": "P012",
+   "addr": "10.12.0.2",
+   "tcp": true,
+   "udp": true,
+   "tcp_ms": 40.68,
+   "udp_ms": 40.62,
+   "tcp6": null
+  },
+  {
+   "pid": "P013",
+   "addr": "10.13.0.2",
+   "tcp": true,
+   "udp": true,
+   "tcp_ms": 165.48,
+   "udp_ms": 167.88,
+   "tcp6": null
+  },
+  {
+   "pid": "P014",
+   "addr": "10.14.0.2",
+   "tcp": true,
+   "udp": true,
+   "tcp_ms": 18.22,
+   "udp_ms": 25.47,
+   "tcp6": null
+  },
+  {
+   "pid": "P015",
+   "addr": "10.15.0.2",
+   "tcp": true,
+   "udp": true,
+   "tcp_ms": 60.37,
+   "udp_ms": 60.15,
+   "tcp6": null
+  },
+  {
+   "pid": "P016",
+   "addr": "10.16.0.2",
+   "tcp": true,
+   "udp": true,
+   "tcp_ms": 249.61,
+   "udp_ms": 239.3,
+   "tcp6": null
+  },
+  {
+   "pid": "P017",
+   "addr": "10.17.0.2",
+   "tcp": true,
+   "udp": true,
+   "tcp_ms": 10.44,
+   "udp_ms": 10.16,
+   "tcp6": null
+  },
+  {
+   "pid": "P018",
+   "addr": "10.18.0.2",
+   "tcp": true,
+   "udp": true,
+   "tcp_ms": 104.27,
+   "udp_ms": 106.3,
+   "tcp6": null
+  },
+  {
+   "pid": "P019",
+   "addr": "10.19.0.2",
+   "tcp": true,
+   "udp": true,
+   "tcp_ms": 100.24,
+   "udp_ms": 56.46,
+   "tcp6": null
+  },
+  {
+   "pid": "P020",
+   "addr": "10.20.0.2",
+   "tcp": true,
+   "udp": true,
+   "tcp_ms": 24.07,
+   "udp_ms": 22.11,
+   "tcp6": null
+  }
+ ]
+}

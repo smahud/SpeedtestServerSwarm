@@ -1,0 +1,59 @@
+{
+ "run": "chromium-base-v70-fixed",
+ "client": "chromium",
+ "client_version": "153.0.8010.12",
+ "combination": "base",
+ "commit": "6308a1d9c08f3f3b36b5e5fd98caaf955636fd8f",
+ "rtt": "loopback",
+ "mbps_per_node": 0,
+ "class": "LAB-LOOPBACK",
+ "client_result": {
+  "server": "75239",
+  "selection": "manual",
+  "dl_mbps": 4047.778,
+  "ul_mbps": 3562.707,
+  "dl_bytes": 7412371576,
+  "ul_bytes": 6598187328,
+  "ul_protocol": null,
+  "uuid": "85e9170f-455f-448a-a7b5-da1f5a87f84b"
+ },
+ "client_exit": 0,
+ "nodes": {
+  "VPS-0": {
+   "dl": 0,
+   "ul": 0,
+   "handoffs": 0
+  },
+  "VPS-1": {
+   "dl": 7444477056,
+   "ul": 6652297728,
+   "handoffs": 0
+  },
+  "VPS-2": {
+   "dl": 0,
+   "ul": 0,
+   "handoffs": 0
+  }
+ },
+ "wan_bytes": {},
+ "wan_bytes_between_nodes": 0,
+ "dl_nodes": [
+  "VPS-1"
+ ],
+ "ul_nodes": [
+  "VPS-1"
+ ],
+ "evaluator": {
+  "verdict": "FAILED",
+  "reasons": [
+   "expected session 85e9170f found: distribution enforced on this session only, all other sessions reported (R6)",
+   "client exit=0 result=LAB-chromium-base-v70-fixed persisted=false",
+   "session 85e9170f: DL contributors 1 (<2): [vps1]",
+   "session 85e9170f: UL contributors 1 (<2): [vps1]",
+   "attribution session 85e9170f: node DL 7444477056 vs client 7412371576 = 100.4% (tolerance 95..110%); node UL 6652297728 vs client 6598187328 = 100.8% (tolerance 90..115%) - within tolerance",
+   "all-sessions done sums: dl=6850000000 ul=6600000000 across 1 session(s) (cross-session leakage check)"
+  ],
+  "attributed_dl_pct": 100.43313370991751,
+  "attributed_ul_pct": 100.82007977812903
+ }
+}

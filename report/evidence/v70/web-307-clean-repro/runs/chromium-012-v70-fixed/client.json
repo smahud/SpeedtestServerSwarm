@@ -1,0 +1,287 @@
+{
+ "client": "chromium",
+ "browser": "153.0.8010.12",
+ "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/153.0.8010.12 Safari/537.36",
+ "requests": {
+  "GET speedtest.lumajangnetworks.my.id/download -> 307 from 127.0.0.2": 39,
+  "GET node1.lumajangnetworks.my.id/download -> 200 from 127.0.0.2": 13,
+  "GET kudus.an-group.my.id/download -> 200 from 127.0.0.4": 13,
+  "GET speedtest.yapsidarussalam.or.id/download -> 200 from 127.0.0.3": 13,
+  "GET node1.lumajangnetworks.my.id/download -> failed: net::ERR_ABORTED": 2,
+  "GET kudus.an-group.my.id/download -> failed: net::ERR_ABORTED": 2,
+  "GET speedtest.yapsidarussalam.or.id/download -> failed: net::ERR_ABORTED": 2,
+  "POST speedtest.lumajangnetworks.my.id/upload -> 307 from 127.0.0.2": 267,
+  "POST speedtest.yapsidarussalam.or.id/upload -> 200 from 127.0.0.3": 87,
+  "POST node1.lumajangnetworks.my.id/upload -> 200 from 127.0.0.2": 88,
+  "POST kudus.an-group.my.id/upload -> 200 from 127.0.0.4": 87,
+  "POST node1.lumajangnetworks.my.id/upload -> failed: net::ERR_ABORTED": 1,
+  "POST speedtest.yapsidarussalam.or.id/upload -> failed: net::ERR_ABORTED": 2,
+  "POST kudus.an-group.my.id/upload -> failed: net::ERR_ABORTED": 2
+ },
+ "sockets": [
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws",
+  "wss://kudus.an-group.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws",
+  "wss://speedtest.lumajangnetworks.my.id:8080/ws"
+ ],
+ "console": [
+  "error: WebSocket connection to 'wss://speedtest.lumajangnetworks.my.id:8080/ws?' failed: Close received after close"
+ ],
+ "screens": [
+  {
+   "ms": 641,
+   "text": "Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | — | — | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | Connecting... | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang"
+  },
+  {
+   "ms": 1647,
+   "text": "Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | — | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | Connecting... | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang"
+  },
+  {
+   "ms": 2653,
+   "text": "Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | — | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 0.00 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang |"
+  },
+  {
+   "ms": 3158,
+   "text": "download_started | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 4 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 2,553.39 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJAN"
+  },
+  {
+   "ms": 3670,
+   "text": "download_started | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 6 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 2,771.65 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJAN"
+  },
+  {
+   "ms": 4200,
+   "text": "download_started | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 11 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,341.84 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJA"
+  },
+  {
+   "ms": 4712,
+   "text": "download_started | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 8 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,519.76 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJAN"
+  },
+  {
+   "ms": 5225,
+   "text": "download_started | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 9 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,733.27 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJAN"
+  },
+  {
+   "ms": 5733,
+   "text": "download_started | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 4 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,762.64 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJAN"
+  },
+  {
+   "ms": 6240,
+   "text": "download_started | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 5 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,811.07 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJAN"
+  },
+  {
+   "ms": 6743,
+   "text": "download_started | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 5 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,817.06 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJAN"
+  },
+  {
+   "ms": 7247,
+   "text": "download_started | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 4 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,879.00 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJAN"
+  },
+  {
+   "ms": 7750,
+   "text": "download_started | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 3 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,860.39 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJAN"
+  },
+  {
+   "ms": 8258,
+   "text": "download_started | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 9 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,864.70 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJAN"
+  },
+  {
+   "ms": 8778,
+   "text": "download_started | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 8 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,918.56 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJAN"
+  },
+  {
+   "ms": 9302,
+   "text": "download_started | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 4 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,901.62 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJAN"
+  },
+  {
+   "ms": 9813,
+   "text": "download_started | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 10 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,958.21 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJA"
+  },
+  {
+   "ms": 10328,
+   "text": "Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 5 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,986.82 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumaja"
+  },
+  {
+   "ms": 10841,
+   "text": "download_progress_50 | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 8 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 4,011.37 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUM"
+  },
+  {
+   "ms": 11352,
+   "text": "download_progress_50 | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 11 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 4,054.85 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LU"
+  },
+  {
+   "ms": 11859,
+   "text": "download_progress_50 | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 9 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 4,083.16 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUM"
+  },
+  {
+   "ms": 12365,
+   "text": "download_progress_50 | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 7 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 4,115.99 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUM"
+  },
+  {
+   "ms": 12883,
+   "text": "download_progress_50 | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 7 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 4,138.94 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUM"
+  },
+  {
+   "ms": 13413,
+   "text": "download_progress_50 | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 5 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 4,138.92 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUM"
+  },
+  {
+   "ms": 13930,
+   "text": "download_progress_50 | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 3 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 4,155.85 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUM"
+  },
+  {
+   "ms": 14442,
+   "text": "download_progress_50 | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 8 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 4,179.95 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUM"
+  },
+  {
+   "ms": 14952,
+   "text": "download_progress_50 | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 8 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 4,225.84 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUM"
+  },
+  {
+   "ms": 15499,
+   "text": "download_progress_50 | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 10 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 4,235.96 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LU"
+  },
+  {
+   "ms": 16005,
+   "text": "download_progress_50 | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 2 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 4,229.11 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUM"
+  },
+  {
+   "ms": 16525,
+   "text": "download_progress_50 | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 10 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 4,251.04 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LU"
+  },
+  {
+   "ms": 17037,
+   "text": "download_progress_50 | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 2 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 4,223.66 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUM"
+  },
+  {
+   "ms": 17546,
+   "text": "Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | -- | Upload Mbps | -- | Ping ms | 0 | 8 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 4,238.50 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumaja"
+  },
+  {
+   "ms": 18049,
+   "text": "Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | — | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 0.00 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Luma"
+  },
+  {
+   "ms": 19792,
+   "text": "upload_started | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 1 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,376.51 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUM"
+  },
+  {
+   "ms": 20294,
+   "text": "upload_started | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 1 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,358.93 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUM"
+  },
+  {
+   "ms": 20802,
+   "text": "upload_started | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 1 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,441.36 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUM"
+  },
+  {
+   "ms": 21303,
+   "text": "upload_started | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 1 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,481.68 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUM"
+  },
+  {
+   "ms": 21817,
+   "text": "upload_started | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 1 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,528.46 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUM"
+  },
+  {
+   "ms": 22320,
+   "text": "upload_started | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 4 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,596.75 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUM"
+  },
+  {
+   "ms": 22821,
+   "text": "upload_started | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 1 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,580.15 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUM"
+  },
+  {
+   "ms": 23325,
+   "text": "upload_started | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 1 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,572.24 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUM"
+  },
+  {
+   "ms": 23829,
+   "text": "upload_started | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 1 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,561.43 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUM"
+  },
+  {
+   "ms": 24349,
+   "text": "upload_started | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 1 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,587.08 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUM"
+  },
+  {
+   "ms": 24869,
+   "text": "upload_started | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 1 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,551.71 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUM"
+  },
+  {
+   "ms": 25376,
+   "text": "upload_started | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 1 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,552.90 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUM"
+  },
+  {
+   "ms": 25901,
+   "text": "upload_started | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 1 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,551.39 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUM"
+  },
+  {
+   "ms": 26408,
+   "text": "Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 1 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,527.56 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | "
+  },
+  {
+   "ms": 26921,
+   "text": "upload_progress_50 | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 1 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,469.64 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 |"
+  },
+  {
+   "ms": 27439,
+   "text": "upload_progress_50 | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 1 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,458.90 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 |"
+  },
+  {
+   "ms": 27942,
+   "text": "upload_progress_50 | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 3 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,480.60 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 |"
+  },
+  {
+   "ms": 28444,
+   "text": "upload_progress_50 | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 1 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,483.15 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 |"
+  },
+  {
+   "ms": 28946,
+   "text": "upload_progress_50 | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 1 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,475.47 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 |"
+  },
+  {
+   "ms": 29448,
+   "text": "upload_progress_50 | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 1 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,458.31 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 |"
+  },
+  {
+   "ms": 29952,
+   "text": "upload_progress_50 | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 1 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,460.78 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 |"
+  },
+  {
+   "ms": 30453,
+   "text": "upload_progress_50 | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 1 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,471.46 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 |"
+  },
+  {
+   "ms": 30955,
+   "text": "upload_progress_50 | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 1 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,482.65 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 |"
+  },
+  {
+   "ms": 31458,
+   "text": "upload_progress_50 | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 1 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,494.84 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 |"
+  },
+  {
+   "ms": 31961,
+   "text": "upload_progress_50 | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 1 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,498.17 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 |"
+  },
+  {
+   "ms": 32469,
+   "text": "upload_progress_50 | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 1 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,509.23 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 |"
+  },
+  {
+   "ms": 32971,
+   "text": "upload_progress_50 | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 2 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,501.54 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 |"
+  },
+  {
+   "ms": 33475,
+   "text": "upload_progress_50 | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 1 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,503.01 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 |"
+  },
+  {
+   "ms": 33991,
+   "text": "Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | -- | Ping ms | 0 | 6 | 1 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | 3,509.83 | Mbps | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | "
+  },
+  {
+   "ms": 34493,
+   "text": "test_final_progress | Menu | English | Download | Sign In | Speedtest by Ookla | Download Mbps | 4,253.98 | Upload Mbps | 3,513.61 | Ping ms | 0 | 6 | 1 | 0 | 0 | 5 | 5 | 10 | 10 | 50 | 50 | 100 | 100 | 250 | 250 | 500 | 500 | 750 | 750 | 1000 | 1000 | Connecting... | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10.159 | LUMAJANG NETWORKS | Lumajang | Alibaba | 8.212.10."
+  }
+ ],
+ "finished": true
+}

@@ -320,6 +320,9 @@ class Lab:
                     r["udp_bound"] = ":8080 " in (s.stdout or "") or ":8080\n" in (s.stdout or "")
                 except Exception:
                     r["udp_bound"] = "UNAVAILABLE"
+            # V70 P0.7: the ENRICHED verdict inputs must be IN THE EVIDENCE
+            # FILE too (not only in the in-memory result the record used)
+            json.dump(res, open(out, "w"), indent=1)
             ok = sum(1 for r in res["results"]
                      if r["tcp"] is True and r.get("udp_bound") is True)
         else:
@@ -623,9 +626,13 @@ def main():
                 v2 = lab.verify("fault")
                 hit = next(x for x in v2["results"] if x["pid"] == fp)
                 others = [x for x in v2["results"] if x["pid"] != fp]
+                def ok_daemon(x):
+                    # daemon mode: the UDP verdict is the BOUND state
+                    # (udp field is the layer-1 echo, not applicable)
+                    return x["tcp"] is True and (x.get("udp") is True or x.get("udp_bound") is True)
                 rec["fault"] = {"type": ftype, "target": fp,
                                 "target_result": hit,
-                                "others_ok": sum(1 for x in others if x["tcp"] is True and x["udp"] is True),
+                                "others_ok": sum(1 for x in others if ok_daemon(x)),
                                 "others_n": len(others)}
                 print("fault %s@%s -> target tcp=%s udp=%s; others %d/%d OK"
                       % (ftype, fp, hit["tcp"], hit["udp"], rec["fault"]["others_ok"], len(others)))
@@ -639,7 +646,7 @@ def main():
                 time.sleep(0.5)
                 v3 = lab.verify("recovered")
                 rec["verify_recovered_ok"] = sum(1 for x in v3["results"]
-                                                 if x["tcp"] is True and x["udp"] is True)
+                                                 if x["tcp"] is True and (x.get("udp") is True or x.get("udp_bound") is True))
             if a.bench and a.mode == "daemon":
                 rec["bench"] = lab.bench(a.concurrency)
                 rec["iface_counters"] = lab.collect()

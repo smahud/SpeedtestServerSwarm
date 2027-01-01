@@ -1,0 +1,58 @@
+{
+  "Verdict": "FAILED",
+  "Integrity": {
+    "ParseErrors": null,
+    "UnattributedPayload": 0,
+    "InvalidValues": null,
+    "UnclassifiedEvents": 0,
+    "Gaps": null,
+    "MissingFiles": null
+  },
+  "Sessions": [
+    {
+      "UUID": "afc6bb85-a064-4e6a-b0ee-101ab9589c2f",
+      "DLHosts": [
+        "vps1"
+      ],
+      "ULHosts": [
+        "vps1"
+      ],
+      "PerWorker": {
+        "w1": {
+          "Conns": 0,
+          "DL": 2395239574,
+          "UL": 2700000000,
+          "UDPEvents": 0,
+          "UDPBytes": 0,
+          "Intr": 457832774,
+          "IntrDL": 404652032,
+          "IntrUL": 53180742
+        }
+      },
+      "IntrBytes": {
+        "w1": 457832774
+      },
+      "DrainBytes": {},
+      "PostWithdrawNewFlows": 0
+    }
+  ],
+  "AttrDL": 100.77545975161229,
+  "AttrUL": 101.2191322409713,
+  "Client": {
+    "ResultID": "LAB-firefox-base-v70-fixed",
+    "DLBytes": 2778346646,
+    "ULBytes": 2720020100,
+    "ExitCode": 0,
+    "Persisted": false,
+    "PersistedMissing": false,
+    "PersistedInvalid": ""
+  },
+  "Reasons": [
+    "expected session afc6bb85 found: distribution enforced on this session only, all other sessions reported (R6)",
+    "client exit=0 result=LAB-firefox-base-v70-fixed persisted=false",
+    "session afc6bb85: DL contributors 1 (\u003c2): [vps1]",
+    "session afc6bb85: UL contributors 1 (\u003c2): [vps1]",
+    "attribution session afc6bb85: node DL 2799891606 vs client 2778346646 = 100.8% (tolerance 95..110%); node UL 2753180742 vs client 2720020100 = 101.2% (tolerance 90..115%) - within tolerance",
+    "all-sessions done sums: dl=2395239574 ul=2700000000 across 1 session(s) (cross-session leakage check)"
+  ]
+}

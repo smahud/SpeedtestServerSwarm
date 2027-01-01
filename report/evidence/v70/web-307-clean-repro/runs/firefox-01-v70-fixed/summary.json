@@ -1,0 +1,59 @@
+{
+ "run": "firefox-01-v70-fixed",
+ "client": "firefox",
+ "client_version": "155.0",
+ "combination": "01",
+ "commit": "6308a1d9c08f3f3b36b5e5fd98caaf955636fd8f",
+ "rtt": "loopback",
+ "mbps_per_node": 0,
+ "class": "LAB-LOOPBACK",
+ "client_result": {
+  "server": "75239",
+  "selection": "manual",
+  "dl_mbps": 1578.73,
+  "ul_mbps": 1449.859,
+  "dl_bytes": 2957158236,
+  "ul_bytes": 2700000000,
+  "ul_protocol": null,
+  "uuid": "0c2c4deb-3dc9-4776-9e93-60bc3e883136"
+ },
+ "client_exit": 0,
+ "nodes": {
+  "VPS-0": {
+   "dl": 1392300991,
+   "ul": 1350000000,
+   "handoffs": 0
+  },
+  "VPS-1": {
+   "dl": 1574843798,
+   "ul": 1375000000,
+   "handoffs": 131
+  },
+  "VPS-2": {
+   "dl": 0,
+   "ul": 0,
+   "handoffs": 0
+  }
+ },
+ "wan_bytes": {},
+ "wan_bytes_between_nodes": 0,
+ "dl_nodes": [
+  "VPS-0",
+  "VPS-1"
+ ],
+ "ul_nodes": [
+  "VPS-0",
+  "VPS-1"
+ ],
+ "evaluator": {
+  "verdict": "PASS",
+  "reasons": [
+   "expected session 0c2c4deb found: distribution enforced on this session only, all other sessions reported (R6)",
+   "client exit=0 result=LAB-firefox-01-v70-fixed persisted=false",
+   "attribution session 0c2c4deb: node DL 2967144789 vs client 2957158236 = 100.3% (tolerance 95..110%); node UL 2725000000 vs client 2700000000 = 100.9% (tolerance 90..115%) - within tolerance",
+   "all-sessions done sums: dl=2634959189 ul=2725000000 across 1 session(s) (cross-session leakage check)"
+  ],
+  "attributed_dl_pct": 100.33770776546298,
+  "attributed_ul_pct": 100.92592592592592
+ }
+}

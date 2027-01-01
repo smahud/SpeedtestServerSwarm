@@ -1,0 +1,61 @@
+{
+ "run": "firefox-012-v70-fixed",
+ "client": "firefox",
+ "client_version": "155.0",
+ "combination": "012",
+ "commit": "6308a1d9c08f3f3b36b5e5fd98caaf955636fd8f",
+ "rtt": "loopback",
+ "mbps_per_node": 0,
+ "class": "LAB-LOOPBACK",
+ "client_result": {
+  "server": "75239",
+  "selection": "manual",
+  "dl_mbps": 1522.788,
+  "ul_mbps": 1490.033,
+  "dl_bytes": 2851127088,
+  "ul_bytes": 2775000000,
+  "ul_protocol": null,
+  "uuid": "5f65b6dc-44c0-4810-9e2a-d1c884a2e306"
+ },
+ "client_exit": 0,
+ "nodes": {
+  "VPS-0": {
+   "dl": 967494140,
+   "ul": 936435485,
+   "handoffs": 0
+  },
+  "VPS-1": {
+   "dl": 953815509,
+   "ul": 925000000,
+   "handoffs": 138
+  },
+  "VPS-2": {
+   "dl": 955981229,
+   "ul": 938467112,
+   "handoffs": 0
+  }
+ },
+ "wan_bytes": {},
+ "wan_bytes_between_nodes": 0,
+ "dl_nodes": [
+  "VPS-0",
+  "VPS-1",
+  "VPS-2"
+ ],
+ "ul_nodes": [
+  "VPS-0",
+  "VPS-1",
+  "VPS-2"
+ ],
+ "evaluator": {
+  "verdict": "PASS",
+  "reasons": [
+   "expected session 5f65b6dc found: distribution enforced on this session only, all other sessions reported (R6)",
+   "client exit=0 result=LAB-firefox-012-v70-fixed persisted=false",
+   "attribution session 5f65b6dc: node DL 2877290878 vs client 2851127088 = 100.9% (tolerance 95..110%); node UL 2799902597 vs client 2775000000 = 100.9% (tolerance 90..115%) - within tolerance",
+   "all-sessions done sums: dl=2567453054 ul=2775000000 across 1 session(s) (cross-session leakage check)"
+  ],
+  "attributed_dl_pct": 100.91766481087846,
+  "attributed_ul_pct": 100.89739088288289
+ }
+}

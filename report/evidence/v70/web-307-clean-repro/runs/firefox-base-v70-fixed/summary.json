@@ -1,0 +1,59 @@
+{
+ "run": "firefox-base-v70-fixed",
+ "client": "firefox",
+ "client_version": "155.0",
+ "combination": "base",
+ "commit": "6308a1d9c08f3f3b36b5e5fd98caaf955636fd8f",
+ "rtt": "loopback",
+ "mbps_per_node": 0,
+ "class": "LAB-LOOPBACK",
+ "client_result": {
+  "server": "75239",
+  "selection": "manual",
+  "dl_mbps": 1483.824,
+  "ul_mbps": 1455.627,
+  "dl_bytes": 2778346646,
+  "ul_bytes": 2720020100,
+  "ul_protocol": null,
+  "uuid": "afc6bb85-a064-4e6a-b0ee-101ab9589c2f"
+ },
+ "client_exit": 0,
+ "nodes": {
+  "VPS-0": {
+   "dl": 0,
+   "ul": 0,
+   "handoffs": 0
+  },
+  "VPS-1": {
+   "dl": 2799891606,
+   "ul": 2753180742,
+   "handoffs": 0
+  },
+  "VPS-2": {
+   "dl": 0,
+   "ul": 0,
+   "handoffs": 0
+  }
+ },
+ "wan_bytes": {},
+ "wan_bytes_between_nodes": 0,
+ "dl_nodes": [
+  "VPS-1"
+ ],
+ "ul_nodes": [
+  "VPS-1"
+ ],
+ "evaluator": {
+  "verdict": "FAILED",
+  "reasons": [
+   "expected session afc6bb85 found: distribution enforced on this session only, all other sessions reported (R6)",
+   "client exit=0 result=LAB-firefox-base-v70-fixed persisted=false",
+   "session afc6bb85: DL contributors 1 (<2): [vps1]",
+   "session afc6bb85: UL contributors 1 (<2): [vps1]",
+   "attribution session afc6bb85: node DL 2799891606 vs client 2778346646 = 100.8% (tolerance 95..110%); node UL 2753180742 vs client 2720020100 = 101.2% (tolerance 90..115%) - within tolerance",
+   "all-sessions done sums: dl=2395239574 ul=2700000000 across 1 session(s) (cross-session leakage check)"
+  ],
+  "attributed_dl_pct": 100.77545975161229,
+  "attributed_ul_pct": 101.2191322409713
+ }
+}

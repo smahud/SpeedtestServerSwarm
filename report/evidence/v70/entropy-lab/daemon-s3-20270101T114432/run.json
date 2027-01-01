@@ -1,0 +1,165 @@
+{
+ "tag": "daemon-s3",
+ "scale": 3,
+ "mode": "daemon",
+ "controller": false,
+ "isp_override": null,
+ "t": 1798775072.9407985,
+ "rundir": "/tmp/elab/runs/daemon-s3-20270101T114432",
+ "daemon_bin": "/tmp/elab/speedtestserver",
+ "daemon_sha256": "797273f098821579a32ee09408da99da9e9d66fc2262d3b175508bc0ee919c74",
+ "source_sha": "20c101ff4cb84a68b2d286e73b1488f5b48e64a4",
+ "profiles": [
+  {
+   "pid": "P001",
+   "seed": "f0701a52206e",
+   "kind": "baseline",
+   "index": 1,
+   "attach": "direct",
+   "isp": null,
+   "nat_model": "none-routed",
+   "ipv4_node": "10.1.0.2",
+   "ipv4_gw": "10.1.0.1",
+   "ipv4_node_isp": null,
+   "mtu": 1500,
+   "ipv6": true,
+   "dl_mbps": 10000,
+   "ul_mbps": 2000,
+   "rtt_ms": 10,
+   "jitter_ms": 1,
+   "loss_pct": 0.3,
+   "reorder": false,
+   "expected_eligibility": "PASS",
+   "expected_note": "common infrastructure contract (Part 3): public TCP+UDP 8080 reachable",
+   "shaping_ul": true,
+   "shaping_dl": true,
+   "rate_applied": "unbounded(>=5gbps pacer-artifact)"
+  },
+  {
+   "pid": "P002",
+   "seed": "009075baf458",
+   "kind": "baseline",
+   "index": 2,
+   "attach": "direct",
+   "isp": null,
+   "nat_model": "none-routed",
+   "ipv4_node": "10.2.0.2",
+   "ipv4_gw": "10.2.0.1",
+   "ipv4_node_isp": null,
+   "mtu": 1280,
+   "ipv6": false,
+   "dl_mbps": 2000,
+   "ul_mbps": 100,
+   "rtt_ms": 50,
+   "jitter_ms": 0,
+   "loss_pct": 0.0,
+   "reorder": true,
+   "expected_eligibility": "PASS",
+   "expected_note": "common infrastructure contract (Part 3): public TCP+UDP 8080 reachable",
+   "shaping_ul": true,
+   "shaping_dl": true,
+   "rate_applied": "rated"
+  },
+  {
+   "pid": "P003",
+   "seed": "cc40ee356cb0",
+   "kind": "baseline",
+   "index": 3,
+   "attach": "direct",
+   "isp": null,
+   "nat_model": "none-routed",
+   "ipv4_node": "10.3.0.2",
+   "ipv4_gw": "10.3.0.1",
+   "ipv4_node_isp": null,
+   "mtu": 1400,
+   "ipv6": false,
+   "dl_mbps": 100,
+   "ul_mbps": 25,
+   "rtt_ms": 80,
+   "jitter_ms": 10,
+   "loss_pct": 1.0,
+   "reorder": false,
+   "expected_eligibility": "PASS",
+   "expected_note": "common infrastructure contract (Part 3): public TCP+UDP 8080 reachable",
+   "shaping_ul": true,
+   "shaping_dl": true,
+   "rate_applied": "rated"
+  }
+ ],
+ "verify_baseline_ok": 3,
+ "verify_baseline_n": 3,
+ "bench": [
+  {
+   "pid": "P001",
+   "addr": "10.1.0.2",
+   "profile": {
+    "dl_mbps": 10000,
+    "ul_mbps": 2000,
+    "rtt_ms": 10,
+    "loss_pct": 0.3,
+    "attach": "direct",
+    "isp": null
+   },
+   "dl_bytes": 8000000,
+   "dl_Bps": 30265771.0,
+   "ul_bytes": 8000000,
+   "ul_Bps": 6124683.0,
+   "wall_s": 1.59
+  },
+  {
+   "pid": "P002",
+   "addr": "10.2.0.2",
+   "profile": {
+    "dl_mbps": 2000,
+    "ul_mbps": 100,
+    "rtt_ms": 50,
+    "loss_pct": 0.0,
+    "attach": "direct",
+    "isp": null
+   },
+   "dl_bytes": 8000000,
+   "dl_Bps": 6923325.0,
+   "ul_bytes": 8000000,
+   "ul_Bps": 3566001.0,
+   "wall_s": 3.42
+  },
+  {
+   "pid": "P003",
+   "addr": "10.3.0.2",
+   "profile": {
+    "dl_mbps": 100,
+    "ul_mbps": 25,
+    "rtt_ms": 80,
+    "loss_pct": 1.0,
+    "attach": "direct",
+    "isp": null
+   },
+   "dl_bytes": 8000000,
+   "dl_Bps": 317524.0,
+   "ul_bytes": 8000000,
+   "ul_Bps": 271439.0,
+   "wall_s": 54.69
+  }
+ ],
+ "iface_counters": {
+  "P001": {
+   "iface": "UNAVAILABLE"
+  },
+  "P002": {
+   "iface": "UNAVAILABLE"
+  },
+  "P003": {
+   "iface": "UNAVAILABLE"
+  }
+ },
+ "iface_deltas": {
+  "elapsed_s": 103.5,
+  "nodes": {},
+  "client": {
+   "rx": "UNAVAILABLE",
+   "tx": "UNAVAILABLE"
+  },
+  "isp": {}
+ },
+ "wall_s": 107.1
+}
