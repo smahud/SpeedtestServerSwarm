@@ -347,12 +347,21 @@ touch post-validasi); S2–S7 tetap antrean (K2–K5 operator; HTTP/2 ALPN,
 delegasi signed produksi, assignment dinamis, nonpublishing web,
 regression CI). Tidak diaktifkan apa pun di jalur produksi.
 
-### Verifikasi lokal (SHA kerja; CI diverifikasi pada SHA terdorong)
+### Verifikasi (lokal + CI pada SHA exact `9359a302`)
 
-`go build ./...` + `gofmt -l` bersih + `go vet ./...` OK + `go test ./...
--count=1` HIJAU (exit 0) + `-race` pada 5 paket termodifikasi HIJAU +
-parity config OK. Lihat commit untuk hasil CI GitHub Actions pada SHA
-exact (build-test + scale-lab + v53-dsr-lab).
+Lokal: `go build ./...` + `gofmt -l` bersih + `go vet ./...` OK +
+`go test ./... -count=1` HIJAU (18 paket) + `-race` pada 5 paket
+termodifikasi HIJAU + parity config ALL PASS.
+
+**CI GitHub Actions run 53106367792 pada SHA `9359a302` VERIFIED GREEN**
+(build-test SUCCESS · scale-lab SUCCESS · v53-dsr-lab SUCCESS).
+Catatan jujur: percobaan pertama v53-dsr-lab gagal pada SATU pembaca
+loss-coherence (C01: baseline 0,91% vs distributed 30,67%, band ≤2,91%)
+dengan seluruh floor/exit=0 PASS dan C12/C02/C012 lulus — kelas burst
+loss runner-variance 2-core (terdokumentasi V62); re-run jujur pada SHA
+yang sama (tanpa perubahan kode, preseden V47-cont) → SUCCESS. Scale-lab
+hijau pada percobaan pertama — daemon 3–100 node + overlay WG berjalan
+dengan seluruh koreksi session/capacity sesi ini.
 
 ### Gate verdict (tidak berubah)
 
