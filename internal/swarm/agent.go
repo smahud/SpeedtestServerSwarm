@@ -2133,7 +2133,7 @@ type HeartbeatRequest struct {
 	MeasurementSessionsDL int    `json:"measurement_sessions_dl,omitempty"`
 	MeasurementSessionsUL int    `json:"measurement_sessions_ul,omitempty"`
 	MeasurementAttestDL   []byte `json:"measurement_attest_dl,omitempty"` // ed25519 over MeasurementSessionsBinderV2()
-	Sig                 []byte `json:"sig"`                          // over Binder()
+	Sig                   []byte `json:"sig"`                             // over Binder()
 }
 
 // MeasurementSessionsBinder is the canonical V68 "msess" attestation

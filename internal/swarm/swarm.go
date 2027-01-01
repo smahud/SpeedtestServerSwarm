@@ -58,8 +58,8 @@ type Member struct {
 	ActiveSessionsAt int64 `json:"active_sessions_at,omitempty"`
 	// V70 P0.4: direction-split payload-session counts (recorded only
 	// from a valid "msess2" attestation; unknown stays 0/absent).
-	ActiveSessionsDL int   `json:"active_sessions_dl,omitempty"`
-	ActiveSessionsUL int   `json:"active_sessions_ul,omitempty"`
+	ActiveSessionsDL int `json:"active_sessions_dl,omitempty"`
+	ActiveSessionsUL int `json:"active_sessions_ul,omitempty"`
 	// EncPub (P0-C) is the node's X25519 public-key half (64 hex)
 	// derived from the durable identity seed. The Controller seals
 	// privileged admin task envelopes to this key; it is bound into the
