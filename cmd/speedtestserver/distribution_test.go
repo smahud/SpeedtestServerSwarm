@@ -83,8 +83,8 @@ func TestCapacityTrackerLoadVsLinkEstimate(t *testing.T) {
 		t.Fatalf("estimate should jump to the high-water mark, got %.1f/%.1f", estDL, estUL)
 	}
 	// go quiet: the load decays fast, the estimate barely moves in the
-	// same number of beats (slow decay is the capability memory)
-	dl, ul = dl, ul // no change => zero rate
+	// same number of beats (slow decay is the capability memory) — the
+	// counters simply do not advance (zero rate)
 	time.Sleep(1100 * time.Millisecond)
 	loadDL2, _ := tr.rates()
 	estDL2, _ := tr.estimates()
