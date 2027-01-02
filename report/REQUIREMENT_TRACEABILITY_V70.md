@@ -192,7 +192,7 @@ Test regression sesi V70-3D: `internal/native/sessions_v70d_test.go` (5),
 
 | Requirement (mandat V70-3E) | Status | Bukti |
 |---|---|---|
-| §2.2 rekonsiliasi baseline + CI SHA eksak | DONE | ls-remote HEAD=2d5dfb6 (persis baseline); CI 6f0b5af/6400081 VERIFIED GREEN tercatat di 2d5dfb6 (verifikasi-dok V70-3D); CI API sesi ini = 401 scope-PAT (contents-only) → status CI pasca-push direcord jujur, verifikasi Actions = operator/ PAT baru |
+| §2.2 rekonsiliasi baseline + CI SHA eksak | DONE | ls-remote HEAD=2d5dfb6 (persis baseline); CI 6f0b5af/6400081 VERIFIED GREEN tercatat di 2d5dfb6 (verifikasi-dok V70-3D); push 5288213 dengan PAT pengganti operator (PAT lama mati total 401); **CI post-push run 53257965017 pada 5288213 VERIFIED GREEN via API (semua job SUCCESS percobaan pertama)** |
 | §6.1 recovery artifact S3 | DONE (regenerated) | bundle lama hilang (sandbox daur ulang) NAMUN branch+evidence utuh → `g3-web-handoff-307-v70e.bundle` (SHA256 3f96adca…, tip aba1cb6, verify lulus) + evidence tar.gz (9bb25de5…, 5 run) + manifest `S3_S4_RECOVERY_MANIFEST_V70-3E.md` |
 | §6.3 security review delegation | IMPLEMENTED+CLOSED (branch) | gap nyata v1 (tanpa arah/transport/network-pin/revokasi) → webdeleg v2: Directions+Transport+network/transport pin+revocation tombstone; 17 test HIJAU; httpapi DelegatedDirection hook + 7 regresi |
 | §7.3 S4 assignment dinamis TARGET×WORKER×FAMILY×TRANSPORT×DIRECTION | IMPLEMENTED (branch, lab-LOOPBACK) | /qual per-node per-arah (registry nyata) + ledger Reserve/Release/Revoke/Expire + mint ter-scope-arah + 307 dari assignment; statis = pool kandidat; bukti 012/01/02 PASS evaluator kanonis |

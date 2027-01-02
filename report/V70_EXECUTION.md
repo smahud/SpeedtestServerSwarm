@@ -698,11 +698,14 @@ evidence UTUH di working copy — pemulihan artifact TIDAK dari nol.
 
 - Branch: `go build ./...` + `go vet` + `gofmt` bersih; `go test ./internal/...`
   penuh HIJAU (16 paket termasuk webdeleg/httpapi/native/control/swarm).
-- Main: lab installer+updater ALL PASS (di atas). Push main + status CI
-  pasca-push: verifikasi API CI BLOCKED oleh scope PAT (contents-only —
-  401 pada /actions/runs; `git ls-remote` PAKEPAT berhasil) → operator
-  diminta cek halaman Actions untuk SHA terdorong, atau terbitkan PAT
-  actions:read untuk verifikasi mandiri sesi berikutnya.
+- Main: lab installer+updater ALL PASS (di atas). Push main `5288213`
+  (`2d5dfb6..5288213`) BERHASIL setelah operator menerbitkan PAT pengganti
+  (PAT pertama terbukti mati total: API 401 dua bentuk header + git push
+  ditolak semua bentuk username; dicatat jujur — bukan kegagalan pekerjaan).
+- **Verifikasi CI (post-push, VERIFIED GREEN): run `53257965017` pada HEAD
+  `5288213` — SEMUA job SUCCESS** (build-test + scale-lab + v53-dsr-lab;
+  v53-dsr-lab & scale-lab hijau percobaan pertama), diverifikasi langsung
+  via API Actions dengan PAT baru (bukan asumsi).
 - Gate TAK BERUBAH: **G3 FAIL** (K2–K5 operator; lane web delegasi tetap
   default-OFF di branch isolat; CLI-native no-go 3-level dipertahankan),
   **G6 NOT_VERIFIED**, **BETA_READY NO** — dinyatakan terpisah dari progres
