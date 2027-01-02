@@ -706,6 +706,11 @@ evidence UTUH di working copy — pemulihan artifact TIDAK dari nol.
   `5288213` — SEMUA job SUCCESS** (build-test + scale-lab + v53-dsr-lab;
   v53-dsr-lab & scale-lab hijau percobaan pertama), diverifikasi langsung
   via API Actions dengan PAT baru (bukan asumsi).
+- **Verifikasi CI (docs final): run `53259421618` pada `8ba9895` — SEMUA
+  job SUCCESS** (percobaan pertama; diverifikasi via API). Commit
+  penutupan ini (`2d5dfb6`-style) tidak memicu perubahan kode — CI
+  commit-terakhir berikutnya diverifikasi via halaman Actions oleh sesi
+  berikutnya sesuai preseden.
 - Gate TAK BERUBAH: **G3 FAIL** (K2–K5 operator; lane web delegasi tetap
   default-OFF di branch isolat; CLI-native no-go 3-level dipertahankan),
   **G6 NOT_VERIFIED**, **BETA_READY NO** — dinyatakan terpisah dari progres
